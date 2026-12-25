@@ -223,11 +223,16 @@ public final class DurakTableView {
         this.screenW = screenWidth;
         this.screenH = screenHeight;
         this.centerX = screenWidth / 2;
-        this.centerY = screenHeight / 2;
+
+        // Reserve a clean top HUD strip for the centered game info bar
+        int topStripH = 22;
+        int bottomMargin = 6;
+        int availH = screenHeight - topStripH - bottomMargin;
+        this.centerY = topStripH + availH / 2;
 
         // True 1:1 circular table (no squishing!)
-        int maxR = Math.min((screenHeight - 22) / 2, (screenWidth - 130) / 2);
-        int r = Mth.clamp(maxR, 108, 184);
+        int maxR = Math.min(availH / 2, (screenWidth - 130) / 2);
+        int r = Mth.clamp(maxR, 96, 184);
         this.radiusX = r;
         this.radiusY = r;
         this.compactLayout = r < 142;
@@ -239,8 +244,8 @@ public final class DurakTableView {
         int sliderW = 74;
         int sliderH = 14;
         this.volumeSlider = new DurakVolumeSlider(
-                Math.min(screenWidth - sliderW - 10, this.centerX + this.radiusX - sliderW + 14),
-                Math.max(8, this.centerY - this.radiusY + 2),
+                screenWidth - sliderW - 8,
+                4,
                 sliderW,
                 sliderH);
         widgetAdder.accept(this.volumeSlider);
@@ -846,35 +851,39 @@ public final class DurakTableView {
     }
 
     private void drawTopHeaderAndTurnBar(GuiGraphics graphics, Font font, ClientGameSnapshot snap) {
-        int leftX = Math.max(10, centerX - radiusX - 6);
-        int topY = Math.max(8, centerY - radiusY + 2);
+        int topY = 4;
 
         Component modeComp = Component.translatable(
                 snap.mode() == GameMode.PEREVODNOY ? "gui.durakmod.mode.perevodnoy" : "gui.durakmod.mode.podkidnoy");
-        String leftBadge = modeComp.getString();
+        String infoText = modeComp.getString();
         if (snap.roundsPlayed() > 0) {
-            leftBadge += " | " + Component.translatable("gui.durakmod.round_num", snap.roundsPlayed()).getString();
+            infoText += " | " + Component.translatable("gui.durakmod.round_num", snap.roundsPlayed()).getString();
         }
         if (snap.phase().isInMatch() && snap.phase() != GamePhase.PAUSED) {
-            leftBadge += " | " + Component.translatable("gui.durakmod.bout_limit", snap.maxBoutCards()).getString();
+            infoText += " | " + Component.translatable("gui.durakmod.bout_limit", snap.maxBoutCards()).getString();
         }
-        int badgeW = font.width(leftBadge) + 10;
-        graphics.fill(leftX, topY, leftX + badgeW, topY + 14, 0xCC102918);
-        CardRenderer.drawBorder(graphics, leftX, topY, badgeW, 14, 1, 0x88CFA24A);
-        graphics.drawString(font, leftBadge, leftX + 5, topY + 3, 0xFFE5D8A8, false);
+        int badgeW = font.width(infoText) + 12;
+        int badgeX = (screenW - badgeW) / 2;
+        graphics.fill(badgeX, topY, badgeX + badgeW, topY + 14, 0xCC102918);
+        CardRenderer.drawBorder(graphics, badgeX, topY, badgeW, 14, 1, 0x88CFA24A);
+        graphics.drawString(font, infoText, badgeX + 6, topY + 3, 0xFFE5D8A8, false);
 
         if (snap.spectator()) {
             Component specText = Component.translatable("gui.durakmod.spectator");
             int sw = font.width(specText) + 10;
-            int sx = volumeSlider.getX() - sw - 6;
+            int sx = 8;
             graphics.fill(sx, topY, sx + sw, topY + 14, 0xCC4A3518);
             CardRenderer.drawBorder(graphics, sx, topY, sw, 14, 1, GOLD_TRIM);
             graphics.drawString(font, specText, sx + 5, topY + 3, 0xFFFFD875, false);
         }
 
-        int barY = snap.phase() == GamePhase.LOBBY
-                ? (centerY - radiusY + 24)
-                : (centerY - Math.round(radiusY * 0.54F));
+        int barY;
+        if (snap.phase() == GamePhase.LOBBY) {
+            int panelTop = centerY - 166 / 2 + 6;
+            barY = Math.max(22, Math.min(centerY - radiusY + 20, panelTop - 16));
+        } else {
+            barY = centerY - Math.round(radiusY * 0.54F);
+        }
 
         if (snap.phase().isInMatch() && snap.phase() != GamePhase.DRAWING && snap.phase() != GamePhase.PAUSED) {
             String atkName = findPlayerName(snap, snap.mainAttackerUuid());
@@ -1000,7 +1009,7 @@ public final class DurakTableView {
             float sx = centerX + (float) Math.cos(rad) * seatRx;
             float sy = centerY + (float) Math.sin(rad) * seatRy;
             sx = Mth.clamp(sx, 50.0F, screenW - 50.0F);
-            sy = Mth.clamp(sy, 26.0F, screenH - 26.0F);
+            sy = Mth.clamp(sy, 48.0F, screenH - 26.0F);
             map.put(opponents.get(i).uuid(), new float[]{sx, sy});
         }
         return map;
