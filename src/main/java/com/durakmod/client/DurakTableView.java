@@ -396,7 +396,7 @@ public final class DurakTableView {
         musicButton.active = showMusic;
 
         boolean ytAvailable = YoutubeMusicPlayer.isBackendAvailable();
-        boolean hasCustom = DurakTableMusic.isCustomTrackActive();
+        boolean hasBar = DurakTableMusic.hasMusicBarTrack();
         boolean loading = DurakTableMusic.isLoadingCurrentTrack();
         boolean ready = DurakTableMusic.isTrackReady();
         boolean canSeek = ready && DurakTableMusic.canSeekCurrentTrack();
@@ -409,13 +409,13 @@ public final class DurakTableView {
         musicCloseButton.visible = musicModalOpen;
         musicCloseButton.active = musicModalOpen;
 
-        musicBackButton.visible = musicModalOpen && hasCustom;
+        musicBackButton.visible = musicModalOpen && hasBar;
         musicBackButton.active = musicModalOpen && canSeek;
-        musicTogglePauseButton.visible = musicModalOpen && hasCustom;
-        musicTogglePauseButton.active = musicModalOpen && hasCustom && !loading;
+        musicTogglePauseButton.visible = musicModalOpen && hasBar;
+        musicTogglePauseButton.active = musicModalOpen && hasBar && !loading;
         musicTogglePauseButton.setMessage(Component.translatable(
                 DurakTableMusic.isSyncedPaused() ? "gui.durakmod.music.resume_btn" : "gui.durakmod.music.pause_btn"));
-        musicForwardButton.visible = musicModalOpen && hasCustom;
+        musicForwardButton.visible = musicModalOpen && hasBar;
         musicForwardButton.active = musicModalOpen && canSeek;
 
         if (musicModalOpen) {
@@ -565,7 +565,7 @@ public final class DurakTableView {
                 graphics.flush();
             }
         }
-        if (DurakTableMusic.isCustomTrackActive() && snap.phase() != GamePhase.FINISHED && !musicModalOpen) {
+        if (DurakTableMusic.hasMusicBarTrack() && snap.phase() != GamePhase.FINISHED && !musicModalOpen) {
             TableHudRenderer.drawBottomMusicBar(
                     graphics, font, layout,
                     draggingProgressBottom ? dragProgressRatio : null,
@@ -737,8 +737,8 @@ public final class DurakTableView {
             return true;
         }
 
-        // Bottom mini-player bar interactions (visible when custom track active & not FINISHED)
-        if (DurakTableMusic.isCustomTrackActive() && snap.phase() != GamePhase.FINISHED && !musicModalOpen) {
+        // Bottom mini-player bar interactions (visible for built-in theme & YouTube tracks when not FINISHED)
+        if (DurakTableMusic.hasMusicBarTrack() && snap.phase() != GamePhase.FINISHED && !musicModalOpen) {
             boolean loading = DurakTableMusic.isLoadingCurrentTrack();
             boolean canSeek = DurakTableMusic.isTrackReady() && DurakTableMusic.canSeekCurrentTrack();
             if (canSeek && layout.bottomBackBtn.contains(mouseX, mouseY)) {

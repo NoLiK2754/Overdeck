@@ -67,11 +67,11 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     private int tickCounter = 0;
     private int botActionCooldown = 0;
 
-    // Synced custom YouTube music state for this table (transient runtime state)
+    // Synced table music state (built-in theme when URL is empty, or YouTube URL via WATERMeDIA)
     private int customMusicTrackId = 0;
     private int customMusicControlRev = 0;
     private String customMusicUrl = "";
-    private boolean customMusicPaused = false;
+    private boolean customMusicPaused = true;
     private long customMusicPositionMs = 0L;
     private long customMusicAnchorMs = 0L;
     private String customMusicSetBy = "";
@@ -349,9 +349,6 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private long getCurrentMusicPositionMs() {
-        if (customMusicUrl.isEmpty()) {
-            return 0L;
-        }
         if (customMusicPaused) {
             return Math.max(0L, customMusicPositionMs);
         }
@@ -370,7 +367,7 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void pauseCustomMusic() {
-        if (customMusicUrl.isEmpty() || customMusicPaused) {
+        if (customMusicPaused) {
             return;
         }
         customMusicPositionMs = getCurrentMusicPositionMs();
@@ -381,7 +378,7 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void onViewerClosed(ServerPlayer player) {
-        if (level == null || level.isClientSide || customMusicUrl.isEmpty()) {
+        if (level == null || level.isClientSide) {
             return;
         }
         boolean wasSeated = humanSeatAngles.containsKey(player.getUUID());
@@ -417,7 +414,7 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
         customMusicTrackId++;
         customMusicControlRev = 0;
         customMusicUrl = normalized;
-        customMusicPaused = false;
+        customMusicPaused = normalized.isEmpty();
         customMusicPositionMs = 0L;
         customMusicAnchorMs = normalized.isEmpty() ? 0L : System.currentTimeMillis();
         customMusicSetBy = normalized.isEmpty() ? "" : player.getGameProfile().getName();
@@ -425,7 +422,7 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void handleMusicControl(ServerPlayer player, DurakMusicControlPayload payload) {
-        if (level == null || level.isClientSide || customMusicUrl.isEmpty()) {
+        if (level == null || level.isClientSide) {
             return;
         }
         if (player.distanceToSqr(worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5) > 81.0) {

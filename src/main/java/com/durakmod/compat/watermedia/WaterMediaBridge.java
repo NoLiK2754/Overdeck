@@ -11,6 +11,7 @@ import org.watermedia.api.player.MediaPlayer;
 import org.watermedia.api.player.PlayerAPI;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Optional client-side bridge to WATERMeDIA 3.x Multimedia API.
@@ -19,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class WaterMediaBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger("durakmod");
+    private static final AtomicInteger LOAD_GEN = new AtomicInteger(0);
 
     @FunctionalInterface
     public interface StatusCallback {
@@ -27,6 +29,9 @@ public final class WaterMediaBridge {
 
     @Nullable
     private static volatile MediaPlayer activePlayer;
+    private static volatile boolean fetchingMrl = false;
+    private static volatile boolean desiredPaused = false;
+    private static volatile long desiredStartPositionMs = 0L;
     private static volatile float targetVolume = 0.45F;
     private static volatile String lastKnownTitle = "";
 
@@ -40,20 +45,88 @@ public final class WaterMediaBridge {
                                          StatusCallback callback,
                                          @Nullable Runnable onFatalFallback) {
         stop();
+        int gen = LOAD_GEN.incrementAndGet();
         targetVolume = Mth.clamp(initialVolume, 0.0F, 1.0F);
-        int volPercent = Math.round(targetVolume * 100.0F);
+        desiredPaused = startPaused;
+        desiredStartPositionMs = Math.max(0L, startPositionMs);
         lastKnownTitle = url;
+        fetchingMrl = true;
+        callback.onUpdate(YoutubeMusicPlayer.Status.LOADING, url, "");
 
         try {
             MRL mrl = PlayerAPI.mrl(url);
+            if (mrl == null) {
+                throw new IllegalStateException("WATERMeDIA returned null MRL");
+            }
+            MRL.Status mrlStatus = mrl.status();
+            if (mrlStatus == MRL.Status.EXPIRED || mrlStatus == MRL.Status.ERROR || mrlStatus == MRL.Status.FORGOTTEN) {
+                mrl = mrl.reload();
+                if (mrl == null) {
+                    throw new IllegalStateException("WATERMeDIA failed to reload MRL");
+                }
+            }
+            mrl.subscribe(resolved -> scheduleOnClient(
+                    () -> finishLoadAfterMrl(gen, url, resolved, callback, onFatalFallback)));
+        } catch (Throwable t) {
+            if (LOAD_GEN.get() != gen) {
+                return;
+            }
+            fetchingMrl = false;
+            LOGGER.warn("WATERMeDIA playback initialization error for '{}': {}", url, t.toString());
+            String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            callback.onUpdate(YoutubeMusicPlayer.Status.ERROR, "", msg);
+            if (onFatalFallback != null) {
+                onFatalFallback.run();
+            }
+        }
+    }
+
+    private static synchronized void finishLoadAfterMrl(int gen,
+                                                        String url,
+                                                        MRL resolved,
+                                                        StatusCallback callback,
+                                                        @Nullable Runnable onFatalFallback) {
+        if (LOAD_GEN.get() != gen) {
+            return;
+        }
+        fetchingMrl = false;
+
+        try {
+            if (resolved == null || !resolved.status().loaded() || resolved.sourceCount() <= 0 || resolved.source(0) == null) {
+                Throwable ex = resolved != null ? resolved.exception() : null;
+                String msg = (ex != null && ex.getMessage() != null)
+                        ? ex.getMessage()
+                        : (resolved != null ? "MRL status: " + resolved.status().name() : "MRL resolution failed");
+                LOGGER.warn("WATERMeDIA failed to resolve '{}': {}", url, msg);
+                callback.onUpdate(YoutubeMusicPlayer.Status.ERROR, "", msg);
+                if (onFatalFallback != null) {
+                    onFatalFallback.run();
+                }
+                return;
+            }
+
             MediaPlayer player = PlayerAPI.player(
-                    mrl,
+                    resolved,
                     PlayerAPI::headlessEngine,
                     () -> PlayerAPI.alEngine(false)
             );
+            if (player == null) {
+                String msg = "WATERMeDIA returned null MediaPlayer (status " + resolved.status().name() + ")";
+                LOGGER.warn("WATERMeDIA failed to create player for '{}': {}", url, msg);
+                callback.onUpdate(YoutubeMusicPlayer.Status.ERROR, "", msg);
+                if (onFatalFallback != null) {
+                    onFatalFallback.run();
+                }
+                return;
+            }
+
+            boolean startPausedNow = desiredPaused;
+            long startPosNow = desiredStartPositionMs;
+            int volPercent = Math.round(targetVolume * 100.0F);
+
             activePlayer = player;
             player.volume(volPercent);
-            player.mute(volPercent <= 0 || startPaused);
+            player.mute(volPercent <= 0 || startPausedNow);
 
             AtomicBoolean initialSyncDone = new AtomicBoolean(false);
             AtomicBoolean fallbackFired = new AtomicBoolean(false);
@@ -74,14 +147,16 @@ public final class WaterMediaBridge {
                                 if (activePlayer != mp) return;
                                 try {
                                     mp.repeat(true);
+                                    boolean pauseTarget = desiredPaused;
+                                    long seekTarget = desiredStartPositionMs;
                                     int v = Math.round(targetVolume * 100.0F);
                                     mp.volume(v);
-                                    mp.mute(v <= 0);
+                                    mp.mute(v <= 0 || pauseTarget);
                                     long duration = mp.duration();
-                                    if (startPositionMs > 1500L && mp.canSeek() && duration > 0L) {
-                                        mp.seek(startPositionMs % duration);
+                                    if (seekTarget > 1500L && mp.canSeek() && duration > 0L) {
+                                        mp.seek(seekTarget % duration);
                                     }
-                                    if (startPaused) {
+                                    if (pauseTarget) {
                                         mp.pause(true);
                                     }
                                 } catch (Throwable ignored) {
@@ -93,14 +168,23 @@ public final class WaterMediaBridge {
                         String title = readTitle(mp, url);
                         lastKnownTitle = title;
                         callback.onUpdate(YoutubeMusicPlayer.Status.PAUSED, title, "");
-                        if (initialSyncDone.compareAndSet(false, true) && startPositionMs > 1500L) {
+                        if (initialSyncDone.compareAndSet(false, true)) {
                             scheduleOnClient(() -> {
                                 if (activePlayer != mp) return;
                                 try {
                                     mp.repeat(true);
-                                    long duration = mp.duration();
-                                    if (mp.canSeek() && duration > 0L) {
-                                        mp.seek(startPositionMs % duration);
+                                    long seekTarget = desiredStartPositionMs;
+                                    if (seekTarget > 1500L) {
+                                        long duration = mp.duration();
+                                        if (mp.canSeek() && duration > 0L) {
+                                            mp.seek(seekTarget % duration);
+                                        }
+                                    }
+                                    if (!desiredPaused) {
+                                        int v = Math.round(targetVolume * 100.0F);
+                                        mp.volume(v);
+                                        mp.mute(v <= 0);
+                                        mp.pause(false);
                                     }
                                 } catch (Throwable ignored) {
                                 }
@@ -138,14 +222,20 @@ public final class WaterMediaBridge {
             });
 
             callback.onUpdate(YoutubeMusicPlayer.Status.LOADING, url, "");
-            boolean started = startPaused ? player.startPaused() : player.start();
+            boolean started = startPausedNow ? player.startPaused() : player.start();
             if (!started) {
                 throw new IllegalStateException("WATERMeDIA failed to start playback");
             }
             // repeat(true) requires armed == true (after start/startPaused)
             player.repeat(true);
+            if (startPosNow > 1500L && player.canSeek() && player.duration() > 0L) {
+                player.seek(startPosNow % player.duration());
+            }
         } catch (Throwable t) {
-            LOGGER.warn("WATERMeDIA playback initialization error for '{}': {}", url, t.toString());
+            if (LOAD_GEN.get() != gen) {
+                return;
+            }
+            LOGGER.warn("WATERMeDIA playback start error for '{}': {}", url, t.toString());
             stop();
             String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
             callback.onUpdate(YoutubeMusicPlayer.Status.ERROR, "", msg);
@@ -182,6 +272,10 @@ public final class WaterMediaBridge {
     }
 
     public static void applyControl(boolean paused, long targetPositionMs, boolean isSeek) {
+        desiredPaused = paused;
+        if (isSeek || targetPositionMs >= 0L) {
+            desiredStartPositionMs = Math.max(0L, targetPositionMs);
+        }
         MediaPlayer mp = activePlayer;
         if (mp == null) {
             return;
@@ -207,6 +301,7 @@ public final class WaterMediaBridge {
     }
 
     public static void pauseLocal() {
+        desiredPaused = true;
         MediaPlayer mp = activePlayer;
         if (mp == null) {
             return;
@@ -272,6 +367,9 @@ public final class WaterMediaBridge {
     }
 
     public static boolean isAlive() {
+        if (fetchingMrl) {
+            return true;
+        }
         MediaPlayer mp = activePlayer;
         if (mp == null) return false;
         try {
@@ -283,6 +381,8 @@ public final class WaterMediaBridge {
     }
 
     public static synchronized void stop() {
+        LOAD_GEN.incrementAndGet();
+        fetchingMrl = false;
         MediaPlayer mp = activePlayer;
         activePlayer = null;
         lastKnownTitle = "";

@@ -1,31 +1,25 @@
 package com.durakmod.client;
 
-import com.durakmod.registry.ModSounds;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 
 /**
- * Client-side manager for Durak table background music (default looping track or synced WATERMeDIA stream).
- * Preserves the loaded YouTube player across screen close/reopen so leaving the table pauses instead of resetting.
+ * Client-side manager for Durak table background music (seekable built-in OGG theme or synced WATERMeDIA stream).
+ * Starts silent/paused by default and preserves loaded tracks across screen close/reopen.
  */
 public final class DurakTableMusic {
     private static float musicVolume = 0.45F;
-    @Nullable
-    private static TableMusicInstance activeInstance;
 
     @Nullable
     private static BlockPos activeTablePos;
     private static int syncedTrackId = -1;
     private static int syncedControlRev = -1;
     private static String syncedUrl = "";
-    private static boolean syncedPaused = false;
+    private static boolean syncedPaused = true;
     private static long syncedPositionMs = 0L;
     private static long pendingSeekTargetMs = -1L;
     private static long pendingSeekUntilMs = 0L;
@@ -46,11 +40,22 @@ public final class DurakTableMusic {
         return syncedSetBy;
     }
 
+    public static boolean isBuiltInTrackActive() {
+        return syncedUrl.isEmpty();
+    }
+
     public static boolean isCustomTrackActive() {
         return !syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable();
     }
 
+    public static boolean hasMusicBarTrack() {
+        return isBuiltInTrackActive() || isCustomTrackActive();
+    }
+
     public static boolean isSyncedPaused() {
+        if (isBuiltInTrackActive()) {
+            return syncedPaused || LocalOggMusicPlayer.isPaused();
+        }
         return syncedPaused || YoutubeMusicPlayer.getStatus() == YoutubeMusicPlayer.Status.PAUSED;
     }
 
@@ -63,6 +68,9 @@ public final class DurakTableMusic {
     }
 
     public static boolean isLoadingCurrentTrack() {
+        if (isBuiltInTrackActive()) {
+            return false;
+        }
         if (!isCustomTrackActive()) {
             return false;
         }
@@ -77,6 +85,9 @@ public final class DurakTableMusic {
     }
 
     public static boolean isTrackReady() {
+        if (isBuiltInTrackActive()) {
+            return true;
+        }
         if (!isCustomTrackActive()) {
             return false;
         }
@@ -86,6 +97,18 @@ public final class DurakTableMusic {
     }
 
     public static long getDisplayTimeMs() {
+        if (isBuiltInTrackActive()) {
+            long duration = getDisplayDurationMs();
+            long realTime = LocalOggMusicPlayer.getTimeMs();
+            if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
+                if (Math.abs(realTime - pendingSeekTargetMs) < 1000L) {
+                    pendingSeekTargetMs = -1L;
+                } else {
+                    return duration > 0L ? Math.min(pendingSeekTargetMs, duration) : pendingSeekTargetMs;
+                }
+            }
+            return duration > 0L ? Math.max(0L, Math.min(realTime, duration)) : Math.max(0L, realTime);
+        }
         if (!isTrackReady()) {
             // Never tick playback progress while the video is still loading
             return 0L;
@@ -103,32 +126,27 @@ public final class DurakTableMusic {
     }
 
     public static long getDisplayDurationMs() {
+        if (isBuiltInTrackActive()) {
+            return LocalOggMusicPlayer.getDurationMs();
+        }
         return YoutubeMusicPlayer.getDurationMs();
     }
 
     public static boolean canSeekCurrentTrack() {
+        if (isBuiltInTrackActive()) {
+            return LocalOggMusicPlayer.getDurationMs() > 0L;
+        }
         return isTrackReady() && YoutubeMusicPlayer.canSeek() && YoutubeMusicPlayer.getDurationMs() > 0L;
     }
 
     public static boolean isLiveCurrentTrack() {
-        return YoutubeMusicPlayer.isPlayerAlive() && YoutubeMusicPlayer.isLive();
+        return !isBuiltInTrackActive() && YoutubeMusicPlayer.isPlayerAlive() && YoutubeMusicPlayer.isLive();
     }
 
     public static void setVolume(float volume) {
         musicVolume = Mth.clamp(volume, 0.0F, 1.0F);
         YoutubeMusicPlayer.setVolume(musicVolume);
-
-        Minecraft mc = Minecraft.getInstance();
-        if (musicVolume <= 0.001F) {
-            stopDefaultInstance();
-        } else if (mc.screen instanceof DurakTableScreen) {
-            if (syncedUrl.isEmpty() || YoutubeMusicPlayer.getStatus() == YoutubeMusicPlayer.Status.ERROR) {
-                ensureDefaultPlaying();
-            }
-            if (activeInstance != null) {
-                activeInstance.syncVolume(musicVolume);
-            }
-        }
+        LocalOggMusicPlayer.setVolume(musicVolume);
     }
 
     public static void ensurePlaying() {
@@ -139,15 +157,10 @@ public final class DurakTableMusic {
                 activeTablePos = pos;
             }
         }
-        if (isCustomTrackActive() && YoutubeMusicPlayer.getStatus() != YoutubeMusicPlayer.Status.ERROR) {
-            stopDefaultInstance();
-            YoutubeMusicPlayer.setVolume(musicVolume);
-            if (YoutubeMusicPlayer.isPlayerAlive()) {
-                YoutubeMusicPlayer.applyControl(syncedPaused, syncedPositionMs, false);
-            }
-            return;
-        }
-        ensureDefaultPlaying();
+        LocalOggMusicPlayer.preloadAsync();
+        LocalOggMusicPlayer.setVolume(musicVolume);
+        YoutubeMusicPlayer.setVolume(musicVolume);
+        // Never auto-start playback on screen open; await explicit Play or server sync packet.
     }
 
     public static void applySyncedTrack(BlockPos tablePos,
@@ -188,16 +201,20 @@ public final class DurakTableMusic {
 
         if (nextUrl.isEmpty()) {
             YoutubeMusicPlayer.stop();
-            ensureDefaultPlaying();
+            LocalOggMusicPlayer.setVolume(musicVolume);
+            if (isSeek) {
+                pendingSeekTargetMs = syncedPositionMs;
+                pendingSeekUntilMs = System.currentTimeMillis() + 450L;
+            }
+            LocalOggMusicPlayer.applyControl(paused, syncedPositionMs, isSeek || trackChanged);
             return;
         }
 
+        LocalOggMusicPlayer.stop();
         if (!YoutubeMusicPlayer.isBackendAvailable()) {
-            ensureDefaultPlaying();
             return;
         }
 
-        stopDefaultInstance();
         YoutubeMusicPlayer.setVolume(musicVolume);
 
         if (!trackChanged && YoutubeMusicPlayer.isPlayerAlive()) {
@@ -213,59 +230,30 @@ public final class DurakTableMusic {
 
         // Only reload when track changed, player is idle, or user issued an explicit control after an error
         if (trackChanged || revChanged || pauseChanged || YoutubeMusicPlayer.isIdle()) {
-            YoutubeMusicPlayer.load(trackId, nextUrl, paused, syncedPositionMs, musicVolume, () ->
-                    mc.execute(() -> {
-                        if (mc.screen instanceof DurakTableScreen && !syncedUrl.isEmpty()) {
-                            ensureDefaultPlaying();
-                        }
-                    }));
-        }
-    }
-
-    private static void ensureDefaultPlaying() {
-        if (musicVolume <= 0.001F) {
-            return;
-        }
-        Minecraft mc = Minecraft.getInstance();
-        if (activeInstance != null && !activeInstance.isStopped() && mc.getSoundManager().isActive(activeInstance)) {
-            activeInstance.syncVolume(musicVolume);
-            return;
-        }
-        stopDefaultInstance();
-        TableMusicInstance instance = new TableMusicInstance(musicVolume);
-        activeInstance = instance;
-        mc.getSoundManager().play(instance);
-    }
-
-    private static void stopDefaultInstance() {
-        Minecraft mc = Minecraft.getInstance();
-        if (activeInstance != null) {
-            activeInstance.requestStop();
-            mc.getSoundManager().stop(activeInstance);
-            activeInstance = null;
+            YoutubeMusicPlayer.load(trackId, nextUrl, paused, syncedPositionMs, musicVolume, null);
         }
     }
 
     /**
-     * Called when closing DurakTableScreen: pauses playback locally WITHOUT releasing the player
-     * or clearing the current track progress so reopening resumes instantaneously.
+     * Called when closing DurakTableScreen: pauses playback locally WITHOUT releasing players
+     * or clearing track progress so reopening resumes cleanly where left off.
      */
     public static void onScreenClosed() {
-        stopDefaultInstance();
+        LocalOggMusicPlayer.pauseLocally();
         YoutubeMusicPlayer.pauseLocally();
     }
 
     /**
-     * Called on server/world disconnect to release native WATERMeDIA resources cleanly.
+     * Called on server/world disconnect to release native audio resources cleanly.
      */
     public static void releaseAll() {
-        stopDefaultInstance();
+        LocalOggMusicPlayer.release();
         YoutubeMusicPlayer.stop();
         activeTablePos = null;
         syncedTrackId = -1;
         syncedControlRev = -1;
         syncedUrl = "";
-        syncedPaused = false;
+        syncedPaused = true;
         syncedPositionMs = 0L;
         pendingSeekTargetMs = -1L;
         pendingSeekUntilMs = 0L;
@@ -274,43 +262,5 @@ public final class DurakTableMusic {
 
     public static void stop() {
         onScreenClosed();
-    }
-
-    private static final class TableMusicInstance extends AbstractTickableSoundInstance {
-        TableMusicInstance(float initialVolume) {
-            super(ModSounds.VILLAGE_THEME.get(), SoundSource.RECORDS, SoundInstance.createUnseededRandom());
-            this.looping = true;
-            this.delay = 0;
-            this.volume = Math.max(0.001F, initialVolume);
-            this.pitch = 1.0F;
-            this.relative = true;
-            this.attenuation = Attenuation.NONE;
-        }
-
-        void syncVolume(float vol) {
-            this.volume = Math.max(0.001F, vol);
-        }
-
-        void requestStop() {
-            this.stop();
-        }
-
-        @Override
-        public boolean canStartSilent() {
-            return true;
-        }
-
-        @Override
-        public void tick() {
-            Minecraft mc = Minecraft.getInstance();
-            if (!(mc.screen instanceof DurakTableScreen) || musicVolume <= 0.001F) {
-                this.stop();
-                if (activeInstance == this) {
-                    activeInstance = null;
-                }
-                return;
-            }
-            this.volume = Math.max(0.001F, musicVolume);
-        }
     }
 }

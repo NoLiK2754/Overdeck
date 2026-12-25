@@ -491,19 +491,24 @@ final class TableHudRenderer {
 
         String statusLine;
         int statusColor;
-        if (!YoutubeMusicPlayer.isBackendAvailable()) {
-            statusLine = Component.translatable("gui.durakmod.music.need_watermedia").getString();
-            statusColor = 0xFFFFC266;
-        } else if (invalidUrlWarning) {
+        String syncedUrl = DurakTableMusic.getSyncedUrl();
+        if (invalidUrlWarning) {
             statusLine = Component.translatable("gui.durakmod.music.invalid_url").getString();
             statusColor = 0xFFFF7A7A;
-        } else {
-            String syncedUrl = DurakTableMusic.getSyncedUrl();
-            YoutubeMusicPlayer.Status ytStatus = DurakTableMusic.getYoutubeStatus();
-            if (syncedUrl.isEmpty()) {
+        } else if (syncedUrl.isEmpty()) {
+            if (DurakTableMusic.isSyncedPaused()) {
+                statusLine = Component.translatable("gui.durakmod.music.default_paused").getString();
+                statusColor = 0xFFFFE082;
+            } else {
                 statusLine = Component.translatable("gui.durakmod.music.now_default").getString();
-                statusColor = 0xFFBFDDC6;
-            } else if (ytStatus == YoutubeMusicPlayer.Status.LOADING) {
+                statusColor = 0xFF8CFFAE;
+            }
+        } else if (!YoutubeMusicPlayer.isBackendAvailable()) {
+            statusLine = Component.translatable("gui.durakmod.music.need_watermedia").getString();
+            statusColor = 0xFFFFC266;
+        } else {
+            YoutubeMusicPlayer.Status ytStatus = DurakTableMusic.getYoutubeStatus();
+            if (ytStatus == YoutubeMusicPlayer.Status.LOADING) {
                 statusLine = Component.translatable("gui.durakmod.music.now_loading").getString();
                 statusColor = 0xFFFFE082;
             } else if (DurakTableMusic.isSyncedPaused()) {
@@ -530,12 +535,15 @@ final class TableHudRenderer {
         graphics.drawCenteredString(font, clipped, layout.centerX, py + 23, statusColor);
 
         String setBy = DurakTableMusic.getSyncedSetBy();
-        if (!invalidUrlWarning && !DurakTableMusic.getSyncedUrl().isEmpty() && !setBy.isEmpty()) {
+        if (!invalidUrlWarning && syncedUrl.isEmpty() && !YoutubeMusicPlayer.isBackendAvailable()) {
+            Component hintLine = Component.translatable("gui.durakmod.music.need_watermedia");
+            graphics.drawCenteredString(font, hintLine, layout.centerX, py + 34, 0xFFFFC266);
+        } else if (!invalidUrlWarning && !syncedUrl.isEmpty() && !setBy.isEmpty()) {
             Component byLine = Component.translatable("gui.durakmod.music.set_by", setBy);
             graphics.drawCenteredString(font, byLine, layout.centerX, py + 34, 0xFF9EBBA6);
         }
 
-        if (DurakTableMusic.isCustomTrackActive()) {
+        if (DurakTableMusic.hasMusicBarTrack()) {
             drawProgressTrack(
                     graphics, font,
                     layout.modalBarX, layout.modalBarY, layout.modalBarW, layout.modalBarH,
