@@ -1,7 +1,7 @@
 # DurakMod (Durak Card Game)
 
-Classic Russian card game **Durak** (Podkidnoy and Perevodnoy) for **Minecraft 1.21.1 NeoForge**.
-
+Classic Russian card game **Durak** for **Minecraft 1.21.1 NeoForge**.
+Ух как же я тут навайбкодил
 ## Download
 Download the latest JAR from [GitHub Releases](https://github.com/NoLiK2754/DurakMod/releases/latest) and place it in your `.minecraft/mods/` folder (Minecraft `1.21.1` + NeoForge `21.1+`).
 
