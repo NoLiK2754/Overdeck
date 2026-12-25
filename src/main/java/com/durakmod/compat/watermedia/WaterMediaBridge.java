@@ -108,7 +108,14 @@ public final class WaterMediaBridge {
             MediaPlayer player = PlayerAPI.player(
                     resolved,
                     PlayerAPI::headlessEngine,
-                    () -> PlayerAPI.alEngine(false)
+                    () -> {
+                        try {
+                            return PlayerAPI.jsEngine();
+                        } catch (Throwable t) {
+                            LOGGER.warn("WATERMeDIA JSEngine unavailable, falling back to ALEngine: {}", t.toString());
+                            return PlayerAPI.alEngine(false);
+                        }
+                    }
             );
             if (player == null) {
                 String msg = "WATERMeDIA returned null MediaPlayer (status " + resolved.status().name() + ")";
@@ -159,6 +166,8 @@ public final class WaterMediaBridge {
                                     if (pauseTarget) {
                                         mp.pause(true);
                                     }
+                                    LOGGER.info("WATERMeDIA started '{}' (title='{}', duration={}ms, audio={}, volume={}, mute={}, audioTracks={})",
+                                            url, title, duration, mp.audio(), mp.volume(), mp.mute(), mp.audioTracks().size());
                                 } catch (Throwable ignored) {
                                 }
                             });
@@ -281,14 +290,14 @@ public final class WaterMediaBridge {
             return;
         }
         try {
+            int volPercent = Math.round(targetVolume * 100.0F);
+            mp.volume(volPercent);
+            mp.mute(volPercent <= 0 || paused);
             if (isSeek) {
                 // Seek directly without redundantly toggling pause state
                 seek(targetPositionMs);
                 return;
             }
-            int volPercent = Math.round(targetVolume * 100.0F);
-            mp.volume(volPercent);
-            mp.mute(volPercent <= 0 || paused);
             if (mp.paused() != paused) {
                 mp.pause(paused);
             }
@@ -320,7 +329,7 @@ public final class WaterMediaBridge {
             try {
                 int volPercent = Math.round(targetVolume * 100.0F);
                 mp.volume(volPercent);
-                mp.mute(volPercent <= 0 || mp.paused());
+                mp.mute(volPercent <= 0 || desiredPaused);
             } catch (Throwable ignored) {
             }
         }

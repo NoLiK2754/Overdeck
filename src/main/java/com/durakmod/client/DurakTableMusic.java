@@ -20,6 +20,7 @@ public final class DurakTableMusic {
     private static int syncedControlRev = -1;
     private static String syncedUrl = "";
     private static boolean syncedPaused = true;
+    private static boolean locallyPaused = false;
     private static long syncedPositionMs = 0L;
     private static long pendingSeekTargetMs = -1L;
     private static long pendingSeekUntilMs = 0L;
@@ -186,6 +187,9 @@ public final class DurakTableMusic {
         boolean pauseChanged = paused != syncedPaused;
         boolean isSeek = !trackChanged && revChanged && !pauseChanged;
 
+        boolean wasLocallyPaused = locallyPaused;
+        locallyPaused = false;
+
         activeTablePos = tablePos;
         syncedTrackId = trackId;
         syncedControlRev = controlRev;
@@ -222,7 +226,7 @@ public final class DurakTableMusic {
                 pendingSeekTargetMs = syncedPositionMs;
                 pendingSeekUntilMs = System.currentTimeMillis() + 700L;
                 YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, true);
-            } else if (pauseChanged || revChanged) {
+            } else if (pauseChanged || revChanged || wasLocallyPaused) {
                 YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, false);
             }
             return;
@@ -239,6 +243,7 @@ public final class DurakTableMusic {
      * or clearing track progress so reopening resumes cleanly where left off.
      */
     public static void onScreenClosed() {
+        locallyPaused = true;
         LocalOggMusicPlayer.pauseLocally();
         YoutubeMusicPlayer.pauseLocally();
     }
@@ -254,6 +259,7 @@ public final class DurakTableMusic {
         syncedControlRev = -1;
         syncedUrl = "";
         syncedPaused = true;
+        locallyPaused = false;
         syncedPositionMs = 0L;
         pendingSeekTargetMs = -1L;
         pendingSeekUntilMs = 0L;
