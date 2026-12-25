@@ -41,6 +41,7 @@
   "gui.durakmod.music.now_playing": "♪ %s",
   "gui.durakmod.music.now_error": "Не удалось загрузить видео",
   "gui.durakmod.music.invalid_url": "Нужна корректная ссылка на YouTube",
+  "gui.durakmod.music.need_watermedia": "Для YouTube установите мод WATERMeDIA",
   "gui.durakmod.music.set_by": "Включил: %s",
 
   "gui.durakmod.lobby.title": "Лобби стола",

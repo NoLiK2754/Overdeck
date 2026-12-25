@@ -11,8 +11,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 - **Minecraft:** `1.21.1`
 - **NeoForge:** `21.1.268` (`[21.1,)`)
 - **Java:** `21`
-- **Mod Version:** `1.9.0`
-- **Optional Integration:** JEI (`compileOnly` `mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484`)
+- **Mod Version:** `1.10.0`
+- **Optional Integration:** JEI (`compileOnly` `mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484`), WATERMeDIA (`compileOnly` `3.0+`, for synced YouTube table music)
 
 ## Development Commands (Windows PowerShell)
 ```powershell

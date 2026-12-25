@@ -41,6 +41,7 @@
   "gui.durakmod.music.now_playing": "♪ %s",
   "gui.durakmod.music.now_error": "Failed to load video",
   "gui.durakmod.music.invalid_url": "Enter a valid YouTube link",
+  "gui.durakmod.music.need_watermedia": "Install WATERMeDIA mod for YouTube music",
   "gui.durakmod.music.set_by": "Set by: %s",
 
   "gui.durakmod.lobby.title": "Table Lobby",

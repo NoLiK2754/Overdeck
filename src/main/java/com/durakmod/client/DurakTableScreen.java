@@ -52,7 +52,7 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
     @Override
     protected void init() {
         super.init();
-        this.view.init(this.width, this.height, this.font, this::addRenderableWidget);
+        this.view.init(this.width, this.height, this.font, this::addRenderableWidget, this::addWidget);
         this.imageWidth = this.width;
         this.imageHeight = this.height;
         this.leftPos = 0;
@@ -93,6 +93,9 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.view.mouseClickedModal(menu.getLatestSnapshot(), mouseX, mouseY, button, this::setFocused)) {
+            return true;
+        }
         for (GuiEventListener child : this.children()) {
             if (child.mouseClicked(mouseX, mouseY, button)) {
                 this.setFocused(child);
@@ -133,6 +136,7 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+        this.view.renderTopOverlays(graphics, this.font, menu.getLatestSnapshot(), mouseX, mouseY, partialTick);
         this.view.renderTooltips(graphics, this.font, menu.getLatestSnapshot(), mouseX, mouseY);
     }
 

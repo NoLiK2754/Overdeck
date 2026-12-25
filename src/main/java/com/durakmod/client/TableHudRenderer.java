@@ -343,7 +343,10 @@ final class TableHudRenderer {
 
         String statusLine;
         int statusColor;
-        if (invalidUrlWarning) {
+        if (!YoutubeMusicPlayer.isBackendAvailable()) {
+            statusLine = Component.translatable("gui.durakmod.music.need_watermedia").getString();
+            statusColor = 0xFFFFC266;
+        } else if (invalidUrlWarning) {
             statusLine = Component.translatable("gui.durakmod.music.invalid_url").getString();
             statusColor = 0xFFFF7A7A;
         } else {

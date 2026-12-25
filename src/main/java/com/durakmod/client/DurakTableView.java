@@ -12,6 +12,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -106,11 +107,13 @@ public final class DurakTableView {
         return layout.radiusY * 2;
     }
 
-    public void init(int screenWidth, int screenHeight, Font font, Consumer<AbstractWidget> widgetAdder) {
+    public void init(int screenWidth, int screenHeight, Font font,
+                     Consumer<AbstractWidget> baseWidgetAdder,
+                     Consumer<AbstractWidget> overlayWidgetAdder) {
         layout.recompute(screenWidth, screenHeight);
 
         this.volumeSlider = new DurakVolumeSlider(layout.sliderX, layout.sliderY, layout.sliderW, layout.sliderH);
-        widgetAdder.accept(this.volumeSlider);
+        baseWidgetAdder.accept(this.volumeSlider);
 
         this.emoteButton = new DurakTableButton(
                 layout.emoteBtnX, layout.emoteBtnY, layout.emoteBtnW, layout.emoteBtnH,
@@ -120,14 +123,14 @@ public final class DurakTableView {
                     emoteController.togglePicker();
                 },
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.emoteButton);
+        baseWidgetAdder.accept(this.emoteButton);
 
         this.musicButton = new DurakTableButton(
                 layout.musicBtnX, layout.musicBtnY, layout.musicBtnW, layout.musicBtnH,
                 Component.translatable("gui.durakmod.button.music"),
                 b -> toggleMusicModal(),
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.musicButton);
+        baseWidgetAdder.accept(this.musicButton);
 
         int mpx = layout.musicModalX;
         int mpy = layout.musicModalY;
@@ -136,14 +139,14 @@ public final class DurakTableView {
         this.musicUrlBox.setMaxLength(256);
         this.musicUrlBox.setHint(Component.translatable("gui.durakmod.music.placeholder"));
         this.musicUrlBox.setVisible(false);
-        widgetAdder.accept(this.musicUrlBox);
+        overlayWidgetAdder.accept(this.musicUrlBox);
 
         this.musicApplyButton = new DurakTableButton(
                 mpx + 14, mpy + 78, 86, 20,
                 Component.translatable("gui.durakmod.music.play"),
                 b -> submitMusicUrl(),
                 DurakTableButton.Style.EMERALD);
-        widgetAdder.accept(this.musicApplyButton);
+        overlayWidgetAdder.accept(this.musicApplyButton);
 
         this.musicResetButton = new DurakTableButton(
                 mpx + 106, mpy + 78, 84, 20,
@@ -156,14 +159,14 @@ public final class DurakTableView {
                     musicUrlBox.setFocused(false);
                 },
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.musicResetButton);
+        overlayWidgetAdder.accept(this.musicResetButton);
 
         this.musicCloseButton = new DurakTableButton(
                 mpx + 196, mpy + 78, 66, 20,
                 Component.translatable("gui.durakmod.music.close"),
                 b -> closeMusicModal(),
                 DurakTableButton.Style.CRIMSON);
-        widgetAdder.accept(this.musicCloseButton);
+        overlayWidgetAdder.accept(this.musicCloseButton);
 
         // Lobby buttons
         this.removeBotButton = new DurakTableButton(
@@ -171,28 +174,28 @@ public final class DurakTableView {
                 Component.translatable("gui.durakmod.button.remove_bot"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.REMOVE_BOT),
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.removeBotButton);
+        baseWidgetAdder.accept(this.removeBotButton);
 
         this.addBotButton = new DurakTableButton(
                 layout.centerX + 2, layout.panelTop + 98, 86, 18,
                 Component.translatable("gui.durakmod.button.add_bot"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.ADD_BOT),
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.addBotButton);
+        baseWidgetAdder.accept(this.addBotButton);
 
         this.modeButton = new DurakTableButton(
                 layout.centerX - 88, layout.panelTop + 120, 176, 18,
                 Component.translatable("gui.durakmod.button.mode_podkidnoy"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.TOGGLE_MODE),
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.modeButton);
+        baseWidgetAdder.accept(this.modeButton);
 
         this.startButton = new DurakTableButton(
                 layout.centerX - 70, layout.panelTop + 142, 140, 20,
                 Component.translatable("gui.durakmod.button.start_game"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.START_GAME),
                 DurakTableButton.Style.EMERALD);
-        widgetAdder.accept(this.startButton);
+        baseWidgetAdder.accept(this.startButton);
 
         // Stylized in-match action buttons directly underneath the discard pile
         this.bitoPassButton = new DurakTableButton(
@@ -200,14 +203,14 @@ public final class DurakTableView {
                 Component.translatable("gui.durakmod.button.bito"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.PASS_OR_BITO),
                 DurakTableButton.Style.EMERALD);
-        widgetAdder.accept(this.bitoPassButton);
+        baseWidgetAdder.accept(this.bitoPassButton);
 
         this.takeButton = new DurakTableButton(
                 layout.actionBtnX, layout.buttonsStartY + layout.actionGap, layout.actionBtnW, layout.actionBtnH,
                 Component.translatable("gui.durakmod.button.take"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.TAKE),
                 DurakTableButton.Style.CRIMSON);
-        widgetAdder.accept(this.takeButton);
+        baseWidgetAdder.accept(this.takeButton);
 
         this.transferButton = new DurakTableButton(
                 layout.actionBtnX, layout.buttonsStartY + layout.actionGap * 2, layout.actionBtnW, layout.actionBtnH,
@@ -219,7 +222,7 @@ public final class DurakTableView {
                     }
                 },
                 DurakTableButton.Style.ROYAL_BLUE);
-        widgetAdder.accept(this.transferButton);
+        baseWidgetAdder.accept(this.transferButton);
 
         // Compact bottom finished bar so final bout cards remain fully visible in the center
         this.continueButton = new DurakTableButton(
@@ -227,36 +230,36 @@ public final class DurakTableView {
                 Component.translatable("gui.durakmod.button.continue"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.CONTINUE_SESSION),
                 DurakTableButton.Style.EMERALD);
-        widgetAdder.accept(this.continueButton);
+        baseWidgetAdder.accept(this.continueButton);
 
         this.newGameButton = new DurakTableButton(
                 layout.centerX - 43, layout.finY, 86, 19,
                 Component.translatable("gui.durakmod.button.new_game"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.NEW_GAME),
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.newGameButton);
+        baseWidgetAdder.accept(this.newGameButton);
 
         this.returnLobbyButton = new DurakTableButton(
                 layout.centerX + 48, layout.finY, 86, 19,
                 Component.translatable("gui.durakmod.button.to_lobby"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.RETURN_TO_LOBBY),
                 DurakTableButton.Style.WOOD_GOLD);
-        widgetAdder.accept(this.returnLobbyButton);
+        baseWidgetAdder.accept(this.returnLobbyButton);
 
-        // Pause / bot substitution modal buttons
+        // Pause / bot substitution modal buttons (rendered on top overlay layer)
         this.voteReplaceBotButton = new DurakTableButton(
                 layout.centerX - 108, layout.centerY + 18, 106, 20,
                 Component.translatable("gui.durakmod.button.replace_with_bot"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.VOTE_REPLACE_BOT),
                 DurakTableButton.Style.EMERALD);
-        widgetAdder.accept(this.voteReplaceBotButton);
+        overlayWidgetAdder.accept(this.voteReplaceBotButton);
 
         this.abortPausedButton = new DurakTableButton(
                 layout.centerX + 4, layout.centerY + 18, 104, 20,
                 Component.translatable("gui.durakmod.button.abort_match"),
                 b -> dispatcher.onSimpleAction(DurakActionPayload.ActionType.ABORT_PAUSED),
                 DurakTableButton.Style.CRIMSON);
-        widgetAdder.accept(this.abortPausedButton);
+        overlayWidgetAdder.accept(this.abortPausedButton);
     }
 
     public void onBluffCaught(int slotIndex, UUID blufferUuid) {
@@ -361,10 +364,11 @@ public final class DurakTableView {
         musicButton.visible = showMusic;
         musicButton.active = showMusic;
 
+        boolean ytAvailable = YoutubeMusicPlayer.isBackendAvailable();
         musicUrlBox.setVisible(musicModalOpen);
-        musicUrlBox.active = musicModalOpen;
+        musicUrlBox.active = musicModalOpen && ytAvailable;
         musicApplyButton.visible = musicModalOpen;
-        musicApplyButton.active = musicModalOpen;
+        musicApplyButton.active = musicModalOpen && ytAvailable;
         musicResetButton.visible = musicModalOpen;
         musicResetButton.active = musicModalOpen;
         musicCloseButton.visible = musicModalOpen;
@@ -508,34 +512,124 @@ public final class DurakTableView {
             TableHudRenderer.drawViewerSessionPlaque(graphics, font, layout, snap, playerTooltipZones);
             animController.renderActiveFlights(graphics, now);
             emoteController.renderActiveEmotes(graphics, snap, layout, lastSeatPos, now);
-            if (snap.phase() == GamePhase.PAUSED) {
-                // Flush batched deck/hand/badge text before drawing the top-layer waiting modal
-                graphics.flush();
-                TableHudRenderer.drawPausedOverlay(graphics, font, layout, snap);
-                graphics.flush();
-            } else if (snap.phase() == GamePhase.FINISHED) {
+            if (snap.phase() == GamePhase.FINISHED) {
                 graphics.flush();
                 TableHudRenderer.drawFinishedOverlay(graphics, font, layout, snap);
                 graphics.flush();
             }
-            if (emoteController.isPickerOpen()) {
-                graphics.flush();
-                emoteController.drawPicker(graphics, layout, mouseX, mouseY);
-                graphics.flush();
-            }
-        }
-        if (musicModalOpen) {
-            graphics.flush();
-            TableHudRenderer.drawMusicModal(graphics, font, layout, musicInvalidWarning);
-            graphics.flush();
         }
     }
 
-    public void renderTooltips(GuiGraphics graphics, Font font, @Nullable ClientGameSnapshot snap, int mouseX, int mouseY) {
+    /**
+     * Renders all floating popups and modals strictly AFTER base widgets so nothing can overlap them.
+     * Z-order (bottom -> top): Emote picker (220) < Pause modal (320) < Music modal (450).
+     */
+    public void renderTopOverlays(GuiGraphics graphics,
+                                  Font font,
+                                  @Nullable ClientGameSnapshot snap,
+                                  int mouseX,
+                                  int mouseY,
+                                  float partialTick) {
+        graphics.flush();
+
+        // Layer 1: Emote picker popup
+        if (emoteController.isPickerOpen() && !musicModalOpen && snap != null && snap.phase() != GamePhase.LOBBY) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 220.0F);
+            emoteController.drawPicker(graphics, layout, mouseX, mouseY);
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+
+        // Layer 2: Pause / bot substitution modal + its buttons
+        if (snap != null && snap.phase() == GamePhase.PAUSED && !musicModalOpen) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 320.0F);
+            TableHudRenderer.drawPausedOverlay(graphics, font, layout, snap);
+            graphics.flush();
+            if (voteReplaceBotButton != null && voteReplaceBotButton.visible) {
+                voteReplaceBotButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            if (abortPausedButton != null && abortPausedButton.visible) {
+                abortPausedButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+
+        // Layer 3 (absolute highest): YouTube music selection modal + its controls
         if (musicModalOpen) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 450.0F);
+            TableHudRenderer.drawMusicModal(graphics, font, layout, musicInvalidWarning);
+            graphics.flush();
+            if (musicUrlBox != null && musicUrlBox.visible) {
+                musicUrlBox.render(graphics, mouseX, mouseY, partialTick);
+            }
+            if (musicApplyButton != null && musicApplyButton.visible) {
+                musicApplyButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            if (musicResetButton != null && musicResetButton.visible) {
+                musicResetButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            if (musicCloseButton != null && musicCloseButton.visible) {
+                musicCloseButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+    }
+
+    public boolean mouseClickedModal(@Nullable ClientGameSnapshot snap,
+                                     double mouseX,
+                                     double mouseY,
+                                     int button,
+                                     Consumer<GuiEventListener> focusSetter) {
+        if (musicModalOpen) {
+            if (musicUrlBox != null && musicUrlBox.visible && musicUrlBox.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(musicUrlBox);
+                return true;
+            }
+            if (musicApplyButton != null && musicApplyButton.visible && musicApplyButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(musicApplyButton);
+                return true;
+            }
+            if (musicResetButton != null && musicResetButton.visible && musicResetButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(musicResetButton);
+                return true;
+            }
+            if (musicCloseButton != null && musicCloseButton.visible && musicCloseButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(musicCloseButton);
+                return true;
+            }
+            boolean inside = mouseX >= layout.musicModalX && mouseX < layout.musicModalX + TableLayout.MUSIC_MODAL_W
+                    && mouseY >= layout.musicModalY && mouseY < layout.musicModalY + TableLayout.MUSIC_MODAL_H;
+            if (!inside && button == 0) {
+                closeMusicModal();
+            }
+            return true;
+        }
+
+        if (snap != null && snap.phase() == GamePhase.PAUSED) {
+            if (voteReplaceBotButton != null && voteReplaceBotButton.visible
+                    && voteReplaceBotButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(voteReplaceBotButton);
+                return true;
+            }
+            if (abortPausedButton != null && abortPausedButton.visible
+                    && abortPausedButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(abortPausedButton);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void renderTooltips(GuiGraphics graphics, Font font, @Nullable ClientGameSnapshot snap, int mouseX, int mouseY) {
+        if (musicModalOpen || emoteController.isPickerOpen() || (snap != null && snap.phase() == GamePhase.PAUSED)) {
             return;
         }
-        TableHudRenderer.renderTooltips(graphics, font, snap, playerTooltipZones, emoteController.isPickerOpen(), mouseX, mouseY);
+        TableHudRenderer.renderTooltips(graphics, font, snap, playerTooltipZones, false, mouseX, mouseY);
     }
 
     public boolean mouseClicked(@Nullable ClientGameSnapshot snap, double mouseX, double mouseY, int button) {

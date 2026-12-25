@@ -72,7 +72,9 @@ public final class DurakTableMusic {
         if (mc.screen instanceof DurakTableScreen screen) {
             activeTablePos = screen.getMenu().getTablePos();
         }
-        if (!syncedUrl.isEmpty() && YoutubeMusicPlayer.getStatus() != YoutubeMusicPlayer.Status.ERROR) {
+        if (!syncedUrl.isEmpty()
+                && YoutubeMusicPlayer.isBackendAvailable()
+                && YoutubeMusicPlayer.getStatus() != YoutubeMusicPlayer.Status.ERROR) {
             stopDefaultInstance();
             YoutubeMusicPlayer.setVolume(musicVolume);
             if (YoutubeMusicPlayer.isIdle()) {
@@ -109,6 +111,11 @@ public final class DurakTableMusic {
 
         if (nextUrl.isEmpty()) {
             YoutubeMusicPlayer.stop();
+            ensureDefaultPlaying();
+            return;
+        }
+
+        if (!YoutubeMusicPlayer.isBackendAvailable()) {
             ensureDefaultPlaying();
             return;
         }
