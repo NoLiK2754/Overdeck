@@ -61,4 +61,5 @@
 - Repository: `https://github.com/NoLiK2754/DurakMod` (public, default branch `main`, remote `origin`).
 - GitHub CLI: invoke via `& "C:\Users\V\.gemini\config\plugins\github\skills\github\scripts\gh.cmd"` (connected account `NoLiK2754`). Never run `gh auth setup-git` and never chain `gh` and `git` in one command.
 - Repo management: ongoing Git/GitHub maintenance is delegated to the agent — after verified changes (`test` / `compileJava`), commit with a clear message and push to `origin main`.
+- Release & changelog policy: maintain `CHANGELOG.md` for every release version — whenever bumping `mod_version` in `gradle.properties`, add a new version section at the top of `CHANGELOG.md`, keep `README.md` version in sync, preserve previous `.jar` artifacts in `build/libs/` (never run `gradlew clean`), and use the `CHANGELOG.md` entry as the release notes when publishing a GitHub Release.
 - Windows note: if `git` is not yet in `PATH`, use `C:\Program Files\Git\cmd\git.exe`.
