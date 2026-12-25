@@ -1,7 +1,7 @@
 # DurakMod — Project Rules
 
 ## Project & Stack
-- Mod: `durakmod` ("Durak Card Game", `com.durakmod`, MIT, `1.6.0`)
+- Mod: `durakmod` ("Durak Card Game", `com.durakmod`, MIT; version in `gradle.properties`, currently `1.7.0`)
 - Minecraft: `1.21.1` | NeoForge: `21.1.268` | ModDevGradle: `net.neoforged.moddev` `2.0.151`
 - Java: `21` (UTF-8, `-Xlint:deprecation`)
 - Optional compat: JEI `19.76.1.484` (`compileOnly`)
