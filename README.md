@@ -2,11 +2,14 @@
 
 Classic Russian card game **Durak** (Podkidnoy and Perevodnoy) for **Minecraft 1.21.1 NeoForge**.
 
+## Download
+Download the latest JAR from [GitHub Releases](https://github.com/NoLiK2754/DurakMod/releases/latest) and place it in your `.minecraft/mods/` folder (Minecraft `1.21.1` + NeoForge `21.1+`).
+
 ## Requirements & Stack
 - **Minecraft:** `1.21.1`
 - **NeoForge:** `21.1.268` (`[21.1,)`)
 - **Java:** `21`
-- **Mod Version:** `1.6.0`
+- **Mod Version:** `1.7.0`
 - **Optional Integration:** JEI (`compileOnly` `mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484`)
 
 ## Development Commands (Windows PowerShell)
