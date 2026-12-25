@@ -49,6 +49,12 @@ public final class ModNetworking {
                 DurakMusicSyncPayload.STREAM_CODEC,
                 ModNetworking::handleMusicSyncOnClient
         );
+
+        registrar.playToServer(
+                DurakMusicControlPayload.TYPE,
+                DurakMusicControlPayload.STREAM_CODEC,
+                ModNetworking::handleMusicControlOnServer
+        );
     }
 
     private static void handleActionOnServer(DurakActionPayload payload, IPayloadContext context) {
@@ -85,5 +91,15 @@ public final class ModNetworking {
 
     private static void handleMusicSyncOnClient(DurakMusicSyncPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ClientPacketHandler.handleMusicSync(payload));
+    }
+
+    private static void handleMusicControlOnServer(DurakMusicControlPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer serverPlayer) {
+                if (serverPlayer.level().getBlockEntity(payload.tablePos()) instanceof DurakTableBlockEntity tableBe) {
+                    tableBe.handleMusicControl(serverPlayer, payload);
+                }
+            }
+        });
     }
 }

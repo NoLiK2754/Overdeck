@@ -30,8 +30,8 @@ final class TableLayout {
     static final int COL_DRAW_BG = 0xCC124A28;
 
     static final int LOBBY_PANEL_H = 166;
-    static final int MUSIC_MODAL_W = 276;
-    static final int MUSIC_MODAL_H = 112;
+    static final int MUSIC_MODAL_W = 284;
+    static final int MUSIC_MODAL_H = 152;
 
     record PlayerTooltipZone(int x, int y, int w, int h, ClientGameSnapshot.PlayerPublicInfo info) {
         boolean contains(double mx, double my) {
@@ -85,6 +85,25 @@ final class TableLayout {
     int musicModalX;
     int musicModalY;
 
+    // Modal progress track rect
+    int modalBarX;
+    int modalBarY;
+    int modalBarW;
+    int modalBarH = 8;
+
+    // Bottom mini-player bar under player hand cards (between Emotes and Music buttons)
+    int bottomMusicX;
+    int bottomMusicY;
+    int bottomMusicW;
+    int bottomMusicH = 20;
+    RectHitBox bottomBackBtn;
+    RectHitBox bottomPlayBtn;
+    RectHitBox bottomFwdBtn;
+    int bottomBarX;
+    int bottomBarY;
+    int bottomBarW;
+    int bottomBarH = 6;
+
     int deckCenterX;
     int deckCenterY;
     int discardCenterX;
@@ -104,15 +123,15 @@ final class TableLayout {
         this.screenH = screenHeight;
         this.centerX = screenWidth / 2;
 
-        // Reserve a clean top HUD strip for the centered game info bar
+        // Reserve a clean top HUD strip for the centered game info bar and bottom strip for the mini-player bar
         int topStripH = 22;
-        int bottomMargin = 6;
-        int availH = screenHeight - topStripH - bottomMargin;
+        int bottomStripH = 28;
+        int availH = screenHeight - topStripH - bottomStripH;
         this.centerY = topStripH + availH / 2;
 
         // True 1:1 circular table (no squishing!)
         int maxR = Math.min(availH / 2, (screenWidth - 130) / 2);
-        int r = Mth.clamp(maxR, 96, 184);
+        int r = Mth.clamp(maxR, 94, 184);
         this.radiusX = r;
         this.radiusY = r;
         this.compactLayout = r < 142;
@@ -141,6 +160,23 @@ final class TableLayout {
         this.musicBtnY = Math.max(8, screenHeight - 26);
         this.musicModalX = this.centerX - MUSIC_MODAL_W / 2;
         this.musicModalY = this.centerY - MUSIC_MODAL_H / 2;
+
+        this.modalBarX = this.musicModalX + 46;
+        this.modalBarY = this.musicModalY + 51;
+        this.modalBarW = MUSIC_MODAL_W - 92;
+        this.modalBarH = 8;
+
+        this.bottomMusicW = Mth.clamp(screenWidth - 172, 160, 290);
+        this.bottomMusicH = 20;
+        this.bottomMusicX = this.centerX - this.bottomMusicW / 2;
+        this.bottomMusicY = Math.max(8, screenHeight - 27);
+        this.bottomBackBtn = new RectHitBox(bottomMusicX + 4, bottomMusicY + 3, 18, 14);
+        this.bottomPlayBtn = new RectHitBox(bottomMusicX + 24, bottomMusicY + 3, 18, 14);
+        this.bottomFwdBtn = new RectHitBox(bottomMusicX + 44, bottomMusicY + 3, 18, 14);
+        this.bottomBarX = bottomMusicX + 98;
+        this.bottomBarY = bottomMusicY + 7;
+        this.bottomBarW = Math.max(40, bottomMusicW - 134);
+        this.bottomBarH = 6;
 
         this.deckCenterX = this.centerX - Math.round(r * 0.62F);
         this.deckCenterY = this.centerY - 4;

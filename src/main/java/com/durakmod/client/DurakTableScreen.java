@@ -3,6 +3,7 @@ package com.durakmod.client;
 import com.durakmod.game.ClientGameSnapshot;
 import com.durakmod.menu.DurakTableMenu;
 import com.durakmod.network.DurakActionPayload;
+import com.durakmod.network.DurakMusicControlPayload;
 import com.durakmod.network.DurakSetMusicPayload;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -46,6 +47,11 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
             public void onSetMusic(String youtubeUrl) {
                 PacketDistributor.sendToServer(new DurakSetMusicPayload(menu.getTablePos(), youtubeUrl));
             }
+
+            @Override
+            public void onMusicControl(DurakMusicControlPayload.ControlAction action, long valueMs) {
+                PacketDistributor.sendToServer(new DurakMusicControlPayload(menu.getTablePos(), action, valueMs));
+            }
         });
     }
 
@@ -65,7 +71,7 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
 
     @Override
     public void removed() {
-        DurakTableMusic.stop();
+        DurakTableMusic.onScreenClosed();
         super.removed();
     }
 
@@ -113,6 +119,9 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.view.mouseDragged(mouseX, mouseY, button)) {
+            return true;
+        }
         if (this.getFocused() != null && this.isDragging() && button == 0) {
             if (this.getFocused().mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
                 return true;

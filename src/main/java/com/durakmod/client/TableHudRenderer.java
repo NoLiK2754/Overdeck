@@ -326,7 +326,136 @@ final class TableHudRenderer {
                 layout.centerX, py + 40, 0xFF9EFFB8);
     }
 
-    static void drawMusicModal(GuiGraphics graphics, Font font, TableLayout layout, boolean invalidUrlWarning) {
+    static String formatTime(long ms) {
+        long totalSec = Math.max(0L, ms / 1000L);
+        long hours = totalSec / 3600L;
+        long mins = (totalSec % 3600L) / 60L;
+        long secs = totalSec % 60L;
+        if (hours > 0L) {
+            return String.format("%d:%02d:%02d", hours, mins, secs);
+        }
+        return String.format("%02d:%02d", mins, secs);
+    }
+
+    private static void drawProgressTrack(GuiGraphics graphics,
+                                          Font font,
+                                          int barX,
+                                          int barY,
+                                          int barW,
+                                          int barH,
+                                          long timeMs,
+                                          long durationMs,
+                                          boolean live,
+                                          boolean canSeek,
+                                          @Nullable Float dragRatio,
+                                          int mouseX,
+                                          int mouseY,
+                                          int timeOffsetY) {
+        float ratio;
+        long shownTimeMs;
+        if (live) {
+            ratio = 1.0F;
+            shownTimeMs = timeMs;
+        } else if (durationMs > 0L) {
+            if (dragRatio != null) {
+                ratio = Math.max(0.0F, Math.min(1.0F, dragRatio));
+                shownTimeMs = Math.round(ratio * durationMs);
+            } else {
+                shownTimeMs = Math.max(0L, Math.min(timeMs, durationMs));
+                ratio = (float) shownTimeMs / (float) durationMs;
+            }
+        } else {
+            ratio = 0.0F;
+            shownTimeMs = timeMs;
+        }
+
+        String leftTime = formatTime(shownTimeMs);
+        graphics.drawString(font, leftTime, barX - font.width(leftTime) - 4, barY + timeOffsetY, 0xFFD9E6C8, false);
+
+        if (live) {
+            Component liveTxt = Component.translatable("gui.durakmod.music.live");
+            graphics.drawString(font, liveTxt, barX + barW + 4, barY + timeOffsetY, 0xFFFF6666, false);
+        } else {
+            String rightTime = durationMs > 0L ? formatTime(durationMs) : "--:--";
+            graphics.drawString(font, rightTime, barX + barW + 4, barY + timeOffsetY, 0xFFBFDDC6, false);
+        }
+
+        boolean hovered = canSeek && mouseX >= barX - 2 && mouseX < barX + barW + 2
+                && mouseY >= barY - 3 && mouseY < barY + barH + 3;
+
+        graphics.fill(barX, barY, barX + barW, barY + barH, 0xEE07180E);
+        CardRenderer.drawBorder(graphics, barX, barY, barW, barH, 1, hovered ? 0xFFFFE599 : 0x88CFA24A);
+
+        int fillW = Math.round(barW * ratio);
+        if (fillW > 0) {
+            int fillCol = live ? 0xFFE63946 : (DurakTableMusic.isSyncedPaused() ? 0xFFCFA24A : 0xFF4BE880);
+            graphics.fill(barX, barY, barX + fillW, barY + barH, fillCol);
+        }
+
+        if (canSeek) {
+            int knobX = Math.max(barX + 1, Math.min(barX + barW - 2, barX + fillW));
+            int knobCol = (hovered || dragRatio != null) ? 0xFFFFFFFF : 0xFFFFE599;
+            graphics.fill(knobX - 2, barY - 2, knobX + 2, barY + barH + 2, knobCol);
+        }
+    }
+
+    static void drawBottomMusicBar(GuiGraphics graphics,
+                                   Font font,
+                                   TableLayout layout,
+                                   @Nullable Float dragRatio,
+                                   boolean canControl,
+                                   int mouseX,
+                                   int mouseY) {
+        int px = layout.bottomMusicX;
+        int py = layout.bottomMusicY;
+        int pw = layout.bottomMusicW;
+        int ph = layout.bottomMusicH;
+
+        graphics.fill(px + 1, py + 2, px + pw + 1, py + ph + 2, 0x55000000);
+        graphics.fill(px, py, px + pw, py + ph, 0xDC0C2617);
+        CardRenderer.drawBorder(graphics, px, py, pw, ph, 1, 0xAACFA24A);
+
+        boolean paused = DurakTableMusic.isSyncedPaused();
+        drawMiniTransportBtn(graphics, font, layout.bottomBackBtn, "«", canControl, mouseX, mouseY, 0xFFE8E4CC);
+        drawMiniTransportBtn(graphics, font, layout.bottomPlayBtn, paused ? "▶" : "⏸", canControl, mouseX, mouseY,
+                paused ? 0xFFFFE082 : 0xFF8CFFAE);
+        drawMiniTransportBtn(graphics, font, layout.bottomFwdBtn, "»", canControl, mouseX, mouseY, 0xFFE8E4CC);
+
+        drawProgressTrack(
+                graphics, font,
+                layout.bottomBarX, layout.bottomBarY, layout.bottomBarW, layout.bottomBarH,
+                DurakTableMusic.getDisplayTimeMs(),
+                DurakTableMusic.getDisplayDurationMs(),
+                DurakTableMusic.isLiveCurrentTrack(),
+                canControl && DurakTableMusic.canSeekCurrentTrack(),
+                dragRatio,
+                mouseX, mouseY,
+                -1);
+    }
+
+    private static void drawMiniTransportBtn(GuiGraphics graphics,
+                                             Font font,
+                                             TableLayout.RectHitBox box,
+                                             String label,
+                                             boolean enabled,
+                                             int mouseX,
+                                             int mouseY,
+                                             int textColor) {
+        boolean hovered = enabled && box.contains(mouseX, mouseY);
+        int bg = !enabled ? 0x881A241E : (hovered ? 0xCC2C5E3E : 0xCC163A24);
+        int brd = hovered ? 0xFFFFE599 : 0x88CFA24A;
+        graphics.fill(box.x(), box.y(), box.x() + box.w(), box.y() + box.h(), bg);
+        CardRenderer.drawBorder(graphics, box.x(), box.y(), box.w(), box.h(), 1, brd);
+        graphics.drawCenteredString(font, label, box.x() + box.w() / 2, box.y() + 3, enabled ? textColor : 0xFF777777);
+    }
+
+    static void drawMusicModal(GuiGraphics graphics,
+                               Font font,
+                               TableLayout layout,
+                               boolean invalidUrlWarning,
+                               @Nullable Float dragRatio,
+                               int mouseX,
+                               int mouseY) {
         graphics.fill(0, 0, layout.screenW, layout.screenH, 0x77000000);
 
         int px = layout.musicModalX;
@@ -358,6 +487,11 @@ final class TableHudRenderer {
             } else if (ytStatus == YoutubeMusicPlayer.Status.LOADING) {
                 statusLine = Component.translatable("gui.durakmod.music.now_loading").getString();
                 statusColor = 0xFFFFE082;
+            } else if (DurakTableMusic.isSyncedPaused()) {
+                String title = DurakTableMusic.getYoutubeTitle();
+                if (title.isEmpty()) title = syncedUrl;
+                statusLine = Component.translatable("gui.durakmod.music.now_paused", title).getString();
+                statusColor = 0xFFFFE082;
             } else if (ytStatus == YoutubeMusicPlayer.Status.PLAYING) {
                 String title = DurakTableMusic.getYoutubeTitle();
                 if (title.isEmpty()) title = syncedUrl;
@@ -374,12 +508,25 @@ final class TableHudRenderer {
         String clipped = font.width(statusLine) > pw - 20
                 ? font.plainSubstrByWidth(statusLine, pw - 28) + "..."
                 : statusLine;
-        graphics.drawCenteredString(font, clipped, layout.centerX, py + 24, statusColor);
+        graphics.drawCenteredString(font, clipped, layout.centerX, py + 23, statusColor);
 
         String setBy = DurakTableMusic.getSyncedSetBy();
         if (!invalidUrlWarning && !DurakTableMusic.getSyncedUrl().isEmpty() && !setBy.isEmpty()) {
             Component byLine = Component.translatable("gui.durakmod.music.set_by", setBy);
-            graphics.drawCenteredString(font, byLine, layout.centerX, py + 36, 0xFF9EBBA6);
+            graphics.drawCenteredString(font, byLine, layout.centerX, py + 34, 0xFF9EBBA6);
+        }
+
+        if (DurakTableMusic.isCustomTrackActive()) {
+            drawProgressTrack(
+                    graphics, font,
+                    layout.modalBarX, layout.modalBarY, layout.modalBarW, layout.modalBarH,
+                    DurakTableMusic.getDisplayTimeMs(),
+                    DurakTableMusic.getDisplayDurationMs(),
+                    DurakTableMusic.isLiveCurrentTrack(),
+                    DurakTableMusic.canSeekCurrentTrack(),
+                    dragRatio,
+                    mouseX, mouseY,
+                    0);
         }
     }
 

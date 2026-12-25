@@ -1,6 +1,7 @@
 package com.durakmod.compat.watermedia;
 
 import com.durakmod.client.YoutubeMusicPlayer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -27,18 +28,21 @@ public final class WaterMediaBridge {
     @Nullable
     private static volatile MediaPlayer activePlayer;
     private static volatile float targetVolume = 0.45F;
+    private static volatile String lastKnownTitle = "";
 
     private WaterMediaBridge() {
     }
 
-    public static synchronized void play(String url,
-                                         long startedAtEpochMs,
+    public static synchronized void load(String url,
+                                         boolean startPaused,
+                                         long startPositionMs,
                                          float initialVolume,
                                          StatusCallback callback,
                                          @Nullable Runnable onFatalFallback) {
         stop();
         targetVolume = Mth.clamp(initialVolume, 0.0F, 1.0F);
         int volPercent = Math.round(targetVolume * 100.0F);
+        lastKnownTitle = url;
 
         try {
             MRL mrl = PlayerAPI.mrl(url);
@@ -48,9 +52,8 @@ public final class WaterMediaBridge {
                     () -> PlayerAPI.alEngine(false)
             );
             activePlayer = player;
-            player.repeat(true);
             player.volume(volPercent);
-            player.mute(volPercent <= 0);
+            player.mute(volPercent <= 0 || startPaused);
 
             AtomicBoolean initialSyncDone = new AtomicBoolean(false);
             AtomicBoolean fallbackFired = new AtomicBoolean(false);
@@ -61,31 +64,61 @@ public final class WaterMediaBridge {
                 }
                 switch (next) {
                     case WAITING, LOADING, BUFFERING ->
-                            callback.onUpdate(YoutubeMusicPlayer.Status.LOADING, "", "");
+                            callback.onUpdate(YoutubeMusicPlayer.Status.LOADING, lastKnownTitle, "");
                     case PLAYING -> {
-                        String title = url;
-                        try {
-                            MRL.Source src = mp.source();
-                            if (src != null && src.metadata() != null
-                                    && src.metadata().title() != null
-                                    && !src.metadata().title().isBlank()) {
-                                title = src.metadata().title();
-                            }
-                        } catch (Throwable ignored) {
-                        }
+                        String title = readTitle(mp, url);
+                        lastKnownTitle = title;
+                        callback.onUpdate(YoutubeMusicPlayer.Status.PLAYING, title, "");
                         if (initialSyncDone.compareAndSet(false, true)) {
-                            try {
-                                long duration = mp.duration();
-                                if (mp.canSeek() && duration > 0L) {
-                                    long elapsedMs = Math.max(0L, System.currentTimeMillis() - startedAtEpochMs);
-                                    if (elapsedMs > 1500L) {
-                                        mp.seek(elapsedMs % duration);
+                            scheduleOnClient(() -> {
+                                if (activePlayer != mp) return;
+                                try {
+                                    mp.repeat(true);
+                                    int v = Math.round(targetVolume * 100.0F);
+                                    mp.volume(v);
+                                    mp.mute(v <= 0);
+                                    long duration = mp.duration();
+                                    if (startPositionMs > 1500L && mp.canSeek() && duration > 0L) {
+                                        mp.seek(startPositionMs % duration);
                                     }
+                                    if (startPaused) {
+                                        mp.pause(true);
+                                    }
+                                } catch (Throwable ignored) {
                                 }
+                            });
+                        }
+                    }
+                    case PAUSED -> {
+                        String title = readTitle(mp, url);
+                        lastKnownTitle = title;
+                        callback.onUpdate(YoutubeMusicPlayer.Status.PAUSED, title, "");
+                        if (initialSyncDone.compareAndSet(false, true) && startPositionMs > 1500L) {
+                            scheduleOnClient(() -> {
+                                if (activePlayer != mp) return;
+                                try {
+                                    mp.repeat(true);
+                                    long duration = mp.duration();
+                                    if (mp.canSeek() && duration > 0L) {
+                                        mp.seek(startPositionMs % duration);
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                            });
+                        }
+                    }
+                    case ENDED -> {
+                        // Fallback repeat if stream container did not auto-loop
+                        scheduleOnClient(() -> {
+                            if (activePlayer != mp) return;
+                            try {
+                                if (mp.canSeek()) {
+                                    mp.seek(0L);
+                                }
+                                mp.resume();
                             } catch (Throwable ignored) {
                             }
-                        }
-                        callback.onUpdate(YoutubeMusicPlayer.Status.PLAYING, title, "");
+                        });
                     }
                     case ERROR -> {
                         Throwable ex = mp.exception();
@@ -98,16 +131,19 @@ public final class WaterMediaBridge {
                             onFatalFallback.run();
                         }
                     }
-                    case STOPPED, ENDED, PAUSED -> {
-                        // Handled by repeat(true) or explicit stop()
+                    case STOPPED -> {
+                        // Explicit stop()
                     }
                 }
             });
 
-            callback.onUpdate(YoutubeMusicPlayer.Status.LOADING, "", "");
-            if (!player.start()) {
+            callback.onUpdate(YoutubeMusicPlayer.Status.LOADING, url, "");
+            boolean started = startPaused ? player.startPaused() : player.start();
+            if (!started) {
                 throw new IllegalStateException("WATERMeDIA failed to start playback");
             }
+            // repeat(true) requires armed == true (after start/startPaused)
+            player.repeat(true);
         } catch (Throwable t) {
             LOGGER.warn("WATERMeDIA playback initialization error for '{}': {}", url, t.toString());
             stop();
@@ -119,6 +155,43 @@ public final class WaterMediaBridge {
         }
     }
 
+    public static void applyControl(boolean paused, long targetPositionMs, boolean forceSeek) {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) {
+            return;
+        }
+        try {
+            long duration = mp.duration();
+            long clampedTarget = targetPositionMs;
+            if (duration > 0L) {
+                clampedTarget = ((targetPositionMs % duration) + duration) % duration;
+            } else if (clampedTarget < 0L) {
+                clampedTarget = 0L;
+            }
+            if (mp.canSeek() && (forceSeek || Math.abs(mp.time() - clampedTarget) > 1500L)) {
+                mp.seek(clampedTarget);
+            }
+            int volPercent = Math.round(targetVolume * 100.0F);
+            mp.volume(volPercent);
+            mp.mute(volPercent <= 0 || paused);
+            mp.pause(paused);
+        } catch (Throwable t) {
+            LOGGER.debug("WATERMeDIA control call failed: {}", t.toString());
+        }
+    }
+
+    public static void pauseLocal() {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) {
+            return;
+        }
+        try {
+            mp.pause(true);
+            mp.mute(true);
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void setVolume(float volume) {
         targetVolume = Mth.clamp(volume, 0.0F, 1.0F);
         MediaPlayer mp = activePlayer;
@@ -126,15 +199,67 @@ public final class WaterMediaBridge {
             try {
                 int volPercent = Math.round(targetVolume * 100.0F);
                 mp.volume(volPercent);
-                mp.mute(volPercent <= 0);
+                mp.mute(volPercent <= 0 || mp.paused());
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    public static long getTimeMs() {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) return 0L;
+        try {
+            return Math.max(0L, mp.time());
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    public static long getDurationMs() {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) return 0L;
+        try {
+            return Math.max(0L, mp.duration());
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    public static boolean canSeek() {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) return false;
+        try {
+            return mp.canSeek();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isLive() {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) return false;
+        try {
+            return mp.live();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isAlive() {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) return false;
+        try {
+            MediaPlayer.Status st = mp.status();
+            return st != MediaPlayer.Status.ERROR && st != MediaPlayer.Status.STOPPED;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
     public static synchronized void stop() {
         MediaPlayer mp = activePlayer;
         activePlayer = null;
+        lastKnownTitle = "";
         if (mp != null) {
             try {
                 mp.stop();
@@ -144,6 +269,28 @@ public final class WaterMediaBridge {
                 mp.release();
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    private static String readTitle(MediaPlayer mp, String fallbackUrl) {
+        try {
+            MRL.Source src = mp.source();
+            if (src != null && src.metadata() != null
+                    && src.metadata().title() != null
+                    && !src.metadata().title().isBlank()) {
+                return src.metadata().title();
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallbackUrl;
+    }
+
+    private static void scheduleOnClient(Runnable task) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null) {
+            mc.execute(task);
+        } else {
+            task.run();
         }
     }
 }

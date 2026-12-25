@@ -18,6 +18,7 @@ import com.durakmod.menu.DurakTableMenu;
 import com.durakmod.network.DurakActionPayload;
 import com.durakmod.network.DurakBluffCaughtPayload;
 import com.durakmod.network.DurakEmotePayload;
+import com.durakmod.network.DurakMusicControlPayload;
 import com.durakmod.network.DurakMusicSyncPayload;
 import com.durakmod.network.DurakSetMusicPayload;
 import com.durakmod.network.DurakStateSyncPayload;
@@ -47,9 +48,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
@@ -66,8 +69,11 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
 
     // Synced custom YouTube music state for this table (transient runtime state)
     private int customMusicTrackId = 0;
+    private int customMusicControlRev = 0;
     private String customMusicUrl = "";
-    private long customMusicStartedAtMs = 0L;
+    private boolean customMusicPaused = false;
+    private long customMusicPositionMs = 0L;
+    private long customMusicAnchorMs = 0L;
     private String customMusicSetBy = "";
 
     // Client-side public visual snapshot for 3D BlockEntityRenderer
@@ -163,6 +169,7 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
                         UUID prevLoser = tableBe.engine.getLastLoserUuid();
                         if (playerUuid != null) {
                             tableBe.engine.notifyPlayerLeft(playerUuid);
+                            tableBe.pauseCustomMusic();
                         }
                         tableBe.refreshSeatedPlayers();
                         if (!Objects.equals(prevLoser, tableBe.engine.getLastLoserUuid())) {
@@ -220,11 +227,23 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
         }
         candidates.sort(Comparator.comparingDouble(SeatedCandidate::angle));
 
+        Set<UUID> prevSeatedHumans = new HashSet<>(humanSeatAngles.keySet());
         humanSeatAngles.clear();
         List<SeatPlayerInfo> clockwise = new ArrayList<>(candidates.size());
         for (SeatedCandidate c : candidates) {
             humanSeatAngles.put(c.uuid(), (float) c.angle());
             clockwise.add(new SeatPlayerInfo(c.uuid(), c.name()));
+        }
+
+        boolean humanLeft = false;
+        for (UUID prevId : prevSeatedHumans) {
+            if (!humanSeatAngles.containsKey(prevId)) {
+                humanLeft = true;
+                break;
+            }
+        }
+        if (humanLeft) {
+            pauseCustomMusic();
         }
 
         UUID prevLoser = engine.getLastLoserUuid();
@@ -294,6 +313,7 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
             case SEND_EMOTE -> false;
             case REQUEST_SYNC -> {
                 syncToPlayer(player);
+                sendMusicSyncToPlayer(player);
                 yield false;
             }
         };
@@ -326,8 +346,57 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     public void syncToPlayer(ServerPlayer player) {
         ClientGameSnapshot snapshot = engine.buildSnapshotFor(player.getUUID());
         PacketDistributor.sendToPlayer(player, new DurakStateSyncPayload(worldPosition, snapshot));
+    }
+
+    private long getCurrentMusicPositionMs() {
+        if (customMusicUrl.isEmpty()) {
+            return 0L;
+        }
+        if (customMusicPaused) {
+            return Math.max(0L, customMusicPositionMs);
+        }
+        return Math.max(0L, customMusicPositionMs + Math.max(0L, System.currentTimeMillis() - customMusicAnchorMs));
+    }
+
+    public void sendMusicSyncToPlayer(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, new DurakMusicSyncPayload(
-                worldPosition, customMusicTrackId, customMusicUrl, customMusicStartedAtMs, customMusicSetBy));
+                worldPosition,
+                customMusicTrackId,
+                customMusicControlRev,
+                customMusicUrl,
+                customMusicPaused,
+                getCurrentMusicPositionMs(),
+                customMusicSetBy));
+    }
+
+    public void pauseCustomMusic() {
+        if (customMusicUrl.isEmpty() || customMusicPaused) {
+            return;
+        }
+        customMusicPositionMs = getCurrentMusicPositionMs();
+        customMusicAnchorMs = System.currentTimeMillis();
+        customMusicPaused = true;
+        customMusicControlRev++;
+        broadcastMusicSync();
+    }
+
+    public void onViewerClosed(ServerPlayer player) {
+        if (level == null || level.isClientSide || customMusicUrl.isEmpty()) {
+            return;
+        }
+        boolean wasSeated = humanSeatAngles.containsKey(player.getUUID());
+        boolean anyOtherViewerOpen = false;
+        if (level instanceof ServerLevel serverLevel) {
+            for (ServerPlayer sp : serverLevel.players()) {
+                if (sp != player && sp.containerMenu instanceof DurakTableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                    anyOtherViewerOpen = true;
+                    break;
+                }
+            }
+        }
+        if (wasSeated || !anyOtherViewerOpen) {
+            pauseCustomMusic();
+        }
     }
 
     public void handleSetMusic(ServerPlayer player, DurakSetMusicPayload payload) {
@@ -346,9 +415,46 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         customMusicTrackId++;
+        customMusicControlRev = 0;
         customMusicUrl = normalized;
-        customMusicStartedAtMs = normalized.isEmpty() ? 0L : System.currentTimeMillis();
+        customMusicPaused = false;
+        customMusicPositionMs = 0L;
+        customMusicAnchorMs = normalized.isEmpty() ? 0L : System.currentTimeMillis();
         customMusicSetBy = normalized.isEmpty() ? "" : player.getGameProfile().getName();
+        broadcastMusicSync();
+    }
+
+    public void handleMusicControl(ServerPlayer player, DurakMusicControlPayload payload) {
+        if (level == null || level.isClientSide || customMusicUrl.isEmpty()) {
+            return;
+        }
+        if (player.distanceToSqr(worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5) > 81.0) {
+            return;
+        }
+        refreshSeatedPlayers();
+        if (!engine.canControlTable(player.getUUID())) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long currentPos = getCurrentMusicPositionMs();
+        switch (payload.action()) {
+            case TOGGLE_PAUSE -> {
+                customMusicPositionMs = currentPos;
+                customMusicPaused = !customMusicPaused;
+            }
+            case PAUSE -> {
+                customMusicPositionMs = currentPos;
+                customMusicPaused = true;
+            }
+            case RESUME -> {
+                customMusicPositionMs = currentPos;
+                customMusicPaused = false;
+            }
+            case SEEK -> customMusicPositionMs = Math.max(0L, payload.valueMs());
+            case SEEK_DELTA -> customMusicPositionMs = Math.max(0L, currentPos + payload.valueMs());
+        }
+        customMusicAnchorMs = now;
+        customMusicControlRev++;
         broadcastMusicSync();
     }
 
@@ -357,7 +463,13 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         DurakMusicSyncPayload musicPayload = new DurakMusicSyncPayload(
-                worldPosition, customMusicTrackId, customMusicUrl, customMusicStartedAtMs, customMusicSetBy);
+                worldPosition,
+                customMusicTrackId,
+                customMusicControlRev,
+                customMusicUrl,
+                customMusicPaused,
+                getCurrentMusicPositionMs(),
+                customMusicSetBy);
         for (ServerPlayer sp : serverLevel.players()) {
             if (sp.containerMenu instanceof DurakTableMenu menu && menu.getTablePos().equals(worldPosition)) {
                 PacketDistributor.sendToPlayer(sp, musicPayload);

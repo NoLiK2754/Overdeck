@@ -1,10 +1,12 @@
 package com.durakmod.menu;
 
+import com.durakmod.block.entity.DurakTableBlockEntity;
 import com.durakmod.game.ClientGameSnapshot;
 import com.durakmod.registry.ModBlocks;
 import com.durakmod.registry.ModMenus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -46,6 +48,16 @@ public class DurakTableMenu extends AbstractContainerMenu {
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
         return ItemStack.EMPTY;
+    }
+
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (!level.isClientSide && player instanceof ServerPlayer sp) {
+            if (level.getBlockEntity(tablePos) instanceof DurakTableBlockEntity tableBe) {
+                tableBe.onViewerClosed(sp);
+            }
+        }
     }
 
     @Override

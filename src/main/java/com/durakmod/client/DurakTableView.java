@@ -6,6 +6,7 @@ import com.durakmod.game.GameMode;
 import com.durakmod.game.GamePhase;
 import com.durakmod.game.YoutubeUrlValidator;
 import com.durakmod.network.DurakActionPayload;
+import com.durakmod.network.DurakMusicControlPayload;
 import com.durakmod.registry.ModSounds;
 import com.durakmod.util.FestiveSeason;
 import net.minecraft.client.gui.Font;
@@ -43,6 +44,8 @@ public final class DurakTableView {
         void onInspectBluff(int slotIndex);
 
         void onSetMusic(String youtubeUrl);
+
+        void onMusicControl(DurakMusicControlPayload.ControlAction action, long valueMs);
     }
 
     private final ActionDispatcher dispatcher;
@@ -69,10 +72,16 @@ public final class DurakTableView {
     private DurakTableButton musicApplyButton;
     private DurakTableButton musicResetButton;
     private DurakTableButton musicCloseButton;
+    private DurakTableButton musicBackButton;
+    private DurakTableButton musicTogglePauseButton;
+    private DurakTableButton musicForwardButton;
     private DurakVolumeSlider volumeSlider;
 
     private boolean musicModalOpen = false;
     private boolean musicInvalidWarning = false;
+    private boolean draggingProgressModal = false;
+    private boolean draggingProgressBottom = false;
+    private float dragProgressRatio = 0.0F;
     private int selectedCardId = -1;
 
     private final List<TableLayout.CardHitBox> handHitBoxes = new ArrayList<>();
@@ -134,7 +143,29 @@ public final class DurakTableView {
 
         int mpx = layout.musicModalX;
         int mpy = layout.musicModalY;
-        this.musicUrlBox = new EditBox(font, mpx + 14, mpy + 50, TableLayout.MUSIC_MODAL_W - 28, 18,
+
+        this.musicBackButton = new DurakTableButton(
+                layout.centerX - 78, mpy + 66, 46, 16,
+                Component.translatable("gui.durakmod.music.back10"),
+                b -> dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, -10_000L),
+                DurakTableButton.Style.WOOD_GOLD);
+        overlayWidgetAdder.accept(this.musicBackButton);
+
+        this.musicTogglePauseButton = new DurakTableButton(
+                layout.centerX - 28, mpy + 66, 56, 16,
+                Component.translatable("gui.durakmod.music.pause_btn"),
+                b -> dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.TOGGLE_PAUSE, 0L),
+                DurakTableButton.Style.EMERALD);
+        overlayWidgetAdder.accept(this.musicTogglePauseButton);
+
+        this.musicForwardButton = new DurakTableButton(
+                layout.centerX + 32, mpy + 66, 46, 16,
+                Component.translatable("gui.durakmod.music.fwd10"),
+                b -> dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, 10_000L),
+                DurakTableButton.Style.WOOD_GOLD);
+        overlayWidgetAdder.accept(this.musicForwardButton);
+
+        this.musicUrlBox = new EditBox(font, mpx + 14, mpy + 90, TableLayout.MUSIC_MODAL_W - 28, 18,
                 Component.translatable("gui.durakmod.music.placeholder"));
         this.musicUrlBox.setMaxLength(256);
         this.musicUrlBox.setHint(Component.translatable("gui.durakmod.music.placeholder"));
@@ -142,14 +173,14 @@ public final class DurakTableView {
         overlayWidgetAdder.accept(this.musicUrlBox);
 
         this.musicApplyButton = new DurakTableButton(
-                mpx + 14, mpy + 78, 86, 20,
+                mpx + 14, mpy + 118, 88, 20,
                 Component.translatable("gui.durakmod.music.play"),
                 b -> submitMusicUrl(),
                 DurakTableButton.Style.EMERALD);
         overlayWidgetAdder.accept(this.musicApplyButton);
 
         this.musicResetButton = new DurakTableButton(
-                mpx + 106, mpy + 78, 84, 20,
+                mpx + 108, mpy + 118, 86, 20,
                 Component.translatable("gui.durakmod.music.reset"),
                 b -> {
                     musicInvalidWarning = false;
@@ -162,7 +193,7 @@ public final class DurakTableView {
         overlayWidgetAdder.accept(this.musicResetButton);
 
         this.musicCloseButton = new DurakTableButton(
-                mpx + 196, mpy + 78, 66, 20,
+                mpx + 200, mpy + 118, 68, 20,
                 Component.translatable("gui.durakmod.music.close"),
                 b -> closeMusicModal(),
                 DurakTableButton.Style.CRIMSON);
@@ -365,6 +396,7 @@ public final class DurakTableView {
         musicButton.active = showMusic;
 
         boolean ytAvailable = YoutubeMusicPlayer.isBackendAvailable();
+        boolean hasCustom = DurakTableMusic.isCustomTrackActive();
         musicUrlBox.setVisible(musicModalOpen);
         musicUrlBox.active = musicModalOpen && ytAvailable;
         musicApplyButton.visible = musicModalOpen;
@@ -373,6 +405,15 @@ public final class DurakTableView {
         musicResetButton.active = musicModalOpen;
         musicCloseButton.visible = musicModalOpen;
         musicCloseButton.active = musicModalOpen;
+
+        musicBackButton.visible = musicModalOpen && hasCustom;
+        musicBackButton.active = musicModalOpen && hasCustom && DurakTableMusic.canSeekCurrentTrack();
+        musicTogglePauseButton.visible = musicModalOpen && hasCustom;
+        musicTogglePauseButton.active = musicModalOpen && hasCustom;
+        musicTogglePauseButton.setMessage(Component.translatable(
+                DurakTableMusic.isSyncedPaused() ? "gui.durakmod.music.resume_btn" : "gui.durakmod.music.pause_btn"));
+        musicForwardButton.visible = musicModalOpen && hasCustom;
+        musicForwardButton.active = musicModalOpen && hasCustom && DurakTableMusic.canSeekCurrentTrack();
 
         if (musicModalOpen) {
             addBotButton.visible = false;
@@ -472,6 +513,9 @@ public final class DurakTableView {
         if (musicApplyButton != null) musicApplyButton.visible = visible;
         if (musicResetButton != null) musicResetButton.visible = visible;
         if (musicCloseButton != null) musicCloseButton.visible = visible;
+        if (musicBackButton != null) musicBackButton.visible = visible;
+        if (musicTogglePauseButton != null) musicTogglePauseButton.visible = visible;
+        if (musicForwardButton != null) musicForwardButton.visible = visible;
     }
 
     public void render(GuiGraphics graphics, Font font, @Nullable ClientGameSnapshot snap, float partialTick, int mouseX, int mouseY) {
@@ -518,6 +562,13 @@ public final class DurakTableView {
                 graphics.flush();
             }
         }
+        if (DurakTableMusic.isCustomTrackActive() && snap.phase() != GamePhase.FINISHED && !musicModalOpen) {
+            TableHudRenderer.drawBottomMusicBar(
+                    graphics, font, layout,
+                    draggingProgressBottom ? dragProgressRatio : null,
+                    !snap.spectator(),
+                    mouseX, mouseY);
+        }
     }
 
     /**
@@ -561,8 +612,20 @@ public final class DurakTableView {
         if (musicModalOpen) {
             graphics.pose().pushPose();
             graphics.pose().translate(0.0F, 0.0F, 450.0F);
-            TableHudRenderer.drawMusicModal(graphics, font, layout, musicInvalidWarning);
+            TableHudRenderer.drawMusicModal(
+                    graphics, font, layout, musicInvalidWarning,
+                    draggingProgressModal ? dragProgressRatio : null,
+                    mouseX, mouseY);
             graphics.flush();
+            if (musicBackButton != null && musicBackButton.visible) {
+                musicBackButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            if (musicTogglePauseButton != null && musicTogglePauseButton.visible) {
+                musicTogglePauseButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            if (musicForwardButton != null && musicForwardButton.visible) {
+                musicForwardButton.render(graphics, mouseX, mouseY, partialTick);
+            }
             if (musicUrlBox != null && musicUrlBox.visible) {
                 musicUrlBox.render(graphics, mouseX, mouseY, partialTick);
             }
@@ -586,6 +649,25 @@ public final class DurakTableView {
                                      int button,
                                      Consumer<GuiEventListener> focusSetter) {
         if (musicModalOpen) {
+            if (button == 0 && DurakTableMusic.isCustomTrackActive() && DurakTableMusic.canSeekCurrentTrack()
+                    && mouseX >= layout.modalBarX - 2 && mouseX < layout.modalBarX + layout.modalBarW + 2
+                    && mouseY >= layout.modalBarY - 3 && mouseY < layout.modalBarY + layout.modalBarH + 3) {
+                draggingProgressModal = true;
+                dragProgressRatio = computeBarRatio(mouseX, layout.modalBarX, layout.modalBarW);
+                return true;
+            }
+            if (musicBackButton != null && musicBackButton.visible && musicBackButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(musicBackButton);
+                return true;
+            }
+            if (musicTogglePauseButton != null && musicTogglePauseButton.visible && musicTogglePauseButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(musicTogglePauseButton);
+                return true;
+            }
+            if (musicForwardButton != null && musicForwardButton.visible && musicForwardButton.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(musicForwardButton);
+                return true;
+            }
             if (musicUrlBox != null && musicUrlBox.visible && musicUrlBox.mouseClicked(mouseX, mouseY, button)) {
                 focusSetter.accept(musicUrlBox);
                 return true;
@@ -651,6 +733,29 @@ public final class DurakTableView {
             return true;
         }
 
+        // Bottom mini-player bar interactions (visible when custom track active & not FINISHED)
+        if (DurakTableMusic.isCustomTrackActive() && snap.phase() != GamePhase.FINISHED && !musicModalOpen) {
+            if (layout.bottomBackBtn.contains(mouseX, mouseY)) {
+                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, -10_000L);
+                return true;
+            }
+            if (layout.bottomPlayBtn.contains(mouseX, mouseY)) {
+                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.TOGGLE_PAUSE, 0L);
+                return true;
+            }
+            if (layout.bottomFwdBtn.contains(mouseX, mouseY)) {
+                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, 10_000L);
+                return true;
+            }
+            if (DurakTableMusic.canSeekCurrentTrack()
+                    && mouseX >= layout.bottomBarX - 2 && mouseX < layout.bottomBarX + layout.bottomBarW + 2
+                    && mouseY >= layout.bottomBarY - 3 && mouseY < layout.bottomBarY + layout.bottomBarH + 3) {
+                draggingProgressBottom = true;
+                dragProgressRatio = computeBarRatio(mouseX, layout.bottomBarX, layout.bottomBarW);
+                return true;
+            }
+        }
+
         if (!snap.phase().isInMatch() || snap.phase() == GamePhase.PAUSED) {
             return false;
         }
@@ -703,7 +808,36 @@ public final class DurakTableView {
         return false;
     }
 
+    public boolean mouseDragged(double mouseX, double mouseY, int button) {
+        if (button != 0) {
+            return false;
+        }
+        if (draggingProgressModal) {
+            dragProgressRatio = computeBarRatio(mouseX, layout.modalBarX, layout.modalBarW);
+            return true;
+        }
+        if (draggingProgressBottom) {
+            dragProgressRatio = computeBarRatio(mouseX, layout.bottomBarX, layout.bottomBarW);
+            return true;
+        }
+        return false;
+    }
+
     public boolean mouseReleased(@Nullable ClientGameSnapshot snap, double mouseX, double mouseY, int button) {
+        if (button == 0 && (draggingProgressModal || draggingProgressBottom)) {
+            boolean wasModal = draggingProgressModal;
+            draggingProgressModal = false;
+            draggingProgressBottom = false;
+            long duration = DurakTableMusic.getDisplayDurationMs();
+            if (duration > 0L) {
+                float r = wasModal
+                        ? computeBarRatio(mouseX, layout.modalBarX, layout.modalBarW)
+                        : computeBarRatio(mouseX, layout.bottomBarX, layout.bottomBarW);
+                long targetMs = Math.round(r * duration);
+                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK, targetMs);
+            }
+            return true;
+        }
         if (button != 0 || snap == null || snap.spectator()) {
             return false;
         }
@@ -754,5 +888,10 @@ public final class DurakTableView {
             dispatcher.onCardAction(DurakActionPayload.ActionType.ATTACK, cardId);
             selectedCardId = -1;
         }
+    }
+
+    private static float computeBarRatio(double mouseX, int barX, int barW) {
+        if (barW <= 0) return 0.0F;
+        return (float) Math.max(0.0, Math.min(1.0, (mouseX - barX) / (double) barW));
     }
 }

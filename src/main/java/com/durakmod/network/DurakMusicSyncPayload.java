@@ -10,8 +10,10 @@ import net.minecraft.resources.ResourceLocation;
 public record DurakMusicSyncPayload(
         BlockPos tablePos,
         int trackId,
+        int controlRev,
         String youtubeUrl,
-        long startedAtEpochMs,
+        boolean paused,
+        long positionMs,
         String setByName
 ) implements CustomPacketPayload {
 
@@ -27,18 +29,22 @@ public record DurakMusicSyncPayload(
     private static void encode(RegistryFriendlyByteBuf buf, DurakMusicSyncPayload payload) {
         buf.writeBlockPos(payload.tablePos);
         buf.writeVarInt(payload.trackId);
+        buf.writeVarInt(payload.controlRev);
         buf.writeUtf(payload.youtubeUrl == null ? "" : payload.youtubeUrl, MAX_URL_LENGTH);
-        buf.writeLong(payload.startedAtEpochMs);
+        buf.writeBoolean(payload.paused);
+        buf.writeVarLong(Math.max(0L, payload.positionMs));
         buf.writeUtf(payload.setByName == null ? "" : payload.setByName, MAX_NAME_LENGTH);
     }
 
     private static DurakMusicSyncPayload decode(RegistryFriendlyByteBuf buf) {
         BlockPos pos = buf.readBlockPos();
         int trackId = buf.readVarInt();
+        int controlRev = buf.readVarInt();
         String url = buf.readUtf(MAX_URL_LENGTH);
-        long startedAt = buf.readLong();
+        boolean paused = buf.readBoolean();
+        long positionMs = Math.max(0L, buf.readVarLong());
         String setBy = buf.readUtf(MAX_NAME_LENGTH);
-        return new DurakMusicSyncPayload(pos, trackId, url, startedAt, setBy);
+        return new DurakMusicSyncPayload(pos, trackId, controlRev, url, paused, positionMs, setBy);
     }
 
     @Override

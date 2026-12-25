@@ -13,6 +13,7 @@ public final class YoutubeMusicPlayer {
         IDLE,
         LOADING,
         PLAYING,
+        PAUSED,
         ERROR
     }
 
@@ -41,6 +42,17 @@ public final class YoutubeMusicPlayer {
         return status == Status.IDLE;
     }
 
+    public static boolean isPlayerAlive() {
+        if (!isBackendAvailable()) {
+            return false;
+        }
+        try {
+            return WaterMediaBridge.isAlive();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static String getCurrentTitle() {
         return currentTitle;
     }
@@ -49,12 +61,62 @@ public final class YoutubeMusicPlayer {
         return errorDetail;
     }
 
-    public static void setVolume(float volume) {
-        if (!isBackendAvailable()) {
-            return;
+    public static long getTimeMs() {
+        if (!isBackendAvailable()) return 0L;
+        try {
+            return WaterMediaBridge.getTimeMs();
+        } catch (Throwable ignored) {
+            return 0L;
         }
+    }
+
+    public static long getDurationMs() {
+        if (!isBackendAvailable()) return 0L;
+        try {
+            return WaterMediaBridge.getDurationMs();
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
+    public static boolean canSeek() {
+        if (!isBackendAvailable()) return false;
+        try {
+            return WaterMediaBridge.canSeek();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isLive() {
+        if (!isBackendAvailable()) return false;
+        try {
+            return WaterMediaBridge.isLive();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static void setVolume(float volume) {
+        if (!isBackendAvailable()) return;
         try {
             WaterMediaBridge.setVolume(volume);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void pauseLocally() {
+        if (!isBackendAvailable()) return;
+        try {
+            WaterMediaBridge.pauseLocal();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void applyControl(boolean paused, long targetPosMs, boolean forceSeek) {
+        if (!isBackendAvailable()) return;
+        try {
+            WaterMediaBridge.applyControl(paused, targetPosMs, forceSeek);
         } catch (Throwable ignored) {
         }
     }
@@ -71,9 +133,10 @@ public final class YoutubeMusicPlayer {
         errorDetail = "";
     }
 
-    public static void play(int trackId,
+    public static void load(int trackId,
                             String youtubeUrl,
-                            long startedAtEpochMs,
+                            boolean startPaused,
+                            long startPosMs,
                             float initialVolume,
                             @Nullable Runnable onFatalFallback) {
         if (!isBackendAvailable()) {
@@ -89,9 +152,10 @@ public final class YoutubeMusicPlayer {
         currentTitle = "";
         errorDetail = "";
         try {
-            WaterMediaBridge.play(
+            WaterMediaBridge.load(
                     youtubeUrl,
-                    startedAtEpochMs,
+                    startPaused,
+                    startPosMs,
                     initialVolume,
                     (nextStatus, title, err) -> {
                         status = nextStatus;

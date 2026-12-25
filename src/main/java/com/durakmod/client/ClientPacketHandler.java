@@ -43,8 +43,10 @@ public final class ClientPacketHandler {
         DurakTableMusic.applySyncedTrack(
                 payload.tablePos(),
                 payload.trackId(),
+                payload.controlRev(),
                 payload.youtubeUrl(),
-                payload.startedAtEpochMs(),
+                payload.paused(),
+                payload.positionMs(),
                 payload.setByName());
     }
 }

@@ -12,8 +12,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 
 /**
- * Client-side manager for Durak table background music (default looping track or synced YouTube stream)
- * with live volume control and automatic start/stop when opening/closing DurakTableScreen.
+ * Client-side manager for Durak table background music (default looping track or synced WATERMeDIA stream).
+ * Preserves the loaded YouTube player across screen close/reopen so leaving the table pauses instead of resetting.
  */
 public final class DurakTableMusic {
     private static float musicVolume = 0.45F;
@@ -23,8 +23,11 @@ public final class DurakTableMusic {
     @Nullable
     private static BlockPos activeTablePos;
     private static int syncedTrackId = -1;
+    private static int syncedControlRev = -1;
     private static String syncedUrl = "";
-    private static long syncedStartedAtMs = 0L;
+    private static boolean syncedPaused = false;
+    private static long syncedPositionMs = 0L;
+    private static long syncedReceivedAtMs = 0L;
     private static String syncedSetBy = "";
 
     private DurakTableMusic() {
@@ -42,12 +45,47 @@ public final class DurakTableMusic {
         return syncedSetBy;
     }
 
+    public static boolean isCustomTrackActive() {
+        return !syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable();
+    }
+
+    public static boolean isSyncedPaused() {
+        return syncedPaused || YoutubeMusicPlayer.getStatus() == YoutubeMusicPlayer.Status.PAUSED;
+    }
+
     public static YoutubeMusicPlayer.Status getYoutubeStatus() {
         return YoutubeMusicPlayer.getStatus();
     }
 
     public static String getYoutubeTitle() {
         return YoutubeMusicPlayer.getCurrentTitle();
+    }
+
+    public static long getDisplayTimeMs() {
+        long duration = getDisplayDurationMs();
+        if (YoutubeMusicPlayer.isPlayerAlive()) {
+            long t = YoutubeMusicPlayer.getTimeMs();
+            if (t > 0L || syncedPositionMs == 0L) {
+                return duration > 0L ? Math.min(t, duration) : t;
+            }
+        }
+        long est = syncedPositionMs;
+        if (!syncedPaused && syncedReceivedAtMs > 0L) {
+            est += Math.max(0L, System.currentTimeMillis() - syncedReceivedAtMs);
+        }
+        return duration > 0L ? Math.min(est, duration) : Math.max(0L, est);
+    }
+
+    public static long getDisplayDurationMs() {
+        return YoutubeMusicPlayer.getDurationMs();
+    }
+
+    public static boolean canSeekCurrentTrack() {
+        return YoutubeMusicPlayer.isPlayerAlive() && YoutubeMusicPlayer.canSeek() && YoutubeMusicPlayer.getDurationMs() > 0L;
+    }
+
+    public static boolean isLiveCurrentTrack() {
+        return YoutubeMusicPlayer.isPlayerAlive() && YoutubeMusicPlayer.isLive();
     }
 
     public static void setVolume(float volume) {
@@ -70,15 +108,16 @@ public final class DurakTableMusic {
     public static void ensurePlaying() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof DurakTableScreen screen) {
-            activeTablePos = screen.getMenu().getTablePos();
+            BlockPos pos = screen.getMenu().getTablePos();
+            if (!Objects.equals(activeTablePos, pos)) {
+                activeTablePos = pos;
+            }
         }
-        if (!syncedUrl.isEmpty()
-                && YoutubeMusicPlayer.isBackendAvailable()
-                && YoutubeMusicPlayer.getStatus() != YoutubeMusicPlayer.Status.ERROR) {
+        if (isCustomTrackActive() && YoutubeMusicPlayer.getStatus() != YoutubeMusicPlayer.Status.ERROR) {
             stopDefaultInstance();
             YoutubeMusicPlayer.setVolume(musicVolume);
-            if (YoutubeMusicPlayer.isIdle()) {
-                startYoutubeSynced(syncedTrackId, syncedUrl, syncedStartedAtMs);
+            if (YoutubeMusicPlayer.isPlayerAlive()) {
+                YoutubeMusicPlayer.applyControl(syncedPaused, syncedPositionMs, false);
             }
             return;
         }
@@ -87,8 +126,10 @@ public final class DurakTableMusic {
 
     public static void applySyncedTrack(BlockPos tablePos,
                                         int trackId,
+                                        int controlRev,
                                         String youtubeUrl,
-                                        long startedAtMs,
+                                        boolean paused,
+                                        long positionMs,
                                         String setByName) {
         Minecraft mc = Minecraft.getInstance();
         if (!(mc.screen instanceof DurakTableScreen screen)) {
@@ -101,12 +142,16 @@ public final class DurakTableMusic {
         boolean sameTable = Objects.equals(activeTablePos, tablePos);
         String nextUrl = youtubeUrl == null ? "" : youtubeUrl.trim();
         String nextSetBy = setByName == null ? "" : setByName;
+        boolean trackChanged = !sameTable || trackId != syncedTrackId || !Objects.equals(nextUrl, syncedUrl);
+        boolean controlChanged = controlRev != syncedControlRev || paused != syncedPaused;
 
         activeTablePos = tablePos;
-        boolean changed = !sameTable || trackId != syncedTrackId || !Objects.equals(nextUrl, syncedUrl);
         syncedTrackId = trackId;
+        syncedControlRev = controlRev;
         syncedUrl = nextUrl;
-        syncedStartedAtMs = startedAtMs;
+        syncedPaused = paused;
+        syncedPositionMs = Math.max(0L, positionMs);
+        syncedReceivedAtMs = System.currentTimeMillis();
         syncedSetBy = nextSetBy;
 
         if (nextUrl.isEmpty()) {
@@ -120,20 +165,24 @@ public final class DurakTableMusic {
             return;
         }
 
-        if (changed || YoutubeMusicPlayer.isIdle()) {
-            stopDefaultInstance();
-            startYoutubeSynced(trackId, nextUrl, startedAtMs);
-        }
-    }
+        stopDefaultInstance();
+        YoutubeMusicPlayer.setVolume(musicVolume);
 
-    private static void startYoutubeSynced(int trackId, String url, long startedAtMs) {
-        Minecraft mc = Minecraft.getInstance();
-        YoutubeMusicPlayer.play(trackId, url, startedAtMs, musicVolume, () ->
-                mc.execute(() -> {
-                    if (mc.screen instanceof DurakTableScreen && !syncedUrl.isEmpty()) {
-                        ensureDefaultPlaying();
-                    }
-                }));
+        if (!trackChanged && YoutubeMusicPlayer.isPlayerAlive()) {
+            // Instant pause / resume / seek with ZERO reload!
+            YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, controlChanged);
+            return;
+        }
+
+        // Only reload when track changed, player is idle, or user issued an explicit control after an error
+        if (trackChanged || controlChanged || YoutubeMusicPlayer.isIdle()) {
+            YoutubeMusicPlayer.load(trackId, nextUrl, paused, syncedPositionMs, musicVolume, () ->
+                    mc.execute(() -> {
+                        if (mc.screen instanceof DurakTableScreen && !syncedUrl.isEmpty()) {
+                            ensureDefaultPlaying();
+                        }
+                    }));
+        }
     }
 
     private static void ensureDefaultPlaying() {
@@ -160,14 +209,33 @@ public final class DurakTableMusic {
         }
     }
 
-    public static void stop() {
+    /**
+     * Called when closing DurakTableScreen: pauses playback locally WITHOUT releasing the player
+     * or clearing the current track progress so reopening resumes instantaneously.
+     */
+    public static void onScreenClosed() {
+        stopDefaultInstance();
+        YoutubeMusicPlayer.pauseLocally();
+    }
+
+    /**
+     * Called on server/world disconnect to release native WATERMeDIA resources cleanly.
+     */
+    public static void releaseAll() {
         stopDefaultInstance();
         YoutubeMusicPlayer.stop();
         activeTablePos = null;
         syncedTrackId = -1;
+        syncedControlRev = -1;
         syncedUrl = "";
-        syncedStartedAtMs = 0L;
+        syncedPaused = false;
+        syncedPositionMs = 0L;
+        syncedReceivedAtMs = 0L;
         syncedSetBy = "";
+    }
+
+    public static void stop() {
+        onScreenClosed();
     }
 
     private static final class TableMusicInstance extends AbstractTickableSoundInstance {
