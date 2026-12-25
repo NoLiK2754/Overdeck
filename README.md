@@ -1,0 +1,28 @@
+# DurakMod (Durak Card Game)
+
+Classic Russian card game **Durak** (Podkidnoy and Perevodnoy) for **Minecraft 1.21.1 NeoForge**.
+
+## Requirements & Stack
+- **Minecraft:** `1.21.1`
+- **NeoForge:** `21.1.268` (`[21.1,)`)
+- **Java:** `21`
+- **Mod Version:** `1.6.0`
+- **Optional Integration:** JEI (`compileOnly` `mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484`)
+
+## Development Commands (Windows PowerShell)
+```powershell
+.\gradlew.bat test         # Run JUnit 5 game logic tests
+.\gradlew.bat compileJava  # Compile main sources (client + server + compat)
+.\gradlew.bat build        # Full build and package JAR
+```
+
+## Project Layout
+- `src/main/java/com/durakmod/game` — Pure Java game engine, AI, and models (decoupled from Minecraft for fast unit testing).
+- `src/main/java/com/durakmod/block` & `entity` & `menu` — Table/chair blocks, block entity, seating entity, and container menu.
+- `src/main/java/com/durakmod/network` — NeoForge custom payloads for client/server synchronization.
+- `src/main/java/com/durakmod/client` — Screens, rendering, audio, and UI components.
+- `src/test/java/com/durakmod/game` — JUnit 5 unit tests (`DurakGameEngineTest`).
+- `tools/` — Standalone asset generators (`TextureGenerator.java`, `SoundEffectsGenerator.java`).
+
+## License
+MIT

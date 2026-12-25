@@ -35,3 +35,10 @@
   - `/neoforged/documentation` (official guides)
   - `/websites/neoforged_net` (NeoForge docs site)
   - `/websites/nekoyue_github_io_forgejavadocs-ng_javadoc_1_21_x-neoforge` (1.21.x Javadocs)
+
+## Git & GitHub Workflow
+- Repository: `https://github.com/NoLiK2754/DurakMod` (public, default branch `main`, remote `origin`).
+- GitHub CLI: invoke via `& "C:\Users\V\.gemini\config\plugins\github\skills\github\scripts\gh.cmd"` (connected account `NoLiK2754`). Never run `gh auth setup-git` and never chain `gh` and `git` in one command.
+- Repo management: ongoing Git/GitHub maintenance is delegated to the agent — after verified changes (`test` / `compileJava`), commit with a clear message and push to `origin main`.
+- Windows note: if `git` is not yet in `PATH`, use `C:\Program Files\Git\cmd\git.exe`.
+
