@@ -4,6 +4,7 @@
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
 ## [1.9.0] — 2026-12-26
+[Релиз на GitHub](https://github.com/NoLiK2754/DurakMod/releases/tag/v1.9.0)
 
 ### Добавлено
 - **Кастомная музыка с YouTube для всех за столом:** кнопка «♪ Музыка» открывает модальное окно ввода ссылки (поддерживаются `youtube.com/watch`, `youtu.be`, `music.youtube.com`, `shorts`, `live`, `embed` и ID видео); трек синхронно запускается и зацикливается у всех сидящих за столом (встроенный клиентский плеер на базе LavaPlayer + Lavalink YouTube Source через ShadowJar с релокацией).
