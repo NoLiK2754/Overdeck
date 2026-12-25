@@ -157,7 +157,7 @@ final class TableBackdropRenderer {
             String defName = findPlayerName(snap, snap.defenderUuid());
             String atkTag = "⚔ " + atkName;
             String arrow = " → ";
-            String defTag = Component.translatable("gui.durakmod.badge.defender_prefix").getString() + " " + defName;
+            String defTag = defName;
 
             int wAtk = font.width(atkTag) + 10;
             int wArr = font.width(arrow);
