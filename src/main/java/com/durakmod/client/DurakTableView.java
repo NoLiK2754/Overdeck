@@ -147,21 +147,21 @@ public final class DurakTableView {
         this.musicBackButton = new DurakTableButton(
                 layout.centerX - 78, mpy + 66, 46, 16,
                 Component.translatable("gui.durakmod.music.back10"),
-                b -> dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, -10_000L),
+                b -> seekByDelta(-10_000L),
                 DurakTableButton.Style.WOOD_GOLD);
         overlayWidgetAdder.accept(this.musicBackButton);
 
         this.musicTogglePauseButton = new DurakTableButton(
                 layout.centerX - 28, mpy + 66, 56, 16,
                 Component.translatable("gui.durakmod.music.pause_btn"),
-                b -> dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.TOGGLE_PAUSE, 0L),
+                b -> dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.TOGGLE_PAUSE, DurakTableMusic.getDisplayTimeMs()),
                 DurakTableButton.Style.EMERALD);
         overlayWidgetAdder.accept(this.musicTogglePauseButton);
 
         this.musicForwardButton = new DurakTableButton(
                 layout.centerX + 32, mpy + 66, 46, 16,
                 Component.translatable("gui.durakmod.music.fwd10"),
-                b -> dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, 10_000L),
+                b -> seekByDelta(10_000L),
                 DurakTableButton.Style.WOOD_GOLD);
         overlayWidgetAdder.accept(this.musicForwardButton);
 
@@ -397,6 +397,9 @@ public final class DurakTableView {
 
         boolean ytAvailable = YoutubeMusicPlayer.isBackendAvailable();
         boolean hasCustom = DurakTableMusic.isCustomTrackActive();
+        boolean loading = DurakTableMusic.isLoadingCurrentTrack();
+        boolean ready = DurakTableMusic.isTrackReady();
+        boolean canSeek = ready && DurakTableMusic.canSeekCurrentTrack();
         musicUrlBox.setVisible(musicModalOpen);
         musicUrlBox.active = musicModalOpen && ytAvailable;
         musicApplyButton.visible = musicModalOpen;
@@ -407,13 +410,13 @@ public final class DurakTableView {
         musicCloseButton.active = musicModalOpen;
 
         musicBackButton.visible = musicModalOpen && hasCustom;
-        musicBackButton.active = musicModalOpen && hasCustom && DurakTableMusic.canSeekCurrentTrack();
+        musicBackButton.active = musicModalOpen && canSeek;
         musicTogglePauseButton.visible = musicModalOpen && hasCustom;
-        musicTogglePauseButton.active = musicModalOpen && hasCustom;
+        musicTogglePauseButton.active = musicModalOpen && hasCustom && !loading;
         musicTogglePauseButton.setMessage(Component.translatable(
                 DurakTableMusic.isSyncedPaused() ? "gui.durakmod.music.resume_btn" : "gui.durakmod.music.pause_btn"));
         musicForwardButton.visible = musicModalOpen && hasCustom;
-        musicForwardButton.active = musicModalOpen && hasCustom && DurakTableMusic.canSeekCurrentTrack();
+        musicForwardButton.active = musicModalOpen && canSeek;
 
         if (musicModalOpen) {
             addBotButton.visible = false;
@@ -649,9 +652,10 @@ public final class DurakTableView {
                                      int button,
                                      Consumer<GuiEventListener> focusSetter) {
         if (musicModalOpen) {
-            if (button == 0 && DurakTableMusic.isCustomTrackActive() && DurakTableMusic.canSeekCurrentTrack()
+            if (button == 0 && DurakTableMusic.isTrackReady() && DurakTableMusic.canSeekCurrentTrack()
                     && mouseX >= layout.modalBarX - 2 && mouseX < layout.modalBarX + layout.modalBarW + 2
                     && mouseY >= layout.modalBarY - 3 && mouseY < layout.modalBarY + layout.modalBarH + 3) {
+                focusSetter.accept(null);
                 draggingProgressModal = true;
                 dragProgressRatio = computeBarRatio(mouseX, layout.modalBarX, layout.modalBarW);
                 return true;
@@ -735,19 +739,21 @@ public final class DurakTableView {
 
         // Bottom mini-player bar interactions (visible when custom track active & not FINISHED)
         if (DurakTableMusic.isCustomTrackActive() && snap.phase() != GamePhase.FINISHED && !musicModalOpen) {
-            if (layout.bottomBackBtn.contains(mouseX, mouseY)) {
-                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, -10_000L);
+            boolean loading = DurakTableMusic.isLoadingCurrentTrack();
+            boolean canSeek = DurakTableMusic.isTrackReady() && DurakTableMusic.canSeekCurrentTrack();
+            if (canSeek && layout.bottomBackBtn.contains(mouseX, mouseY)) {
+                seekByDelta(-10_000L);
                 return true;
             }
-            if (layout.bottomPlayBtn.contains(mouseX, mouseY)) {
-                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.TOGGLE_PAUSE, 0L);
+            if (!loading && layout.bottomPlayBtn.contains(mouseX, mouseY)) {
+                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.TOGGLE_PAUSE, DurakTableMusic.getDisplayTimeMs());
                 return true;
             }
-            if (layout.bottomFwdBtn.contains(mouseX, mouseY)) {
-                dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK_DELTA, 10_000L);
+            if (canSeek && layout.bottomFwdBtn.contains(mouseX, mouseY)) {
+                seekByDelta(10_000L);
                 return true;
             }
-            if (DurakTableMusic.canSeekCurrentTrack()
+            if (canSeek
                     && mouseX >= layout.bottomBarX - 2 && mouseX < layout.bottomBarX + layout.bottomBarW + 2
                     && mouseY >= layout.bottomBarY - 3 && mouseY < layout.bottomBarY + layout.bottomBarH + 3) {
                 draggingProgressBottom = true;
@@ -888,6 +894,20 @@ public final class DurakTableView {
             dispatcher.onCardAction(DurakActionPayload.ActionType.ATTACK, cardId);
             selectedCardId = -1;
         }
+    }
+
+    private void seekByDelta(long deltaMs) {
+        if (!DurakTableMusic.isTrackReady() || !DurakTableMusic.canSeekCurrentTrack()) {
+            return;
+        }
+        long dur = DurakTableMusic.getDisplayDurationMs();
+        long target = DurakTableMusic.getDisplayTimeMs() + deltaMs;
+        if (dur > 0L) {
+            target = Math.max(0L, Math.min(Math.max(0L, dur - 250L), target));
+        } else {
+            target = Math.max(0L, target);
+        }
+        dispatcher.onMusicControl(DurakMusicControlPayload.ControlAction.SEEK, target);
     }
 
     private static float computeBarRatio(double mouseX, int barX, int barW) {

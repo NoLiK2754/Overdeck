@@ -27,7 +27,8 @@ public final class DurakTableMusic {
     private static String syncedUrl = "";
     private static boolean syncedPaused = false;
     private static long syncedPositionMs = 0L;
-    private static long syncedReceivedAtMs = 0L;
+    private static long pendingSeekTargetMs = -1L;
+    private static long pendingSeekUntilMs = 0L;
     private static String syncedSetBy = "";
 
     private DurakTableMusic() {
@@ -61,19 +62,44 @@ public final class DurakTableMusic {
         return YoutubeMusicPlayer.getCurrentTitle();
     }
 
+    public static boolean isLoadingCurrentTrack() {
+        if (!isCustomTrackActive()) {
+            return false;
+        }
+        YoutubeMusicPlayer.Status st = YoutubeMusicPlayer.getStatus();
+        if (st == YoutubeMusicPlayer.Status.ERROR) {
+            return false;
+        }
+        if (st == YoutubeMusicPlayer.Status.LOADING || st == YoutubeMusicPlayer.Status.IDLE) {
+            return true;
+        }
+        return YoutubeMusicPlayer.getDurationMs() <= 0L && !YoutubeMusicPlayer.isLive();
+    }
+
+    public static boolean isTrackReady() {
+        if (!isCustomTrackActive()) {
+            return false;
+        }
+        YoutubeMusicPlayer.Status st = YoutubeMusicPlayer.getStatus();
+        return (st == YoutubeMusicPlayer.Status.PLAYING || st == YoutubeMusicPlayer.Status.PAUSED)
+                && (YoutubeMusicPlayer.getDurationMs() > 0L || YoutubeMusicPlayer.isLive());
+    }
+
     public static long getDisplayTimeMs() {
+        if (!isTrackReady()) {
+            // Never tick playback progress while the video is still loading
+            return 0L;
+        }
         long duration = getDisplayDurationMs();
-        if (YoutubeMusicPlayer.isPlayerAlive()) {
-            long t = YoutubeMusicPlayer.getTimeMs();
-            if (t > 0L || syncedPositionMs == 0L) {
-                return duration > 0L ? Math.min(t, duration) : t;
+        long realTime = YoutubeMusicPlayer.getTimeMs();
+        if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
+            if (Math.abs(realTime - pendingSeekTargetMs) < 1500L) {
+                pendingSeekTargetMs = -1L;
+            } else {
+                return duration > 0L ? Math.min(pendingSeekTargetMs, duration) : pendingSeekTargetMs;
             }
         }
-        long est = syncedPositionMs;
-        if (!syncedPaused && syncedReceivedAtMs > 0L) {
-            est += Math.max(0L, System.currentTimeMillis() - syncedReceivedAtMs);
-        }
-        return duration > 0L ? Math.min(est, duration) : Math.max(0L, est);
+        return duration > 0L ? Math.max(0L, Math.min(realTime, duration)) : Math.max(0L, realTime);
     }
 
     public static long getDisplayDurationMs() {
@@ -81,7 +107,7 @@ public final class DurakTableMusic {
     }
 
     public static boolean canSeekCurrentTrack() {
-        return YoutubeMusicPlayer.isPlayerAlive() && YoutubeMusicPlayer.canSeek() && YoutubeMusicPlayer.getDurationMs() > 0L;
+        return isTrackReady() && YoutubeMusicPlayer.canSeek() && YoutubeMusicPlayer.getDurationMs() > 0L;
     }
 
     public static boolean isLiveCurrentTrack() {
@@ -143,7 +169,9 @@ public final class DurakTableMusic {
         String nextUrl = youtubeUrl == null ? "" : youtubeUrl.trim();
         String nextSetBy = setByName == null ? "" : setByName;
         boolean trackChanged = !sameTable || trackId != syncedTrackId || !Objects.equals(nextUrl, syncedUrl);
-        boolean controlChanged = controlRev != syncedControlRev || paused != syncedPaused;
+        boolean revChanged = controlRev != syncedControlRev;
+        boolean pauseChanged = paused != syncedPaused;
+        boolean isSeek = !trackChanged && revChanged && !pauseChanged;
 
         activeTablePos = tablePos;
         syncedTrackId = trackId;
@@ -151,8 +179,12 @@ public final class DurakTableMusic {
         syncedUrl = nextUrl;
         syncedPaused = paused;
         syncedPositionMs = Math.max(0L, positionMs);
-        syncedReceivedAtMs = System.currentTimeMillis();
         syncedSetBy = nextSetBy;
+
+        if (trackChanged) {
+            pendingSeekTargetMs = -1L;
+            pendingSeekUntilMs = 0L;
+        }
 
         if (nextUrl.isEmpty()) {
             YoutubeMusicPlayer.stop();
@@ -169,13 +201,18 @@ public final class DurakTableMusic {
         YoutubeMusicPlayer.setVolume(musicVolume);
 
         if (!trackChanged && YoutubeMusicPlayer.isPlayerAlive()) {
-            // Instant pause / resume / seek with ZERO reload!
-            YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, controlChanged);
+            if (isSeek) {
+                pendingSeekTargetMs = syncedPositionMs;
+                pendingSeekUntilMs = System.currentTimeMillis() + 700L;
+                YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, true);
+            } else if (pauseChanged || revChanged) {
+                YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, false);
+            }
             return;
         }
 
         // Only reload when track changed, player is idle, or user issued an explicit control after an error
-        if (trackChanged || controlChanged || YoutubeMusicPlayer.isIdle()) {
+        if (trackChanged || revChanged || pauseChanged || YoutubeMusicPlayer.isIdle()) {
             YoutubeMusicPlayer.load(trackId, nextUrl, paused, syncedPositionMs, musicVolume, () ->
                     mc.execute(() -> {
                         if (mc.screen instanceof DurakTableScreen && !syncedUrl.isEmpty()) {
@@ -230,7 +267,8 @@ public final class DurakTableMusic {
         syncedUrl = "";
         syncedPaused = false;
         syncedPositionMs = 0L;
-        syncedReceivedAtMs = 0L;
+        pendingSeekTargetMs = -1L;
+        pendingSeekUntilMs = 0L;
         syncedSetBy = "";
     }
 

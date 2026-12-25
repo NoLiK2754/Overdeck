@@ -113,10 +113,10 @@ public final class YoutubeMusicPlayer {
         }
     }
 
-    public static void applyControl(boolean paused, long targetPosMs, boolean forceSeek) {
+    public static void applyControl(boolean paused, long targetPosMs, boolean isSeek) {
         if (!isBackendAvailable()) return;
         try {
-            WaterMediaBridge.applyControl(paused, targetPosMs, forceSeek);
+            WaterMediaBridge.applyControl(paused, targetPosMs, isSeek);
         } catch (Throwable ignored) {
         }
     }

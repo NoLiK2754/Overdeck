@@ -437,17 +437,18 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
         }
         long now = System.currentTimeMillis();
         long currentPos = getCurrentMusicPositionMs();
+        long reportedPos = payload.valueMs() > 0L ? payload.valueMs() : currentPos;
         switch (payload.action()) {
             case TOGGLE_PAUSE -> {
-                customMusicPositionMs = currentPos;
+                customMusicPositionMs = reportedPos;
                 customMusicPaused = !customMusicPaused;
             }
             case PAUSE -> {
-                customMusicPositionMs = currentPos;
+                customMusicPositionMs = reportedPos;
                 customMusicPaused = true;
             }
             case RESUME -> {
-                customMusicPositionMs = currentPos;
+                customMusicPositionMs = reportedPos;
                 customMusicPaused = false;
             }
             case SEEK -> customMusicPositionMs = Math.max(0L, payload.valueMs());

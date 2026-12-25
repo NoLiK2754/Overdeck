@@ -133,10 +133,11 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
-        if (this.getFocused() != null && this.getFocused().mouseReleased(mouseX, mouseY, button)) {
+        // Handle view release FIRST so focused buttons/EditBox cannot swallow progress-bar scrub release
+        if (this.view.mouseReleased(menu.getLatestSnapshot(), mouseX, mouseY, button)) {
             return true;
         }
-        if (this.view.mouseReleased(menu.getLatestSnapshot(), mouseX, mouseY, button)) {
+        if (this.getFocused() != null && this.getFocused().mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);

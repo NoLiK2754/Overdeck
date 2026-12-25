@@ -345,12 +345,28 @@ final class TableHudRenderer {
                                           int barH,
                                           long timeMs,
                                           long durationMs,
+                                          boolean loading,
                                           boolean live,
                                           boolean canSeek,
                                           @Nullable Float dragRatio,
                                           int mouseX,
                                           int mouseY,
                                           int timeOffsetY) {
+        if (loading) {
+            String placeholder = "--:--";
+            graphics.drawString(font, placeholder, barX - font.width(placeholder) - 4, barY + timeOffsetY, 0xFF8FA896, false);
+            graphics.drawString(font, placeholder, barX + barW + 4, barY + timeOffsetY, 0xFF8FA896, false);
+
+            graphics.fill(barX, barY, barX + barW, barY + barH, 0xEE07180E);
+            CardRenderer.drawBorder(graphics, barX, barY, barW, barH, 1, 0x66CFA24A);
+
+            int pulseW = Math.max(12, barW / 4);
+            float t = ((System.nanoTime() / 1_000_000L) % 1400L) / 1400.0F;
+            int start = barX + Math.round((barW - pulseW) * (0.5F - 0.5F * (float) Math.cos(t * Math.PI * 2.0)));
+            graphics.fill(start, barY, Math.min(barX + barW, start + pulseW), barY + barH, 0xBBFFC857);
+            return;
+        }
+
         float ratio;
         long shownTimeMs;
         if (live) {
@@ -415,19 +431,22 @@ final class TableHudRenderer {
         graphics.fill(px, py, px + pw, py + ph, 0xDC0C2617);
         CardRenderer.drawBorder(graphics, px, py, pw, ph, 1, 0xAACFA24A);
 
+        boolean loading = DurakTableMusic.isLoadingCurrentTrack();
+        boolean canSeek = canControl && DurakTableMusic.isTrackReady() && DurakTableMusic.canSeekCurrentTrack();
         boolean paused = DurakTableMusic.isSyncedPaused();
-        drawMiniTransportBtn(graphics, font, layout.bottomBackBtn, "«", canControl, mouseX, mouseY, 0xFFE8E4CC);
-        drawMiniTransportBtn(graphics, font, layout.bottomPlayBtn, paused ? "▶" : "⏸", canControl, mouseX, mouseY,
+        drawMiniTransportBtn(graphics, font, layout.bottomBackBtn, "«", canSeek, mouseX, mouseY, 0xFFE8E4CC);
+        drawMiniTransportBtn(graphics, font, layout.bottomPlayBtn, paused ? "▶" : "⏸", canControl && !loading, mouseX, mouseY,
                 paused ? 0xFFFFE082 : 0xFF8CFFAE);
-        drawMiniTransportBtn(graphics, font, layout.bottomFwdBtn, "»", canControl, mouseX, mouseY, 0xFFE8E4CC);
+        drawMiniTransportBtn(graphics, font, layout.bottomFwdBtn, "»", canSeek, mouseX, mouseY, 0xFFE8E4CC);
 
         drawProgressTrack(
                 graphics, font,
                 layout.bottomBarX, layout.bottomBarY, layout.bottomBarW, layout.bottomBarH,
                 DurakTableMusic.getDisplayTimeMs(),
                 DurakTableMusic.getDisplayDurationMs(),
+                loading,
                 DurakTableMusic.isLiveCurrentTrack(),
-                canControl && DurakTableMusic.canSeekCurrentTrack(),
+                canSeek,
                 dragRatio,
                 mouseX, mouseY,
                 -1);
@@ -522,6 +541,7 @@ final class TableHudRenderer {
                     layout.modalBarX, layout.modalBarY, layout.modalBarW, layout.modalBarH,
                     DurakTableMusic.getDisplayTimeMs(),
                     DurakTableMusic.getDisplayDurationMs(),
+                    DurakTableMusic.isLoadingCurrentTrack(),
                     DurakTableMusic.isLiveCurrentTrack(),
                     DurakTableMusic.canSeekCurrentTrack(),
                     dragRatio,

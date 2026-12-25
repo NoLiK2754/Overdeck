@@ -155,26 +155,52 @@ public final class WaterMediaBridge {
         }
     }
 
-    public static void applyControl(boolean paused, long targetPositionMs, boolean forceSeek) {
+    public static boolean seek(long targetPositionMs) {
+        MediaPlayer mp = activePlayer;
+        if (mp == null) {
+            return false;
+        }
+        try {
+            if (!mp.canSeek()) {
+                LOGGER.debug("WATERMeDIA seek ignored: source not seekable");
+                return false;
+            }
+            long duration = mp.duration();
+            long clamped = Math.max(0L, targetPositionMs);
+            if (duration > 0L) {
+                clamped = Math.min(Math.max(0L, duration - 250L), clamped);
+            }
+            boolean accepted = mp.seek(clamped);
+            if (!accepted) {
+                LOGGER.debug("WATERMeDIA rejected seek to {}ms (status={}, duration={})", clamped, mp.status(), duration);
+            }
+            return accepted;
+        } catch (Throwable t) {
+            LOGGER.debug("WATERMeDIA seek failed: {}", t.toString());
+            return false;
+        }
+    }
+
+    public static void applyControl(boolean paused, long targetPositionMs, boolean isSeek) {
         MediaPlayer mp = activePlayer;
         if (mp == null) {
             return;
         }
         try {
-            long duration = mp.duration();
-            long clampedTarget = targetPositionMs;
-            if (duration > 0L) {
-                clampedTarget = ((targetPositionMs % duration) + duration) % duration;
-            } else if (clampedTarget < 0L) {
-                clampedTarget = 0L;
-            }
-            if (mp.canSeek() && (forceSeek || Math.abs(mp.time() - clampedTarget) > 1500L)) {
-                mp.seek(clampedTarget);
+            if (isSeek) {
+                // Seek directly without redundantly toggling pause state
+                seek(targetPositionMs);
+                return;
             }
             int volPercent = Math.round(targetVolume * 100.0F);
             mp.volume(volPercent);
             mp.mute(volPercent <= 0 || paused);
-            mp.pause(paused);
+            if (mp.paused() != paused) {
+                mp.pause(paused);
+            }
+            if (!paused && mp.canSeek() && targetPositionMs >= 0L && Math.abs(mp.time() - targetPositionMs) > 3000L) {
+                seek(targetPositionMs);
+            }
         } catch (Throwable t) {
             LOGGER.debug("WATERMeDIA control call failed: {}", t.toString());
         }
