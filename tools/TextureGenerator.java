@@ -1,0 +1,1100 @@
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * Standalone Java 21 pixel-art texture generator for DurakMod.
+ * Generates:
+ *  - All 36 playing cards (44x64) with crisp, symmetric, classic playing-card suit silhouettes
+ *  - Classic patterned card back (44x64)
+ *  - 4 large trump suit emblems (24x24)
+ *  - 4 vanilla-styled block textures (16x16) for table and chair
+ */
+public class TextureGenerator {
+
+    private static final String BASE_TEX_DIR = "src/main/resources/assets/durakmod/textures";
+
+    private static final int CARD_W = 44;
+    private static final int CARD_H = 64;
+
+    private static final int C_TRANSPARENT = 0x00000000;
+    private static final int C_OUTLINE = 0xFF261D16;
+    private static final int C_PAPER = 0xFFF7F1E1;
+    private static final int C_PAPER_HI = 0xFFFFFDF7;
+    private static final int C_PAPER_SH = 0xFFE3D8BE;
+    private static final int C_FRAME_GOLD = 0xFFCFA24A;
+    private static final int C_FRAME_GOLD_DK = 0xFF8F6924;
+    private static final int C_FRAME_GOLD_HI = 0xFFF3D578;
+
+    private static final int C_RED = 0xFFC9242B;
+    private static final int C_RED_DK = 0xFF8A1318;
+    private static final int C_RED_HI = 0xFFEB5258;
+
+    private static final int C_BLK = 0xFF1E222B;
+    private static final int C_BLK_DK = 0xFF0D0F14;
+    private static final int C_BLK_HI = 0xFF474E61;
+
+    private static final int C_ROYAL_BLUE = 0xFF284B8C;
+    private static final int C_ROYAL_CRIMSON = 0xFF8A1E29;
+    private static final int C_STEEL = 0xFF9EA8B8;
+    private static final int C_STEEL_DK = 0xFF5D6573;
+
+    // 5x7 crisp bitmap glyphs (Cyrillic В, Д, К, Т + digits 6..10)
+    private static final Map<String, String[]> GLYPHS = Map.of(
+            "6", new String[]{
+                    ".###.",
+                    "#....",
+                    "####.",
+                    "#...#",
+                    "#...#",
+                    "#...#",
+                    ".###."
+            },
+            "7", new String[]{
+                    "#####",
+                    "....#",
+                    "...#.",
+                    "..#..",
+                    "..#..",
+                    ".#...",
+                    ".#..."
+            },
+            "8", new String[]{
+                    ".###.",
+                    "#...#",
+                    "#...#",
+                    ".###.",
+                    "#...#",
+                    "#...#",
+                    ".###."
+            },
+            "9", new String[]{
+                    ".###.",
+                    "#...#",
+                    "#...#",
+                    ".####",
+                    "....#",
+                    "...#.",
+                    ".##.."
+            },
+            "10", new String[]{
+                    ".#..###.",
+                    "##.#...#",
+                    ".#.#...#",
+                    ".#.#...#",
+                    ".#.#...#",
+                    ".#.#...#",
+                    "###.###."
+            },
+            "jack", new String[]{
+                    "####.",
+                    "#...#",
+                    "#...#",
+                    "####.",
+                    "#...#",
+                    "#...#",
+                    "####."
+            },
+            "queen", new String[]{
+                    "..###..",
+                    ".#...#.",
+                    ".#...#.",
+                    ".#...#.",
+                    ".#...#.",
+                    "#######",
+                    "#.....#"
+            },
+            "king", new String[]{
+                    "#...#",
+                    "#..#.",
+                    "#.#..",
+                    "##...",
+                    "#.#..",
+                    "#..#.",
+                    "#...#"
+            },
+            "ace", new String[]{
+                    "#####",
+                    "..#..",
+                    "..#..",
+                    "..#..",
+                    "..#..",
+                    "..#..",
+                    "..#.."
+            }
+    );
+
+    // 7x7 crisp corner & court-card mini suits (true rounded 3-leaf clover on clubs!)
+    private static final Map<String, String[]> SUIT_MINI = Map.of(
+            "hearts", new String[]{
+                    ".##.##.",
+                    "#######",
+                    "#######",
+                    ".#####.",
+                    "..###..",
+                    "...#...",
+                    "......."
+            },
+            "diamonds", new String[]{
+                    "...#...",
+                    "..###..",
+                    ".#####.",
+                    "#######",
+                    ".#####.",
+                    "..###..",
+                    "...#..."
+            },
+            "clubs", new String[]{
+                    "..###..",
+                    "..###..",
+                    "...#...",
+                    ".#####.",
+                    "#######",
+                    "...#...",
+                    "..###.."
+            },
+            "spades", new String[]{
+                    "...#...",
+                    "..###..",
+                    ".#####.",
+                    "#######",
+                    "#######",
+                    "...#...",
+                    "..###.."
+            }
+    );
+
+    // 9x9 crisp number-card pips (distinct 3-leaf clover silhouette on clubs, clean spacing!)
+    private static final Map<String, String[]> SUIT_PIP = Map.of(
+            "hearts", new String[]{
+                    ".##...##.",
+                    "####.####",
+                    "#########",
+                    "#########",
+                    ".#######.",
+                    "..#####..",
+                    "...###...",
+                    "....#....",
+                    "........."
+            },
+            "diamonds", new String[]{
+                    "....#....",
+                    "...###...",
+                    "..#####..",
+                    ".#######.",
+                    "#########",
+                    ".#######.",
+                    "..#####..",
+                    "...###...",
+                    "....#...."
+            },
+            "clubs", new String[]{
+                    "...###...",
+                    "..#####..",
+                    "...###...",
+                    ".#######.",
+                    "#########",
+                    "#########",
+                    ".##.#.##.",
+                    "....#....",
+                    "..#####.."
+            },
+            "spades", new String[]{
+                    "....#....",
+                    "...###...",
+                    "..#####..",
+                    ".#######.",
+                    "#########",
+                    "#########",
+                    ".###.###.",
+                    "....#....",
+                    "..#####.."
+            }
+    );
+
+    // 17x17 grand emblems for Aces and HUD suit icons (classic playing-card geometry)
+    private static final Map<String, String[]> SUIT_LARGE = Map.of(
+            "hearts", new String[]{
+                    "..#####...#####..",
+                    ".#######.#######.",
+                    "#################",
+                    "#################",
+                    "#################",
+                    "#################",
+                    ".###############.",
+                    "..#############..",
+                    "...###########...",
+                    "....#########....",
+                    ".....#######.....",
+                    "......#####......",
+                    ".......###.......",
+                    "........#........",
+                    ".................",
+                    ".................",
+                    "................."
+            },
+            "diamonds", new String[]{
+                    "........#........",
+                    ".......###.......",
+                    "......#####......",
+                    ".....#######.....",
+                    "....#########....",
+                    "...###########...",
+                    "..#############..",
+                    ".###############.",
+                    "#################",
+                    ".###############.",
+                    "..#############..",
+                    "...###########...",
+                    "....#########....",
+                    ".....#######.....",
+                    "......#####......",
+                    ".......###.......",
+                    "........#........"
+            },
+            "clubs", new String[]{
+                    "......#####......",
+                    ".....#######.....",
+                    "....#########....",
+                    "....#########....",
+                    ".....#######.....",
+                    "......#####......",
+                    ".......###.......",
+                    ".###############.",
+                    "#################",
+                    "#################",
+                    "#################",
+                    ".#####.###.#####.",
+                    "..###..###..###..",
+                    ".......###.......",
+                    "......#####......",
+                    ".....#######.....",
+                    "....#########...."
+            },
+            "spades", new String[]{
+                    "........#........",
+                    ".......###.......",
+                    "......#####......",
+                    ".....#######.....",
+                    "....#########....",
+                    "...###########...",
+                    "..#############..",
+                    ".###############.",
+                    "#################",
+                    "#################",
+                    "#################",
+                    ".###############.",
+                    "..#####.#.#####..",
+                    ".......###.......",
+                    "......#####......",
+                    ".....#######.....",
+                    "....#########...."
+            }
+    );
+
+    // 5x5 tiny crest for court cards only
+    private static final Map<String, String[]> SUIT_TINY = Map.of(
+            "hearts", new String[]{
+                    ".#.#.",
+                    "#####",
+                    "#####",
+                    ".###.",
+                    "..#.."
+            },
+            "diamonds", new String[]{
+                    "..#..",
+                    ".###.",
+                    "#####",
+                    ".###.",
+                    "..#.."
+            },
+            "clubs", new String[]{
+                    "..#..",
+                    ".###.",
+                    "#####",
+                    "#####",
+                    "..#.."
+            },
+            "spades", new String[]{
+                    "..#..",
+                    ".###.",
+                    "#####",
+                    "#####",
+                    "..#.."
+            }
+    );
+
+    public static void main(String[] args) throws IOException {
+        String[] suits = {"hearts", "diamonds", "clubs", "spades"};
+        String[] ranks = {"6", "7", "8", "9", "10", "jack", "queen", "king", "ace"};
+
+        int count = 0;
+        for (String suit : suits) {
+            for (String rank : ranks) {
+                BufferedImage card = generateCard(suit, rank);
+                savePng(card, BASE_TEX_DIR + "/gui/cards/" + suit + "_" + rank + ".png");
+                count++;
+            }
+            BufferedImage suitIcon = generateSuitIcon(suit);
+            savePng(suitIcon, BASE_TEX_DIR + "/gui/suits/" + suit + ".png");
+        }
+
+        savePng(generateCardBack(), BASE_TEX_DIR + "/gui/card_back.png");
+        savePng(generateTableTop(), BASE_TEX_DIR + "/block/durak_table_top.png");
+        savePng(generateRoundTableTop(), BASE_TEX_DIR + "/block/durak_table_round_top.png");
+        savePng(generateTableSide(), BASE_TEX_DIR + "/block/durak_table_side.png");
+        savePng(generateTableLeg(), BASE_TEX_DIR + "/block/durak_table_leg.png");
+        savePng(generateChairWood(), BASE_TEX_DIR + "/block/durak_chair_wood.png");
+        savePng(generateChairCushion(), BASE_TEX_DIR + "/block/durak_chair_cushion.png");
+
+        for (int level = 1; level <= 9; level++) {
+            savePng(generateEpoletIcon(level), BASE_TEX_DIR + "/gui/epolets/epolet_" + level + ".png");
+        }
+
+        System.out.println("Generated " + count + " cards, card_back, 4 suit icons, 6 block textures, and 9 epaulet icons successfully!");
+    }
+
+    private static BufferedImage createCardBase() {
+        BufferedImage img = new BufferedImage(CARD_W, CARD_H, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < CARD_H; y++) {
+            for (int x = 0; x < CARD_W; x++) {
+                boolean corner = (x == 0 && y == 0) || (x == 1 && y == 0) || (x == 0 && y == 1)
+                        || (x == CARD_W - 1 && y == 0) || (x == CARD_W - 2 && y == 0) || (x == CARD_W - 1 && y == 1)
+                        || (x == 0 && y == CARD_H - 1) || (x == 1 && y == CARD_H - 1) || (x == 0 && y == CARD_H - 2)
+                        || (x == CARD_W - 1 && y == CARD_H - 1) || (x == CARD_W - 2 && y == CARD_H - 1) || (x == CARD_W - 1 && y == CARD_H - 2);
+                if (corner) {
+                    img.setRGB(x, y, C_TRANSPARENT);
+                    continue;
+                }
+                boolean edge = x == 0 || y == 0 || x == CARD_W - 1 || y == CARD_H - 1
+                        || (x == 1 && y == 1) || (x == CARD_W - 2 && y == 1)
+                        || (x == 1 && y == CARD_H - 2) || (x == CARD_W - 2 && y == CARD_H - 2);
+                if (edge) {
+                    img.setRGB(x, y, C_OUTLINE);
+                } else if (x == 1 || y == 1) {
+                    img.setRGB(x, y, C_PAPER_HI);
+                } else if (x == CARD_W - 2 || y == CARD_H - 2) {
+                    img.setRGB(x, y, C_PAPER_SH);
+                } else {
+                    int col = ((x * 7 + y * 13) % 19 == 0) ? 0xFFF3ECDA : C_PAPER;
+                    img.setRGB(x, y, col);
+                }
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateCard(String suit, String rank) {
+        BufferedImage img = createCardBase();
+        boolean red = suit.equals("hearts") || suit.equals("diamonds");
+        int mainColor = red ? C_RED : C_BLK;
+        int darkColor = red ? C_RED_DK : C_BLK_DK;
+        int hiColor = red ? C_RED_HI : C_BLK_HI;
+
+        // Top-left index & crisp mini suit (use 9x9 SUIT_PIP for clubs so it looks unmistakably like a 3-leaf clover!)
+        String[] glyph = GLYPHS.get(rank);
+        int gx = rank.equals("10") ? 2 : (rank.equals("queen") ? 2 : 3);
+        drawSprite(img, glyph, gx, 3, mainColor, false);
+        String[] cornerSuit = suit.equals("clubs") ? SUIT_PIP.get(suit) : SUIT_MINI.get(suit);
+        int csw = cornerSuit[0].length();
+        int csh = cornerSuit.length;
+        int csx = suit.equals("clubs") ? 1 : 2;
+        drawSprite(img, cornerSuit, csx, 11, mainColor, false);
+
+        // Bottom-right index & crisp mini suit (180-degree rotated)
+        int gw = glyph[0].length();
+        int bgx = CARD_W - gx - gw;
+        drawSprite(img, glyph, bgx, CARD_H - 3 - glyph.length, mainColor, true);
+        drawSprite(img, cornerSuit, CARD_W - csx - csw, CARD_H - 11 - csh, mainColor, true);
+
+        // Center artwork
+        switch (rank) {
+            case "6", "7", "8", "9", "10" -> drawNumberPips(img, suit, rank, mainColor, darkColor);
+            case "jack" -> drawCourtCard(img, suit, "jack", mainColor, darkColor, hiColor);
+            case "queen" -> drawCourtCard(img, suit, "queen", mainColor, darkColor, hiColor);
+            case "king" -> drawCourtCard(img, suit, "king", mainColor, darkColor, hiColor);
+            case "ace" -> drawAceCenter(img, suit, mainColor, darkColor, hiColor);
+        }
+
+        return img;
+    }
+
+    private static void drawNumberPips(BufferedImage img, String suit, String rank, int mainColor, int darkColor) {
+        String[] pip = SUIT_PIP.get(suit);
+        int leftX = 11;
+        int midX = 17;
+        int rightX = 24;
+
+        int[][] coords = switch (rank) {
+            case "6" -> new int[][]{
+                    {leftX, 12, 0}, {rightX, 12, 0},
+                    {leftX, 27, 0}, {rightX, 27, 0},
+                    {leftX, 43, 1}, {rightX, 43, 1}
+            };
+            case "7" -> new int[][]{
+                    {leftX, 12, 0}, {rightX, 12, 0},
+                    {midX, 20, 0},
+                    {leftX, 27, 0}, {rightX, 27, 0},
+                    {leftX, 43, 1}, {rightX, 43, 1}
+            };
+            case "8" -> new int[][]{
+                    {leftX, 11, 0}, {rightX, 11, 0},
+                    {midX, 19, 0},
+                    {leftX, 27, 0}, {rightX, 27, 0},
+                    {midX, 36, 1},
+                    {leftX, 44, 1}, {rightX, 44, 1}
+            };
+            case "9" -> new int[][]{
+                    {leftX, 9, 0}, {rightX, 9, 0},
+                    {leftX, 20, 0}, {rightX, 20, 0},
+                    {midX, 27, 0},
+                    {leftX, 35, 1}, {rightX, 35, 1},
+                    {leftX, 46, 1}, {rightX, 46, 1}
+            };
+            default -> new int[][]{ // 10
+                    {leftX, 8, 0}, {rightX, 8, 0},
+                    {midX, 15, 0},
+                    {leftX, 20, 0}, {rightX, 20, 0},
+                    {leftX, 35, 1}, {rightX, 35, 1},
+                    {midX, 40, 1},
+                    {leftX, 47, 1}, {rightX, 47, 1}
+            };
+        };
+
+        for (int[] c : coords) {
+            boolean flip = c[2] == 1;
+            drawSprite(img, pip, c[0] + 1, c[1] + 1, 0x2A000000, flip);
+            drawSpriteShaded(img, pip, c[0], c[1], mainColor, darkColor, flip);
+        }
+    }
+
+    private static void drawCourtCard(BufferedImage img, String suit, String rank, int mainColor, int darkColor, int hiColor) {
+        int fx1 = 10, fy1 = 10, fx2 = CARD_W - 11, fy2 = CARD_H - 11;
+        fillRect(img, fx1, fy1, fx2 - fx1 + 1, fy2 - fy1 + 1, 0xFFF2E6C8);
+        drawBox(img, fx1, fy1, fx2 - fx1 + 1, fy2 - fy1 + 1, C_FRAME_GOLD_DK);
+        drawBox(img, fx1 + 1, fy1 + 1, fx2 - fx1 - 1, fy2 - fy1 - 1, C_FRAME_GOLD);
+
+        int bgCol = (suit.equals("hearts") || suit.equals("diamonds")) ? 0xFFF7E2DA : 0xFFE3E7F0;
+        fillRect(img, fx1 + 2, fy1 + 2, fx2 - fx1 - 3, fy2 - fy1 - 3, bgCol);
+
+        for (int y = fy1 + 2; y <= fy2 - 2; y++) {
+            for (int x = fx1 + 2; x <= fx2 - 2; x++) {
+                if (((x + y) & 3) == 0) {
+                    img.setRGB(x, y, 0xFFEADCC2);
+                }
+            }
+        }
+
+        int robeCol = (suit.equals("hearts") || suit.equals("diamonds")) ? C_ROYAL_CRIMSON : C_ROYAL_BLUE;
+        fillRect(img, 14, 37, 16, 13, robeCol);
+        drawBox(img, 14, 37, 16, 13, C_OUTLINE);
+        for (int i = 0; i < 12; i++) {
+            setPixelSafe(img, 16 + i, 38 + (i * 10 / 12), C_FRAME_GOLD);
+            setPixelSafe(img, 17 + i, 38 + (i * 10 / 12), C_FRAME_GOLD_HI);
+        }
+
+        fillRect(img, 17, 25, 10, 11, 0xFFF0C9A0);
+        drawBox(img, 17, 25, 10, 11, C_OUTLINE);
+        img.setRGB(19, 29, C_BLK);
+        img.setRGB(24, 29, C_BLK);
+
+        if (rank.equals("jack")) {
+            fillRect(img, 15, 20, 14, 5, robeCol);
+            drawBox(img, 15, 20, 14, 5, C_OUTLINE);
+            fillRect(img, 16, 23, 12, 2, C_FRAME_GOLD);
+            fillRect(img, 26, 15, 3, 6, mainColor);
+            img.setRGB(28, 14, hiColor);
+            for (int y = 26; y <= 36; y++) {
+                img.setRGB(13, y, C_STEEL);
+                img.setRGB(14, y, C_STEEL_DK);
+            }
+            img.setRGB(13, 25, C_PAPER_HI);
+            fillRect(img, 12, 34, 4, 2, C_FRAME_GOLD);
+        } else if (rank.equals("queen")) {
+            fillRect(img, 16, 21, 12, 4, C_FRAME_GOLD);
+            drawBox(img, 16, 21, 12, 4, C_FRAME_GOLD_DK);
+            img.setRGB(18, 19, C_FRAME_GOLD);
+            img.setRGB(21, 18, C_FRAME_GOLD_HI);
+            img.setRGB(22, 18, C_FRAME_GOLD_HI);
+            img.setRGB(21, 19, C_FRAME_GOLD);
+            img.setRGB(22, 19, C_FRAME_GOLD);
+            img.setRGB(25, 19, C_FRAME_GOLD);
+            img.setRGB(21, 22, mainColor);
+            img.setRGB(22, 22, hiColor);
+            fillRect(img, 15, 25, 2, 11, 0xFFB87A30);
+            fillRect(img, 27, 25, 2, 11, 0xFFB87A30);
+            img.setRGB(18, 31, 0xFFE89890);
+            img.setRGB(25, 31, 0xFFE89890);
+            img.setRGB(21, 33, C_RED_DK);
+            img.setRGB(22, 33, C_RED_DK);
+        } else {
+            fillRect(img, 15, 19, 14, 6, C_FRAME_GOLD);
+            drawBox(img, 15, 19, 14, 6, C_FRAME_GOLD_DK);
+            fillRect(img, 15, 16, 3, 3, C_FRAME_GOLD);
+            fillRect(img, 20, 15, 4, 4, C_FRAME_GOLD_HI);
+            fillRect(img, 26, 16, 3, 3, C_FRAME_GOLD);
+            img.setRGB(17, 21, mainColor);
+            img.setRGB(21, 21, mainColor);
+            img.setRGB(22, 21, hiColor);
+            img.setRGB(26, 21, mainColor);
+            fillRect(img, 18, 32, 8, 4, 0xFF6B4C35);
+            fillRect(img, 20, 33, 4, 1, 0xFFF0C9A0);
+            for (int y = 26; y <= 38; y++) {
+                img.setRGB(30, y, C_FRAME_GOLD);
+            }
+            fillRect(img, 29, 24, 3, 3, C_FRAME_GOLD_HI);
+            img.setRGB(30, 25, mainColor);
+        }
+
+        String[] robeSuit = suit.equals("clubs") ? SUIT_PIP.get(suit) : SUIT_MINI.get(suit);
+        int rsw = robeSuit[0].length();
+        int rsh = robeSuit.length;
+        int rx = 22 - rsw / 2;
+        int ry = 43 - rsh / 2;
+        drawSprite(img, robeSuit, rx, ry + 1, C_PAPER_HI, false);
+        drawSprite(img, robeSuit, rx, ry, mainColor, false);
+    }
+
+    private static void drawAceCenter(BufferedImage img, String suit, int mainColor, int darkColor, int hiColor) {
+        drawBox(img, 10, 12, 24, 40, C_FRAME_GOLD);
+        img.setRGB(12, 14, C_FRAME_GOLD_DK);
+        img.setRGB(31, 14, C_FRAME_GOLD_DK);
+        img.setRGB(12, 49, C_FRAME_GOLD_DK);
+        img.setRGB(31, 49, C_FRAME_GOLD_DK);
+
+        String[] big = SUIT_LARGE.get(suit);
+        int sx = (CARD_W - 17) / 2;
+        int sy = (CARD_H - 17) / 2;
+        drawSprite(img, big, sx + 1, sy + 1, 0x40000000, false);
+        drawSpriteDetailed(img, big, sx, sy, mainColor, darkColor, hiColor);
+    }
+
+    private static BufferedImage generateCardBack() {
+        BufferedImage img = createCardBase();
+
+        int x1 = 3, y1 = 3, x2 = CARD_W - 4, y2 = CARD_H - 4;
+        fillRect(img, x1, y1, x2 - x1 + 1, y2 - y1 + 1, 0xFF7B1B24);
+        drawBox(img, x1, y1, x2 - x1 + 1, y2 - y1 + 1, 0xFF470D13);
+        drawBox(img, x1 + 2, y1 + 2, x2 - x1 - 3, y2 - y1 - 3, C_FRAME_GOLD);
+
+        for (int y = y1 + 4; y <= y2 - 4; y++) {
+            for (int x = x1 + 4; x <= x2 - 4; x++) {
+                int dx = Math.abs((x - 22) % 8);
+                int dy = Math.abs((y - 32) % 8);
+                if (Math.abs(dx - 4) + Math.abs(dy - 4) == 3) {
+                    img.setRGB(x, y, 0xFF9C2935);
+                } else if (Math.abs(dx - 4) + Math.abs(dy - 4) == 0) {
+                    img.setRGB(x, y, C_FRAME_GOLD_DK);
+                }
+            }
+        }
+
+        int cx = CARD_W / 2;
+        int cy = CARD_H / 2;
+        for (int dy = -9; dy <= 9; dy++) {
+            for (int dx = -9; dx <= 9; dx++) {
+                int dist = Math.abs(dx) + Math.abs(dy);
+                if (dist == 9) {
+                    img.setRGB(cx + dx, cy + dy, C_FRAME_GOLD_HI);
+                } else if (dist == 8) {
+                    img.setRGB(cx + dx, cy + dy, C_FRAME_GOLD_DK);
+                } else if (dist < 8) {
+                    int c = (dist <= 3) ? C_FRAME_GOLD : ((dist % 2 == 0) ? 0xFF5A1118 : 0xFF7B1B24);
+                    img.setRGB(cx + dx, cy + dy, c);
+                }
+            }
+        }
+        img.setRGB(cx, cy, C_PAPER_HI);
+        return img;
+    }
+
+    private static BufferedImage generateSuitIcon(String suit) {
+        BufferedImage img = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
+        boolean red = suit.equals("hearts") || suit.equals("diamonds");
+        int mainColor = red ? C_RED : C_BLK;
+        int darkColor = red ? C_RED_DK : C_BLK_DK;
+        int hiColor = red ? C_RED_HI : C_BLK_HI;
+
+        String[] big = SUIT_LARGE.get(suit);
+        int ox = 3, oy = 3;
+
+        int halo = red ? 0xFF3B090C : 0xFFE6DEC5;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx != 0 || dy != 0) {
+                    drawSprite(img, big, ox + dx, oy + dy, halo, false);
+                }
+            }
+        }
+        drawSpriteDetailed(img, big, ox, oy, mainColor, darkColor, hiColor);
+        return img;
+    }
+
+    private static BufferedImage generateRoundTableTop() {
+        int size = 64;
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(707);
+        double center = (size - 1) / 2.0;
+
+        int[] woodRing = {0xFF7D532B, 0xFF6E4722, 0xFF8C5F33, 0xFF613D1C};
+        int[] feltPalette = {0xFF1D6636, 0xFF1A5E31, 0xFF21703B, 0xFF18562C};
+
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                double dx = x - center;
+                double dy = y - center;
+                double r = Math.hypot(dx, dy);
+                double angle = Math.atan2(dy, dx);
+
+                if (r >= 26.8) {
+                    // Rich carved oak outer ring with radial wood grain & bevel
+                    int grainIdx = (int) (Math.abs(Math.floor(angle * 10.0) + Math.floor(r * 0.7)) + rng.nextInt(2)) % woodRing.length;
+                    int col = woodRing[grainIdx];
+                    if (r >= 30.8) {
+                        col = darken(col, 0.76f); // Outer bevel shadow
+                    } else if (r <= 27.9) {
+                        col = lighten(col, 1.12f); // Inner lip highlight
+                    }
+                    // Decorative brass studs around the wooden rim every 45 degrees
+                    double deg = Math.toDegrees(angle);
+                    double mod45 = Math.abs(((deg % 45.0) + 45.0) % 45.0);
+                    if (r >= 28.4 && r <= 29.8 && (mod45 < 3.2 || mod45 > 41.8)) {
+                        col = C_FRAME_GOLD;
+                    }
+                    img.setRGB(x, y, col);
+                } else if (r >= 25.3) {
+                    // Inlaid brass/gold trim ring
+                    int col = (r >= 26.1) ? C_FRAME_GOLD_DK : C_FRAME_GOLD;
+                    if (((x + y) & 3) == 0) {
+                        col = C_FRAME_GOLD_HI;
+                    }
+                    img.setRGB(x, y, col);
+                } else {
+                    // Plush woven green felt with subtle radial illumination
+                    int base = feltPalette[(x + y * 3 + rng.nextInt(2)) % feltPalette.length];
+                    float radialFactor = 1.08f - (float) (r / 26.0) * 0.16f;
+                    int col = darken(base, radialFactor);
+
+                    // Soft rim shadow inside brass trim
+                    if (r >= 23.8) {
+                        col = darken(col, 0.80f);
+                    }
+                    // Subtle inlaid decorative inner gold circle
+                    if (Math.abs(r - 16.5) < 0.55) {
+                        col = blendRgb(col, C_FRAME_GOLD, 0.42f);
+                    }
+                    // Subtle center compass diamond medallion
+                    double manhattan = Math.abs(dx) + Math.abs(dy);
+                    if (Math.abs(manhattan - 6.0) < 0.75) {
+                        col = blendRgb(col, C_FRAME_GOLD, 0.35f);
+                    } else if (manhattan < 2.2) {
+                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.45f);
+                    }
+                    img.setRGB(x, y, col);
+                }
+            }
+        }
+        return img;
+    }
+
+    private static int blendRgb(int dst, int src, float alpha) {
+        int r = Math.round(((src >> 16) & 0xFF) * alpha + ((dst >> 16) & 0xFF) * (1 - alpha));
+        int g = Math.round(((src >> 8) & 0xFF) * alpha + ((dst >> 8) & 0xFF) * (1 - alpha));
+        int b = Math.round((src & 0xFF) * alpha + (dst & 0xFF) * (1 - alpha));
+        return (0xFF << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private static BufferedImage generateTableTop() {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(101);
+        int[] oakPalette = {0xFF9C7644, 0xFF8C6638, 0xFFA8824D, 0xFF7A562C};
+        int[] feltPalette = {0xFF1F6A38, 0xFF1C6032, 0xFF24753F, 0xFF1A572D};
+
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if (x < 2 || x > 13 || y < 2 || y > 13) {
+                    boolean outerRim = (x == 0 || y == 0 || x == 15 || y == 15);
+                    int base = oakPalette[(x + y * 3 + rng.nextInt(2)) % oakPalette.length];
+                    if (outerRim) {
+                        base = darken(base, 0.84f);
+                    }
+                    if ((x == 1 || x == 14) && (y == 1 || y == 14)) {
+                        base = 0xFF5C3E1E;
+                    }
+                    img.setRGB(x, y, base);
+                } else if (x == 2 || x == 13 || y == 2 || y == 13) {
+                    img.setRGB(x, y, ((x + y) % 2 == 0) ? 0xFF5A3C1E : 0xFF7A5A2B);
+                } else {
+                    int felt = feltPalette[rng.nextInt(feltPalette.length)];
+                    if (x == 3 || y == 3) {
+                        felt = darken(felt, 0.88f);
+                    }
+                    img.setRGB(x, y, felt);
+                }
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateTableSide() {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(202);
+        int[] oak = {0xFF9E7845, 0xFF8D6839, 0xFFAA844E, 0xFF7B582E};
+
+        for (int y = 0; y < 16; y++) {
+            boolean seam = (y == 0 || y == 3 || y == 8 || y == 12 || y == 15);
+            for (int x = 0; x < 16; x++) {
+                int c = oak[(x / 3 + y + rng.nextInt(2)) % oak.length];
+                if (seam) {
+                    c = darken(c, 0.72f);
+                } else if (y == 1) {
+                    c = 0xFF226E3B;
+                }
+                img.setRGB(x, y, c);
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateTableLeg() {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(303);
+        int[] oak = {0xFF855F32, 0xFF765229, 0xFF946D3D, 0xFF664420};
+
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                int c = oak[(y / 3 + x + rng.nextInt(2)) % oak.length];
+                if (x == 0 || x == 15 || y == 0 || y == 15) {
+                    c = darken(c, 0.78f);
+                }
+                img.setRGB(x, y, c);
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateChairWood() {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(404);
+        int[] oak = {0xFF8C6236, 0xFF7D562E, 0xFF9B6F40, 0xFF6E4A25};
+
+        for (int y = 0; y < 16; y++) {
+            boolean plankSeam = (y % 4 == 0);
+            for (int x = 0; x < 16; x++) {
+                int c = oak[(x / 2 + y + rng.nextInt(2)) % oak.length];
+                if (plankSeam) {
+                    c = darken(c, 0.76f);
+                } else if (y % 4 == 1) {
+                    c = lighten(c, 1.07f);
+                }
+                img.setRGB(x, y, c);
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateChairCushion() {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(505);
+        int[] velvet = {0xFF7E1F28, 0xFF701A22, 0xFF8C2530, 0xFF66161D};
+
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                int c = velvet[(x + y * 3 + rng.nextInt(2)) % velvet.length];
+                if (x == 0 || y == 0 || x == 15 || y == 15) {
+                    c = darken(c, 0.72f); // Plush piping shadow
+                } else if (x == 1 || y == 1 || x == 14 || y == 14) {
+                    c = blendRgb(c, C_FRAME_GOLD, 0.35f); // Subtle gold trim piping
+                } else if ((x == 5 || x == 10) && (y == 5 || y == 10)) {
+                    c = 0xFF470C12; // Tufted button dimple
+                } else if ((x == 4 || x == 9) && (y == 4 || y == 9)) {
+                    c = lighten(c, 1.15f); // Cushion tuft highlight
+                }
+                img.setRGB(x, y, c);
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateEpoletIcon(int level) {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+
+        // Classic upright/tapered military shoulder-board silhouette (10px wide, 14px tall centered)
+        int x1 = 3, x2 = 12, y1 = 1, y2 = 14;
+        int cloth;
+        int border;
+        int stripe;
+        if (level <= 3) {
+            cloth = 0xFF4F5D37; // Olive drab
+            border = 0xFF2B331C;
+            stripe = 0xFFD9B24C;
+        } else if (level <= 4) {
+            cloth = 0xFF3E5238; // Forest officer
+            border = 0xFF9C7624;
+            stripe = 0xFFF2D06B;
+        } else if (level <= 7) {
+            cloth = 0xFF243B5C; // Navy dress board
+            border = 0xFFC89B38;
+            stripe = 0xFFA6212C; // Crimson lumen
+        } else if (level == 8) {
+            cloth = 0xFFD1A43B; // Gold brocade General
+            border = 0xFF8C1E26;
+            stripe = 0xFF8C1E26;
+        } else {
+            cloth = 0xFF8F1B26; // Royal crimson Generalissimo
+            border = 0xFFF5D46B;
+            stripe = 0xFFF5D46B;
+        }
+
+        // Subtle shadow + silhouette
+        for (int y = y1; y <= y2; y++) {
+            int rowX1 = (y == y1) ? x1 + 2 : ((y == y1 + 1) ? x1 + 1 : x1);
+            int rowX2 = (y == y1) ? x2 - 2 : ((y == y1 + 1) ? x2 - 1 : x2);
+            for (int x = rowX1; x <= rowX2; x++) {
+                boolean isEdge = (y == y1 || y == y2 || x == rowX1 || x == rowX2);
+                int col = isEdge ? border : cloth;
+                // Woven texture shimmer
+                if (!isEdge && ((x + y) & 1) == 0) {
+                    col = level >= 8 ? lighten(col, 1.07f) : darken(col, 0.94f);
+                }
+                img.setRGB(x, y, col);
+            }
+        }
+
+        // Dark outer outline for readability on dark/light GUI backgrounds
+        int[] outlineMask = new int[16 * 16];
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if ((img.getRGB(x, y) >>> 24) == 0) {
+                    boolean nearOpaque = false;
+                    if (x > 0 && (img.getRGB(x - 1, y) >>> 24) > 0) nearOpaque = true;
+                    if (x < 15 && (img.getRGB(x + 1, y) >>> 24) > 0) nearOpaque = true;
+                    if (y > 0 && (img.getRGB(x, y - 1) >>> 24) > 0) nearOpaque = true;
+                    if (y < 15 && (img.getRGB(x, y + 1) >>> 24) > 0) nearOpaque = true;
+                    if (nearOpaque) {
+                        outlineMask[y * 16 + x] = 1;
+                    }
+                }
+            }
+        }
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                if (outlineMask[y * 16 + x] == 1) {
+                    img.setRGB(x, y, 0xFF1A1410);
+                }
+            }
+        }
+
+        // Top brass button
+        img.setRGB(7, 3, C_FRAME_GOLD_HI);
+        img.setRGB(8, 3, C_FRAME_GOLD);
+
+        // Rank-specific insignia
+        switch (level) {
+            case 1 -> {
+                // Private (6): clean olive board with small bronze bottom piping
+                fillRect(img, 4, 12, 8, 1, 0xFF6B7B4A);
+            }
+            case 2 -> {
+                // Corporal (7): 1 crisp gold stripe
+                fillRect(img, 4, 8, 8, 2, stripe);
+                fillRect(img, 4, 8, 8, 1, C_FRAME_GOLD_HI);
+            }
+            case 3 -> {
+                // Sergeant (8): 2 crisp gold stripes
+                fillRect(img, 4, 6, 8, 2, stripe);
+                fillRect(img, 4, 6, 8, 1, C_FRAME_GOLD_HI);
+                fillRect(img, 4, 10, 8, 2, stripe);
+                fillRect(img, 4, 10, 8, 1, C_FRAME_GOLD_HI);
+            }
+            case 4 -> {
+                // Warrant Officer (9): 2 gold vertical diamond pips
+                drawMiniStar(img, 7, 7, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+                drawMiniStar(img, 7, 11, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+            }
+            case 5 -> {
+                // Lieutenant (10): 1 crimson stripe + 2 gold stars
+                fillRect(img, 7, 5, 2, 9, stripe);
+                drawMiniStar(img, 5, 10, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+                drawMiniStar(img, 10, 10, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+            }
+            case 6 -> {
+                // Captain (В): 1 crimson stripe + 4 gold stars
+                fillRect(img, 7, 5, 2, 9, stripe);
+                drawMiniStar(img, 5, 7, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+                drawMiniStar(img, 10, 7, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+                drawMiniStar(img, 5, 11, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+                drawMiniStar(img, 10, 11, C_FRAME_GOLD_HI, C_FRAME_GOLD_DK);
+            }
+            case 7 -> {
+                // Major (Д): 2 crimson stripes + 1 large bright star
+                fillRect(img, 5, 5, 1, 9, stripe);
+                fillRect(img, 10, 5, 1, 9, stripe);
+                drawLargeStar(img, 7, 8, 0xFFFFF4C2, C_FRAME_GOLD);
+            }
+            case 8 -> {
+                // General (К): gold brocade + crimson inner trim + 2 large crimson-gold stars
+                drawBox(img, 4, 2, 8, 12, C_FRAME_GOLD_HI);
+                drawLargeStar(img, 7, 6, C_RED_HI, C_RED_DK);
+                drawLargeStar(img, 7, 11, C_RED_HI, C_RED_DK);
+            }
+            case 9 -> {
+                // Generalissimo (Т): royal crimson + heavy gold brocade frame + grand star + crown crest
+                drawBox(img, 4, 2, 8, 12, C_FRAME_GOLD_HI);
+                fillRect(img, 6, 4, 4, 1, C_FRAME_GOLD_HI);
+                img.setRGB(5, 3, C_FRAME_GOLD_HI);
+                img.setRGB(10, 3, C_FRAME_GOLD_HI);
+                drawLargeStar(img, 7, 9, 0xFFFFF8D6, C_FRAME_GOLD);
+                img.setRGB(7, 9, C_RED_HI);
+                img.setRGB(8, 9, C_RED_HI);
+            }
+            default -> {
+            }
+        }
+        return img;
+    }
+
+    private static void drawMiniStar(BufferedImage img, int cx, int cy, int bright, int shadow) {
+        setPixelSafe(img, cx, cy, bright);
+        setPixelSafe(img, cx, cy - 1, bright);
+        setPixelSafe(img, cx - 1, cy, bright);
+        setPixelSafe(img, cx + 1, cy, shadow);
+        setPixelSafe(img, cx, cy + 1, shadow);
+    }
+
+    private static void drawLargeStar(BufferedImage img, int cx, int cy, int bright, int rim) {
+        for (int dy = -2; dy <= 2; dy++) {
+            for (int dx = -1; dx <= 2; dx++) {
+                int dist = Math.abs(dx) + Math.abs(dy);
+                if (dx >= 0 && dx <= 1 && Math.abs(dy) <= 1) {
+                    setPixelSafe(img, cx + dx, cy + dy, bright);
+                } else if ((dy == 0 && (dx == -1 || dx == 2)) || (dy == -2 && (dx == 0 || dx == 1)) || (dy == 2 && (dx == 0 || dx == 1))) {
+                    setPixelSafe(img, cx + dx, cy + dy, rim);
+                } else if (dist == 2 && Math.abs(dy) == 1) {
+                    setPixelSafe(img, cx + dx, cy + dy, rim);
+                }
+            }
+        }
+    }
+
+    // ---- Drawing Helpers ----
+
+    private static void drawSprite(BufferedImage img, String[] rows, int ox, int oy, int color, boolean rotate180) {
+        int h = rows.length;
+        int w = rows[0].length();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (rows[y].charAt(x) == '#') {
+                    int px = rotate180 ? (ox + (w - 1 - x)) : (ox + x);
+                    int py = rotate180 ? (oy + (h - 1 - y)) : (oy + y);
+                    blendPixel(img, px, py, color);
+                }
+            }
+        }
+    }
+
+    private static void drawSpriteShaded(BufferedImage img, String[] rows, int ox, int oy, int mainColor, int darkColor, boolean rotate180) {
+        int h = rows.length;
+        int w = rows[0].length();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (rows[y].charAt(x) == '#') {
+                    int px = rotate180 ? (ox + (w - 1 - x)) : (ox + x);
+                    int py = rotate180 ? (oy + (h - 1 - y)) : (oy + y);
+                    boolean bottomEdge = (y == h - 1 || rows[y + 1].charAt(x) != '#');
+                    setPixelSafe(img, px, py, bottomEdge ? darkColor : mainColor);
+                }
+            }
+        }
+    }
+
+    private static void drawSpriteDetailed(BufferedImage img, String[] rows, int ox, int oy, int mainColor, int darkColor, int hiColor) {
+        int h = rows.length;
+        int w = rows[0].length();
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (rows[y].charAt(x) == '#') {
+                    boolean topEdge = (y == 0 || rows[y - 1].charAt(x) != '#');
+                    boolean bottomEdge = (y == h - 1 || rows[y + 1].charAt(x) != '#');
+                    boolean rightEdge = (x == w - 1 || rows[y].charAt(x + 1) != '#');
+                    int col = mainColor;
+                    if (bottomEdge || rightEdge) {
+                        col = darkColor;
+                    } else if (topEdge || (x > 3 && x < 7 && y > 3 && y < 7)) {
+                        col = hiColor;
+                    }
+                    setPixelSafe(img, ox + x, oy + y, col);
+                }
+            }
+        }
+    }
+
+    private static void fillRect(BufferedImage img, int x, int y, int w, int h, int color) {
+        for (int py = y; py < y + h; py++) {
+            for (int px = x; px < x + w; px++) {
+                setPixelSafe(img, px, py, color);
+            }
+        }
+    }
+
+    private static void drawBox(BufferedImage img, int x, int y, int w, int h, int color) {
+        for (int px = x; px < x + w; px++) {
+            setPixelSafe(img, px, y, color);
+            setPixelSafe(img, px, y + h - 1, color);
+        }
+        for (int py = y; py < y + h; py++) {
+            setPixelSafe(img, x, py, color);
+            setPixelSafe(img, x + w - 1, py, color);
+        }
+    }
+
+    private static void setPixelSafe(BufferedImage img, int x, int y, int color) {
+        if (x >= 0 && y >= 0 && x < img.getWidth() && y < img.getHeight()) {
+            img.setRGB(x, y, color);
+        }
+    }
+
+    private static void blendPixel(BufferedImage img, int x, int y, int argb) {
+        if (x < 0 || y < 0 || x >= img.getWidth() || y >= img.getHeight()) {
+            return;
+        }
+        int alpha = (argb >>> 24) & 0xFF;
+        if (alpha == 255) {
+            img.setRGB(x, y, argb);
+            return;
+        }
+        if (alpha == 0) {
+            return;
+        }
+        int dst = img.getRGB(x, y);
+        float a = alpha / 255.0f;
+        int r = Math.round(((argb >> 16) & 0xFF) * a + ((dst >> 16) & 0xFF) * (1 - a));
+        int g = Math.round(((argb >> 8) & 0xFF) * a + ((dst >> 8) & 0xFF) * (1 - a));
+        int b = Math.round((argb & 0xFF) * a + (dst & 0xFF) * (1 - a));
+        img.setRGB(x, y, (0xFF << 24) | (r << 16) | (g << 8) | b);
+    }
+
+    private static int darken(int argb, float factor) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = Math.max(0, Math.min(255, Math.round(((argb >> 16) & 0xFF) * factor)));
+        int g = Math.max(0, Math.min(255, Math.round(((argb >> 8) & 0xFF) * factor)));
+        int b = Math.max(0, Math.min(255, Math.round((argb & 0xFF) * factor)));
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private static int lighten(int argb, float factor) {
+        return darken(argb, factor);
+    }
+
+    private static void savePng(BufferedImage img, String path) throws IOException {
+        File out = new File(path);
+        File parent = out.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException("Could not create directory: " + parent);
+        }
+        ImageIO.write(img, "PNG", out);
+    }
+}

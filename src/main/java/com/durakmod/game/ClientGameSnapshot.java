@@ -1,0 +1,78 @@
+package com.durakmod.game;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Filtered anti-cheat snapshot sent to a specific viewer.
+ * Contains ONLY the viewer's own cards, public table cards, and public opponent counts/statuses.
+ * Closed deck contents and opponent hands are NEVER included.
+ */
+public record ClientGameSnapshot(
+        GamePhase phase,
+        GameMode mode,
+        UUID hostUuid,
+        UUID viewerUuid,
+        boolean spectator,
+        Suit trumpSuit,
+        Card bottomTrumpCard,
+        int deckCount,
+        int discardCount,
+        boolean firstBitoHappened,
+        int maxBoutCards,
+        List<Card> myHand,
+        List<TableSlotView> tableSlots,
+        List<PlayerPublicInfo> players,
+        int currentlySeatedCount,
+        int botCount,
+        UUID mainAttackerUuid,
+        UUID defenderUuid,
+        UUID currentDrawerUuid,
+        UUID loserUuid,
+        boolean draw,
+        boolean canStartGame,
+        boolean canToggleMode,
+        boolean canAddBot,
+        boolean canRemoveBot,
+        boolean canBitoOrPass,
+        boolean canTake,
+        boolean canDrawFromDeck,
+        boolean canContinueSession,
+        boolean canNewGame,
+        boolean canReturnToLobby,
+        int roundsPlayed,
+        boolean canVoteReplaceBot,
+        boolean canAbortPausedMatch,
+        String pausedLeaverName,
+        int replaceVotesHave,
+        int replaceVotesNeeded,
+        boolean lastMatchEpoletsAwarded,
+        int lastMatchEpoletsLevel,
+        boolean viewerCanBluff,
+        String statusKey,
+        String statusArg1,
+        String statusArg2
+) {
+    public record TableSlotView(Card attackCard, Card defenseCard) {
+        public boolean isDefended() {
+            return defenseCard != null;
+        }
+    }
+
+    public record PlayerPublicInfo(
+            UUID uuid,
+            String name,
+            int cardCount,
+            boolean host,
+            boolean bot,
+            boolean mainAttacker,
+            boolean defender,
+            boolean passed,
+            boolean finished,
+            boolean leftTable,
+            int wins,
+            int losses,
+            int epoletLevel
+    ) {
+    }
+}

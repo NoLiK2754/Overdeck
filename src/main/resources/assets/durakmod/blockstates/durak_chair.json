@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "durakmod:block/durak_chair"
+    },
+    "facing=east": {
+      "model": "durakmod:block/durak_chair",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "durakmod:block/durak_chair",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "durakmod:block/durak_chair",
+      "y": 270
+    }
+  }
+}

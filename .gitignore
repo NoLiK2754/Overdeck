@@ -1,0 +1,30 @@
+# Gradle & build outputs
+.gradle/
+build/
+out/
+bin/
+
+# Minecraft run directories & crash logs
+run/
+run-data/
+logs/
+*.log
+hs_err_pid*.log
+replay_pid*.log
+
+# IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.eclipse/
+.settings/
+.classpath
+.project
+
+# OS / temporary files
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

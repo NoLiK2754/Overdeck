@@ -1,0 +1,225 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "wood": "durakmod:block/durak_chair_wood",
+    "leg": "durakmod:block/durak_table_leg",
+    "cushion": "durakmod:block/durak_chair_cushion",
+    "particle": "durakmod:block/durak_chair_wood"
+  },
+  "elements": [
+    {
+      "name": "seat_frame",
+      "from": [1, 6, 1],
+      "to": [15, 9, 15],
+      "faces": {
+        "up":    { "uv": [1, 1, 15, 15], "texture": "#wood" },
+        "down":  { "uv": [1, 1, 15, 15], "texture": "#wood" },
+        "north": { "uv": [1, 6, 15, 9],  "texture": "#wood" },
+        "south": { "uv": [1, 6, 15, 9],  "texture": "#wood" },
+        "west":  { "uv": [1, 6, 15, 9],  "texture": "#wood" },
+        "east":  { "uv": [1, 6, 15, 9],  "texture": "#wood" }
+      }
+    },
+    {
+      "name": "seat_cushion",
+      "from": [2, 9, 1.5],
+      "to": [14, 10.5, 13],
+      "faces": {
+        "up":    { "uv": [0, 0, 16, 16], "texture": "#cushion" },
+        "north": { "uv": [0, 13, 16, 16], "texture": "#cushion" },
+        "south": { "uv": [0, 13, 16, 16], "texture": "#cushion" },
+        "west":  { "uv": [0, 13, 16, 16], "texture": "#cushion" },
+        "east":  { "uv": [0, 13, 16, 16], "texture": "#cushion" }
+      }
+    },
+    {
+      "name": "leg_nw",
+      "from": [1, 0, 1],
+      "to": [4, 6, 4],
+      "faces": {
+        "north": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "south": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 3, 3], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "leg_ne",
+      "from": [12, 0, 1],
+      "to": [15, 6, 4],
+      "faces": {
+        "north": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "south": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 3, 3], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "leg_sw",
+      "from": [1, 0, 12],
+      "to": [4, 6, 15],
+      "faces": {
+        "north": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "south": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 3, 3], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "leg_se",
+      "from": [12, 0, 12],
+      "to": [15, 6, 15],
+      "faces": {
+        "north": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "south": { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 3, 6], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 3, 3], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "stretcher_left",
+      "from": [1.75, 2, 4],
+      "to": [3.25, 3.5, 12],
+      "faces": {
+        "west": { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "east": { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "up":   { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "down": { "uv": [4, 2, 12, 3.5], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "stretcher_right",
+      "from": [12.75, 2, 4],
+      "to": [14.25, 3.5, 12],
+      "faces": {
+        "west": { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "east": { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "up":   { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "down": { "uv": [4, 2, 12, 3.5], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "stretcher_back",
+      "from": [4, 2, 12.75],
+      "to": [12, 3.5, 14.25],
+      "faces": {
+        "north": { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "south": { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "up":    { "uv": [4, 2, 12, 3.5], "texture": "#leg" },
+        "down":  { "uv": [4, 2, 12, 3.5], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "armrest_left_post",
+      "from": [1, 9, 1.5],
+      "to": [3, 12, 3.5],
+      "faces": {
+        "north": { "uv": [0, 0, 2, 3], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2, 3], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2, 3], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2, 3], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "armrest_left_rail",
+      "from": [0.5, 12, 1],
+      "to": [3.2, 14, 13.5],
+      "faces": {
+        "up":    { "uv": [0, 1, 3, 14], "texture": "#wood" },
+        "down":  { "uv": [0, 1, 3, 14], "texture": "#wood" },
+        "north": { "uv": [0, 0, 3, 2],  "texture": "#wood" },
+        "south": { "uv": [0, 0, 3, 2],  "texture": "#wood" },
+        "west":  { "uv": [1, 0, 14, 2], "texture": "#wood" },
+        "east":  { "uv": [1, 0, 14, 2], "texture": "#wood" }
+      }
+    },
+    {
+      "name": "armrest_right_post",
+      "from": [13, 9, 1.5],
+      "to": [15, 12, 3.5],
+      "faces": {
+        "north": { "uv": [0, 0, 2, 3], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2, 3], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2, 3], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2, 3], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "armrest_right_rail",
+      "from": [12.8, 12, 1],
+      "to": [15.5, 14, 13.5],
+      "faces": {
+        "up":    { "uv": [0, 1, 3, 14], "texture": "#wood" },
+        "down":  { "uv": [0, 1, 3, 14], "texture": "#wood" },
+        "north": { "uv": [0, 0, 3, 2],  "texture": "#wood" },
+        "south": { "uv": [0, 0, 3, 2],  "texture": "#wood" },
+        "west":  { "uv": [1, 0, 14, 2], "texture": "#wood" },
+        "east":  { "uv": [1, 0, 14, 2], "texture": "#wood" }
+      }
+    },
+    {
+      "name": "backrest_left_pillar",
+      "from": [1, 9, 12.5],
+      "to": [3.5, 20, 15.5],
+      "faces": {
+        "north": { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "south": { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "up":    { "uv": [0, 0, 3, 3],  "texture": "#leg" }
+      }
+    },
+    {
+      "name": "backrest_right_pillar",
+      "from": [12.5, 9, 12.5],
+      "to": [15, 20, 15.5],
+      "faces": {
+        "north": { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "south": { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 3, 11], "texture": "#leg" },
+        "up":    { "uv": [0, 0, 3, 3],  "texture": "#leg" }
+      }
+    },
+    {
+      "name": "backrest_crown_beam",
+      "from": [1.5, 18, 12.5],
+      "to": [14.5, 20.5, 15.5],
+      "faces": {
+        "north": { "uv": [1, 0, 14, 3], "texture": "#wood" },
+        "south": { "uv": [1, 0, 14, 3], "texture": "#wood" },
+        "west":  { "uv": [0, 0, 3, 3],  "texture": "#wood" },
+        "east":  { "uv": [0, 0, 3, 3],  "texture": "#wood" },
+        "up":    { "uv": [1, 0, 14, 3], "texture": "#wood" },
+        "down":  { "uv": [1, 0, 14, 3], "texture": "#wood" }
+      }
+    },
+    {
+      "name": "backrest_crest",
+      "from": [4.5, 20.5, 12.8],
+      "to": [11.5, 22, 15.2],
+      "faces": {
+        "north": { "uv": [4, 0, 11, 2], "texture": "#wood" },
+        "south": { "uv": [4, 0, 11, 2], "texture": "#wood" },
+        "west":  { "uv": [0, 0, 2, 2],  "texture": "#wood" },
+        "east":  { "uv": [0, 0, 2, 2],  "texture": "#wood" },
+        "up":    { "uv": [4, 0, 11, 2], "texture": "#wood" }
+      }
+    },
+    {
+      "name": "backrest_cushion",
+      "from": [3.5, 10, 13],
+      "to": [12.5, 18, 15],
+      "faces": {
+        "north": { "uv": [0, 0, 16, 16], "texture": "#cushion" },
+        "south": { "uv": [3, 0, 13, 8],  "texture": "#wood" },
+        "up":    { "uv": [0, 0, 16, 2],  "texture": "#cushion" },
+        "down":  { "uv": [0, 14, 16, 16], "texture": "#cushion" }
+      }
+    }
+  ]
+}
