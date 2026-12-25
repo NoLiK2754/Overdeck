@@ -1,7 +1,7 @@
 # DurakMod — Project Rules
 
 ## Project & Stack
-- Mod: `durakmod` ("Durak Card Game", `com.durakmod`, MIT; version in `gradle.properties`, currently `1.8.0`)
+- Mod: `durakmod` ("Durak Card Game", `com.durakmod`, MIT; version in `gradle.properties`, currently `1.9.0`)
 - Minecraft: `1.21.1` | NeoForge: `21.1.268` | ModDevGradle: `net.neoforged.moddev` `2.0.151`
 - Java: `21` (UTF-8, `-Xlint:deprecation`)
 - Optional compat: JEI `19.76.1.484` (`compileOnly`)
@@ -27,10 +27,11 @@
   - `DurakSeatingManager` — seated humans, bot count clamping, host selection.
   - `DurakBoutResolver` — bout auto-finish checks, card resolution, status line formatting.
   - `DurakSnapshotBuilder` — anti-cheat per-viewer snapshot builder (zero move hints).
+  - `YoutubeUrlValidator` — pure Java YouTube URL / video ID validator and canonicalizer.
   - Domain types: `Card`, `Suit`, `Rank`, `GameMode`, `GamePhase`, `ClientGameSnapshot`, `TableWorldRenderState`, `EpoletRank`, `PlayerSessionStats`, `PlayerSeatState`, `SeatPlayerInfo`, `TableSlot`.
-- `com.durakmod.block` & `com.durakmod.block.entity` — `DurakTableBlock`, `DurakTablePartBlock`, `DurakChairBlock`, `DurakTableBlockEntity` (~535 LOC; bridges server world state & `DurakGameEngine`).
+- `com.durakmod.block` & `com.durakmod.block.entity` — `DurakTableBlock`, `DurakTablePartBlock`, `DurakChairBlock`, `DurakTableBlockEntity` (~580 LOC; bridges server world state & `DurakGameEngine`).
 - `com.durakmod.entity` & `com.durakmod.menu` — `SeatEntity`, `DurakTableMenu`.
-- `com.durakmod.network` — `ModNetworking` (registrar `"1"`), `DurakActionPayload` (C2S), `DurakStateSyncPayload` / `DurakEmotePayload` / `DurakBluffCaughtPayload` (S2C).
+- `com.durakmod.network` — `ModNetworking` (registrar `"1"`), `DurakActionPayload` / `DurakSetMusicPayload` (C2S), `DurakStateSyncPayload` / `DurakEmotePayload` / `DurakBluffCaughtPayload` / `DurakMusicSyncPayload` (S2C).
 - `com.durakmod.client` — strictly client-only (`Dist.CLIENT`):
   - `DurakTableScreen` — container screen wrapper and packet dispatcher.
   - `DurakTableView` — GUI coordinator, widget lifecycle, mouse input dispatch.
@@ -40,7 +41,7 @@
   - `TableBackdropRenderer` — festive snowfall, round felt tabletop, top-center header & turn bar.
   - `TableHudRenderer` — lobby panel, opponent badges, session plaque, role banner, overlays, tooltips.
   - `TableCardsRenderer` — deck/trump/discard piles, playfield slots, arched player hand.
-  - Supporting client classes: `ClientSetup`, `ClientPacketHandler`, `DurakTableRenderer` (BER), `CardRenderer`, `DurakTableButton`, `DurakVolumeSlider`, `DurakTableMusic`.
+  - Supporting client classes: `ClientSetup`, `ClientPacketHandler`, `DurakTableRenderer` (BER), `CardRenderer`, `DurakTableButton`, `DurakVolumeSlider`, `DurakTableMusic`, `YoutubeMusicPlayer`.
 - `com.durakmod.registry` — `ModBlocks`, `ModItems`, `ModBlockEntities`, `ModEntities`, `ModMenus`, `ModSounds`, `ModCreativeTabs`.
 - `com.durakmod.compat.jei` — `DurakJeiPlugin`; `com.durakmod.util` — `FestiveSeason`.
 - `src/main/templates/META-INF/neoforge.mods.toml` — mod metadata template expanded by `generateModMetadata` from `gradle.properties`.

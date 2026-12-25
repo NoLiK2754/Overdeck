@@ -3,6 +3,7 @@ package com.durakmod.client;
 import com.durakmod.menu.DurakTableMenu;
 import com.durakmod.network.DurakBluffCaughtPayload;
 import com.durakmod.network.DurakEmotePayload;
+import com.durakmod.network.DurakMusicSyncPayload;
 import com.durakmod.network.DurakStateSyncPayload;
 import net.minecraft.client.Minecraft;
 
@@ -36,5 +37,14 @@ public final class ClientPacketHandler {
                 && screen.getMenu().getTablePos().equals(payload.tablePos())) {
             screen.onBluffCaught(payload.slotIndex(), payload.blufferUuid());
         }
+    }
+
+    public static void handleMusicSync(DurakMusicSyncPayload payload) {
+        DurakTableMusic.applySyncedTrack(
+                payload.tablePos(),
+                payload.trackId(),
+                payload.youtubeUrl(),
+                payload.startedAtEpochMs(),
+                payload.setByName());
     }
 }

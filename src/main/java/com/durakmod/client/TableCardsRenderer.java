@@ -48,7 +48,7 @@ final class TableCardsRenderer {
                     deckX + cardW / 2 + 15, deckY + cardH / 2 - (snap.deckCount() == 1 ? lift : 0), cardW, cardH);
 
             if (snap.deckCount() > 1) {
-                int layers = Math.min(3, snap.deckCount() - 1);
+                int layers = Math.min(5, (snap.deckCount() + 3) / 4);
                 for (int i = layers; i >= 2; i--) {
                     CardRenderer.drawCardBack(graphics, deckX - i, deckY - i, cardW, cardH);
                 }
@@ -76,7 +76,7 @@ final class TableCardsRenderer {
         }
 
         int infoY = deckY + cardH + 6;
-        String deckLabel = Component.translatable("gui.durakmod.deck_count", snap.deckCount()).getString();
+        String deckLabel = Component.translatable(getApproxDeckKey(snap.deckCount())).getString();
         graphics.drawCenteredString(font, deckLabel, layout.deckCenterX, infoY, 0xFFE8E4CC);
 
         int discW = layout.discardCardW;
@@ -88,16 +88,32 @@ final class TableCardsRenderer {
         CardRenderer.drawBorder(graphics, dx - 2, dy - 2, discW + 4, discH + 4, 1, 0x55CFA24A);
 
         if (snap.discardCount() > 0) {
-            int layers = Math.min(3, (snap.discardCount() + 1) / 2);
+            int layers = Math.min(5, (snap.discardCount() + 3) / 4);
             for (int i = layers; i >= 1; i--) {
                 CardRenderer.drawCardBack(graphics, dx + i - 1, dy + i - 1, discW, discH);
             }
         }
 
-        String discardLabel = Component.translatable("gui.durakmod.discard_count", snap.discardCount()).getString();
+        String discardLabel = Component.translatable(getApproxDiscardKey(snap.discardCount())).getString();
         graphics.drawCenteredString(font, discardLabel, layout.discardCenterX, dy + discH + 5, 0xFFD9E6C8);
 
         return deckHitBox;
+    }
+
+    private static String getApproxDeckKey(int count) {
+        if (count <= 0) return "gui.durakmod.deck_empty";
+        if (count == 1) return "gui.durakmod.deck_last";
+        if (count <= 5) return "gui.durakmod.deck_very_low";
+        if (count <= 12) return "gui.durakmod.deck_low";
+        if (count <= 18) return "gui.durakmod.deck_half";
+        return "gui.durakmod.deck_full";
+    }
+
+    private static String getApproxDiscardKey(int count) {
+        if (count <= 0) return "gui.durakmod.discard_empty";
+        if (count <= 6) return "gui.durakmod.discard_few";
+        if (count <= 14) return "gui.durakmod.discard_medium";
+        return "gui.durakmod.discard_many";
     }
 
     void drawCenterPlayfield(GuiGraphics graphics,

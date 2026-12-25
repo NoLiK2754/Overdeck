@@ -761,4 +761,170 @@ class DurakGameEngineTest {
         assertEquals(GamePhase.FINISHED, engine.getPhase());
         assertFalse(engine.getTableSlotsView().isEmpty(), "Final bout cards must stay visible in FINISHED!");
     }
+
+    @Test
+    void boutLimit_firstBoutFive_becomesSixEvenWhenDefenderTakes() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(1));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "Alice"),
+                new SeatPlayerInfo(P2, "Bob")
+        ));
+        engine.setLastLoserUuid(P2);
+
+        assertTrue(engine.startGame(P1));
+        assertEquals(5, engine.getMaxBoutCards());
+        assertFalse(engine.isFirstBitoHappened());
+
+        Card opening = engine.getMatchPlayersView().get(0).getHand().get(0);
+        assertTrue(engine.playAttackCard(P1, opening));
+        assertTrue(engine.declareTake(P2));
+        assertTrue(engine.declareBitoOrPass(P1));
+        completeManualDrawing(engine);
+
+        // Even though defender TOOK on bout 1, bout 2 must now use the standard limit of 6!
+        assertTrue(engine.isFirstBitoHappened());
+        assertEquals(6, engine.getMaxBoutCards());
+    }
+
+    @Test
+    void handSorting_blackSuitsFirstThenRed_ascendingByRank() {
+        List<Card> unsorted = new ArrayList<>(List.of(
+                new Card(Suit.DIAMONDS, Rank.ACE),
+                new Card(Suit.HEARTS, Rank.KING),
+                new Card(Suit.CLUBS, Rank.TEN),
+                new Card(Suit.SPADES, Rank.QUEEN),
+                new Card(Suit.DIAMONDS, Rank.SIX),
+                new Card(Suit.SPADES, Rank.SIX),
+                new Card(Suit.HEARTS, Rank.SEVEN),
+                new Card(Suit.CLUBS, Rank.SIX)
+        ));
+        // Even when a black suit (SPADES) is trump, black suits stay first, then red, ascending within each suit
+        unsorted.sort(Card.handDisplayComparator(Suit.SPADES));
+
+        List<Card> expected = List.of(
+                new Card(Suit.SPADES, Rank.SIX),
+                new Card(Suit.SPADES, Rank.QUEEN),
+                new Card(Suit.CLUBS, Rank.SIX),
+                new Card(Suit.CLUBS, Rank.TEN),
+                new Card(Suit.HEARTS, Rank.SEVEN),
+                new Card(Suit.HEARTS, Rank.KING),
+                new Card(Suit.DIAMONDS, Rank.SIX),
+                new Card(Suit.DIAMONDS, Rank.ACE)
+        );
+        assertEquals(expected, unsorted);
+    }
+
+    @Test
+    void returnToLobby_resetsRoundsPlayedCounter() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(55));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "Alice"),
+                new SeatPlayerInfo(P2, "Bob")
+        ));
+        assertTrue(engine.startGame(P1));
+        assertEquals(1, engine.getRoundsPlayed());
+
+        int steps = 0;
+        while (engine.getPhase().isInMatch() && steps++ < 2000) {
+            UUID actor = engine.getPhase() == GamePhase.DRAWING
+                    ? engine.getCurrentDrawerUuid()
+                    : (engine.getPhase() == GamePhase.DEFENDING ? engine.getDefenderUuid() : engine.getMainAttackerUuid());
+            DurakBotAI.Decision d = DurakBotAI.decide(engine, actor);
+            if (d.type() == DurakBotAI.DecisionType.NONE) {
+                actor = actor.equals(P1) ? P2 : P1;
+                d = DurakBotAI.decide(engine, actor);
+            }
+            switch (d.type()) {
+                case ATTACK -> engine.playAttackCard(actor, d.card());
+                case DEFEND -> engine.playDefendCard(actor, d.card(), d.targetSlotIndex());
+                case TRANSFER -> engine.playTransferCard(actor, d.card());
+                case TAKE -> engine.declareTake(actor);
+                case PASS_OR_BITO -> engine.declareBitoOrPass(actor);
+                case DRAW -> engine.drawCardFromDeck(actor);
+                case INSPECT_BLUFF -> engine.inspectBluff(actor, d.targetSlotIndex());
+                case NONE -> fail("Unexpected NONE");
+            }
+        }
+        assertEquals(GamePhase.FINISHED, engine.getPhase());
+        assertTrue(engine.returnToLobby(P2));
+        assertEquals(GamePhase.LOBBY, engine.getPhase());
+        assertEquals(0, engine.getRoundsPlayed());
+    }
+
+    @Test
+    void equalTableRights_anySeatedPlayerControlsTable_spectatorCannot() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(1));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "Alice"),
+                new SeatPlayerInfo(P2, "Bob"),
+                new SeatPlayerInfo(P3, "Carol")
+        ));
+
+        // No host role exposed in snapshots
+        ClientGameSnapshot snapP2 = engine.buildSnapshotFor(P2);
+        assertNull(snapP2.hostUuid());
+        assertTrue(snapP2.canStartGame());
+        assertTrue(snapP2.canToggleMode());
+        assertTrue(snapP2.canAddBot());
+        assertTrue(snapP2.players().stream().noneMatch(ClientGameSnapshot.PlayerPublicInfo::host));
+
+        // Spectator P4 cannot control table
+        ClientGameSnapshot snapSpec = engine.buildSnapshotFor(P4);
+        assertFalse(snapSpec.canStartGame());
+        assertFalse(snapSpec.canToggleMode());
+        assertFalse(snapSpec.canAddBot());
+        assertFalse(engine.toggleMode(P4));
+        assertFalse(engine.addBot(P4));
+        assertFalse(engine.startGame(P4));
+
+        // P2 and P3 have full control equal to P1
+        assertTrue(engine.toggleMode(P2));
+        assertEquals(GameMode.PEREVODNOY, engine.getMode());
+        assertTrue(engine.addBot(P3));
+        assertEquals(1, engine.getBotCount());
+        assertTrue(engine.removeBot(P2));
+        assertEquals(0, engine.getBotCount());
+        assertTrue(engine.startGame(P3));
+        assertEquals(GamePhase.ATTACKING, engine.getPhase());
+
+        // Mid-match pause: any seated player can abort
+        engine.notifyPlayerLeft(P1);
+        assertEquals(GamePhase.PAUSED, engine.getPhase());
+        assertTrue(engine.buildSnapshotFor(P2).canAbortPausedMatch());
+        assertFalse(engine.buildSnapshotFor(P4).canAbortPausedMatch());
+        assertFalse(engine.abortPausedMatch(P4));
+        assertTrue(engine.abortPausedMatch(P2));
+        assertEquals(GamePhase.FINISHED, engine.getPhase());
+
+        // Any seated player can return to lobby
+        assertTrue(engine.buildSnapshotFor(P3).canReturnToLobby());
+        assertFalse(engine.returnToLobby(P4));
+        assertTrue(engine.returnToLobby(P3));
+        assertEquals(GamePhase.LOBBY, engine.getPhase());
+    }
+
+    @Test
+    void youtubeUrlValidator_acceptsValidUrlsAndRejectsOthers() {
+        String id = "dQw4w9WgXcQ";
+        String canonical = "https://www.youtube.com/watch?v=" + id;
+
+        assertEquals("", YoutubeUrlValidator.normalizeOrNull(null));
+        assertEquals("", YoutubeUrlValidator.normalizeOrNull("   "));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull(id));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/watch?v=" + id));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://youtube.com/watch?v=" + id + "&t=42s"));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://music.youtube.com/watch?v=" + id + "&list=PL123"));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://m.youtube.com/watch?v=" + id));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://youtu.be/" + id + "?si=abc"));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("youtu.be/" + id));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/shorts/" + id));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/live/" + id));
+        assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/embed/" + id));
+
+        assertNull(YoutubeUrlValidator.normalizeOrNull("not a url"));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("https://vimeo.com/123456789"));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("https://evil.com/watch?v=" + id));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/watch?v=short"));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("ftp://youtu.be/" + id));
+    }
 }

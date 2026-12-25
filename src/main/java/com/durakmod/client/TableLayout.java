@@ -30,6 +30,8 @@ final class TableLayout {
     static final int COL_DRAW_BG = 0xCC124A28;
 
     static final int LOBBY_PANEL_H = 166;
+    static final int MUSIC_MODAL_W = 276;
+    static final int MUSIC_MODAL_H = 112;
 
     record PlayerTooltipZone(int x, int y, int w, int h, ClientGameSnapshot.PlayerPublicInfo info) {
         boolean contains(double mx, double my) {
@@ -75,6 +77,13 @@ final class TableLayout {
     int emoteBtnH = 18;
     int emotePickerX;
     int emotePickerY;
+
+    int musicBtnX;
+    int musicBtnY;
+    int musicBtnW = 66;
+    int musicBtnH = 18;
+    int musicModalX;
+    int musicModalY;
 
     int deckCenterX;
     int deckCenterY;
@@ -125,6 +134,13 @@ final class TableLayout {
                 this.emoteBtnY - TableEmoteController.EMOTE_PANEL_H - 4,
                 6,
                 Math.max(6, screenHeight - TableEmoteController.EMOTE_PANEL_H - 6));
+
+        this.musicBtnW = 66;
+        this.musicBtnH = 18;
+        this.musicBtnX = screenWidth - this.musicBtnW - 10;
+        this.musicBtnY = Math.max(8, screenHeight - 26);
+        this.musicModalX = this.centerX - MUSIC_MODAL_W / 2;
+        this.musicModalY = this.centerY - MUSIC_MODAL_H / 2;
 
         this.deckCenterX = this.centerX - Math.round(r * 0.62F);
         this.deckCenterY = this.centerY - 4;

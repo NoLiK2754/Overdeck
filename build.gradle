@@ -3,6 +3,7 @@ plugins {
     id 'java-library'
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.151'
+    id 'com.gradleup.shadow' version '9.3.1'
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -18,6 +19,14 @@ repositories {
     maven {
         name = "BlameJared"
         url = "https://maven.blamejared.com/"
+    }
+    maven {
+        name = "Lavalink"
+        url = "https://maven.lavalink.dev/releases"
+    }
+    maven {
+        name = "JitPack"
+        url = "https://jitpack.io"
     }
 }
 
@@ -58,11 +67,31 @@ neoForge {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 configurations {
+    shadeAudio
+    implementation.extendsFrom shadeAudio
+    additionalRuntimeClasspath.extendsFrom shadeAudio
     runtimeClasspath.extendsFrom localRuntime
 }
 
 dependencies {
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484"
+
+    shadeAudio('dev.arbjerg:lavaplayer:2.2.7') {
+        exclude group: 'org.slf4j'
+        exclude group: 'org.apache.httpcomponents'
+        exclude group: 'commons-io'
+        exclude group: 'commons-codec'
+        exclude group: 'commons-logging'
+        exclude group: 'org.jetbrains', module: 'annotations'
+    }
+    shadeAudio('dev.lavalink.youtube:v2:1.18.2') {
+        exclude group: 'org.slf4j'
+        exclude group: 'org.apache.httpcomponents'
+        exclude group: 'commons-io'
+        exclude group: 'commons-codec'
+        exclude group: 'commons-logging'
+        exclude group: 'org.jetbrains', module: 'annotations'
+    }
 
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -71,6 +100,33 @@ dependencies {
 
 tasks.named('test', Test).configure {
     useJUnitPlatform()
+}
+
+tasks.named('jar', Jar).configure {
+    destinationDirectory.set(layout.buildDirectory.dir('tmp/thinJar'))
+}
+
+tasks.named('shadowJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar).configure {
+    archiveClassifier.set('')
+    configurations = [project.configurations.shadeAudio]
+    mergeServiceFiles()
+
+    // Relocate libraries that could collide with other mods.
+    // Do NOT relocate com.sedmelluq.* or dev.lavalink.youtube.* so JNI libconnector loads properly.
+    relocate 'com.fasterxml.jackson', 'com.durakmod.shaded.jackson'
+    relocate 'org.jsoup', 'com.durakmod.shaded.jsoup'
+    relocate 'org.mozilla', 'com.durakmod.shaded.mozilla'
+    relocate 'com.grack.nanojson', 'com.durakmod.shaded.nanojson'
+    relocate 'net.iharder', 'com.durakmod.shaded.iharder'
+    relocate 'net.sourceforge.jaad', 'com.durakmod.shaded.jaad'
+    relocate 'ibxm', 'com.durakmod.shaded.ibxm'
+
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/INDEX.LIST',
+            'module-info.class', 'META-INF/versions/*/module-info.class'
+}
+
+tasks.named('assemble').configure {
+    dependsOn tasks.named('shadowJar')
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

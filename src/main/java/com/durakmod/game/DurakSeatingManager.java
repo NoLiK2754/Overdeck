@@ -3,12 +3,11 @@ package com.durakmod.game;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Manages seated human players, virtual bot count, effective seat ordering, and host selection.
+ * Manages seated human players, virtual bot count, effective seat ordering, and equal-rights table control.
  */
 final class DurakSeatingManager {
     private final List<SeatPlayerInfo> humanSeated = new ArrayList<>();
@@ -44,6 +43,27 @@ final class DurakSeatingManager {
         return null;
     }
 
+    boolean canControlTable(UUID actorUuid, List<PlayerSeatState> matchPlayers) {
+        if (actorUuid == null || DurakBotRegistry.isBotUuid(actorUuid)) {
+            return false;
+        }
+        for (SeatPlayerInfo info : humanSeated) {
+            if (info.uuid().equals(actorUuid)) {
+                return true;
+            }
+        }
+        boolean anyPresentMatchHuman = false;
+        for (PlayerSeatState ps : matchPlayers) {
+            if (!DurakBotRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
+                anyPresentMatchHuman = true;
+                if (ps.getUuid().equals(actorUuid)) {
+                    return true;
+                }
+            }
+        }
+        return humanSeated.isEmpty() && !anyPresentMatchHuman;
+    }
+
     boolean rebuildEffectiveSeated() {
         List<SeatPlayerInfo> next = DurakBotRegistry.buildEffectiveSeats(humanSeated, botCount);
         boolean changed = !currentlySeated.equals(next);
@@ -56,7 +76,7 @@ final class DurakSeatingManager {
         if (phase != GamePhase.LOBBY && phase != GamePhase.FINISHED) {
             return false;
         }
-        if (!Objects.equals(actorUuid, getHostUuid(matchPlayers))) {
+        if (!canControlTable(actorUuid, matchPlayers)) {
             return false;
         }
         int maxAllowedBots = Math.max(0, DurakGameEngine.MAX_PLAYERS - humanSeated.size());
@@ -72,7 +92,7 @@ final class DurakSeatingManager {
         if (phase != GamePhase.LOBBY && phase != GamePhase.FINISHED) {
             return false;
         }
-        if (!Objects.equals(actorUuid, getHostUuid(matchPlayers))) {
+        if (!canControlTable(actorUuid, matchPlayers)) {
             return false;
         }
         if (botCount <= 0) {

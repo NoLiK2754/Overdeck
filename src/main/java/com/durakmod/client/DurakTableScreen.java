@@ -3,6 +3,7 @@ package com.durakmod.client;
 import com.durakmod.game.ClientGameSnapshot;
 import com.durakmod.menu.DurakTableMenu;
 import com.durakmod.network.DurakActionPayload;
+import com.durakmod.network.DurakSetMusicPayload;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -40,13 +41,18 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
                 PacketDistributor.sendToServer(new DurakActionPayload(
                         menu.getTablePos(), DurakActionPayload.ActionType.INSPECT_BLUFF, -1, slotIndex));
             }
+
+            @Override
+            public void onSetMusic(String youtubeUrl) {
+                PacketDistributor.sendToServer(new DurakSetMusicPayload(menu.getTablePos(), youtubeUrl));
+            }
         });
     }
 
     @Override
     protected void init() {
         super.init();
-        this.view.init(this.width, this.height, this::addRenderableWidget);
+        this.view.init(this.width, this.height, this.font, this::addRenderableWidget);
         this.imageWidth = this.width;
         this.imageHeight = this.height;
         this.leftPos = 0;
@@ -128,6 +134,22 @@ public class DurakTableScreen extends AbstractContainerScreen<DurakTableMenu> {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
         this.view.renderTooltips(graphics, this.font, menu.getLatestSnapshot(), mouseX, mouseY);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (this.view.handleKeyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (this.view.handleCharTyped(codePoint, modifiers)) {
+            return true;
+        }
+        return super.charTyped(codePoint, modifiers);
     }
 
     @Override

@@ -45,9 +45,7 @@ final class TableHudRenderer {
             ClientGameSnapshot.PlayerPublicInfo p = snap.players().get(i);
             StringBuilder line = new StringBuilder();
             line.append(i + 1).append(". ").append(p.name());
-            if (p.host()) {
-                line.append(" [").append(Component.translatable("gui.durakmod.role.host").getString()).append("]");
-            } else if (p.bot()) {
+            if (p.bot()) {
                 line.append(" [").append(Component.translatable("gui.durakmod.role.bot").getString()).append("]");
             }
             int color = p.uuid().equals(snap.viewerUuid()) ? 0xFF98FB98 : (p.bot() ? 0xFF9ED8FF : 0xFFFFFFFF);
@@ -80,7 +78,8 @@ final class TableHudRenderer {
             float[] pos = coords.get(p.uuid());
             if (pos != null) {
                 boolean isDrawer = snap.phase() == GamePhase.DRAWING && Objects.equals(snap.currentDrawerUuid(), p.uuid());
-                drawOpponentBadge(graphics, font, p, isDrawer, Math.round(pos[0]), Math.round(pos[1]), pulse, outTooltipZones);
+                boolean isTaking = snap.phase() == GamePhase.TAKING_THROW_IN && p.defender();
+                drawOpponentBadge(graphics, font, p, isDrawer, isTaking, Math.round(pos[0]), Math.round(pos[1]), pulse, outTooltipZones);
             }
         }
     }
@@ -89,6 +88,7 @@ final class TableHudRenderer {
                                           Font font,
                                           ClientGameSnapshot.PlayerPublicInfo p,
                                           boolean isDrawer,
+                                          boolean isTaking,
                                           int cx,
                                           int cy,
                                           float pulse,
@@ -98,12 +98,13 @@ final class TableHudRenderer {
         int bx = cx - boxW / 2;
         int by = cy - boxH / 2;
 
-        boolean highlightedRole = p.mainAttacker() || p.defender() || isDrawer;
+        boolean highlightedRole = p.mainAttacker() || p.defender() || isDrawer || isTaking;
         int borderColor = 0xFF4A6B52;
         int fillBg = 0xD80D2315;
         String rolePill = "";
         int rolePillBg = 0;
         int rolePillFg = 0xFFFFFFFF;
+        boolean showDefenderShield = false;
 
         if (p.leftTable()) {
             borderColor = 0xFF666666;
@@ -113,12 +114,19 @@ final class TableHudRenderer {
             rolePill = Component.translatable("gui.durakmod.badge.drawing").getString();
             rolePillBg = TableLayout.COL_DRAW_BG;
             rolePillFg = 0xFF8CFFAE;
+        } else if (isTaking) {
+            borderColor = TableLayout.pulseColor(0xFFFF4433, 0xFFFFB266, pulse);
+            fillBg = 0xE64A120E;
+            rolePill = Component.translatable("gui.durakmod.badge.taking").getString();
+            rolePillBg = 0xDD7A1B14;
+            rolePillFg = 0xFFFFE0A0;
         } else if (p.defender()) {
             borderColor = TableLayout.pulseColor(TableLayout.COL_DEFEND_BRIGHT, 0xFFAEEBFF, pulse);
             fillBg = 0xE60B2A42;
             rolePill = Component.translatable("gui.durakmod.badge.defender").getString();
             rolePillBg = TableLayout.COL_DEFEND_BG;
             rolePillFg = 0xFF9EE8FF;
+            showDefenderShield = true;
         } else if (p.mainAttacker()) {
             borderColor = TableLayout.pulseColor(TableLayout.COL_ATTACK_BRIGHT, 0xFFFFE082, pulse);
             fillBg = 0xE63D1C07;
@@ -168,9 +176,18 @@ final class TableHudRenderer {
 
         if (!rolePill.isEmpty()) {
             String full = rolePill + " (" + p.cardCount() + ")";
-            int pw = Math.min(availW + 4, font.width(full) + 8);
-            graphics.fill(textCx - pw / 2, by + 17, textCx + pw / 2, by + 29, rolePillBg);
-            graphics.drawCenteredString(font, full, textCx, by + 19, rolePillFg);
+            int shieldPad = showDefenderShield ? 9 : 0;
+            int pw = Math.min(availW + 4, font.width(full) + 8 + shieldPad);
+            int pillLeft = textCx - pw / 2;
+            graphics.fill(pillLeft, by + 17, pillLeft + pw, by + 29, rolePillBg);
+            if (showDefenderShield) {
+                int contentW = shieldPad + font.width(full);
+                int startX = textCx - contentW / 2;
+                CardRenderer.drawShieldIcon(graphics, startX, by + 19);
+                graphics.drawString(font, full, startX + shieldPad, by + 19, rolePillFg, false);
+            } else {
+                graphics.drawCenteredString(font, full, textCx, by + 19, rolePillFg);
+            }
         } else {
             String roleText = getPassiveRoleLabel(p);
             String sub = roleText.isEmpty()
@@ -233,6 +250,7 @@ final class TableHudRenderer {
         boolean isMeDrawer = snap.phase() == GamePhase.DRAWING && Objects.equals(snap.currentDrawerUuid(), snap.viewerUuid());
         boolean isMeDefender = snap.phase() != GamePhase.DRAWING && Objects.equals(snap.defenderUuid(), snap.viewerUuid());
         boolean isMeMainAttacker = snap.phase() != GamePhase.DRAWING && Objects.equals(snap.mainAttackerUuid(), snap.viewerUuid());
+        boolean showShield = false;
 
         float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 220_000_000.0);
 
@@ -241,11 +259,25 @@ final class TableHudRenderer {
             bg = TableLayout.COL_DRAW_BG;
             border = TableLayout.pulseColor(TableLayout.COL_DRAW_BRIGHT, 0xFFB8FFD0, pulse);
             fg = 0xFF9EFFB8;
+        } else if (snap.phase() == GamePhase.TAKING_THROW_IN) {
+            if (isMeDefender) {
+                text = Component.translatable("gui.durakmod.my_role.taking_defender").getString();
+                bg = 0xDD6E1510;
+                border = TableLayout.pulseColor(0xFFFF4433, 0xFFFFB266, pulse);
+                fg = 0xFFFFDFB0;
+            } else {
+                String defName = TableBackdropRenderer.findPlayerName(snap, snap.defenderUuid());
+                text = Component.translatable("gui.durakmod.my_role.taking_attacker", defName).getString();
+                bg = 0xDD5A280A;
+                border = TableLayout.pulseColor(0xFFFF8833, 0xFFFFDC78, pulse);
+                fg = 0xFFFFE5A8;
+            }
         } else if (isMeDefender) {
             text = Component.translatable("gui.durakmod.my_role.defender").getString();
             bg = TableLayout.COL_DEFEND_BG;
             border = TableLayout.pulseColor(TableLayout.COL_DEFEND_BRIGHT, 0xFFAEEBFF, pulse);
             fg = 0xFFA0EAFF;
+            showShield = true;
         } else if (isMeMainAttacker) {
             text = Component.translatable("gui.durakmod.my_role.attacker").getString();
             bg = TableLayout.COL_ATTACK_BG;
@@ -256,21 +288,32 @@ final class TableHudRenderer {
         if (text != null) {
             int cardH = layout.compactLayout ? 58 : 64;
             int pillY = layout.centerY + layout.radiusY - cardH - 25;
-            int pw = font.width(text) + 16;
+            int shieldPad = showShield ? 10 : 0;
+            int pw = font.width(text) + 16 + shieldPad;
             int px = layout.centerX - pw / 2;
             graphics.fill(px, pillY, px + pw, pillY + 14, bg);
             CardRenderer.drawBorder(graphics, px, pillY, pw, 14, 1, border);
-            graphics.drawCenteredString(font, text, layout.centerX, pillY + 3, fg);
+            if (showShield) {
+                int contentW = shieldPad + font.width(text);
+                int startX = layout.centerX - contentW / 2;
+                CardRenderer.drawShieldIcon(graphics, startX, pillY + 3);
+                graphics.drawString(font, text, startX + shieldPad, pillY + 3, fg, false);
+            } else {
+                graphics.drawCenteredString(font, text, layout.centerX, pillY + 3, fg);
+            }
         }
     }
 
     static void drawPausedOverlay(GuiGraphics graphics, Font font, TableLayout layout, ClientGameSnapshot snap) {
+        // Full-screen scrim so pause/waiting modal sits cleanly above every card, counter, and badge
+        graphics.fill(0, 0, layout.screenW, layout.screenH, 0x77000000);
+
         int pw = 250;
         int ph = 98;
         int px = layout.centerX - pw / 2;
         int py = layout.centerY - ph / 2;
 
-        graphics.fill(px, py, px + pw, py + ph, 0xEE0B2214);
+        graphics.fill(px, py, px + pw, py + ph, 0xF50B2214);
         CardRenderer.drawBorder(graphics, px, py, pw, ph, 2, TableLayout.GOLD_TRIM);
 
         graphics.drawCenteredString(font, Component.translatable("gui.durakmod.pause.title"),
@@ -281,6 +324,60 @@ final class TableHudRenderer {
         graphics.drawCenteredString(font,
                 Component.translatable("gui.durakmod.pause.votes", snap.replaceVotesHave(), snap.replaceVotesNeeded()),
                 layout.centerX, py + 40, 0xFF9EFFB8);
+    }
+
+    static void drawMusicModal(GuiGraphics graphics, Font font, TableLayout layout, boolean invalidUrlWarning) {
+        graphics.fill(0, 0, layout.screenW, layout.screenH, 0x77000000);
+
+        int px = layout.musicModalX;
+        int py = layout.musicModalY;
+        int pw = TableLayout.MUSIC_MODAL_W;
+        int ph = TableLayout.MUSIC_MODAL_H;
+
+        graphics.fill(px + 2, py + 3, px + pw + 2, py + ph + 3, 0x88000000);
+        graphics.fill(px, py, px + pw, py + ph, 0xF60B2214);
+        CardRenderer.drawBorder(graphics, px, py, pw, ph, 2, TableLayout.GOLD_TRIM);
+
+        graphics.drawCenteredString(font, Component.translatable("gui.durakmod.music.title"),
+                layout.centerX, py + 9, 0xFFFFE599);
+
+        String statusLine;
+        int statusColor;
+        if (invalidUrlWarning) {
+            statusLine = Component.translatable("gui.durakmod.music.invalid_url").getString();
+            statusColor = 0xFFFF7A7A;
+        } else {
+            String syncedUrl = DurakTableMusic.getSyncedUrl();
+            YoutubeMusicPlayer.Status ytStatus = DurakTableMusic.getYoutubeStatus();
+            if (syncedUrl.isEmpty()) {
+                statusLine = Component.translatable("gui.durakmod.music.now_default").getString();
+                statusColor = 0xFFBFDDC6;
+            } else if (ytStatus == YoutubeMusicPlayer.Status.LOADING) {
+                statusLine = Component.translatable("gui.durakmod.music.now_loading").getString();
+                statusColor = 0xFFFFE082;
+            } else if (ytStatus == YoutubeMusicPlayer.Status.PLAYING) {
+                String title = DurakTableMusic.getYoutubeTitle();
+                if (title.isEmpty()) title = syncedUrl;
+                statusLine = Component.translatable("gui.durakmod.music.now_playing", title).getString();
+                statusColor = 0xFF8CFFAE;
+            } else if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
+                statusLine = Component.translatable("gui.durakmod.music.now_error").getString();
+                statusColor = 0xFFFF8888;
+            } else {
+                statusLine = syncedUrl;
+                statusColor = 0xFFBFDDC6;
+            }
+        }
+        String clipped = font.width(statusLine) > pw - 20
+                ? font.plainSubstrByWidth(statusLine, pw - 28) + "..."
+                : statusLine;
+        graphics.drawCenteredString(font, clipped, layout.centerX, py + 24, statusColor);
+
+        String setBy = DurakTableMusic.getSyncedSetBy();
+        if (!invalidUrlWarning && !DurakTableMusic.getSyncedUrl().isEmpty() && !setBy.isEmpty()) {
+            Component byLine = Component.translatable("gui.durakmod.music.set_by", setBy);
+            graphics.drawCenteredString(font, byLine, layout.centerX, py + 36, 0xFF9EBBA6);
+        }
     }
 
     static void drawFinishedOverlay(GuiGraphics graphics, Font font, TableLayout layout, ClientGameSnapshot snap) {
@@ -345,7 +442,6 @@ final class TableHudRenderer {
         if (p.finished()) return Component.translatable("gui.durakmod.role.finished").getString();
         if (p.passed()) return Component.translatable("gui.durakmod.role.passed").getString();
         if (p.bot()) return Component.translatable("gui.durakmod.role.bot").getString();
-        if (p.host()) return Component.translatable("gui.durakmod.role.host").getString();
         return "";
     }
 }

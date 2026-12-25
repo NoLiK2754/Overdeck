@@ -157,4 +157,25 @@ public final class CardRenderer {
         graphics.fill(x - thickness, y, x, y + height, color);
         graphics.fill(x + width, y, x + width + thickness, y + height, color);
     }
+
+    /**
+     * Renders a crisp 7x8 pixel-art shield emblem matching Minecraft's font height for defender badges.
+     */
+    public static void drawShieldIcon(GuiGraphics graphics, int x, int y) {
+        int rim = 0xFFB8EEFF;
+        int body = 0xFF2E78B8;
+        int shine = 0xFFE6FAFF;
+        graphics.fill(x, y, x + 7, y + 1, rim);
+        graphics.fill(x, y + 1, x + 7, y + 4, rim);
+        graphics.fill(x + 1, y + 4, x + 6, y + 6, rim);
+        graphics.fill(x + 2, y + 6, x + 5, y + 7, rim);
+        graphics.fill(x + 3, y + 7, x + 4, y + 8, rim);
+
+        graphics.fill(x + 1, y + 1, x + 6, y + 4, body);
+        graphics.fill(x + 2, y + 4, x + 5, y + 6, body);
+        graphics.fill(x + 3, y + 6, x + 4, y + 7, body);
+
+        graphics.fill(x + 1, y + 1, x + 3, y + 3, shine);
+        graphics.fill(x + 1, y + 3, x + 2, y + 4, shine);
+    }
 }

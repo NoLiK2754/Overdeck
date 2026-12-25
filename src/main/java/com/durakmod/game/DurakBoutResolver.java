@@ -113,7 +113,7 @@ final class DurakBoutResolver {
             return new StatusLine("gui.durakmod.status.lobby_need_players",
                     String.valueOf(count), String.valueOf(DurakGameEngine.MIN_PLAYERS));
         }
-        return new StatusLine("gui.durakmod.status.lobby_ready", seating.getLobbyHostName(), "");
+        return new StatusLine("gui.durakmod.status.lobby_ready", "", "");
     }
 
     static StatusLine drawingStatus(List<PlayerSeatState> matchPlayers,
@@ -124,8 +124,7 @@ final class DurakBoutResolver {
         if (drawer == null) {
             return null;
         }
-        int needed = Math.min(deckSize, Math.max(0, refillTarget - drawer.getHand().size()));
-        return new StatusLine("gui.durakmod.status.drawing", drawer.getName(), String.valueOf(needed));
+        return new StatusLine("gui.durakmod.status.drawing", drawer.getName(), "");
     }
 
     static StatusLine turnStatus(GamePhase phase,

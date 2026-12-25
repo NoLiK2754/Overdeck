@@ -13,10 +13,13 @@ import com.durakmod.game.SeatPlayerInfo;
 import com.durakmod.game.Suit;
 import com.durakmod.game.TableSlot;
 import com.durakmod.game.TableWorldRenderState;
+import com.durakmod.game.YoutubeUrlValidator;
 import com.durakmod.menu.DurakTableMenu;
 import com.durakmod.network.DurakActionPayload;
 import com.durakmod.network.DurakBluffCaughtPayload;
 import com.durakmod.network.DurakEmotePayload;
+import com.durakmod.network.DurakMusicSyncPayload;
+import com.durakmod.network.DurakSetMusicPayload;
 import com.durakmod.network.DurakStateSyncPayload;
 import com.durakmod.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -60,6 +63,12 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
     private int tickCounter = 0;
     private int botActionCooldown = 0;
+
+    // Synced custom YouTube music state for this table (transient runtime state)
+    private int customMusicTrackId = 0;
+    private String customMusicUrl = "";
+    private long customMusicStartedAtMs = 0L;
+    private String customMusicSetBy = "";
 
     // Client-side public visual snapshot for 3D BlockEntityRenderer
     private TableWorldRenderState clientRenderState = TableWorldRenderState.EMPTY_LOBBY;
@@ -317,6 +326,43 @@ public class DurakTableBlockEntity extends BlockEntity implements MenuProvider {
     public void syncToPlayer(ServerPlayer player) {
         ClientGameSnapshot snapshot = engine.buildSnapshotFor(player.getUUID());
         PacketDistributor.sendToPlayer(player, new DurakStateSyncPayload(worldPosition, snapshot));
+        PacketDistributor.sendToPlayer(player, new DurakMusicSyncPayload(
+                worldPosition, customMusicTrackId, customMusicUrl, customMusicStartedAtMs, customMusicSetBy));
+    }
+
+    public void handleSetMusic(ServerPlayer player, DurakSetMusicPayload payload) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        if (player.distanceToSqr(worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5) > 81.0) {
+            return;
+        }
+        refreshSeatedPlayers();
+        if (!engine.canControlTable(player.getUUID())) {
+            return;
+        }
+        String normalized = YoutubeUrlValidator.normalizeOrNull(payload.youtubeUrl());
+        if (normalized == null) {
+            return;
+        }
+        customMusicTrackId++;
+        customMusicUrl = normalized;
+        customMusicStartedAtMs = normalized.isEmpty() ? 0L : System.currentTimeMillis();
+        customMusicSetBy = normalized.isEmpty() ? "" : player.getGameProfile().getName();
+        broadcastMusicSync();
+    }
+
+    public void broadcastMusicSync() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        DurakMusicSyncPayload musicPayload = new DurakMusicSyncPayload(
+                worldPosition, customMusicTrackId, customMusicUrl, customMusicStartedAtMs, customMusicSetBy);
+        for (ServerPlayer sp : serverLevel.players()) {
+            if (sp.containerMenu instanceof DurakTableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                PacketDistributor.sendToPlayer(sp, musicPayload);
+            }
+        }
     }
 
     public void broadcastEmote(UUID senderUuid, int emoteId) {

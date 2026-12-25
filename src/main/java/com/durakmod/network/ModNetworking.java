@@ -37,6 +37,18 @@ public final class ModNetworking {
                 DurakBluffCaughtPayload.STREAM_CODEC,
                 ModNetworking::handleBluffCaughtOnClient
         );
+
+        registrar.playToServer(
+                DurakSetMusicPayload.TYPE,
+                DurakSetMusicPayload.STREAM_CODEC,
+                ModNetworking::handleSetMusicOnServer
+        );
+
+        registrar.playToClient(
+                DurakMusicSyncPayload.TYPE,
+                DurakMusicSyncPayload.STREAM_CODEC,
+                ModNetworking::handleMusicSyncOnClient
+        );
     }
 
     private static void handleActionOnServer(DurakActionPayload payload, IPayloadContext context) {
@@ -59,5 +71,19 @@ public final class ModNetworking {
 
     private static void handleBluffCaughtOnClient(DurakBluffCaughtPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ClientPacketHandler.handleBluffCaught(payload));
+    }
+
+    private static void handleSetMusicOnServer(DurakSetMusicPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer serverPlayer) {
+                if (serverPlayer.level().getBlockEntity(payload.tablePos()) instanceof DurakTableBlockEntity tableBe) {
+                    tableBe.handleSetMusic(serverPlayer, payload);
+                }
+            }
+        });
+    }
+
+    private static void handleMusicSyncOnClient(DurakMusicSyncPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketHandler.handleMusicSync(payload));
     }
 }

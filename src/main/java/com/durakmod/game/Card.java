@@ -30,16 +30,11 @@ public record Card(Suit suit, Rank rank) {
     }
 
     /**
-     * Sort comparator for hand display: non-trumps grouped by suit (alternating color), trumps on the right,
-     * ascending by rank within each suit.
+     * Sort comparator for hand display: grouped by suit (black suits first, then red suits),
+     * ascending by rank within each suit from left to right.
      */
     public static Comparator<Card> handDisplayComparator(Suit trumpSuit) {
         return (a, b) -> {
-            boolean aTrump = a.suit == trumpSuit;
-            boolean bTrump = b.suit == trumpSuit;
-            if (aTrump != bTrump) {
-                return aTrump ? 1 : -1;
-            }
             if (a.suit != b.suit) {
                 return Integer.compare(suitSortOrder(a.suit), suitSortOrder(b.suit));
             }
@@ -50,8 +45,8 @@ public record Card(Suit suit, Rank rank) {
     private static int suitSortOrder(Suit suit) {
         return switch (suit) {
             case SPADES -> 0;
-            case HEARTS -> 1;
-            case CLUBS -> 2;
+            case CLUBS -> 1;
+            case HEARTS -> 2;
             case DIAMONDS -> 3;
         };
     }

@@ -107,7 +107,7 @@ final class TableBackdropRenderer {
         }
     }
 
-    static void drawTopHeaderAndTurnBar(GuiGraphics graphics, Font font, TableLayout layout, ClientGameSnapshot snap) {
+    static void drawTopHeaderAndTurnBar(GuiGraphics graphics, Font font, TableLayout layout, ClientGameSnapshot snap, long nowNs) {
         int topY = 4;
 
         Component modeComp = Component.translatable(
@@ -141,7 +141,18 @@ final class TableBackdropRenderer {
             barY = layout.centerY - Math.round(layout.radiusY * 0.54F);
         }
 
-        if (snap.phase().isInMatch() && snap.phase() != GamePhase.DRAWING && snap.phase() != GamePhase.PAUSED) {
+        if (snap.phase() == GamePhase.TAKING_THROW_IN) {
+            String defName = findPlayerName(snap, snap.defenderUuid());
+            String takeText = Component.translatable("gui.durakmod.banner.taking_alert", defName).getString();
+            float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 160_000_000.0);
+            int statusW = font.width(takeText) + 20;
+            int sx = layout.centerX - statusW / 2;
+            int bg = TableLayout.pulseColor(0xFF5A1111, 0xFF8C1E1E, pulse);
+            int brd = TableLayout.pulseColor(0xFFFF5544, 0xFFFFC266, pulse);
+            graphics.fill(sx, barY, sx + statusW, barY + 15, (0xE8 << 24) | (bg & 0x00FFFFFF));
+            CardRenderer.drawBorder(graphics, sx, barY, statusW, 15, 2, brd);
+            graphics.drawCenteredString(font, takeText, layout.centerX, barY + 4, 0xFFFFF0D4);
+        } else if (snap.phase().isInMatch() && snap.phase() != GamePhase.DRAWING && snap.phase() != GamePhase.PAUSED) {
             String atkName = findPlayerName(snap, snap.mainAttackerUuid());
             String defName = findPlayerName(snap, snap.defenderUuid());
             String atkTag = "⚔ " + atkName;
@@ -150,7 +161,8 @@ final class TableBackdropRenderer {
 
             int wAtk = font.width(atkTag) + 10;
             int wArr = font.width(arrow);
-            int wDef = font.width(defTag) + 10;
+            int shieldPad = 10; // 7px shield + 3px gap
+            int wDef = font.width(defTag) + 10 + shieldPad;
             int totalW = wAtk + wArr + wDef + 8;
             int bx = layout.centerX - totalW / 2;
 
@@ -164,7 +176,8 @@ final class TableBackdropRenderer {
 
             int defX = bx + 4 + wAtk + wArr;
             graphics.fill(defX, barY + 2, defX + wDef, barY + 13, TableLayout.COL_DEFEND_BG);
-            graphics.drawString(font, defTag, defX + 5, barY + 4, 0xFF8CE0FF, false);
+            CardRenderer.drawShieldIcon(graphics, defX + 5, barY + 4);
+            graphics.drawString(font, defTag, defX + 5 + shieldPad, barY + 4, 0xFF8CE0FF, false);
         } else {
             Component statusComp = buildStatusComponent(snap);
             int statusW = font.width(statusComp) + 16;

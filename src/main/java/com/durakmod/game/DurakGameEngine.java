@@ -110,6 +110,7 @@ public final class DurakGameEngine {
     public boolean hasPassedThisBout(UUID uuid) { return passedPlayers.contains(uuid); }
     public UUID getCurrentDrawerUuid() { return phase == GamePhase.DRAWING ? drawManager.getCurrentDrawerUuid() : null; }
     public UUID getHostUuid() { return seating.getHostUuid(matchPlayers); }
+    public boolean canControlTable(UUID actorUuid) { return seating.canControlTable(actorUuid, matchPlayers); }
     public List<TableSlot> getTableSlotsView() { return Collections.unmodifiableList(tableSlots); }
     public List<PlayerSeatState> getMatchPlayersView() { return Collections.unmodifiableList(matchPlayers); }
 
@@ -224,7 +225,7 @@ public final class DurakGameEngine {
     // ---- Lobby & Match Lifecycle Actions ----
 
     public boolean toggleMode(UUID actorUuid) {
-        if (phase != GamePhase.LOBBY || !Objects.equals(actorUuid, getHostUuid())) return false;
+        if (phase != GamePhase.LOBBY || !seating.canControlTable(actorUuid, matchPlayers)) return false;
         mode = mode.toggled();
         return true;
     }
@@ -235,7 +236,7 @@ public final class DurakGameEngine {
     public boolean continueSessionWithDeck(UUID actorUuid, List<Card> customDeck) { return startGameWithDeck(actorUuid, customDeck); }
 
     public boolean startNewSessionWithDeck(UUID actorUuid, List<Card> customDeck) {
-        if ((phase != GamePhase.LOBBY && phase != GamePhase.FINISHED) || !Objects.equals(actorUuid, getHostUuid())) {
+        if ((phase != GamePhase.LOBBY && phase != GamePhase.FINISHED) || !seating.canControlTable(actorUuid, matchPlayers)) {
             return false;
         }
         session.clear();
@@ -243,7 +244,7 @@ public final class DurakGameEngine {
     }
 
     public boolean startGameWithDeck(UUID actorUuid, List<Card> customDeck) {
-        if ((phase != GamePhase.LOBBY && phase != GamePhase.FINISHED) || !Objects.equals(actorUuid, getHostUuid())) {
+        if ((phase != GamePhase.LOBBY && phase != GamePhase.FINISHED) || !seating.canControlTable(actorUuid, matchPlayers)) {
             return false;
         }
         seating.rebuildEffectiveSeated();
@@ -297,12 +298,12 @@ public final class DurakGameEngine {
 
     public boolean returnToLobby(UUID actorUuid) {
         if (phase != GamePhase.FINISHED) return false;
-        UUID host = getHostUuid();
-        if (host != null && !Objects.equals(actorUuid, host)) return false;
+        if (!seating.canControlTable(actorUuid, matchPlayers)) return false;
 
         phase = GamePhase.LOBBY;
         deck.clear();
         resetRoundState();
+        session.setRoundsPlayed(0);
         bottomTrumpCard = null;
         trumpSuit = null;
         mainAttackerIndex = -1;
@@ -477,7 +478,7 @@ public final class DurakGameEngine {
 
     private void finishBout(boolean defenderTook) {
         discardCount += boutResolver.applyBoutFinish(defenderTook, matchPlayers.get(defenderIndex), tableSlots);
-        if (!defenderTook) firstBitoHappened = true;
+        firstBitoHappened = true;
         passedPlayers.clear();
         drawManager.setPendingBoutDefenderTook(defenderTook);
         if (deck.isEmpty()) {
@@ -589,8 +590,7 @@ public final class DurakGameEngine {
 
     public boolean abortPausedMatch(UUID actorUuid) {
         if (phase != GamePhase.PAUSED) return false;
-        UUID host = getHostUuid();
-        if (host != null && !Objects.equals(actorUuid, host)) return false;
+        if (!seating.canControlTable(actorUuid, matchPlayers)) return false;
         pauseController.resetMatchPauseState();
         boutAttackerOrder.clear();
         passedPlayers.clear();

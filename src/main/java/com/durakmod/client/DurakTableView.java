@@ -4,14 +4,17 @@ import com.durakmod.game.Card;
 import com.durakmod.game.ClientGameSnapshot;
 import com.durakmod.game.GameMode;
 import com.durakmod.game.GamePhase;
+import com.durakmod.game.YoutubeUrlValidator;
 import com.durakmod.network.DurakActionPayload;
 import com.durakmod.registry.ModSounds;
 import com.durakmod.util.FestiveSeason;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,6 +40,8 @@ public final class DurakTableView {
         void onDefendAction(int cardId, int slotIndex);
 
         void onInspectBluff(int slotIndex);
+
+        void onSetMusic(String youtubeUrl);
     }
 
     private final ActionDispatcher dispatcher;
@@ -58,8 +63,15 @@ public final class DurakTableView {
     private DurakTableButton voteReplaceBotButton;
     private DurakTableButton abortPausedButton;
     private DurakTableButton emoteButton;
+    private DurakTableButton musicButton;
+    private EditBox musicUrlBox;
+    private DurakTableButton musicApplyButton;
+    private DurakTableButton musicResetButton;
+    private DurakTableButton musicCloseButton;
     private DurakVolumeSlider volumeSlider;
 
+    private boolean musicModalOpen = false;
+    private boolean musicInvalidWarning = false;
     private int selectedCardId = -1;
 
     private final List<TableLayout.CardHitBox> handHitBoxes = new ArrayList<>();
@@ -94,7 +106,7 @@ public final class DurakTableView {
         return layout.radiusY * 2;
     }
 
-    public void init(int screenWidth, int screenHeight, Consumer<AbstractWidget> widgetAdder) {
+    public void init(int screenWidth, int screenHeight, Font font, Consumer<AbstractWidget> widgetAdder) {
         layout.recompute(screenWidth, screenHeight);
 
         this.volumeSlider = new DurakVolumeSlider(layout.sliderX, layout.sliderY, layout.sliderW, layout.sliderH);
@@ -103,9 +115,55 @@ public final class DurakTableView {
         this.emoteButton = new DurakTableButton(
                 layout.emoteBtnX, layout.emoteBtnY, layout.emoteBtnW, layout.emoteBtnH,
                 Component.translatable("gui.durakmod.button.emotes"),
-                b -> emoteController.togglePicker(),
+                b -> {
+                    musicModalOpen = false;
+                    emoteController.togglePicker();
+                },
                 DurakTableButton.Style.WOOD_GOLD);
         widgetAdder.accept(this.emoteButton);
+
+        this.musicButton = new DurakTableButton(
+                layout.musicBtnX, layout.musicBtnY, layout.musicBtnW, layout.musicBtnH,
+                Component.translatable("gui.durakmod.button.music"),
+                b -> toggleMusicModal(),
+                DurakTableButton.Style.WOOD_GOLD);
+        widgetAdder.accept(this.musicButton);
+
+        int mpx = layout.musicModalX;
+        int mpy = layout.musicModalY;
+        this.musicUrlBox = new EditBox(font, mpx + 14, mpy + 50, TableLayout.MUSIC_MODAL_W - 28, 18,
+                Component.translatable("gui.durakmod.music.placeholder"));
+        this.musicUrlBox.setMaxLength(256);
+        this.musicUrlBox.setHint(Component.translatable("gui.durakmod.music.placeholder"));
+        this.musicUrlBox.setVisible(false);
+        widgetAdder.accept(this.musicUrlBox);
+
+        this.musicApplyButton = new DurakTableButton(
+                mpx + 14, mpy + 78, 86, 20,
+                Component.translatable("gui.durakmod.music.play"),
+                b -> submitMusicUrl(),
+                DurakTableButton.Style.EMERALD);
+        widgetAdder.accept(this.musicApplyButton);
+
+        this.musicResetButton = new DurakTableButton(
+                mpx + 106, mpy + 78, 84, 20,
+                Component.translatable("gui.durakmod.music.reset"),
+                b -> {
+                    musicInvalidWarning = false;
+                    dispatcher.onSetMusic("");
+                    musicModalOpen = false;
+                    musicUrlBox.setValue("");
+                    musicUrlBox.setFocused(false);
+                },
+                DurakTableButton.Style.WOOD_GOLD);
+        widgetAdder.accept(this.musicResetButton);
+
+        this.musicCloseButton = new DurakTableButton(
+                mpx + 196, mpy + 78, 66, 20,
+                Component.translatable("gui.durakmod.music.close"),
+                b -> closeMusicModal(),
+                DurakTableButton.Style.CRIMSON);
+        widgetAdder.accept(this.musicCloseButton);
 
         // Lobby buttons
         this.removeBotButton = new DurakTableButton(
@@ -226,12 +284,106 @@ public final class DurakTableView {
         updateButtonStates(next);
     }
 
+    public boolean isMusicModalOpen() {
+        return musicModalOpen;
+    }
+
+    private void toggleMusicModal() {
+        if (musicModalOpen) {
+            closeMusicModal();
+            return;
+        }
+        emoteController.closePicker();
+        musicModalOpen = true;
+        musicInvalidWarning = false;
+        musicUrlBox.setValue(DurakTableMusic.getSyncedUrl());
+        musicUrlBox.setFocused(true);
+    }
+
+    private void closeMusicModal() {
+        musicModalOpen = false;
+        musicInvalidWarning = false;
+        if (musicUrlBox != null) {
+            musicUrlBox.setFocused(false);
+        }
+    }
+
+    private void submitMusicUrl() {
+        String normalized = YoutubeUrlValidator.normalizeOrNull(musicUrlBox.getValue());
+        if (normalized == null) {
+            musicInvalidWarning = true;
+            return;
+        }
+        musicInvalidWarning = false;
+        dispatcher.onSetMusic(normalized);
+        closeMusicModal();
+    }
+
+    public boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!musicModalOpen) {
+            return false;
+        }
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            closeMusicModal();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            submitMusicUrl();
+            return true;
+        }
+        musicInvalidWarning = false;
+        musicUrlBox.keyPressed(keyCode, scanCode, modifiers);
+        return true;
+    }
+
+    public boolean handleCharTyped(char codePoint, int modifiers) {
+        if (!musicModalOpen) {
+            return false;
+        }
+        musicInvalidWarning = false;
+        musicUrlBox.charTyped(codePoint, modifiers);
+        return true;
+    }
+
     public void updateButtonStates(@Nullable ClientGameSnapshot snap) {
         if (startButton == null) {
             return;
         }
         if (snap == null) {
             setAllButtonsVisible(false);
+            return;
+        }
+
+        boolean showMusic = !snap.spectator();
+        if (!showMusic && musicModalOpen) {
+            closeMusicModal();
+        }
+        musicButton.visible = showMusic;
+        musicButton.active = showMusic;
+
+        musicUrlBox.setVisible(musicModalOpen);
+        musicUrlBox.active = musicModalOpen;
+        musicApplyButton.visible = musicModalOpen;
+        musicApplyButton.active = musicModalOpen;
+        musicResetButton.visible = musicModalOpen;
+        musicResetButton.active = musicModalOpen;
+        musicCloseButton.visible = musicModalOpen;
+        musicCloseButton.active = musicModalOpen;
+
+        if (musicModalOpen) {
+            addBotButton.visible = false;
+            removeBotButton.visible = false;
+            modeButton.visible = false;
+            startButton.visible = false;
+            bitoPassButton.visible = false;
+            takeButton.visible = false;
+            transferButton.visible = false;
+            continueButton.visible = false;
+            newGameButton.visible = false;
+            returnLobbyButton.visible = false;
+            voteReplaceBotButton.visible = false;
+            abortPausedButton.visible = false;
+            emoteButton.visible = false;
             return;
         }
 
@@ -311,6 +463,11 @@ public final class DurakTableView {
         voteReplaceBotButton.visible = visible;
         abortPausedButton.visible = visible;
         emoteButton.visible = visible;
+        musicButton.visible = visible;
+        if (musicUrlBox != null) musicUrlBox.setVisible(visible);
+        if (musicApplyButton != null) musicApplyButton.visible = visible;
+        if (musicResetButton != null) musicResetButton.visible = visible;
+        if (musicCloseButton != null) musicCloseButton.visible = visible;
     }
 
     public void render(GuiGraphics graphics, Font font, @Nullable ClientGameSnapshot snap, float partialTick, int mouseX, int mouseY) {
@@ -332,7 +489,7 @@ public final class DurakTableView {
         }
 
         updateButtonStates(snap);
-        TableBackdropRenderer.drawTopHeaderAndTurnBar(graphics, font, layout, snap);
+        TableBackdropRenderer.drawTopHeaderAndTurnBar(graphics, font, layout, snap, now);
 
         playerTooltipZones.clear();
         if (snap.phase() == GamePhase.LOBBY) {
@@ -350,25 +507,49 @@ public final class DurakTableView {
             }
             TableHudRenderer.drawViewerSessionPlaque(graphics, font, layout, snap, playerTooltipZones);
             animController.renderActiveFlights(graphics, now);
-            if (snap.phase() == GamePhase.PAUSED) {
-                TableHudRenderer.drawPausedOverlay(graphics, font, layout, snap);
-            } else if (snap.phase() == GamePhase.FINISHED) {
-                TableHudRenderer.drawFinishedOverlay(graphics, font, layout, snap);
-            }
             emoteController.renderActiveEmotes(graphics, snap, layout, lastSeatPos, now);
-            if (emoteController.isPickerOpen()) {
-                emoteController.drawPicker(graphics, layout, mouseX, mouseY);
+            if (snap.phase() == GamePhase.PAUSED) {
+                // Flush batched deck/hand/badge text before drawing the top-layer waiting modal
+                graphics.flush();
+                TableHudRenderer.drawPausedOverlay(graphics, font, layout, snap);
+                graphics.flush();
+            } else if (snap.phase() == GamePhase.FINISHED) {
+                graphics.flush();
+                TableHudRenderer.drawFinishedOverlay(graphics, font, layout, snap);
+                graphics.flush();
             }
+            if (emoteController.isPickerOpen()) {
+                graphics.flush();
+                emoteController.drawPicker(graphics, layout, mouseX, mouseY);
+                graphics.flush();
+            }
+        }
+        if (musicModalOpen) {
+            graphics.flush();
+            TableHudRenderer.drawMusicModal(graphics, font, layout, musicInvalidWarning);
+            graphics.flush();
         }
     }
 
     public void renderTooltips(GuiGraphics graphics, Font font, @Nullable ClientGameSnapshot snap, int mouseX, int mouseY) {
+        if (musicModalOpen) {
+            return;
+        }
         TableHudRenderer.renderTooltips(graphics, font, snap, playerTooltipZones, emoteController.isPickerOpen(), mouseX, mouseY);
     }
 
     public boolean mouseClicked(@Nullable ClientGameSnapshot snap, double mouseX, double mouseY, int button) {
         if (button != 0 || snap == null || snap.spectator()) {
             return false;
+        }
+
+        if (musicModalOpen) {
+            boolean inside = mouseX >= layout.musicModalX && mouseX < layout.musicModalX + TableLayout.MUSIC_MODAL_W
+                    && mouseY >= layout.musicModalY && mouseY < layout.musicModalY + TableLayout.MUSIC_MODAL_H;
+            if (!inside) {
+                closeMusicModal();
+            }
+            return true;
         }
 
         if (emoteController.handlePickerClick(mouseX, mouseY, layout,
