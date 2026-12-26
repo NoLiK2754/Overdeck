@@ -1,0 +1,6 @@
+{
+  "parent": "durakmod:block/radio",
+  "textures": {
+    "led": "minecraft:block/lime_concrete"
+  }
+}

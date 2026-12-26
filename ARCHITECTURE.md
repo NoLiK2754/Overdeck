@@ -13,8 +13,9 @@ com.durakmod
 │   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, BotIdentityRegistry
 │   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState
-│   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier
+│   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier, RadioSlotTracker
 │   ├── util/                            # Чистая Java: FestiveSeason
+│   ├── radio/                           # Common MC: ActiveRadioManager, RadioSource, RadioState, RadioBlock, RadioBlockEntity
 │   ├── table/                           # Common MC: TableGameDefinition, TableGameRegistry, TableMusicState
 │   │   ├── block/                       # TableBlock, TablePartBlock, ChairBlock, ChairBlockItem, TableChairSlots
 │   │   ├── blockentity/                 # TableBlockEntity (хостит любой TableGameEngine + музыку + эмоции)
@@ -24,11 +25,12 @@ com.durakmod
 │   │   └── payload/                     # Общие пакеты C2S/S2C (action, state, event, sync, emote, music)
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModSounds и др.)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
-│       │                                #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup
+│       │                                #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
 │       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, TableParticipantRenderer, SnowGlobeRenderer
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay
-│       └── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
+│       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
+│       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen
 ├── games/                               # Изолированные модули конкретных игр (знают только core.*)
 │   └── durak/
 │       ├── DurakGameModule.java         # Common-регистрация игры (durakmod:durak) в TableGameRegistry
@@ -49,7 +51,7 @@ com.durakmod
 | Откуда | Куда | Статус |
 |---|---|---|
 | `core.*` | `games.*` | **ЗАПРЕЩЕНО** (инверсия зависимостей через реестры) |
-| `core.table`, `core.network`, `core.registry`, `games.*.common`, `DurakMod` | `*.client.*`, `compat.jei`, `compat.watermedia` | **ЗАПРЕЩЕНО** (риск краша на выделенном сервере) |
+| `core.table`, `core.radio`, `core.network`, `core.registry`, `games.*.common`, `DurakMod` | `*.client.*`, `compat.jei`, `compat.watermedia` | **ЗАПРЕЩЕНО** (риск краша на выделенном сервере) |
 | `core.card`, `core.lobby`, `core.game`, `core.media`, `core.util`, `games.*.engine` | `net.minecraft.*`, `net.neoforged.*`, `com.mojang.*` | **ЗАПРЕЩЕНО** (чистая Java для быстрых JUnit-тестов) |
 | `games.<A>.*` | `games.<B>.*` | **ЗАПРЕЩЕНО** (игры не зависят друг от друга) |
 
