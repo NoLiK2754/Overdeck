@@ -15,7 +15,7 @@ import java.util.List;
  * Optional JEI integration preventing JEI overlays from covering {@link TableScreen} for all table games.
  */
 @JeiPlugin
-public final class DurakJeiPlugin implements IModPlugin {
+public final class TableJeiPlugin implements IModPlugin {
     private static final ResourceLocation UID =
             ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "jei_plugin");
 

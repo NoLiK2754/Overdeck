@@ -27,7 +27,7 @@
   - `engine` (pure Java, zero MC imports) — `DurakGameEngine`, `DurakBotAI`, `DurakBotRegistry`, `DurakMoveValidator`, `DurakBluffManager`, `DurakDrawManager`, `DurakPauseController`, `DurakSessionState`, `DurakSeatingManager`, `DurakBoutResolver`, `DurakSnapshotBuilder`, `DurakAction`, `DurakBluffCaughtEvent`, `DurakClientSnapshot`, `DurakWorldRenderState`, `DurakEpoletRank`, `DurakGameMode`, `DurakGamePhase`, `DurakPlayerSeatState`, `DurakPlayerSessionStats`, `DurakTableSlot`.
   - `common` — `DurakGameDefinition`, `DurakCodecs` (StreamCodec, NBT with legacy root fallback, 3D world view tag).
   - `client` (`Dist.CLIENT`) — `DurakClientModule`, `DurakTableView`, `DurakTableLayout`, `DurakHudRenderer`, `DurakCardsRenderer`, `DurakAnimationController`, `DurakWorldRenderer`, `DurakIcons`.
-- `com.durakmod.compat` — `jei.DurakJeiPlugin` (covers `TableScreen` for all games), `watermedia.WaterMediaBridge`.
+- `com.durakmod.compat` — `jei.TableJeiPlugin` (covers `TableScreen` for all games), `watermedia.WaterMediaBridge`.
 - `src/main/templates/META-INF/neoforge.mods.toml` — mod metadata template expanded by `generateModMetadata` from `gradle.properties`.
 
 ## Token-Saving & Editing Rules

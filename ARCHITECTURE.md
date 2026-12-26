@@ -37,7 +37,7 @@ com.durakmod
 │                                        #   DurakTableLayout, DurakHudRenderer, DurakCardsRenderer,
 │                                        #   DurakAnimationController, DurakIcons
 └── compat/                              # Опциональные интеграции (compileOnly)
-    ├── jei/                             # DurakJeiPlugin (защищает TableScreen для всех игр)
+    ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge (единственный класс с org.watermedia.*)
 ```
 
