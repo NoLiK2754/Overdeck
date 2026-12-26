@@ -19,6 +19,7 @@ public final class ModCreativeTabs {
                     .displayItems((parameters, output) -> {
                         output.accept(ModItems.DURAK_TABLE.get());
                         output.accept(ModItems.DURAK_CHAIR.get());
+                        output.accept(ModItems.RADIO.get());
                     })
                     .build());
 

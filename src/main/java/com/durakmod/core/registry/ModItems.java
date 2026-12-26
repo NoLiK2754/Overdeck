@@ -16,6 +16,9 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> DURAK_CHAIR = ITEMS.register("durak_chair",
             () -> new ChairBlockItem(ModBlocks.DURAK_CHAIR.get(), new Item.Properties()));
 
+    public static final DeferredItem<BlockItem> RADIO = ITEMS.register("radio",
+            () -> new BlockItem(ModBlocks.RADIO.get(), new Item.Properties()));
+
     private ModItems() {
     }
 }

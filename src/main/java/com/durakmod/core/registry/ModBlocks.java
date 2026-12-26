@@ -1,6 +1,7 @@
 package com.durakmod.core.registry;
 
 import com.durakmod.DurakMod;
+import com.durakmod.core.radio.RadioBlock;
 import com.durakmod.core.table.block.ChairBlock;
 import com.durakmod.core.table.block.TableBlock;
 import com.durakmod.core.table.block.TablePartBlock;
@@ -37,6 +38,13 @@ public final class ModBlocks {
                     .instrument(NoteBlockInstrument.BASS)
                     .strength(2.0F, 3.0F)
                     .sound(SoundType.WOOD)
+                    .noOcclusion()));
+
+    public static final DeferredBlock<RadioBlock> RADIO = BLOCKS.register("radio",
+            () -> new RadioBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(1.8F, 3.0F)
+                    .sound(SoundType.METAL)
                     .noOcclusion()));
 
     private ModBlocks() {

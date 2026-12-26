@@ -210,4 +210,237 @@ public final class YoutubeMusicPlayer {
             }
         }
     }
+
+    /**
+     * Independent per-radio player instance backed by a dedicated {@link WaterMediaBridge.Channel}.
+     * Keeps ZERO {@code org.watermedia.*} imports and stores the channel handle as {@link Object}
+     * so class loading succeeds cleanly when WATERMeDIA is not installed.
+     */
+    public static final class Instance {
+        @Nullable
+        private Object channelHandle;
+        private volatile Status status = Status.IDLE;
+        private volatile int attemptNumber = 0;
+        private volatile String currentTitle = "";
+        private volatile AudioErrorClassifier.ErrorKind errorKind = AudioErrorClassifier.ErrorKind.NONE;
+        private volatile String errorDetail = "";
+        private volatile boolean errorVisible = false;
+
+        public Instance() {
+        }
+
+        @Nullable
+        private Object getOrCreateChannel() {
+            if (!isBackendAvailable()) {
+                return null;
+            }
+            if (channelHandle == null) {
+                try {
+                    channelHandle = WaterMediaBridge.createChannel();
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+            return channelHandle;
+        }
+
+        public Status getStatus() {
+            return status;
+        }
+
+        public int getAttemptNumber() {
+            return attemptNumber;
+        }
+
+        public String getCurrentTitle() {
+            return currentTitle;
+        }
+
+        public AudioErrorClassifier.ErrorKind getErrorKind() {
+            return errorKind;
+        }
+
+        public String getErrorDetail() {
+            return errorDetail;
+        }
+
+        public boolean isErrorVisible() {
+            return status == Status.ERROR && errorVisible;
+        }
+
+        public void clearError() {
+            errorVisible = false;
+        }
+
+        public boolean isIdle() {
+            return status == Status.IDLE;
+        }
+
+        public boolean isPlayerAlive() {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return false;
+            }
+            try {
+                return ((WaterMediaBridge.Channel) channelHandle).isAlive();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        public long getTimeMs() {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return 0L;
+            }
+            try {
+                return ((WaterMediaBridge.Channel) channelHandle).getTimeMs();
+            } catch (Throwable ignored) {
+                return 0L;
+            }
+        }
+
+        public long getDurationMs() {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return 0L;
+            }
+            try {
+                return ((WaterMediaBridge.Channel) channelHandle).getDurationMs();
+            } catch (Throwable ignored) {
+                return 0L;
+            }
+        }
+
+        public boolean canSeek() {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return false;
+            }
+            try {
+                return ((WaterMediaBridge.Channel) channelHandle).canSeek();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        public boolean isLive() {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return false;
+            }
+            try {
+                return ((WaterMediaBridge.Channel) channelHandle).isLive();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        public void setVolume(float volume) {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return;
+            }
+            try {
+                ((WaterMediaBridge.Channel) channelHandle).setVolume(volume);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        public void pauseLocally() {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return;
+            }
+            try {
+                ((WaterMediaBridge.Channel) channelHandle).pauseLocal();
+            } catch (Throwable ignored) {
+            }
+        }
+
+        public void applyControl(boolean paused, long targetPosMs, boolean isSeek) {
+            if (!isBackendAvailable() || channelHandle == null) {
+                return;
+            }
+            try {
+                ((WaterMediaBridge.Channel) channelHandle).applyControl(paused, targetPosMs, isSeek);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        public void stop() {
+            if (isBackendAvailable() && channelHandle != null) {
+                try {
+                    ((WaterMediaBridge.Channel) channelHandle).stop();
+                } catch (Throwable ignored) {
+                }
+            }
+            status = Status.IDLE;
+            attemptNumber = 0;
+            currentTitle = "";
+            errorKind = AudioErrorClassifier.ErrorKind.NONE;
+            errorDetail = "";
+            errorVisible = false;
+        }
+
+        public void load(int trackId,
+                         String url,
+                         boolean startPaused,
+                         long startPosMs,
+                         float initialVolume,
+                         @Nullable Runnable onFatalFallback) {
+            if (!isBackendAvailable()) {
+                status = Status.ERROR;
+                attemptNumber = 0;
+                currentTitle = "";
+                errorKind = AudioErrorClassifier.ErrorKind.UNKNOWN;
+                errorDetail = "WATERMeDIA not installed";
+                errorVisible = true;
+                if (onFatalFallback != null) {
+                    onFatalFallback.run();
+                }
+                return;
+            }
+            Object ch = getOrCreateChannel();
+            if (ch == null) {
+                status = Status.ERROR;
+                attemptNumber = 0;
+                currentTitle = "";
+                errorKind = AudioErrorClassifier.ErrorKind.UNKNOWN;
+                errorDetail = "WATERMeDIA unavailable";
+                errorVisible = true;
+                if (onFatalFallback != null) {
+                    onFatalFallback.run();
+                }
+                return;
+            }
+            status = Status.LOADING;
+            attemptNumber = 1;
+            currentTitle = "";
+            errorKind = AudioErrorClassifier.ErrorKind.NONE;
+            errorDetail = "";
+            errorVisible = false;
+            try {
+                ((WaterMediaBridge.Channel) ch).load(
+                        url,
+                        startPaused,
+                        startPosMs,
+                        initialVolume,
+                        (nextStatus, attempt, title, kind, err) -> {
+                            status = nextStatus;
+                            attemptNumber = attempt;
+                            currentTitle = title;
+                            errorKind = kind != null ? kind : AudioErrorClassifier.ErrorKind.NONE;
+                            errorDetail = err != null ? err : "";
+                            errorVisible = (nextStatus == Status.ERROR);
+                        },
+                        onFatalFallback
+                );
+            } catch (Throwable t) {
+                String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+                status = Status.ERROR;
+                attemptNumber = 1;
+                currentTitle = "";
+                errorKind = AudioErrorClassifier.classify(t, msg, 0);
+                errorDetail = msg;
+                errorVisible = true;
+                if (onFatalFallback != null) {
+                    onFatalFallback.run();
+                }
+            }
+        }
+    }
 }

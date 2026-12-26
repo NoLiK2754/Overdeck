@@ -26,15 +26,14 @@ import java.util.concurrent.atomic.AtomicLong;
  * Only {@code com.durakmod.compat.watermedia.*} imports {@code org.watermedia.*},
  * preventing {@link NoClassDefFoundError} when WATERMeDIA is not installed.
  *
- * <p>Implements a 3-stage playback fallback state machine (strictly max 3 attempts,
- * instant cancellation on new request/stop, and off-thread asynchronous player release
- * to avoid {@code wm_err:1020} and Render-thread stalls).
+ * <p>Supports multiple independent {@link Channel} instances (e.g., table radio + standalone radios),
+ * each with its own 3-stage playback fallback state machine, instant cancellation on new request/stop,
+ * and shared off-thread asynchronous player release to avoid {@code wm_err:1020} and Render-thread stalls.
  */
 public final class WaterMediaBridge {
     private static final Logger LOGGER = LoggerFactory.getLogger("durakmod");
     private static final int MAX_ATTEMPTS = 3;
 
-    private static final AtomicLong REQUEST_ID = new AtomicLong(0L);
     private static final AtomicBoolean PLATFORM_REGISTER_ATTEMPTED = new AtomicBoolean(false);
     private static volatile boolean audioPlatformRegistered = false;
     private static volatile boolean jsEngineFailed = false;
@@ -43,6 +42,8 @@ public final class WaterMediaBridge {
             Executors.newFixedThreadPool(2, daemonFactory("durakmod-audio-cleanup"));
     private static final ExecutorService NETWORK_EXECUTOR =
             Executors.newFixedThreadPool(2, daemonFactory("durakmod-audio-net"));
+
+    private static final Channel DEFAULT_CHANNEL = new Channel();
 
     @FunctionalInterface
     public interface StatusCallback {
@@ -53,15 +54,11 @@ public final class WaterMediaBridge {
                       String errorDetail);
     }
 
-    @Nullable
-    private static volatile MediaPlayer activePlayer;
-    private static volatile boolean fetchingMrl = false;
-    private static volatile boolean desiredPaused = false;
-    private static volatile long desiredStartPositionMs = 0L;
-    private static volatile float targetVolume = 0.10F;
-    private static volatile String lastKnownTitle = "";
-
     private WaterMediaBridge() {
+    }
+
+    public static Channel createChannel() {
+        return new Channel();
     }
 
     private static ThreadFactory daemonFactory(String prefix) {
@@ -86,356 +83,579 @@ public final class WaterMediaBridge {
         }
     }
 
-    public static synchronized void load(String url,
-                                         boolean startPaused,
-                                         long startPositionMs,
-                                         float initialVolume,
-                                         StatusCallback callback,
-                                         @Nullable Runnable onFatalFallback) {
-        stop();
-        ensureAudioPlatformRegistered();
-        long requestId = REQUEST_ID.incrementAndGet();
-        targetVolume = Mth.clamp(initialVolume, 0.0F, 1.0F);
-        desiredPaused = startPaused;
-        desiredStartPositionMs = Math.max(0L, startPositionMs);
-        lastKnownTitle = url;
-        fetchingMrl = true;
+    // ---- Static delegates to DEFAULT_CHANNEL (backwards-compatible for TableMusicManager) ----
 
-        startAttempt(requestId, 1, url, callback, onFatalFallback);
+    public static void load(String url,
+                            boolean startPaused,
+                            long startPositionMs,
+                            float initialVolume,
+                            StatusCallback callback,
+                            @Nullable Runnable onFatalFallback) {
+        DEFAULT_CHANNEL.load(url, startPaused, startPositionMs, initialVolume, callback, onFatalFallback);
     }
 
-    private static void startAttempt(long requestId,
+    public static boolean seek(long targetPositionMs) {
+        return DEFAULT_CHANNEL.seek(targetPositionMs);
+    }
+
+    public static void applyControl(boolean paused, long targetPositionMs, boolean isSeek) {
+        DEFAULT_CHANNEL.applyControl(paused, targetPositionMs, isSeek);
+    }
+
+    public static void pauseLocal() {
+        DEFAULT_CHANNEL.pauseLocal();
+    }
+
+    public static void setVolume(float volume) {
+        DEFAULT_CHANNEL.setVolume(volume);
+    }
+
+    public static long getTimeMs() {
+        return DEFAULT_CHANNEL.getTimeMs();
+    }
+
+    public static long getDurationMs() {
+        return DEFAULT_CHANNEL.getDurationMs();
+    }
+
+    public static boolean canSeek() {
+        return DEFAULT_CHANNEL.canSeek();
+    }
+
+    public static boolean isLive() {
+        return DEFAULT_CHANNEL.isLive();
+    }
+
+    public static boolean isAlive() {
+        return DEFAULT_CHANNEL.isAlive();
+    }
+
+    public static void stop() {
+        DEFAULT_CHANNEL.stop();
+    }
+
+    // ---- Independent multi-channel player instance ----
+
+    public static final class Channel {
+        private final AtomicLong requestIdCounter = new AtomicLong(0L);
+        @Nullable
+        private volatile MediaPlayer activePlayer;
+        private volatile boolean fetchingMrl = false;
+        private volatile boolean desiredPaused = false;
+        private volatile long desiredStartPositionMs = 0L;
+        private volatile float targetVolume = 0.10F;
+        private volatile String lastKnownTitle = "";
+
+        public Channel() {
+        }
+
+        public synchronized void load(String url,
+                                      boolean startPaused,
+                                      long startPositionMs,
+                                      float initialVolume,
+                                      StatusCallback callback,
+                                      @Nullable Runnable onFatalFallback) {
+            stop();
+            ensureAudioPlatformRegistered();
+            long requestId = requestIdCounter.incrementAndGet();
+            targetVolume = Mth.clamp(initialVolume, 0.0F, 1.0F);
+            desiredPaused = startPaused;
+            desiredStartPositionMs = Math.max(0L, startPositionMs);
+            lastKnownTitle = url;
+            fetchingMrl = true;
+
+            startAttempt(requestId, 1, url, callback, onFatalFallback);
+        }
+
+        private void startAttempt(long requestId,
+                                  int attempt,
+                                  String originalUrl,
+                                  StatusCallback callback,
+                                  @Nullable Runnable onFatalFallback) {
+            if (requestIdCounter.get() != requestId) {
+                return;
+            }
+            fetchingMrl = true;
+            YoutubeMusicPlayer.Status pendingStatus = (attempt <= 1)
+                    ? YoutubeMusicPlayer.Status.LOADING
+                    : YoutubeMusicPlayer.Status.RETRYING;
+            notifyStatus(requestId, callback, pendingStatus, attempt, lastKnownTitle,
+                    AudioErrorClassifier.ErrorKind.NONE, "");
+
+            if (attempt == 1) {
+                boolean isYt = YoutubeUrlValidator.isYouTubeUrl(originalUrl);
+                String mrlUrl = (isYt && audioPlatformRegistered)
+                        ? DurakAudioPlatform.appendDurakAudioParam(originalUrl)
+                        : originalUrl;
+                fetchMrlAndPlay(requestId, 1, originalUrl, mrlUrl, callback, onFatalFallback);
+                return;
+            }
+
+            if (attempt == 2) {
+                try {
+                    boolean isYt = YoutubeUrlValidator.isYouTubeUrl(originalUrl);
+                    String mrlUrl = audioPlatformRegistered
+                            ? DurakAudioPlatform.registerAltRoute(originalUrl, isYt)
+                            : originalUrl;
+                    fetchMrlAndPlay(requestId, 2, originalUrl, mrlUrl, callback, onFatalFallback);
+                } catch (Throwable t) {
+                    handleAttemptFailure(requestId, 2, originalUrl, t, safeMessage(t), 0, false, callback, onFatalFallback);
+                }
+                return;
+            }
+
+            // Attempt 3: Resolve redirects / playlists off-thread via DirectStreamResolver
+            NETWORK_EXECUTOR.execute(() -> {
+                if (requestIdCounter.get() != requestId) {
+                    return;
+                }
+                DirectStreamResolver.ResolutionResult res = DirectStreamResolver.resolve(originalUrl);
+                if (requestIdCounter.get() != requestId) {
+                    return;
+                }
+                if (!res.success() || res.finalUri() == null) {
+                    handleAttemptFailure(
+                            requestId, 3, originalUrl, null, res.errorDetail(), res.httpStatus(), true,
+                            callback, onFatalFallback);
+                    return;
+                }
+                try {
+                    String directUrl = audioPlatformRegistered
+                            ? DurakAudioPlatform.registerDirectRoute(res.finalUri(), originalUrl)
+                            : res.finalUri().toString();
+                    scheduleOnClient(() -> fetchMrlAndPlay(requestId, 3, originalUrl, directUrl, callback, onFatalFallback));
+                } catch (Throwable t) {
+                    handleAttemptFailure(requestId, 3, originalUrl, t, safeMessage(t), res.httpStatus(), true,
+                            callback, onFatalFallback);
+                }
+            });
+        }
+
+        private void fetchMrlAndPlay(long requestId,
                                      int attempt,
                                      String originalUrl,
+                                     String mrlUrl,
                                      StatusCallback callback,
                                      @Nullable Runnable onFatalFallback) {
-        if (REQUEST_ID.get() != requestId) {
-            return;
-        }
-        fetchingMrl = true;
-        YoutubeMusicPlayer.Status pendingStatus = (attempt <= 1)
-                ? YoutubeMusicPlayer.Status.LOADING
-                : YoutubeMusicPlayer.Status.RETRYING;
-        notifyStatus(requestId, callback, pendingStatus, attempt, lastKnownTitle,
-                AudioErrorClassifier.ErrorKind.NONE, "");
-
-        if (attempt == 1) {
-            boolean isYt = YoutubeUrlValidator.isYouTubeUrl(originalUrl);
-            String mrlUrl = (isYt && audioPlatformRegistered)
-                    ? DurakAudioPlatform.appendDurakAudioParam(originalUrl)
-                    : originalUrl;
-            fetchMrlAndPlay(requestId, 1, originalUrl, mrlUrl, callback, onFatalFallback);
-            return;
-        }
-
-        if (attempt == 2) {
+            if (requestIdCounter.get() != requestId) {
+                return;
+            }
+            AtomicBoolean attemptFinished = new AtomicBoolean(false);
             try {
-                boolean isYt = YoutubeUrlValidator.isYouTubeUrl(originalUrl);
-                String mrlUrl = audioPlatformRegistered
-                        ? DurakAudioPlatform.registerAltRoute(originalUrl, isYt)
-                        : originalUrl;
-                fetchMrlAndPlay(requestId, 2, originalUrl, mrlUrl, callback, onFatalFallback);
-            } catch (Throwable t) {
-                handleAttemptFailure(requestId, 2, originalUrl, t, safeMessage(t), 0, false, callback, onFatalFallback);
-            }
-            return;
-        }
-
-        // Attempt 3: Resolve redirects / playlists off-thread via DirectStreamResolver
-        NETWORK_EXECUTOR.execute(() -> {
-            if (REQUEST_ID.get() != requestId) {
-                return;
-            }
-            DirectStreamResolver.ResolutionResult res = DirectStreamResolver.resolve(originalUrl);
-            if (REQUEST_ID.get() != requestId) {
-                return;
-            }
-            if (!res.success() || res.finalUri() == null) {
-                handleAttemptFailure(
-                        requestId, 3, originalUrl, null, res.errorDetail(), res.httpStatus(), true,
-                        callback, onFatalFallback);
-                return;
-            }
-            try {
-                String directUrl = audioPlatformRegistered
-                        ? DurakAudioPlatform.registerDirectRoute(res.finalUri(), originalUrl)
-                        : res.finalUri().toString();
-                scheduleOnClient(() -> fetchMrlAndPlay(requestId, 3, originalUrl, directUrl, callback, onFatalFallback));
-            } catch (Throwable t) {
-                handleAttemptFailure(requestId, 3, originalUrl, t, safeMessage(t), res.httpStatus(), true,
-                        callback, onFatalFallback);
-            }
-        });
-    }
-
-    private static void fetchMrlAndPlay(long requestId,
-                                        int attempt,
-                                        String originalUrl,
-                                        String mrlUrl,
-                                        StatusCallback callback,
-                                        @Nullable Runnable onFatalFallback) {
-        if (REQUEST_ID.get() != requestId) {
-            return;
-        }
-        AtomicBoolean attemptFinished = new AtomicBoolean(false);
-        try {
-            MRL mrl = PlayerAPI.mrl(mrlUrl);
-            if (mrl == null) {
-                throw new IllegalStateException("WATERMeDIA returned null MRL");
-            }
-            MRL.Status mrlStatus = mrl.status();
-            if (mrlStatus == MRL.Status.EXPIRED || mrlStatus == MRL.Status.ERROR || mrlStatus == MRL.Status.FORGOTTEN) {
-                mrl = mrl.reload();
+                MRL mrl = PlayerAPI.mrl(mrlUrl);
                 if (mrl == null) {
-                    throw new IllegalStateException("WATERMeDIA failed to reload MRL");
+                    throw new IllegalStateException("WATERMeDIA returned null MRL");
                 }
-            }
-            AtomicBoolean mrlHandled = new AtomicBoolean(false);
-            mrl.subscribe(resolved -> {
-                if (!mrlHandled.compareAndSet(false, true)) {
-                    return;
+                MRL.Status mrlStatus = mrl.status();
+                if (mrlStatus == MRL.Status.EXPIRED || mrlStatus == MRL.Status.ERROR || mrlStatus == MRL.Status.FORGOTTEN) {
+                    mrl = mrl.reload();
+                    if (mrl == null) {
+                        throw new IllegalStateException("WATERMeDIA failed to reload MRL");
+                    }
                 }
-                scheduleOnClient(() -> finishLoadAfterMrl(
-                        requestId, attempt, originalUrl, resolved, attemptFinished, callback, onFatalFallback));
-            });
-        } catch (Throwable t) {
-            if (attemptFinished.compareAndSet(false, true)) {
-                handleAttemptFailure(requestId, attempt, originalUrl, t, safeMessage(t), 0,
-                        isNonRetryable(t, null), callback, onFatalFallback);
+                AtomicBoolean mrlHandled = new AtomicBoolean(false);
+                mrl.subscribe(resolved -> {
+                    if (!mrlHandled.compareAndSet(false, true)) {
+                        return;
+                    }
+                    scheduleOnClient(() -> finishLoadAfterMrl(
+                            requestId, attempt, originalUrl, resolved, attemptFinished, callback, onFatalFallback));
+                });
+            } catch (Throwable t) {
+                if (attemptFinished.compareAndSet(false, true)) {
+                    handleAttemptFailure(requestId, attempt, originalUrl, t, safeMessage(t), 0,
+                            isNonRetryable(t, null), callback, onFatalFallback);
+                }
             }
         }
-    }
 
-    private static synchronized void finishLoadAfterMrl(long requestId,
-                                                        int attempt,
-                                                        String originalUrl,
-                                                        @Nullable MRL resolved,
-                                                        AtomicBoolean attemptFinished,
-                                                        StatusCallback callback,
-                                                        @Nullable Runnable onFatalFallback) {
-        if (REQUEST_ID.get() != requestId) {
-            return;
-        }
-        fetchingMrl = false;
-
-        try {
-            if (resolved == null || !resolved.status().loaded() || resolved.sourceCount() <= 0 || resolved.source(0) == null) {
-                Throwable ex = resolved != null ? resolved.exception() : null;
-                MRL.Status mrlStatus = resolved != null ? resolved.status() : null;
-                String msg = (ex != null && ex.getMessage() != null)
-                        ? ex.getMessage()
-                        : (mrlStatus != null ? "MRL status: " + mrlStatus.name() : "MRL resolution failed");
-                if (attemptFinished.compareAndSet(false, true)) {
-                    handleAttemptFailure(requestId, attempt, originalUrl, ex, msg, 0,
-                            isNonRetryable(ex, mrlStatus), callback, onFatalFallback);
-                }
+        private synchronized void finishLoadAfterMrl(long requestId,
+                                                     int attempt,
+                                                     String originalUrl,
+                                                     @Nullable MRL resolved,
+                                                     AtomicBoolean attemptFinished,
+                                                     StatusCallback callback,
+                                                     @Nullable Runnable onFatalFallback) {
+            if (requestIdCounter.get() != requestId) {
                 return;
             }
+            fetchingMrl = false;
 
-            boolean preferAl = (attempt >= 2 && jsEngineFailed);
-            MediaPlayer player = PlayerAPI.player(
-                    resolved,
-                    PlayerAPI::headlessEngine,
-                    () -> {
-                        if (preferAl) {
-                            return PlayerAPI.alEngine(false);
-                        }
-                        try {
-                            return PlayerAPI.jsEngine();
-                        } catch (Throwable t) {
-                            jsEngineFailed = true;
-                            LOGGER.warn("WATERMeDIA JSEngine unavailable, falling back to ALEngine: {}", safeMessage(t));
-                            return PlayerAPI.alEngine(false);
-                        }
+            try {
+                if (resolved == null || !resolved.status().loaded() || resolved.sourceCount() <= 0 || resolved.source(0) == null) {
+                    Throwable ex = resolved != null ? resolved.exception() : null;
+                    MRL.Status mrlStatus = resolved != null ? resolved.status() : null;
+                    String msg = (ex != null && ex.getMessage() != null)
+                            ? ex.getMessage()
+                            : (mrlStatus != null ? "MRL status: " + mrlStatus.name() : "MRL resolution failed");
+                    if (attemptFinished.compareAndSet(false, true)) {
+                        handleAttemptFailure(requestId, attempt, originalUrl, ex, msg, 0,
+                                isNonRetryable(ex, mrlStatus), callback, onFatalFallback);
                     }
-            );
-            if (player == null) {
-                String msg = "WATERMeDIA returned null MediaPlayer (status " + resolved.status().name() + ")";
-                if (attemptFinished.compareAndSet(false, true)) {
-                    handleAttemptFailure(requestId, attempt, originalUrl, null, msg, 0, false, callback, onFatalFallback);
-                }
-                return;
-            }
-
-            boolean startPausedNow = desiredPaused;
-            long startPosNow = desiredStartPositionMs;
-            int volPercent = Math.round(targetVolume * 100.0F);
-
-            MediaPlayer old = activePlayer;
-            activePlayer = player;
-            if (old != null && old != player) {
-                releasePlayerAsync(old);
-            }
-
-            player.volume(volPercent);
-            player.mute(volPercent <= 0 || startPausedNow);
-
-            AtomicBoolean initialSyncDone = new AtomicBoolean(false);
-            AtomicBoolean playbackStarted = new AtomicBoolean(false);
-
-            player.onStatus((mp, prev, next) -> {
-                if (REQUEST_ID.get() != requestId || activePlayer != mp) {
                     return;
                 }
-                switch (next) {
-                    case WAITING, LOADING, BUFFERING -> {
-                        YoutubeMusicPlayer.Status st = (attempt <= 1)
-                                ? YoutubeMusicPlayer.Status.LOADING
-                                : YoutubeMusicPlayer.Status.RETRYING;
-                        notifyStatus(requestId, callback, st, attempt, lastKnownTitle,
-                                AudioErrorClassifier.ErrorKind.NONE, "");
-                    }
-                    case PLAYING -> {
-                        playbackStarted.set(true);
-                        String title = readTitle(mp, originalUrl);
-                        lastKnownTitle = title;
-                        notifyStatus(requestId, callback, YoutubeMusicPlayer.Status.PLAYING, attempt, title,
-                                AudioErrorClassifier.ErrorKind.NONE, "");
-                        if (initialSyncDone.compareAndSet(false, true)) {
-                            scheduleOnClient(() -> {
-                                if (REQUEST_ID.get() != requestId || activePlayer != mp) return;
-                                try {
-                                    mp.repeat(true);
-                                    boolean pauseTarget = desiredPaused;
-                                    long seekTarget = desiredStartPositionMs;
-                                    int v = Math.round(targetVolume * 100.0F);
-                                    mp.volume(v);
-                                    mp.mute(v <= 0 || pauseTarget);
-                                    long duration = mp.duration();
-                                    if (seekTarget > 1500L && mp.canSeek() && duration > 0L) {
-                                        mp.seek(seekTarget % duration);
-                                    }
-                                    if (pauseTarget) {
-                                        mp.pause(true);
-                                    }
-                                    LOGGER.info("WATERMeDIA started '{}' (attempt {}/{}, title='{}', duration={}ms)",
-                                            originalUrl, attempt, MAX_ATTEMPTS, title, duration);
-                                } catch (Throwable ignored) {
-                                }
-                            });
+
+                boolean preferAl = (attempt >= 2 && jsEngineFailed);
+                MediaPlayer player = PlayerAPI.player(
+                        resolved,
+                        PlayerAPI::headlessEngine,
+                        () -> {
+                            if (preferAl) {
+                                return PlayerAPI.alEngine(false);
+                            }
+                            try {
+                                return PlayerAPI.jsEngine();
+                            } catch (Throwable t) {
+                                jsEngineFailed = true;
+                                LOGGER.warn("WATERMeDIA JSEngine unavailable, falling back to ALEngine: {}", safeMessage(t));
+                                return PlayerAPI.alEngine(false);
+                            }
                         }
+                );
+                if (player == null) {
+                    String msg = "WATERMeDIA returned null MediaPlayer (status " + resolved.status().name() + ")";
+                    if (attemptFinished.compareAndSet(false, true)) {
+                        handleAttemptFailure(requestId, attempt, originalUrl, null, msg, 0, false, callback, onFatalFallback);
                     }
-                    case PAUSED -> {
-                        playbackStarted.set(true);
-                        String title = readTitle(mp, originalUrl);
-                        lastKnownTitle = title;
-                        notifyStatus(requestId, callback, YoutubeMusicPlayer.Status.PAUSED, attempt, title,
-                                AudioErrorClassifier.ErrorKind.NONE, "");
-                        if (initialSyncDone.compareAndSet(false, true)) {
-                            scheduleOnClient(() -> {
-                                if (REQUEST_ID.get() != requestId || activePlayer != mp) return;
-                                try {
-                                    mp.repeat(true);
-                                    long seekTarget = desiredStartPositionMs;
-                                    if (seekTarget > 1500L) {
-                                        long duration = mp.duration();
-                                        if (mp.canSeek() && duration > 0L) {
-                                            mp.seek(seekTarget % duration);
-                                        }
-                                    }
-                                    if (!desiredPaused) {
+                    return;
+                }
+
+                boolean startPausedNow = desiredPaused;
+                long startPosNow = desiredStartPositionMs;
+                int volPercent = Math.round(targetVolume * 100.0F);
+
+                MediaPlayer old = activePlayer;
+                activePlayer = player;
+                if (old != null && old != player) {
+                    releasePlayerAsync(old);
+                }
+
+                player.volume(volPercent);
+                player.mute(volPercent <= 0 || startPausedNow);
+
+                AtomicBoolean initialSyncDone = new AtomicBoolean(false);
+                AtomicBoolean playbackStarted = new AtomicBoolean(false);
+
+                player.onStatus((mp, prev, next) -> {
+                    if (requestIdCounter.get() != requestId || activePlayer != mp) {
+                        return;
+                    }
+                    switch (next) {
+                        case WAITING, LOADING, BUFFERING -> {
+                            YoutubeMusicPlayer.Status st = (attempt <= 1)
+                                    ? YoutubeMusicPlayer.Status.LOADING
+                                    : YoutubeMusicPlayer.Status.RETRYING;
+                            notifyStatus(requestId, callback, st, attempt, lastKnownTitle,
+                                    AudioErrorClassifier.ErrorKind.NONE, "");
+                        }
+                        case PLAYING -> {
+                            playbackStarted.set(true);
+                            String title = readTitle(mp, originalUrl);
+                            lastKnownTitle = title;
+                            notifyStatus(requestId, callback, YoutubeMusicPlayer.Status.PLAYING, attempt, title,
+                                    AudioErrorClassifier.ErrorKind.NONE, "");
+                            if (initialSyncDone.compareAndSet(false, true)) {
+                                scheduleOnClient(() -> {
+                                    if (requestIdCounter.get() != requestId || activePlayer != mp) return;
+                                    try {
+                                        mp.repeat(true);
+                                        boolean pauseTarget = desiredPaused;
+                                        long seekTarget = desiredStartPositionMs;
                                         int v = Math.round(targetVolume * 100.0F);
                                         mp.volume(v);
-                                        mp.mute(v <= 0);
-                                        mp.pause(false);
+                                        mp.mute(v <= 0 || pauseTarget);
+                                        long duration = mp.duration();
+                                        if (seekTarget > 1500L && mp.canSeek() && duration > 0L) {
+                                            mp.seek(seekTarget % duration);
+                                        }
+                                        if (pauseTarget) {
+                                            mp.pause(true);
+                                        }
+                                        LOGGER.info("WATERMeDIA started '{}' (attempt {}/{}, title='{}', duration={}ms)",
+                                                originalUrl, attempt, MAX_ATTEMPTS, title, duration);
+                                    } catch (Throwable ignored) {
                                     }
-                                } catch (Throwable ignored) {
-                                }
-                            });
-                        }
-                    }
-                    case ENDED -> scheduleOnClient(() -> {
-                        if (REQUEST_ID.get() != requestId || activePlayer != mp) return;
-                        try {
-                            if (mp.canSeek()) {
-                                mp.seek(0L);
+                                });
                             }
-                            mp.resume();
-                        } catch (Throwable ignored) {
                         }
-                    });
-                    case ERROR -> {
-                        Throwable ex = mp.exception();
-                        String msg = (ex != null && ex.getMessage() != null)
-                                ? ex.getMessage()
-                                : (ex != null ? ex.getClass().getSimpleName() : "WATERMeDIA playback error");
-                        if (attemptFinished.compareAndSet(false, true)) {
-                            boolean nonRetryable = playbackStarted.get() || isNonRetryable(ex, null);
-                            scheduleOnClient(() -> handleAttemptFailure(
-                                    requestId, attempt, originalUrl, ex, msg, 0, nonRetryable,
-                                    callback, onFatalFallback));
+                        case PAUSED -> {
+                            playbackStarted.set(true);
+                            String title = readTitle(mp, originalUrl);
+                            lastKnownTitle = title;
+                            notifyStatus(requestId, callback, YoutubeMusicPlayer.Status.PAUSED, attempt, title,
+                                    AudioErrorClassifier.ErrorKind.NONE, "");
+                            if (initialSyncDone.compareAndSet(false, true)) {
+                                scheduleOnClient(() -> {
+                                    if (requestIdCounter.get() != requestId || activePlayer != mp) return;
+                                    try {
+                                        mp.repeat(true);
+                                        long seekTarget = desiredStartPositionMs;
+                                        if (seekTarget > 1500L) {
+                                            long duration = mp.duration();
+                                            if (mp.canSeek() && duration > 0L) {
+                                                mp.seek(seekTarget % duration);
+                                            }
+                                        }
+                                        if (!desiredPaused) {
+                                            int v = Math.round(targetVolume * 100.0F);
+                                            mp.volume(v);
+                                            mp.mute(v <= 0);
+                                            mp.pause(false);
+                                        }
+                                    } catch (Throwable ignored) {
+                                    }
+                                });
+                            }
+                        }
+                        case ENDED -> scheduleOnClient(() -> {
+                            if (requestIdCounter.get() != requestId || activePlayer != mp) return;
+                            try {
+                                if (mp.canSeek()) {
+                                    mp.seek(0L);
+                                }
+                                mp.resume();
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                        case ERROR -> {
+                            Throwable ex = mp.exception();
+                            String msg = (ex != null && ex.getMessage() != null)
+                                    ? ex.getMessage()
+                                    : (ex != null ? ex.getClass().getSimpleName() : "WATERMeDIA playback error");
+                            if (attemptFinished.compareAndSet(false, true)) {
+                                boolean nonRetryable = playbackStarted.get() || isNonRetryable(ex, null);
+                                scheduleOnClient(() -> handleAttemptFailure(
+                                        requestId, attempt, originalUrl, ex, msg, 0, nonRetryable,
+                                        callback, onFatalFallback));
+                            }
+                        }
+                        case STOPPED -> {
+                            // Explicit stop()
                         }
                     }
-                    case STOPPED -> {
-                        // Explicit stop()
-                    }
-                }
-            });
+                });
 
-            boolean started = startPausedNow ? player.startPaused() : player.start();
-            if (!started) {
-                throw new IllegalStateException("WATERMeDIA failed to start playback");
+                boolean started = startPausedNow ? player.startPaused() : player.start();
+                if (!started) {
+                    throw new IllegalStateException("WATERMeDIA failed to start playback");
+                }
+                player.repeat(true);
+                if (startPosNow > 1500L && player.canSeek() && player.duration() > 0L) {
+                    player.seek(startPosNow % player.duration());
+                }
+            } catch (Throwable t) {
+                if (requestIdCounter.get() != requestId) {
+                    return;
+                }
+                if (attemptFinished.compareAndSet(false, true)) {
+                    handleAttemptFailure(requestId, attempt, originalUrl, t, safeMessage(t), 0,
+                            isNonRetryable(t, null), callback, onFatalFallback);
+                }
             }
-            player.repeat(true);
-            if (startPosNow > 1500L && player.canSeek() && player.duration() > 0L) {
-                player.seek(startPosNow % player.duration());
-            }
-        } catch (Throwable t) {
-            if (REQUEST_ID.get() != requestId) {
+        }
+
+        private void handleAttemptFailure(long requestId,
+                                          int attempt,
+                                          String originalUrl,
+                                          @Nullable Throwable ex,
+                                          String detail,
+                                          int httpStatus,
+                                          boolean nonRetryable,
+                                          StatusCallback callback,
+                                          @Nullable Runnable onFatalFallback) {
+            if (requestIdCounter.get() != requestId) {
                 return;
             }
-            if (attemptFinished.compareAndSet(false, true)) {
-                handleAttemptFailure(requestId, attempt, originalUrl, t, safeMessage(t), 0,
-                        isNonRetryable(t, null), callback, onFatalFallback);
+            detachAndReleaseActivePlayer();
+
+            AudioErrorClassifier.ErrorKind kind = AudioErrorClassifier.classify(ex, detail, httpStatus);
+            String code = AudioErrorClassifier.extractShortCode(ex, detail, httpStatus);
+            String summary = summarizeDetail(detail);
+
+            if (!nonRetryable && attempt < MAX_ATTEMPTS) {
+                LOGGER.warn("Radio playback attempt {}/{} failed for '{}': [{}] {}",
+                        attempt, MAX_ATTEMPTS, originalUrl, code, summary);
+                startAttempt(requestId, attempt + 1, originalUrl, callback, onFatalFallback);
+                return;
+            }
+
+            fetchingMrl = false;
+            LOGGER.warn("Radio playback failed for '{}' after {} attempts: [{}] {}",
+                    originalUrl, attempt, code, summary);
+            notifyStatus(requestId, callback, YoutubeMusicPlayer.Status.ERROR, attempt, "", kind, summary);
+            if (onFatalFallback != null) {
+                scheduleOnClient(() -> {
+                    if (requestIdCounter.get() == requestId) {
+                        onFatalFallback.run();
+                    }
+                });
             }
         }
-    }
 
-    private static void handleAttemptFailure(long requestId,
-                                             int attempt,
-                                             String originalUrl,
-                                             @Nullable Throwable ex,
-                                             String detail,
-                                             int httpStatus,
-                                             boolean nonRetryable,
-                                             StatusCallback callback,
-                                             @Nullable Runnable onFatalFallback) {
-        if (REQUEST_ID.get() != requestId) {
-            return;
-        }
-        detachAndReleaseActivePlayer();
-
-        AudioErrorClassifier.ErrorKind kind = AudioErrorClassifier.classify(ex, detail, httpStatus);
-        String code = AudioErrorClassifier.extractShortCode(ex, detail, httpStatus);
-        String summary = summarizeDetail(detail);
-
-        if (!nonRetryable && attempt < MAX_ATTEMPTS) {
-            LOGGER.warn("Radio playback attempt {}/{} failed for '{}': [{}] {}",
-                    attempt, MAX_ATTEMPTS, originalUrl, code, summary);
-            startAttempt(requestId, attempt + 1, originalUrl, callback, onFatalFallback);
-            return;
+        private synchronized void detachAndReleaseActivePlayer() {
+            MediaPlayer mp = activePlayer;
+            activePlayer = null;
+            if (mp != null) {
+                releasePlayerAsync(mp);
+            }
         }
 
-        fetchingMrl = false;
-        LOGGER.warn("Radio playback failed for '{}' after {} attempts: [{}] {}",
-                originalUrl, attempt, code, summary);
-        notifyStatus(requestId, callback, YoutubeMusicPlayer.Status.ERROR, attempt, "", kind, summary);
-        if (onFatalFallback != null) {
+        public boolean seek(long targetPositionMs) {
+            MediaPlayer mp = activePlayer;
+            if (mp == null) {
+                return false;
+            }
+            try {
+                if (!mp.canSeek()) {
+                    return false;
+                }
+                long duration = mp.duration();
+                long clamped = Math.max(0L, targetPositionMs);
+                if (duration > 0L) {
+                    clamped = Math.min(Math.max(0L, duration - 250L), clamped);
+                }
+                return mp.seek(clamped);
+            } catch (Throwable t) {
+                LOGGER.debug("WATERMeDIA seek failed: {}", t.toString());
+                return false;
+            }
+        }
+
+        public void applyControl(boolean paused, long targetPositionMs, boolean isSeek) {
+            desiredPaused = paused;
+            if (isSeek || targetPositionMs >= 0L) {
+                desiredStartPositionMs = Math.max(0L, targetPositionMs);
+            }
+            MediaPlayer mp = activePlayer;
+            if (mp == null) {
+                return;
+            }
+            try {
+                int volPercent = Math.round(targetVolume * 100.0F);
+                mp.volume(volPercent);
+                mp.mute(volPercent <= 0 || paused);
+                if (isSeek) {
+                    seek(targetPositionMs);
+                    return;
+                }
+                if (mp.paused() != paused) {
+                    mp.pause(paused);
+                }
+                if (!paused && mp.canSeek() && targetPositionMs >= 0L && Math.abs(mp.time() - targetPositionMs) > 3000L) {
+                    seek(targetPositionMs);
+                }
+            } catch (Throwable t) {
+                LOGGER.debug("WATERMeDIA control call failed: {}", t.toString());
+            }
+        }
+
+        public void pauseLocal() {
+            desiredPaused = true;
+            MediaPlayer mp = activePlayer;
+            if (mp == null) {
+                return;
+            }
+            try {
+                mp.pause(true);
+                mp.mute(true);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        public void setVolume(float volume) {
+            targetVolume = Mth.clamp(volume, 0.0F, 1.0F);
+            MediaPlayer mp = activePlayer;
+            if (mp != null) {
+                try {
+                    int volPercent = Math.round(targetVolume * 100.0F);
+                    mp.volume(volPercent);
+                    mp.mute(volPercent <= 0 || desiredPaused);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+
+        public long getTimeMs() {
+            MediaPlayer mp = activePlayer;
+            if (mp == null) return 0L;
+            try {
+                return Math.max(0L, mp.time());
+            } catch (Throwable ignored) {
+                return 0L;
+            }
+        }
+
+        public long getDurationMs() {
+            MediaPlayer mp = activePlayer;
+            if (mp == null) return 0L;
+            try {
+                return Math.max(0L, mp.duration());
+            } catch (Throwable ignored) {
+                return 0L;
+            }
+        }
+
+        public boolean canSeek() {
+            MediaPlayer mp = activePlayer;
+            if (mp == null) return false;
+            try {
+                return mp.canSeek();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        public boolean isLive() {
+            MediaPlayer mp = activePlayer;
+            if (mp == null) return false;
+            try {
+                return mp.live();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        public boolean isAlive() {
+            if (fetchingMrl) {
+                return true;
+            }
+            MediaPlayer mp = activePlayer;
+            if (mp == null) return false;
+            try {
+                MediaPlayer.Status st = mp.status();
+                return st != MediaPlayer.Status.ERROR && st != MediaPlayer.Status.STOPPED;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+
+        public synchronized void stop() {
+            requestIdCounter.incrementAndGet();
+            fetchingMrl = false;
+            lastKnownTitle = "";
+            MediaPlayer mp = activePlayer;
+            activePlayer = null;
+            if (mp != null) {
+                releasePlayerAsync(mp);
+            }
+        }
+
+        private void notifyStatus(long requestId,
+                                  StatusCallback callback,
+                                  YoutubeMusicPlayer.Status status,
+                                  int attempt,
+                                  String title,
+                                  AudioErrorClassifier.ErrorKind errorKind,
+                                  String errorDetail) {
             scheduleOnClient(() -> {
-                if (REQUEST_ID.get() == requestId) {
-                    onFatalFallback.run();
+                if (requestIdCounter.get() == requestId) {
+                    callback.onUpdate(status, attempt, title, errorKind, errorDetail);
                 }
             });
         }
     }
 
-    private static synchronized void detachAndReleaseActivePlayer() {
-        MediaPlayer mp = activePlayer;
-        activePlayer = null;
-        if (mp != null) {
-            releasePlayerAsync(mp);
-        }
-    }
+    // ---- Shared static utilities ----
 
     private static void releasePlayerAsync(@Nullable MediaPlayer mp) {
         if (mp == null) {
@@ -476,160 +696,6 @@ public final class WaterMediaBridge {
             depth++;
         }
         return false;
-    }
-
-    public static boolean seek(long targetPositionMs) {
-        MediaPlayer mp = activePlayer;
-        if (mp == null) {
-            return false;
-        }
-        try {
-            if (!mp.canSeek()) {
-                return false;
-            }
-            long duration = mp.duration();
-            long clamped = Math.max(0L, targetPositionMs);
-            if (duration > 0L) {
-                clamped = Math.min(Math.max(0L, duration - 250L), clamped);
-            }
-            return mp.seek(clamped);
-        } catch (Throwable t) {
-            LOGGER.debug("WATERMeDIA seek failed: {}", t.toString());
-            return false;
-        }
-    }
-
-    public static void applyControl(boolean paused, long targetPositionMs, boolean isSeek) {
-        desiredPaused = paused;
-        if (isSeek || targetPositionMs >= 0L) {
-            desiredStartPositionMs = Math.max(0L, targetPositionMs);
-        }
-        MediaPlayer mp = activePlayer;
-        if (mp == null) {
-            return;
-        }
-        try {
-            int volPercent = Math.round(targetVolume * 100.0F);
-            mp.volume(volPercent);
-            mp.mute(volPercent <= 0 || paused);
-            if (isSeek) {
-                seek(targetPositionMs);
-                return;
-            }
-            if (mp.paused() != paused) {
-                mp.pause(paused);
-            }
-            if (!paused && mp.canSeek() && targetPositionMs >= 0L && Math.abs(mp.time() - targetPositionMs) > 3000L) {
-                seek(targetPositionMs);
-            }
-        } catch (Throwable t) {
-            LOGGER.debug("WATERMeDIA control call failed: {}", t.toString());
-        }
-    }
-
-    public static void pauseLocal() {
-        desiredPaused = true;
-        MediaPlayer mp = activePlayer;
-        if (mp == null) {
-            return;
-        }
-        try {
-            mp.pause(true);
-            mp.mute(true);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    public static void setVolume(float volume) {
-        targetVolume = Mth.clamp(volume, 0.0F, 1.0F);
-        MediaPlayer mp = activePlayer;
-        if (mp != null) {
-            try {
-                int volPercent = Math.round(targetVolume * 100.0F);
-                mp.volume(volPercent);
-                mp.mute(volPercent <= 0 || desiredPaused);
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    public static long getTimeMs() {
-        MediaPlayer mp = activePlayer;
-        if (mp == null) return 0L;
-        try {
-            return Math.max(0L, mp.time());
-        } catch (Throwable ignored) {
-            return 0L;
-        }
-    }
-
-    public static long getDurationMs() {
-        MediaPlayer mp = activePlayer;
-        if (mp == null) return 0L;
-        try {
-            return Math.max(0L, mp.duration());
-        } catch (Throwable ignored) {
-            return 0L;
-        }
-    }
-
-    public static boolean canSeek() {
-        MediaPlayer mp = activePlayer;
-        if (mp == null) return false;
-        try {
-            return mp.canSeek();
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    public static boolean isLive() {
-        MediaPlayer mp = activePlayer;
-        if (mp == null) return false;
-        try {
-            return mp.live();
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    public static boolean isAlive() {
-        if (fetchingMrl) {
-            return true;
-        }
-        MediaPlayer mp = activePlayer;
-        if (mp == null) return false;
-        try {
-            MediaPlayer.Status st = mp.status();
-            return st != MediaPlayer.Status.ERROR && st != MediaPlayer.Status.STOPPED;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    public static synchronized void stop() {
-        REQUEST_ID.incrementAndGet();
-        fetchingMrl = false;
-        lastKnownTitle = "";
-        MediaPlayer mp = activePlayer;
-        activePlayer = null;
-        if (mp != null) {
-            releasePlayerAsync(mp);
-        }
-    }
-
-    private static void notifyStatus(long requestId,
-                                     StatusCallback callback,
-                                     YoutubeMusicPlayer.Status status,
-                                     int attempt,
-                                     String title,
-                                     AudioErrorClassifier.ErrorKind errorKind,
-                                     String errorDetail) {
-        scheduleOnClient(() -> {
-            if (REQUEST_ID.get() == requestId) {
-                callback.onUpdate(status, attempt, title, errorKind, errorDetail);
-            }
-        });
     }
 
     private static String readTitle(MediaPlayer mp, String fallbackUrl) {

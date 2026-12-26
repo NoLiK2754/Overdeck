@@ -2,6 +2,7 @@
   "itemGroup.durakmod": "Карточная игра «Дурак»",
   "block.durakmod.durak_table": "Игровой стол для Дурака",
   "block.durakmod.durak_chair": "Игровой стул",
+  "block.durakmod.radio": "Радио",
 
   "key.categories.durakmod": "Карточная игра «Дурак»",
   "key.durakmod.table_interact": "Взаимодействие со столом",
@@ -65,6 +66,11 @@
   "gui.durakmod.music.fwd10": "+10с",
   "gui.durakmod.music.pause_btn": "⏸ Пауза",
   "gui.durakmod.music.resume_btn": "▶ Играть",
+
+  "gui.durakmod.radio.title": "Радио",
+  "gui.durakmod.radio.stop": "■ Стоп",
+  "gui.durakmod.radio.radius": "Радиус: %s бл.",
+  "gui.durakmod.radio.idle": "Трек не выбран",
 
   "gui.durakmod.lobby.title": "Лобби стола",
   "gui.durakmod.lobby.seated": "За столом: %s / %s",

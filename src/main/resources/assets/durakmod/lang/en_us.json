@@ -2,6 +2,7 @@
   "itemGroup.durakmod": "Durak Card Game",
   "block.durakmod.durak_table": "Durak Card Table",
   "block.durakmod.durak_chair": "Card Table Chair",
+  "block.durakmod.radio": "Radio",
 
   "key.categories.durakmod": "Durak Card Game",
   "key.durakmod.table_interact": "Table Interaction",
@@ -65,6 +66,11 @@
   "gui.durakmod.music.fwd10": "+10s",
   "gui.durakmod.music.pause_btn": "⏸ Pause",
   "gui.durakmod.music.resume_btn": "▶ Play",
+
+  "gui.durakmod.radio.title": "Radio",
+  "gui.durakmod.radio.stop": "■ Stop",
+  "gui.durakmod.radio.radius": "Radius: %s bl.",
+  "gui.durakmod.radio.idle": "No track selected",
 
   "gui.durakmod.lobby.title": "Table Lobby",
   "gui.durakmod.lobby.seated": "Seated: %s / %s",

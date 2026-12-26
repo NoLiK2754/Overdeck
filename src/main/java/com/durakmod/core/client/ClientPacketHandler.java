@@ -1,9 +1,13 @@
 package com.durakmod.core.client;
 
 import com.durakmod.core.client.audio.TableMusicManager;
+import com.durakmod.core.client.radio.StandaloneRadioManager;
+import com.durakmod.core.client.radio.StandaloneRadioScreen;
 import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.network.ClientPacketRouter;
 import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
+import com.durakmod.core.network.payload.RadioOpenScreenPayload;
+import com.durakmod.core.network.payload.RadioSyncPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
@@ -67,5 +71,16 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
     @Override
     public void onRadioLimitRejected(RadioLimitRejectedPayload payload) {
         TableMusicManager.notifyLimitRejected(payload.pos());
+        StandaloneRadioManager.notifyLimitRejected(payload.pos());
+    }
+
+    @Override
+    public void onRadioSync(RadioSyncPayload payload) {
+        StandaloneRadioManager.applySync(payload);
+    }
+
+    @Override
+    public void onRadioOpenScreen(RadioOpenScreenPayload payload) {
+        Minecraft.getInstance().setScreen(new StandaloneRadioScreen(payload.radioPos()));
     }
 }

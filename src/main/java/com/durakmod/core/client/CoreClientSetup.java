@@ -5,6 +5,7 @@ import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
 import com.durakmod.core.client.camera.TableRadioInteraction;
+import com.durakmod.core.client.radio.StandaloneRadioManager;
 import com.durakmod.core.client.ui.RadioMusicScreen;
 import com.durakmod.core.network.ClientPacketRouter;
 import com.durakmod.core.network.payload.TableReopenPayload;
@@ -46,6 +47,7 @@ public final class CoreClientSetup {
         ClientPacketRouter.registerHandler(new ClientPacketHandler());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             TableMusicManager.releaseAll();
+            StandaloneRadioManager.releaseAll();
             TableCameraManager.onLoggingOut();
             TableCameraRaycaster.reset();
             TableRadioInteraction.clear();
@@ -53,11 +55,13 @@ public final class CoreClientSetup {
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel().isClientSide()) {
                 TableMusicManager.releaseAll();
+                StandaloneRadioManager.releaseAll();
             }
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             TableCameraManager.onClientTickPost();
             TableMusicManager.onClientTickPost();
+            StandaloneRadioManager.onClientTickPost();
             Minecraft mc = Minecraft.getInstance();
             if (mc.screen != null && !(mc.screen instanceof TableScreen)) {
                 TableRadioInteraction.clear();

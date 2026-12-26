@@ -1,6 +1,11 @@
 package com.durakmod.core.network;
 
+import com.durakmod.core.network.payload.RadioControlPayload;
 import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
+import com.durakmod.core.network.payload.RadioOpenScreenPayload;
+import com.durakmod.core.network.payload.RadioRequestSyncPayload;
+import com.durakmod.core.network.payload.RadioSetMusicPayload;
+import com.durakmod.core.network.payload.RadioSyncPayload;
 import com.durakmod.core.network.payload.TableActionPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
@@ -11,6 +16,7 @@ import com.durakmod.core.network.payload.TableRequestSyncPayload;
 import com.durakmod.core.network.payload.TableSendEmotePayload;
 import com.durakmod.core.network.payload.TableSetMusicPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
+import com.durakmod.core.radio.RadioBlockEntity;
 import com.durakmod.core.registry.ModBlocks;
 import com.durakmod.core.table.block.TableBlock;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
@@ -60,6 +66,21 @@ public final class CoreNetworking {
                 TableMusicControlPayload.STREAM_CODEC,
                 CoreNetworking::handleMusicControlOnServer
         );
+        registrar.playToServer(
+                RadioSetMusicPayload.TYPE,
+                RadioSetMusicPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioSetMusicOnServer
+        );
+        registrar.playToServer(
+                RadioControlPayload.TYPE,
+                RadioControlPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioControlOnServer
+        );
+        registrar.playToServer(
+                RadioRequestSyncPayload.TYPE,
+                RadioRequestSyncPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioRequestSyncOnServer
+        );
 
         registrar.playToClient(
                 TableStateSyncPayload.TYPE,
@@ -85,6 +106,16 @@ public final class CoreNetworking {
                 RadioLimitRejectedPayload.TYPE,
                 RadioLimitRejectedPayload.STREAM_CODEC,
                 CoreNetworking::handleRadioLimitRejectedOnClient
+        );
+        registrar.playToClient(
+                RadioSyncPayload.TYPE,
+                RadioSyncPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioSyncOnClient
+        );
+        registrar.playToClient(
+                RadioOpenScreenPayload.TYPE,
+                RadioOpenScreenPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioOpenScreenOnClient
         );
     }
 
@@ -163,5 +194,40 @@ public final class CoreNetworking {
 
     private static void handleRadioLimitRejectedOnClient(RadioLimitRejectedPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ClientPacketRouter.dispatchRadioLimitRejected(payload));
+    }
+
+    private static void handleRadioSetMusicOnServer(RadioSetMusicPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.radioPos()) instanceof RadioBlockEntity radioBe) {
+                radioBe.handleSetMusic(sp, payload);
+            }
+        });
+    }
+
+    private static void handleRadioControlOnServer(RadioControlPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.radioPos()) instanceof RadioBlockEntity radioBe) {
+                radioBe.handleControl(sp, payload);
+            }
+        });
+    }
+
+    private static void handleRadioRequestSyncOnServer(RadioRequestSyncPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.radioPos()) instanceof RadioBlockEntity radioBe) {
+                radioBe.handleRequestSync(sp);
+            }
+        });
+    }
+
+    private static void handleRadioSyncOnClient(RadioSyncPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchRadioSync(payload));
+    }
+
+    private static void handleRadioOpenScreenOnClient(RadioOpenScreenPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchRadioOpenScreen(payload));
     }
 }
