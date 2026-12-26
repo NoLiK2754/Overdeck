@@ -1,13 +1,14 @@
 package com.durakmod;
 
-import com.durakmod.network.ModNetworking;
-import com.durakmod.registry.ModBlockEntities;
-import com.durakmod.registry.ModBlocks;
-import com.durakmod.registry.ModCreativeTabs;
-import com.durakmod.registry.ModEntities;
-import com.durakmod.registry.ModItems;
-import com.durakmod.registry.ModMenus;
-import com.durakmod.registry.ModSounds;
+import com.durakmod.core.network.CoreNetworking;
+import com.durakmod.core.registry.ModBlockEntities;
+import com.durakmod.core.registry.ModBlocks;
+import com.durakmod.core.registry.ModCreativeTabs;
+import com.durakmod.core.registry.ModEntities;
+import com.durakmod.core.registry.ModItems;
+import com.durakmod.core.registry.ModMenus;
+import com.durakmod.core.registry.ModSounds;
+import com.durakmod.games.durak.DurakGameModule;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -19,6 +20,9 @@ public class DurakMod {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public DurakMod(IEventBus modEventBus) {
+        // Register game modules before blocks/networking reference them
+        DurakGameModule.register();
+
         ModBlocks.BLOCKS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
@@ -27,6 +31,6 @@ public class DurakMod {
         ModSounds.SOUNDS.register(modEventBus);
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
 
-        modEventBus.addListener(ModNetworking::registerPayloads);
+        modEventBus.addListener(CoreNetworking::registerPayloads);
     }
 }

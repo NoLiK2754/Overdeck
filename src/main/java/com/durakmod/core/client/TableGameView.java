@@ -1,0 +1,72 @@
+package com.durakmod.core.client;
+
+import com.durakmod.core.client.render.TableGeometry;
+import com.durakmod.core.game.TableGameAction;
+import com.durakmod.core.game.TableGameEvent;
+import com.durakmod.core.game.TableGameSnapshot;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * Client-side 2D GUI contract hosted inside {@link TableScreen}.
+ * Shared chrome (table backdrop, snowfall, volume slider, emotes, music modal & mini-player)
+ * is managed by {@link TableScreen}.
+ */
+public interface TableGameView<S extends TableGameSnapshot> {
+
+    interface Context {
+        void sendAction(TableGameAction action);
+
+        TableGeometry geometry();
+
+        void addBaseWidget(AbstractWidget widget);
+
+        void addOverlayWidget(AbstractWidget widget);
+    }
+
+    void init(Context context, Font font);
+
+    void onSnapshotUpdated(@Nullable S snapshot);
+
+    void onGameEvent(TableGameEvent event);
+
+    void updateButtonStates(@Nullable S snapshot, boolean chromeModalOpen);
+
+    void render(GuiGraphics graphics, Font font, @Nullable S snapshot, float partialTick, int mouseX, int mouseY);
+
+    void renderTopOverlays(GuiGraphics graphics, Font font, @Nullable S snapshot, int mouseX, int mouseY, float partialTick);
+
+    void renderTooltips(GuiGraphics graphics, Font font, @Nullable S snapshot, int mouseX, int mouseY);
+
+    boolean mouseClickedModal(@Nullable S snapshot,
+                              double mouseX,
+                              double mouseY,
+                              int button,
+                              Consumer<GuiEventListener> focusSetter);
+
+    boolean mouseClicked(@Nullable S snapshot, double mouseX, double mouseY, int button);
+
+    boolean mouseReleased(@Nullable S snapshot, double mouseX, double mouseY, int button);
+
+    Map<UUID, float[]> getSeatPositions();
+
+    default float[] getViewerEmoteAnchor(TableGeometry geo) {
+        int cardH = geo.compactLayout ? 58 : 64;
+        return new float[]{geo.centerX, geo.centerY + geo.radiusY - cardH - 46};
+    }
+
+    default boolean shouldShowBottomMusicBar(@Nullable S snapshot) {
+        return snapshot != null && !snapshot.isFinished();
+    }
+
+    default boolean blocksChromeTooltips(@Nullable S snapshot) {
+        return snapshot != null && snapshot.isPaused();
+    }
+}

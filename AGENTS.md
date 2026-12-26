@@ -5,7 +5,7 @@
 - Minecraft: `1.21.1` | NeoForge: `21.1.268` | ModDevGradle: `net.neoforged.moddev` `2.0.151`
 - Java: `21` (UTF-8, `-Xlint:deprecation`)
 - Optional compat: JEI `19.76.1.484` (`compileOnly`), WATERMeDIA `3.0.4` (`compileOnly` from Modrinth Maven for optional synced YouTube music)
-- Tests: JUnit 5 (`src/test/java/com/durakmod/game/DurakGameEngineTest.java`)
+- Tests: JUnit 5 (`src/test/java/com/durakmod/games/durak/engine/DurakGameEngineTest.java`, `src/test/java/com/durakmod/core/CoreModulesTest.java`)
 
 ## Verification Commands (Windows PowerShell)
 - Game logic / AI changes: `.\gradlew.bat test`
@@ -13,37 +13,21 @@
 - Full build (only when requested or packaging): `.\gradlew.bat build`
 - Do NOT launch `runClient` or `runServer` unless the user explicitly asks.
 
-## Architecture Map
-- `com.durakmod.DurakMod` — mod entrypoint; registers all `DeferredRegister` holders and `ModNetworking::registerPayloads`.
-- `com.durakmod.game` — pure Java game logic, strictly Minecraft-free (fast JUnit tests without bootstrapping MC):
-  - `DurakGameEngine` — authoritative match coordinator & public API.
-  - `DurakBotRegistry` — bot UUIDs, names, effective seat building, bot move scheduling.
-  - `DurakBotAI` — AI move selection (attack, defend, transfer, draw, bluff inspect).
-  - `DurakMoveValidator` — pure rule checks (attack/transfer legality, first turn, epaulets).
-  - `DurakBluffManager` — bluff eligibility, main-attacker inspection, caught-event queue.
-  - `DurakDrawManager` — manual post-bout draw queue (classic order, defender last).
-  - `DurakPauseController` — mid-match departure pause, return, majority bot-substitution voting.
-  - `DurakSessionState` — cross-round stats, round counter, last loser, epaulet award state.
-  - `DurakSeatingManager` — seated humans, bot count clamping, host selection.
-  - `DurakBoutResolver` — bout auto-finish checks, card resolution, status line formatting.
-  - `DurakSnapshotBuilder` — anti-cheat per-viewer snapshot builder (zero move hints).
-  - `YoutubeUrlValidator` — pure Java YouTube URL / video ID validator and canonicalizer.
-  - Domain types: `Card`, `Suit`, `Rank`, `GameMode`, `GamePhase`, `ClientGameSnapshot`, `TableWorldRenderState`, `EpoletRank`, `PlayerSessionStats`, `PlayerSeatState`, `SeatPlayerInfo`, `TableSlot`.
-- `com.durakmod.block` & `com.durakmod.block.entity` — `DurakTableBlock`, `DurakTablePartBlock`, `DurakChairBlock`, `DurakTableBlockEntity` (~580 LOC; bridges server world state & `DurakGameEngine`).
-- `com.durakmod.entity` & `com.durakmod.menu` — `SeatEntity`, `DurakTableMenu`.
-- `com.durakmod.network` — `ModNetworking` (registrar `"1"`), `DurakActionPayload` / `DurakSetMusicPayload` / `DurakMusicControlPayload` (C2S), `DurakStateSyncPayload` / `DurakEmotePayload` / `DurakBluffCaughtPayload` / `DurakMusicSyncPayload` (S2C).
-- `com.durakmod.client` — strictly client-only (`Dist.CLIENT`):
-  - `DurakTableScreen` — container screen wrapper and packet dispatcher.
-  - `DurakTableView` — GUI coordinator, widget lifecycle, mouse input dispatch.
-  - `TableLayout` — palette constants, hit-box records, 1:1 round table & seat/slot/hand geometry.
-  - `TableAnimationController` — card flight animations, snapshot-diff SFX, bluff-caught flash.
-  - `TableEmoteController` — 4x4 emote picker popup and floating sticker animations.
-  - `TableBackdropRenderer` — festive snowfall, round felt tabletop, top-center header & turn bar.
-  - `TableHudRenderer` — lobby panel, opponent badges, session plaque, role banner, overlays, tooltips.
-  - `TableCardsRenderer` — deck/trump/discard piles, playfield slots, arched player hand.
-  - Supporting client classes: `ClientSetup`, `ClientPacketHandler`, `DurakTableRenderer` (BER), `CardRenderer`, `DurakTableButton`, `DurakVolumeSlider`, `DurakTableMusic`, `LocalOggMusicPlayer`, `YoutubeMusicPlayer`.
-- `com.durakmod.registry` — `ModBlocks`, `ModItems`, `ModBlockEntities`, `ModEntities`, `ModMenus`, `ModSounds`, `ModCreativeTabs`.
-- `com.durakmod.compat.jei` — `DurakJeiPlugin`; `com.durakmod.compat.watermedia` — `WaterMediaBridge` (isolated optional WATERMeDIA 3.x player bridge); `com.durakmod.util` — `FestiveSeason`.
+## Architecture Map (see `ARCHITECTURE.md` & `.agent/rules/architecture.md`)
+- **Mandatory rule:** Read `ARCHITECTURE.md` before adding features/games or changing package layout. Never violate `core -> games`, `common/server -> client`, or `pure engine -> net.minecraft.*` boundaries. Never duplicate shared table/lobby/music/emote/card/network/UI infrastructure inside game modules. Verify edits with `.\gradlew.bat compileJava --console=plain -q` per step and `.\gradlew.bat build` at completion (never run `gradlew clean`).
+- `com.durakmod.DurakMod` — mod entrypoint; calls `DurakGameModule.register()`, registers `core.registry.*`, attaches `CoreNetworking::registerPayloads`.
+- `com.durakmod.core` — game-agnostic reusable core (neutral names, zero `games.*` imports):
+  - Pure Java (zero MC imports): `card` (`Suit`, `Rank`, `Card`, `Deck`), `lobby` (`SeatPlayerInfo`, `BotIdentityRegistry`), `game` (`TableGameEngine`, `TableGameSnapshot`, `TableGameAction`, `TableGameEvent`, `TableWorldState`), `media` (`YoutubeUrlValidator`), `util` (`FestiveSeason`).
+  - `table` — `TableGameDefinition`, `TableGameRegistry`, `TableMusicState`, `block` (`TableBlock`, `TablePartBlock`, `ChairBlock`), `blockentity` (`TableBlockEntity`), `entity` (`SeatEntity`), `menu` (`TableMenu`).
+  - `network` — `CoreNetworking` (registrar `"1"`), `ClientPacketRouter`, `payload` (`TableActionPayload`, `TableStateSyncPayload`, `TableEventPayload`, `TableRequestSyncPayload`, `TableSendEmotePayload`, `TableEmotePayload`, `TableSetMusicPayload`, `TableMusicControlPayload`, `TableMusicSyncPayload`).
+  - `registry` — `ModBlocks`, `ModItems`, `ModBlockEntities`, `ModEntities`, `ModMenus`, `ModSounds`, `ModCreativeTabs`.
+  - `client` (`Dist.CLIENT`) — `CoreClientSetup`, `ClientPacketHandler`, `ClientGameRegistry`, `TableGameView`, `TableGameWorldRenderer`, `TableScreen`, `TableBlockEntityRenderer`, `render` (`TableGeometry`, `TableBackdropRenderer`, `CardRenderer`), `ui` (`TableButton`, `TableVolumeSlider`, `TableEmoteController`, `TableMusicOverlay`), `audio` (`TableMusicManager`, `LocalOggMusicPlayer`, `YoutubeMusicPlayer`).
+- `com.durakmod.games.durak` — isolated Durak game module (`Durak*` class prefix):
+  - `DurakGameModule` — registers `durakmod:durak` in `TableGameRegistry`.
+  - `engine` (pure Java, zero MC imports) — `DurakGameEngine`, `DurakBotAI`, `DurakBotRegistry`, `DurakMoveValidator`, `DurakBluffManager`, `DurakDrawManager`, `DurakPauseController`, `DurakSessionState`, `DurakSeatingManager`, `DurakBoutResolver`, `DurakSnapshotBuilder`, `DurakAction`, `DurakBluffCaughtEvent`, `DurakClientSnapshot`, `DurakWorldRenderState`, `DurakEpoletRank`, `DurakGameMode`, `DurakGamePhase`, `DurakPlayerSeatState`, `DurakPlayerSessionStats`, `DurakTableSlot`.
+  - `common` — `DurakGameDefinition`, `DurakCodecs` (StreamCodec, NBT with legacy root fallback, 3D world view tag).
+  - `client` (`Dist.CLIENT`) — `DurakClientModule`, `DurakTableView`, `DurakTableLayout`, `DurakHudRenderer`, `DurakCardsRenderer`, `DurakAnimationController`, `DurakWorldRenderer`, `DurakIcons`.
+- `com.durakmod.compat` — `jei.DurakJeiPlugin` (covers `TableScreen` for all games), `watermedia.WaterMediaBridge`.
 - `src/main/templates/META-INF/neoforge.mods.toml` — mod metadata template expanded by `generateModMetadata` from `gradle.properties`.
 
 ## Token-Saving & Editing Rules

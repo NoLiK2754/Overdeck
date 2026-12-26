@@ -1,0 +1,482 @@
+package com.durakmod.core.table.blockentity;
+
+import com.durakmod.core.game.TableGameEngine;
+import com.durakmod.core.game.TableGameEvent;
+import com.durakmod.core.game.TableGameSnapshot;
+import com.durakmod.core.game.TableWorldState;
+import com.durakmod.core.lobby.SeatPlayerInfo;
+import com.durakmod.core.media.YoutubeUrlValidator;
+import com.durakmod.core.network.payload.TableActionPayload;
+import com.durakmod.core.network.payload.TableEmotePayload;
+import com.durakmod.core.network.payload.TableEventPayload;
+import com.durakmod.core.network.payload.TableMusicControlPayload;
+import com.durakmod.core.network.payload.TableMusicSyncPayload;
+import com.durakmod.core.network.payload.TableSetMusicPayload;
+import com.durakmod.core.network.payload.TableStateSyncPayload;
+import com.durakmod.core.registry.ModBlockEntities;
+import com.durakmod.core.table.TableGameDefinition;
+import com.durakmod.core.table.TableGameRegistry;
+import com.durakmod.core.table.TableMusicState;
+import com.durakmod.core.table.block.ChairBlock;
+import com.durakmod.core.table.entity.SeatEntity;
+import com.durakmod.core.table.menu.TableMenu;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Game-agnostic table BlockEntity hosting any registered {@link TableGameEngine},
+ * chair seating detection, bot ticking, emotes, synced music, and anti-cheat snapshots.
+ */
+public class TableBlockEntity extends BlockEntity implements MenuProvider {
+    public static final double SEAT_RADIUS = 3.5;
+    private static final double SEAT_RADIUS_SQ = SEAT_RADIUS * SEAT_RADIUS;
+    private static final int EMOTE_COUNT = 16;
+
+    private ResourceLocation gameId;
+    @SuppressWarnings("rawtypes")
+    private TableGameDefinition definition;
+    private TableGameEngine engine;
+    private final TableMusicState musicState = new TableMusicState();
+    private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
+    private int tickCounter = 0;
+    private int botActionCooldown = 0;
+
+    // Client-side public visual snapshot for 3D BlockEntityRenderer
+    private TableWorldState clientRenderState;
+
+    public TableBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.DURAK_TABLE.get(), pos, state);
+        this.gameId = TableGameRegistry.DEFAULT_GAME_ID;
+        this.definition = TableGameRegistry.getOrThrow(this.gameId);
+        this.engine = this.definition.createEngine();
+        this.clientRenderState = this.definition.emptyWorldState();
+    }
+
+    public ResourceLocation getGameId() {
+        return gameId;
+    }
+
+    public TableGameEngine getEngine() {
+        return engine;
+    }
+
+    public TableWorldState getClientRenderState() {
+        return clientRenderState;
+    }
+
+    public static boolean isChairInRange(BlockPos tablePos, BlockPos chairPos) {
+        int dy = Math.abs(chairPos.getY() - tablePos.getY());
+        if (dy > 1) {
+            return false;
+        }
+        double dx = chairPos.getX() - tablePos.getX();
+        double dz = chairPos.getZ() - tablePos.getZ();
+        double distSq = dx * dx + dz * dz;
+        return distSq > 0.01 && distSq <= SEAT_RADIUS_SQ;
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, TableBlockEntity be) {
+        be.tickCounter++;
+        if (be.tickCounter % 10 == 0) {
+            if (be.refreshSeatedPlayers()) {
+                be.broadcastStateToViewers();
+            }
+        }
+
+        if (be.engine.isInMatch() && be.engine.hasPendingBotMove()) {
+            if (be.botActionCooldown > 0) {
+                be.botActionCooldown--;
+            } else if (be.engine.tickBotStep()) {
+                be.botActionCooldown = be.engine.getBotActionDelayTicks();
+                be.flushEventsAndDirty();
+                be.broadcastStateToViewers();
+            }
+        } else {
+            be.botActionCooldown = be.engine.getBotActionDelayTicks();
+        }
+    }
+
+    public static void refreshNearbyTables(Level level, BlockPos origin) {
+        if (level.isClientSide) {
+            return;
+        }
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    BlockPos p = origin.offset(dx, dy, dz);
+                    if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe && isChairInRange(p, origin)) {
+                        tableBe.refreshSeatedPlayers();
+                        tableBe.broadcastStateToViewers();
+                    }
+                }
+            }
+        }
+    }
+
+    public static void notifyNearbyTables(Level level, BlockPos origin, @Nullable UUID playerUuid) {
+        if (level.isClientSide) {
+            return;
+        }
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    BlockPos p = origin.offset(dx, dy, dz);
+                    if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe && isChairInRange(p, origin)) {
+                        if (playerUuid != null) {
+                            tableBe.engine.notifyPlayerLeft(playerUuid);
+                            tableBe.pauseCustomMusic();
+                        }
+                        tableBe.refreshSeatedPlayers();
+                        if (tableBe.engine.consumePersistenceDirty()) {
+                            tableBe.setChanged();
+                        }
+                        tableBe.broadcastStateToViewers();
+                    }
+                }
+            }
+        }
+    }
+
+    private record SeatedCandidate(UUID uuid, String name, double angle, double distSq) {
+    }
+
+    public boolean refreshSeatedPlayers() {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        double centerX = worldPosition.getX() + 0.5;
+        double centerZ = worldPosition.getZ() + 0.5;
+        List<SeatedCandidate> candidates = new ArrayList<>();
+
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -4; dz <= 4; dz++) {
+                    BlockPos chairPos = worldPosition.offset(dx, dy, dz);
+                    if (!isChairInRange(worldPosition, chairPos)) {
+                        continue;
+                    }
+                    if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
+                        continue;
+                    }
+                    for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
+                        if (seat.getFirstPassenger() instanceof ServerPlayer sp && sp.isAlive() && !sp.hasDisconnected()) {
+                            double relX = (chairPos.getX() + 0.5) - centerX;
+                            double relZ = (chairPos.getZ() + 0.5) - centerZ;
+                            double angle = Math.atan2(relZ, relX);
+                            double distSq = relX * relX + relZ * relZ;
+                            candidates.add(new SeatedCandidate(sp.getUUID(), sp.getGameProfile().getName(), angle, distSq));
+                        }
+                    }
+                }
+            }
+        }
+
+        int maxPlayers = engine.getMaxPlayers();
+        if (candidates.size() > maxPlayers) {
+            candidates.sort(Comparator.comparingDouble(SeatedCandidate::distSq));
+            candidates = new ArrayList<>(candidates.subList(0, maxPlayers));
+        }
+        candidates.sort(Comparator.comparingDouble(SeatedCandidate::angle));
+
+        Set<UUID> prevSeatedHumans = new HashSet<>(humanSeatAngles.keySet());
+        humanSeatAngles.clear();
+        List<SeatPlayerInfo> clockwise = new ArrayList<>(candidates.size());
+        for (SeatedCandidate c : candidates) {
+            humanSeatAngles.put(c.uuid(), (float) c.angle());
+            clockwise.add(new SeatPlayerInfo(c.uuid(), c.name()));
+        }
+
+        boolean humanLeft = false;
+        for (UUID prevId : prevSeatedHumans) {
+            if (!humanSeatAngles.containsKey(prevId)) {
+                humanLeft = true;
+                break;
+            }
+        }
+        if (humanLeft) {
+            pauseCustomMusic();
+        }
+
+        boolean changed = engine.syncSeatedPlayers(clockwise);
+        if (engine.consumePersistenceDirty()) {
+            setChanged();
+        }
+        return changed;
+    }
+
+    public void handleGameAction(ServerPlayer player, TableActionPayload payload) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        if (!isPlayerInInteractRange(player) || !payload.gameId().equals(gameId)) {
+            return;
+        }
+
+        refreshSeatedPlayers();
+        boolean changed = engine.handleAction(player.getUUID(), payload.action());
+        flushEventsAndDirty();
+
+        if (changed) {
+            botActionCooldown = engine.getBotActionDelayTicks();
+            broadcastStateToViewers();
+        } else {
+            syncToPlayer(player);
+        }
+    }
+
+    public void handleRequestSync(ServerPlayer player) {
+        if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
+            return;
+        }
+        refreshSeatedPlayers();
+        syncToPlayer(player);
+        sendMusicSyncToPlayer(player);
+    }
+
+    public void handleSendEmote(ServerPlayer player, int emoteId) {
+        if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
+            return;
+        }
+        if (emoteId >= 0 && emoteId < EMOTE_COUNT) {
+            broadcastEmote(player.getUUID(), emoteId);
+        }
+    }
+
+    public void handleSetMusic(ServerPlayer player, TableSetMusicPayload payload) {
+        if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
+            return;
+        }
+        refreshSeatedPlayers();
+        if (!engine.canControlTable(player.getUUID())) {
+            return;
+        }
+        String normalized = YoutubeUrlValidator.normalizeOrNull(payload.youtubeUrl());
+        if (normalized == null) {
+            return;
+        }
+        musicState.applySetMusic(normalized, player.getGameProfile().getName());
+        broadcastMusicSync();
+    }
+
+    public void handleMusicControl(ServerPlayer player, TableMusicControlPayload payload) {
+        if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
+            return;
+        }
+        refreshSeatedPlayers();
+        if (!engine.canControlTable(player.getUUID())) {
+            return;
+        }
+        musicState.applyControl(payload.action(), payload.valueMs());
+        broadcastMusicSync();
+    }
+
+    public void pauseCustomMusic() {
+        if (musicState.pause()) {
+            broadcastMusicSync();
+        }
+    }
+
+    public void onViewerClosed(ServerPlayer player) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        boolean wasSeated = humanSeatAngles.containsKey(player.getUUID());
+        boolean anyOtherViewerOpen = false;
+        if (level instanceof ServerLevel serverLevel) {
+            for (ServerPlayer sp : serverLevel.players()) {
+                if (sp != player && sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                    anyOtherViewerOpen = true;
+                    break;
+                }
+            }
+        }
+        if (wasSeated || !anyOtherViewerOpen) {
+            pauseCustomMusic();
+        }
+    }
+
+    public void syncToPlayer(ServerPlayer player) {
+        TableGameSnapshot snapshot = engine.buildSnapshotFor(player.getUUID());
+        PacketDistributor.sendToPlayer(player, new TableStateSyncPayload(worldPosition, gameId, snapshot));
+    }
+
+    public void sendMusicSyncToPlayer(ServerPlayer player) {
+        PacketDistributor.sendToPlayer(player, musicState.toSyncPayload(worldPosition));
+    }
+
+    public void broadcastMusicSync() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        TableMusicSyncPayload musicPayload = musicState.toSyncPayload(worldPosition);
+        for (ServerPlayer sp : serverLevel.players()) {
+            if (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                PacketDistributor.sendToPlayer(sp, musicPayload);
+            }
+        }
+    }
+
+    public void broadcastEmote(UUID senderUuid, int emoteId) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        TableEmotePayload emotePayload = new TableEmotePayload(worldPosition, senderUuid, emoteId);
+        for (ServerPlayer sp : serverLevel.players()) {
+            if (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                PacketDistributor.sendToPlayer(sp, emotePayload);
+            }
+        }
+    }
+
+    public void broadcastGameEvent(TableGameEvent event) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        TableEventPayload payload = new TableEventPayload(worldPosition, gameId, event);
+        for (ServerPlayer sp : serverLevel.players()) {
+            if (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                PacketDistributor.sendToPlayer(sp, payload);
+            }
+        }
+    }
+
+    public void broadcastStateToViewers() {
+        syncWorldVisuals();
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (ServerPlayer sp : serverLevel.players()) {
+            if (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                syncToPlayer(sp);
+            }
+        }
+    }
+
+    private void flushEventsAndDirty() {
+        List<TableGameEvent> events = engine.drainPendingEvents();
+        if (!events.isEmpty()) {
+            for (TableGameEvent ev : events) {
+                broadcastGameEvent(ev);
+            }
+            setChanged();
+        }
+        if (engine.consumePersistenceDirty()) {
+            setChanged();
+        }
+    }
+
+    private boolean isPlayerInInteractRange(ServerPlayer player) {
+        return player.distanceToSqr(worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5) <= 81.0;
+    }
+
+    private void syncWorldVisuals() {
+        if (level != null && !level.isClientSide) {
+            BlockState state = getBlockState();
+            level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private CompoundTag writeWorldViewTag() {
+        return definition.writeWorldState(engine, humanSeatAngles);
+    }
+
+    @SuppressWarnings("unchecked")
+    private TableWorldState readWorldViewTag(CompoundTag view) {
+        return definition.readWorldState(view);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = super.getUpdateTag(registries);
+        tag.putString("GameId", gameId.toString());
+        tag.put("WorldView", writeWorldViewTag());
+        return tag;
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putString("GameId", gameId.toString());
+        CompoundTag gameData = new CompoundTag();
+        definition.saveNbt(engine, gameData);
+        tag.put("GameData", gameData);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        ResourceLocation loadedId = TableGameRegistry.DEFAULT_GAME_ID;
+        if (tag.contains("GameId", Tag.TAG_STRING)) {
+            ResourceLocation parsed = ResourceLocation.tryParse(tag.getString("GameId"));
+            if (parsed != null && TableGameRegistry.get(parsed) != null) {
+                loadedId = parsed;
+            }
+        }
+        if (!loadedId.equals(this.gameId)) {
+            this.gameId = loadedId;
+            this.definition = TableGameRegistry.getOrThrow(loadedId);
+            this.engine = this.definition.createEngine();
+            this.clientRenderState = this.definition.emptyWorldState();
+        }
+
+        if (tag.contains("GameData", Tag.TAG_COMPOUND)) {
+            definition.loadNbt(engine, tag.getCompound("GameData"));
+        } else {
+            // Backwards compatibility for pre-refactor saved Durak tables storing keys at NBT root
+            definition.loadNbt(engine, tag);
+        }
+
+        if (tag.contains("WorldView", Tag.TAG_COMPOUND)) {
+            this.clientRenderState = readWorldViewTag(tag.getCompound("WorldView"));
+        }
+    }
+
+    @Override
+    public Component getDisplayName() {
+        return Component.translatable(definition.displayNameKey());
+    }
+
+    @Nullable
+    @Override
+    public AbstractContainerMenu createMenu(int containerId, Inventory playerInventory, Player player) {
+        return new TableMenu(containerId, playerInventory, worldPosition, gameId);
+    }
+}

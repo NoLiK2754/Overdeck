@@ -1,0 +1,137 @@
+package com.durakmod.core.network;
+
+import com.durakmod.core.network.payload.TableActionPayload;
+import com.durakmod.core.network.payload.TableEmotePayload;
+import com.durakmod.core.network.payload.TableEventPayload;
+import com.durakmod.core.network.payload.TableMusicControlPayload;
+import com.durakmod.core.network.payload.TableMusicSyncPayload;
+import com.durakmod.core.network.payload.TableRequestSyncPayload;
+import com.durakmod.core.network.payload.TableSendEmotePayload;
+import com.durakmod.core.network.payload.TableSetMusicPayload;
+import com.durakmod.core.network.payload.TableStateSyncPayload;
+import com.durakmod.core.table.blockentity.TableBlockEntity;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+/**
+ * Shared NeoForge payload registration and server/client routing.
+ * Strictly free of client-only imports and game-specific imports.
+ */
+public final class CoreNetworking {
+    private CoreNetworking() {
+    }
+
+    public static void registerPayloads(RegisterPayloadHandlersEvent event) {
+        PayloadRegistrar registrar = event.registrar("1");
+
+        registrar.playToServer(
+                TableActionPayload.TYPE,
+                TableActionPayload.STREAM_CODEC,
+                CoreNetworking::handleActionOnServer
+        );
+        registrar.playToServer(
+                TableRequestSyncPayload.TYPE,
+                TableRequestSyncPayload.STREAM_CODEC,
+                CoreNetworking::handleRequestSyncOnServer
+        );
+        registrar.playToServer(
+                TableSendEmotePayload.TYPE,
+                TableSendEmotePayload.STREAM_CODEC,
+                CoreNetworking::handleSendEmoteOnServer
+        );
+        registrar.playToServer(
+                TableSetMusicPayload.TYPE,
+                TableSetMusicPayload.STREAM_CODEC,
+                CoreNetworking::handleSetMusicOnServer
+        );
+        registrar.playToServer(
+                TableMusicControlPayload.TYPE,
+                TableMusicControlPayload.STREAM_CODEC,
+                CoreNetworking::handleMusicControlOnServer
+        );
+
+        registrar.playToClient(
+                TableStateSyncPayload.TYPE,
+                TableStateSyncPayload.STREAM_CODEC,
+                CoreNetworking::handleStateSyncOnClient
+        );
+        registrar.playToClient(
+                TableEventPayload.TYPE,
+                TableEventPayload.STREAM_CODEC,
+                CoreNetworking::handleGameEventOnClient
+        );
+        registrar.playToClient(
+                TableEmotePayload.TYPE,
+                TableEmotePayload.STREAM_CODEC,
+                CoreNetworking::handleEmoteOnClient
+        );
+        registrar.playToClient(
+                TableMusicSyncPayload.TYPE,
+                TableMusicSyncPayload.STREAM_CODEC,
+                CoreNetworking::handleMusicSyncOnClient
+        );
+    }
+
+    private static void handleActionOnServer(TableActionPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleGameAction(sp, payload);
+            }
+        });
+    }
+
+    private static void handleRequestSyncOnServer(TableRequestSyncPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleRequestSync(sp);
+            }
+        });
+    }
+
+    private static void handleSendEmoteOnServer(TableSendEmotePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleSendEmote(sp, payload.emoteId());
+            }
+        });
+    }
+
+    private static void handleSetMusicOnServer(TableSetMusicPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleSetMusic(sp, payload);
+            }
+        });
+    }
+
+    private static void handleMusicControlOnServer(TableMusicControlPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleMusicControl(sp, payload);
+            }
+        });
+    }
+
+    private static void handleStateSyncOnClient(TableStateSyncPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchStateSync(payload));
+    }
+
+    private static void handleGameEventOnClient(TableEventPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchGameEvent(payload));
+    }
+
+    private static void handleEmoteOnClient(TableEmotePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchEmote(payload));
+    }
+
+    private static void handleMusicSyncOnClient(TableMusicSyncPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchMusicSync(payload));
+    }
+}

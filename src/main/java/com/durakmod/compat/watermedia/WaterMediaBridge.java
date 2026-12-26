@@ -1,6 +1,6 @@
 package com.durakmod.compat.watermedia;
 
-import com.durakmod.client.YoutubeMusicPlayer;
+import com.durakmod.core.client.audio.YoutubeMusicPlayer;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;

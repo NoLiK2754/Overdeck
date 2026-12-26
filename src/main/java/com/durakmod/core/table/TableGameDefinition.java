@@ -1,0 +1,53 @@
+package com.durakmod.core.table;
+
+import com.durakmod.core.game.TableGameAction;
+import com.durakmod.core.game.TableGameEngine;
+import com.durakmod.core.game.TableGameEvent;
+import com.durakmod.core.game.TableGameSnapshot;
+import com.durakmod.core.game.TableWorldState;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Common Minecraft bridge between a pure-Java {@link TableGameEngine} and the shared
+ * {@code TableBlockEntity} / {@code CoreNetworking} infrastructure.
+ */
+public interface TableGameDefinition<
+        E extends TableGameEngine,
+        S extends TableGameSnapshot,
+        A extends TableGameAction,
+        EV extends TableGameEvent,
+        W extends TableWorldState> {
+
+    ResourceLocation id();
+
+    String displayNameKey();
+
+    E createEngine();
+
+    W emptyWorldState();
+
+    void saveNbt(E engine, CompoundTag tag);
+
+    void loadNbt(E engine, CompoundTag tag);
+
+    CompoundTag writeWorldState(E engine, Map<UUID, Float> humanSeatAngles);
+
+    W readWorldState(CompoundTag tag);
+
+    void encodeAction(RegistryFriendlyByteBuf buf, A action);
+
+    A decodeAction(RegistryFriendlyByteBuf buf);
+
+    void encodeSnapshot(RegistryFriendlyByteBuf buf, S snapshot);
+
+    S decodeSnapshot(RegistryFriendlyByteBuf buf);
+
+    void encodeEvent(RegistryFriendlyByteBuf buf, EV event);
+
+    EV decodeEvent(RegistryFriendlyByteBuf buf);
+}

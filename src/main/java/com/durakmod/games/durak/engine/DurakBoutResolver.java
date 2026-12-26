@@ -1,0 +1,146 @@
+package com.durakmod.games.durak.engine;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Resolves bout completion, preserves final bout cards for display/epaulet checks, and formats status lines.
+ */
+final class DurakBoutResolver {
+    enum AutoFinishOutcome {
+        NONE,
+        BITO,
+        DEFENDER_TOOK
+    }
+
+    record StatusLine(String key, String arg1, String arg2) {
+    }
+
+    private final List<DurakTableSlot> lastResolvedBoutSlots = new ArrayList<>();
+    private boolean lastResolvedBoutDefenderTook = false;
+
+    void clearLastBout() {
+        lastResolvedBoutSlots.clear();
+        lastResolvedBoutDefenderTook = false;
+    }
+
+    List<DurakTableSlot> getLastResolvedBoutSlots() {
+        return lastResolvedBoutSlots;
+    }
+
+    boolean wasLastBoutDefenderTook() {
+        return lastResolvedBoutDefenderTook;
+    }
+
+    void restoreFinalBoutCards(List<DurakTableSlot> tableSlots) {
+        tableSlots.clear();
+        tableSlots.addAll(lastResolvedBoutSlots);
+    }
+
+    AutoFinishOutcome checkAutoFinish(DurakGamePhase phase,
+                                      List<DurakPlayerSeatState> matchPlayers,
+                                      int mainAttackerIndex,
+                                      int defenderIndex,
+                                      List<DurakTableSlot> tableSlots,
+                                      Set<UUID> passedPlayers,
+                                      int maxBoutCards) {
+        if (tableSlots.isEmpty()) {
+            return AutoFinishOutcome.NONE;
+        }
+        DurakPlayerSeatState defender = matchPlayers.get(defenderIndex);
+
+        if (phase == DurakGamePhase.ATTACKING && DurakMoveValidator.countUndefended(tableSlots) == 0) {
+            boolean bluffedOnTable = DurakMoveValidator.hasBluffedSlot(tableSlots);
+            boolean limitHit = !bluffedOnTable && tableSlots.size() >= maxBoutCards;
+            boolean defenderEmpty = !bluffedOnTable && defender.getHand().isEmpty();
+            boolean allAttackersDone = DurakMoveValidator.allActiveNonDefendersDone(
+                    matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
+            if (limitHit || defenderEmpty || allAttackersDone) {
+                return AutoFinishOutcome.BITO;
+            }
+        } else if (phase == DurakGamePhase.TAKING_THROW_IN) {
+            boolean limitHit = tableSlots.size() >= maxBoutCards;
+            boolean defenderHandLimitHit = DurakMoveValidator.countUndefended(tableSlots) >= defender.getHand().size();
+            boolean allAttackersDone = DurakMoveValidator.allActiveNonDefendersDone(
+                    matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
+            if (limitHit || defenderHandLimitHit || allAttackersDone) {
+                return AutoFinishOutcome.DEFENDER_TOOK;
+            }
+        }
+        return AutoFinishOutcome.NONE;
+    }
+
+    /**
+     * Snapshots the resolved bout, transfers cards to defender hand or counts discarded cards, and clears tableSlots.
+     * Returns the number of cards added to the discard pile.
+     */
+    int applyBoutFinish(boolean defenderTook, DurakPlayerSeatState defender, List<DurakTableSlot> tableSlots) {
+        lastResolvedBoutSlots.clear();
+        for (DurakTableSlot slot : tableSlots) {
+            DurakTableSlot copy = new DurakTableSlot(slot.getAttackCard(), slot.getAttackerUuid());
+            if (slot.getDefenseCard() != null) {
+                copy.setDefenseCard(slot.getDefenseCard(), false);
+            }
+            lastResolvedBoutSlots.add(copy);
+        }
+        lastResolvedBoutDefenderTook = defenderTook;
+
+        int discarded = 0;
+        if (defenderTook) {
+            for (DurakTableSlot slot : tableSlots) {
+                defender.getHand().add(slot.getAttackCard());
+                if (slot.getDefenseCard() != null) {
+                    defender.getHand().add(slot.getDefenseCard());
+                }
+            }
+        } else {
+            for (DurakTableSlot slot : tableSlots) {
+                discarded++;
+                if (slot.getDefenseCard() != null) {
+                    discarded++;
+                }
+            }
+        }
+        tableSlots.clear();
+        return discarded;
+    }
+
+    static StatusLine lobbyStatus(DurakSeatingManager seating) {
+        int count = seating.getCurrentlySeated().size();
+        if (count < DurakGameEngine.MIN_PLAYERS) {
+            return new StatusLine("gui.durakmod.status.lobby_need_players",
+                    String.valueOf(count), String.valueOf(DurakGameEngine.MIN_PLAYERS));
+        }
+        return new StatusLine("gui.durakmod.status.lobby_ready", "", "");
+    }
+
+    static StatusLine drawingStatus(List<DurakPlayerSeatState> matchPlayers,
+                                    UUID currentDrawerUuid,
+                                    int deckSize,
+                                    int refillTarget) {
+        DurakPlayerSeatState drawer = DurakMoveValidator.findPlayer(matchPlayers, currentDrawerUuid);
+        if (drawer == null) {
+            return null;
+        }
+        return new StatusLine("gui.durakmod.status.drawing", drawer.getName(), "");
+    }
+
+    static StatusLine turnStatus(DurakGamePhase phase,
+                                 List<DurakPlayerSeatState> matchPlayers,
+                                 int mainAttackerIndex,
+                                 int defenderIndex,
+                                 List<DurakTableSlot> tableSlots) {
+        String attackerName = mainAttackerIndex >= 0 ? matchPlayers.get(mainAttackerIndex).getName() : "";
+        String defenderName = defenderIndex >= 0 ? matchPlayers.get(defenderIndex).getName() : "";
+        return switch (phase) {
+            case ATTACKING -> tableSlots.isEmpty()
+                    ? new StatusLine("gui.durakmod.status.attack_open", attackerName, defenderName)
+                    : new StatusLine("gui.durakmod.status.attack_throw_in", attackerName, defenderName);
+            case DEFENDING -> new StatusLine("gui.durakmod.status.defending", defenderName, "");
+            case TAKING_THROW_IN -> new StatusLine("gui.durakmod.status.taking_throw_in", defenderName, "");
+            default -> null;
+        };
+    }
+}

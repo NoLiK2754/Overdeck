@@ -1,7 +1,7 @@
 package com.durakmod.compat.jei;
 
 import com.durakmod.DurakMod;
-import com.durakmod.client.DurakTableScreen;
+import com.durakmod.core.client.TableScreen;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
@@ -12,8 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.List;
 
 /**
- * Optional JEI integration that prevents JEI's item/bookmark overlay from covering DurakTableScreen.
- * JEI is compileOnly so this class is only loaded when JEI is actually installed.
+ * Optional JEI integration preventing JEI overlays from covering {@link TableScreen} for all table games.
  */
 @JeiPlugin
 public final class DurakJeiPlugin implements IModPlugin {
@@ -27,10 +26,10 @@ public final class DurakJeiPlugin implements IModPlugin {
 
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
-        registration.addGuiScreenHandler(DurakTableScreen.class, screen -> null);
-        registration.addGuiContainerHandler(DurakTableScreen.class, new IGuiContainerHandler<>() {
+        registration.addGuiScreenHandler(TableScreen.class, screen -> null);
+        registration.addGuiContainerHandler(TableScreen.class, new IGuiContainerHandler<>() {
             @Override
-            public List<Rect2i> getGuiExtraAreas(DurakTableScreen screen) {
+            public List<Rect2i> getGuiExtraAreas(TableScreen screen) {
                 return List.of(new Rect2i(0, 0, screen.width, screen.height));
             }
         });

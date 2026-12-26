@@ -1,0 +1,317 @@
+package com.durakmod.core.client;
+
+import com.durakmod.core.client.audio.TableMusicManager;
+import com.durakmod.core.client.render.TableBackdropRenderer;
+import com.durakmod.core.client.render.TableGeometry;
+import com.durakmod.core.client.ui.TableButton;
+import com.durakmod.core.client.ui.TableEmoteController;
+import com.durakmod.core.client.ui.TableMusicOverlay;
+import com.durakmod.core.client.ui.TableVolumeSlider;
+import com.durakmod.core.game.TableGameAction;
+import com.durakmod.core.game.TableGameEvent;
+import com.durakmod.core.game.TableGameSnapshot;
+import com.durakmod.core.network.payload.TableActionPayload;
+import com.durakmod.core.network.payload.TableMusicControlPayload;
+import com.durakmod.core.network.payload.TableRequestSyncPayload;
+import com.durakmod.core.network.payload.TableSendEmotePayload;
+import com.durakmod.core.network.payload.TableSetMusicPayload;
+import com.durakmod.core.table.menu.TableMenu;
+import com.durakmod.core.util.FestiveSeason;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
+
+/**
+ * Universal table screen hosting shared chrome (round felt table, snowfall, volume slider,
+ * 4x4 emote picker, YouTube music modal & mini-player) plus the active {@link TableGameView}.
+ */
+public class TableScreen extends AbstractContainerScreen<TableMenu> {
+    private final TableGeometry geometry = new TableGeometry();
+    private final TableEmoteController emoteController = new TableEmoteController();
+    private final TableMusicOverlay musicOverlay;
+    @SuppressWarnings("rawtypes")
+    @Nullable
+    private final TableGameView gameView;
+
+    private TableVolumeSlider volumeSlider;
+    private TableButton emoteButton;
+
+    public TableScreen(TableMenu menu, Inventory playerInventory, Component title) {
+        super(menu, playerInventory, title);
+        this.musicOverlay = new TableMusicOverlay(
+                url -> PacketDistributor.sendToServer(new TableSetMusicPayload(menu.getTablePos(), url)),
+                (action, val) -> PacketDistributor.sendToServer(
+                        new TableMusicControlPayload(menu.getTablePos(), action, val)),
+                emoteController::closePicker
+        );
+        this.gameView = ClientGameRegistry.createView(menu.getGameId());
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        this.imageWidth = this.width;
+        this.imageHeight = this.height;
+        this.leftPos = 0;
+        this.topPos = 0;
+
+        geometry.recompute(this.width, this.height);
+
+        this.volumeSlider = new TableVolumeSlider(geometry.sliderX, geometry.sliderY, geometry.sliderW, geometry.sliderH);
+        this.addRenderableWidget(this.volumeSlider);
+
+        this.emoteButton = new TableButton(
+                geometry.emoteBtnX, geometry.emoteBtnY, geometry.emoteBtnW, geometry.emoteBtnH,
+                Component.translatable("gui.durakmod.button.emotes"),
+                b -> {
+                    musicOverlay.closeModal();
+                    emoteController.togglePicker();
+                },
+                TableButton.Style.WOOD_GOLD);
+        this.addRenderableWidget(this.emoteButton);
+
+        this.musicOverlay.init(geometry, this.font, this::addRenderableWidget, this::addWidget);
+
+        if (this.gameView != null) {
+            TableGameView.Context ctx = new TableGameView.Context() {
+                @Override
+                public void sendAction(TableGameAction action) {
+                    PacketDistributor.sendToServer(new TableActionPayload(
+                            menu.getTablePos(), menu.getGameId(), action));
+                }
+
+                @Override
+                public TableGeometry geometry() {
+                    return geometry;
+                }
+
+                @Override
+                public void addBaseWidget(AbstractWidget widget) {
+                    addRenderableWidget(widget);
+                }
+
+                @Override
+                public void addOverlayWidget(AbstractWidget widget) {
+                    addWidget(widget);
+                }
+            };
+            this.gameView.init(ctx, this.font);
+        }
+
+        updateChromeAndViewStates(menu.getLatestSnapshot());
+        PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
+        TableMusicManager.ensurePlaying();
+    }
+
+    @Override
+    public void removed() {
+        TableMusicManager.onScreenClosed();
+        super.removed();
+    }
+
+    @SuppressWarnings("unchecked")
+    public void onSnapshotUpdated(TableGameSnapshot snapshot) {
+        if (this.gameView != null) {
+            this.gameView.onSnapshotUpdated(snapshot);
+        }
+        updateChromeAndViewStates(snapshot);
+    }
+
+    public void onGameEvent(TableGameEvent event) {
+        if (this.gameView != null) {
+            this.gameView.onGameEvent(event);
+        }
+    }
+
+    public void onEmoteReceived(UUID senderUuid, int emoteId) {
+        this.emoteController.onEmoteReceived(senderUuid, emoteId);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void updateChromeAndViewStates(@Nullable TableGameSnapshot snap) {
+        boolean modalOpen = musicOverlay.isModalOpen();
+        boolean allowMusic = snap != null && snap.allowMusicControls();
+        boolean allowEmotes = snap != null && snap.allowEmotes() && !modalOpen;
+
+        musicOverlay.updateState(allowMusic);
+        if (emoteButton != null) {
+            emoteButton.visible = allowEmotes;
+            emoteButton.active = allowEmotes;
+        }
+        if (!allowEmotes) {
+            emoteController.closePicker();
+        }
+        if (gameView != null) {
+            gameView.updateButtonStates(snap, modalOpen);
+        }
+    }
+
+    @Override
+    protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        long now = System.nanoTime();
+        emoteController.pruneFinished(now);
+
+        boolean festive = FestiveSeason.isNewYearSeason();
+        if (festive) {
+            TableBackdropRenderer.drawFestiveSnowflakes(graphics, geometry, now);
+        }
+        TableBackdropRenderer.drawRoundTableFrame(graphics, geometry, festive, now);
+
+        TableGameSnapshot snap = menu.getLatestSnapshot();
+        if (snap == null) {
+            graphics.drawCenteredString(this.font, Component.translatable("gui.durakmod.status.loading"),
+                    geometry.centerX, geometry.centerY - 4, 0xFFE8E0C8);
+            return;
+        }
+
+        updateChromeAndViewStates(snap);
+
+        if (gameView != null) {
+            gameView.render(graphics, this.font, snap, partialTick, mouseX, mouseY);
+            emoteController.renderActiveEmotes(graphics, snap.viewerUuid(), geometry,
+                    gameView.getSeatPositions(), gameView.getViewerEmoteAnchor(geometry), now);
+            if (gameView.shouldShowBottomMusicBar(snap)) {
+                musicOverlay.renderBottomBar(graphics, this.font, geometry, snap.allowMusicControls(), mouseX, mouseY);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        TableGameSnapshot snap = menu.getLatestSnapshot();
+        graphics.flush();
+
+        // Layer 1 (Z=220): Emote picker popup
+        if (emoteController.isPickerOpen() && !musicOverlay.isModalOpen() && snap != null && !snap.isLobby()) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 220.0F);
+            emoteController.drawPicker(graphics, geometry, mouseX, mouseY);
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+
+        // Layer 2 (Z=320): Game overlays (e.g., Pause / voting modal)
+        if (gameView != null && !musicOverlay.isModalOpen()) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 320.0F);
+            gameView.renderTopOverlays(graphics, this.font, snap, mouseX, mouseY, partialTick);
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+
+        // Layer 3 (Z=450): Music modal
+        if (musicOverlay.isModalOpen()) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 450.0F);
+            musicOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY, partialTick);
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+
+        boolean blockTooltips = musicOverlay.isModalOpen()
+                || emoteController.isPickerOpen()
+                || (gameView != null && gameView.blocksChromeTooltips(snap));
+        if (!blockTooltips && gameView != null) {
+            gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        TableGameSnapshot snap = menu.getLatestSnapshot();
+        if (musicOverlay.mouseClickedModal(geometry, mouseX, mouseY, button, this::setFocused)) {
+            return true;
+        }
+        if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).mouseClickedModal(snap, mouseX, mouseY, button, this::setFocused)) {
+            return true;
+        }
+        for (GuiEventListener child : this.children()) {
+            if (child.mouseClicked(mouseX, mouseY, button)) {
+                this.setFocused(child);
+                if (button == 0) {
+                    this.setDragging(true);
+                }
+                return true;
+            }
+        }
+        if (button == 0 && snap != null && !snap.spectator()) {
+            if (emoteController.handlePickerClick(mouseX, mouseY, geometry,
+                    id -> PacketDistributor.sendToServer(new TableSendEmotePayload(menu.getTablePos(), id)))) {
+                return true;
+            }
+            boolean showBar = gameView != null && gameView.shouldShowBottomMusicBar(snap);
+            if (musicOverlay.mouseClickedBottomBar(geometry, mouseX, mouseY, showBar)) {
+                return true;
+            }
+        }
+        if (gameView != null && gameView.mouseClicked(snap, mouseX, mouseY, button)) {
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (musicOverlay.mouseDragged(geometry, mouseX, button)) {
+            return true;
+        }
+        if (this.getFocused() != null && this.isDragging() && button == 0) {
+            if (this.getFocused().mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
+                return true;
+            }
+        }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        this.setDragging(false);
+        if (musicOverlay.mouseReleased(geometry, mouseX, button)) {
+            return true;
+        }
+        if (gameView != null && gameView.mouseReleased(menu.getLatestSnapshot(), mouseX, mouseY, button)) {
+            return true;
+        }
+        if (this.getFocused() != null && this.getFocused().mouseReleased(mouseX, mouseY, button)) {
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (musicOverlay.handleKeyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (musicOverlay.handleCharTyped(codePoint, modifiers)) {
+            return true;
+        }
+        return super.charTyped(codePoint, modifiers);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}

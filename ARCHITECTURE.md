@@ -1,0 +1,91 @@
+# Architecture — DurakMod (`com.durakmod`)
+
+Модульная архитектура для NeoForge 1.21.1 / Java 21, разделяющая переиспользуемое ядро стола (`core`), изолированные модули игр (`games.<name>`) и опциональную интеграцию (`compat`).
+
+---
+
+## 1. Карта пакетов
+
+```text
+com.durakmod
+├── DurakMod.java                        # Entrypoint: регистрирует игры (DurakGameModule) и core-реестры
+├── core/                                # Переиспользуемое ядро (НЕ знает о games.*)
+│   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck
+│   ├── lobby/                           # Чистая Java: SeatPlayerInfo, BotIdentityRegistry
+│   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState
+│   ├── media/                           # Чистая Java: YoutubeUrlValidator
+│   ├── util/                            # Чистая Java: FestiveSeason
+│   ├── table/                           # Common MC: TableGameDefinition, TableGameRegistry, TableMusicState
+│   │   ├── block/                       # TableBlock, TablePartBlock, ChairBlock
+│   │   ├── blockentity/                 # TableBlockEntity (хостит любой TableGameEngine + музыку + эмоции)
+│   │   ├── entity/                      # SeatEntity (сиденье стула)
+│   │   └── menu/                        # TableMenu (tablePos + gameId + TableGameSnapshot)
+│   ├── network/                         # Common MC: CoreNetworking, ClientPacketRouter (БЕЗ client.*)
+│   │   └── payload/                     # Общие пакеты C2S/S2C (action, state, event, sync, emote, music)
+│   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModSounds и др.)
+│   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
+│       │                                #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer
+│       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay
+│       └── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
+├── games/                               # Изолированные модули конкретных игр (знают только core.*)
+│   └── durak/
+│       ├── DurakGameModule.java         # Common-регистрация игры (durakmod:durak) в TableGameRegistry
+│       ├── engine/                      # Чистая Java: DurakGameEngine и 10+ подсистем правил/ИИ
+│       ├── common/                      # Common MC: DurakGameDefinition, DurakCodecs (NBT, WorldTag, StreamCodec)
+│       └── client/                      # Dist.CLIENT: DurakClientModule, DurakTableView, DurakWorldRenderer,
+│                                        #   DurakTableLayout, DurakHudRenderer, DurakCardsRenderer,
+│                                        #   DurakAnimationController, DurakIcons
+└── compat/                              # Опциональные интеграции (compileOnly)
+    ├── jei/                             # DurakJeiPlugin (защищает TableScreen для всех игр)
+    └── watermedia/                      # WaterMediaBridge (единственный класс с org.watermedia.*)
+```
+
+---
+
+## 2. Жесткие границы (Запреты)
+
+| Откуда | Куда | Статус |
+|---|---|---|
+| `core.*` | `games.*` | **ЗАПРЕЩЕНО** (инверсия зависимостей через реестры) |
+| `core.table`, `core.network`, `core.registry`, `games.*.common`, `DurakMod` | `*.client.*`, `compat.jei`, `compat.watermedia` | **ЗАПРЕЩЕНО** (риск краша на выделенном сервере) |
+| `core.card`, `core.lobby`, `core.game`, `core.media`, `core.util`, `games.*.engine` | `net.minecraft.*`, `net.neoforged.*`, `com.mojang.*` | **ЗАПРЕЩЕНО** (чистая Java для быстрых JUnit-тестов) |
+| `games.<A>.*` | `games.<B>.*` | **ЗАПРЕЩЕНО** (игры не зависят друг от друга) |
+
+**Нейминг и совместимость:**
+- Классы в `core.*` — нейтральные имена без префикса `Durak` (`TableBlock`, `ChairBlock`, `TableScreen`, `TableButton`).
+- Классы в `games.<game>.*` — с префиксом игры (`DurakGameEngine`, `DurakAction`, `DurakCodecs`, `DurakTableView`).
+- Корневой пакет `com.durakmod`, `MOD_ID = "durakmod"`, все registry ID (`durak_table`, `durak_chair`, `seat`, `durak_tab`, звуки) и пути ассетов/локализации **не меняются**.
+- **Не дублировать** общую инфраструктуру (стол, стулья, посадку, ботов-идентификаторы, музыку, эмоции, базовые карты/колоду, общие пакеты сети, базовые кнопки/слайдер) внутри пакетов конкретных игр.
+
+---
+
+## 3. Чек-лист «Как добавить новую игру / фичу»
+
+1. **Pure Java движок** (`com.durakmod.games.<name>.engine`, 0 импортов Minecraft):
+   - Реализуйте `TableGameEngine` (правила, боты, `handleAction`, `drainPendingEvents`, `consumePersistenceDirty`, `buildSnapshotFor`).
+   - Реализуйте контракты: `<Name>ClientSnapshot` (`TableGameSnapshot`), `<Name>Action` (`TableGameAction`), `<Name>Event` (`TableGameEvent`, если нужны разовые FX-события), `<Name>WorldRenderState` (`TableWorldState`).
+   - Переиспользуйте `core.card.{Suit, Rank, Card, Deck}` и `core.lobby.{SeatPlayerInfo, BotIdentityRegistry}`.
+2. **Common MC-адаптер** (`com.durakmod.games.<name>.common`):
+   - Создайте `<Name>Codecs` (бинарный encode/decode для action/snapshot/event, `saveNbt`/`loadNbt`, `writeWorldState`/`readWorldState`).
+   - Реализуйте `TableGameDefinition` в `<Name>GameDefinition`.
+   - Создайте `com.durakmod.games.<name>.<Name>GameModule` с `GAME_ID = ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "<name>")` и методом `register()`.
+3. **Регистрация common**:
+   - Вызовите `<Name>GameModule.register();` в конструкторе `DurakMod` **до** регистрации блоков/сетевых обработчиков.
+4. **Клиентский модуль** (`com.durakmod.games.<name>.client`, `Dist.CLIENT`):
+   - Реализуйте `TableGameView<<Name>ClientSnapshot>` (игровые кнопки, рендер карт/HUD, клики по картам/слотам; музыка, эмоции, громкость, фон стола и снег уже встроены в `TableScreen`).
+   - Реализуйте `TableGameWorldRenderer<<Name>WorldRenderState>` (переиспользуйте `TableBlockEntityRenderer.renderFlatQuad` и `renderCardStack`).
+   - Зарегистрируйте их через `ClientGameRegistry.register(GAME_ID, <Name>TableView::new, new <Name>WorldRenderer())` в `@EventBusSubscriber(modid = DurakMod.MOD_ID, value = Dist.CLIENT)` на `FMLClientSetupEvent`.
+5. **Локализация и тесты**:
+   - Синхронно добавьте ключи в `src/main/resources/assets/durakmod/lang/en_us.json` и `ru_ru.json`.
+   - Добавьте чистые JUnit 5 тесты в `src/test/java/com/durakmod/games/<name>/engine/`.
+6. **Проверка**:
+   - `.\gradlew.bat compileJava --console=plain -q` на промежуточных шагах, `.\gradlew.bat build` в финале (без `gradlew clean`).
+
+---
+
+## 4. Эталонные файлы (Reference Implementation)
+
+- [DurakGameEngine.java](file:///c:/Users/V/Desktop/pizdec/src/main/java/com/durakmod/games/durak/engine/DurakGameEngine.java) — образец чистого Java-координатора, реализующего `TableGameEngine` с делегированием подсистем и нулевыми импортами Minecraft.
+- [DurakGameDefinition.java](file:///c:/Users/V/Desktop/pizdec/src/main/java/com/durakmod/games/durak/common/DurakGameDefinition.java) — эталонный тонкий адаптер `TableGameDefinition`, связывающий движок с NBT, 3D world state и сетевыми кодеками.
+- [DurakTableView.java](file:///c:/Users/V/Desktop/pizdec/src/main/java/com/durakmod/games/durak/client/DurakTableView.java) — эталонная реализация `TableGameView`: только игровая логика интерфейса, без дублирования музыки, эмоций, громкости и фона стола.

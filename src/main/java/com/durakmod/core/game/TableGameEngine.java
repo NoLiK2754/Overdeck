@@ -1,0 +1,38 @@
+package com.durakmod.core.game;
+
+import com.durakmod.core.lobby.SeatPlayerInfo;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Pure Java, server-authoritative game engine contract hosted by a table BlockEntity.
+ * Implementations MUST NOT import any Minecraft or NeoForge classes.
+ */
+public interface TableGameEngine {
+    int getMinPlayers();
+
+    int getMaxPlayers();
+
+    boolean isInMatch();
+
+    boolean syncSeatedPlayers(List<SeatPlayerInfo> seatedClockwise);
+
+    boolean notifyPlayerLeft(UUID playerUuid);
+
+    boolean canControlTable(UUID actorUuid);
+
+    boolean hasPendingBotMove();
+
+    boolean tickBotStep();
+
+    int getBotActionDelayTicks();
+
+    boolean handleAction(UUID actorUuid, TableGameAction action);
+
+    List<TableGameEvent> drainPendingEvents();
+
+    boolean consumePersistenceDirty();
+
+    TableGameSnapshot buildSnapshotFor(UUID viewerUuid);
+}
