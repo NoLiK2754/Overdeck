@@ -45,6 +45,11 @@ public final class TableGeometry {
     public int radiusY;
     public boolean compactLayout;
 
+    public int cameraBtnX;
+    public int cameraBtnY;
+    public int cameraBtnW = 96;
+    public int cameraBtnH = 16;
+
     public int sliderX;
     public int sliderY;
     public int sliderW = 74;
@@ -97,6 +102,11 @@ public final class TableGeometry {
         this.radiusX = r;
         this.radiusY = r;
         this.compactLayout = r < 142;
+
+        this.cameraBtnW = this.compactLayout ? 86 : 96;
+        this.cameraBtnH = 16;
+        this.cameraBtnX = 8;
+        this.cameraBtnY = 4;
 
         this.sliderW = 74;
         this.sliderH = 14;

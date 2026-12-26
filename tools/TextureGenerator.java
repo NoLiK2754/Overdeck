@@ -349,6 +349,7 @@ public class TextureGenerator {
         savePng(generateTableLeg(), BASE_TEX_DIR + "/block/durak_table_leg.png");
         savePng(generateChairWood(), BASE_TEX_DIR + "/block/durak_chair_wood.png");
         savePng(generateChairCushion(), BASE_TEX_DIR + "/block/durak_chair_cushion.png");
+        savePng(generateGarlandGlow(), BASE_TEX_DIR + "/block/garland_glow.png");
 
         for (int level = 1; level <= 9; level++) {
             savePng(generateEpoletIcon(level), BASE_TEX_DIR + "/gui/epolets/epolet_" + level + ".png");
@@ -634,7 +635,7 @@ public class TextureGenerator {
     }
 
     private static BufferedImage generateRoundTableTop() {
-        int size = 64;
+        int size = 128;
         BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Random rng = new Random(707);
         double center = (size - 1) / 2.0;
@@ -646,52 +647,55 @@ public class TextureGenerator {
             for (int x = 0; x < size; x++) {
                 double dx = x - center;
                 double dy = y - center;
-                double r = Math.hypot(dx, dy);
+                double qx = Math.abs(dx) - 47.0;
+                double qy = Math.abs(dy) - 47.0;
+                double sdf = Math.hypot(Math.max(qx, 0.0), Math.max(qy, 0.0))
+                        + Math.min(Math.max(qx, qy), 0.0) - 16.0;
+                double d = -sdf; // inward distance in HD pixels from outer rim
                 double angle = Math.atan2(dy, dx);
+                double r = Math.hypot(dx, dy);
 
-                if (r >= 26.8) {
-                    // Rich carved oak outer ring with radial wood grain & bevel
-                    int grainIdx = (int) (Math.abs(Math.floor(angle * 10.0) + Math.floor(r * 0.7)) + rng.nextInt(2)) % woodRing.length;
+                if (d < 5.2) {
+                    int grainIdx = (int) (Math.abs(Math.floor(angle * 18.0) + Math.floor(d * 0.85)) + rng.nextInt(2)) % woodRing.length;
                     int col = woodRing[grainIdx];
-                    if (r >= 30.8) {
+                    if (((int) (x * 0.5 + y * 0.35) & 7) == 0) {
+                        col = darken(col, 0.92f);
+                    }
+                    if (d < 1.8) {
                         col = darken(col, 0.76f); // Outer bevel shadow
-                    } else if (r <= 27.9) {
+                    } else if (d >= 4.0) {
                         col = lighten(col, 1.12f); // Inner lip highlight
                     }
-                    // Decorative brass studs around the wooden rim every 45 degrees
                     double deg = Math.toDegrees(angle);
                     double mod45 = Math.abs(((deg % 45.0) + 45.0) % 45.0);
-                    if (r >= 28.4 && r <= 29.8 && (mod45 < 3.2 || mod45 > 41.8)) {
-                        col = C_FRAME_GOLD;
+                    if (d >= 2.0 && d <= 4.0 && (mod45 < 2.2 || mod45 > 42.8)) {
+                        col = (d < 2.7 || mod45 > 43.8) ? C_FRAME_GOLD_HI : C_FRAME_GOLD;
                     }
                     img.setRGB(x, y, col);
-                } else if (r >= 25.3) {
-                    // Inlaid brass/gold trim ring
-                    int col = (r >= 26.1) ? C_FRAME_GOLD_DK : C_FRAME_GOLD;
+                } else if (d < 6.8) {
+                    int col = (d < 6.0) ? C_FRAME_GOLD_DK : C_FRAME_GOLD;
                     if (((x + y) & 3) == 0) {
                         col = C_FRAME_GOLD_HI;
                     }
                     img.setRGB(x, y, col);
                 } else {
-                    // Plush woven green felt with subtle radial illumination
                     int base = feltPalette[(x + y * 3 + rng.nextInt(2)) % feltPalette.length];
-                    float radialFactor = 1.08f - (float) (r / 26.0) * 0.16f;
+                    float radialFactor = 1.08f - (float) Math.min(1.0, r / 68.0) * 0.16f;
                     int col = darken(base, radialFactor);
-
-                    // Soft rim shadow inside brass trim
-                    if (r >= 23.8) {
-                        col = darken(col, 0.80f);
+                    if (((x ^ y) & 3) == 0) {
+                        col = darken(col, 0.96f); // Subtle woven cloth cross-hatch
                     }
-                    // Subtle inlaid decorative inner gold circle
-                    if (Math.abs(r - 16.5) < 0.55) {
-                        col = blendRgb(col, C_FRAME_GOLD, 0.42f);
+                    if (d < 9.6) {
+                        col = darken(col, 0.80f); // Soft inner lip shadow
                     }
-                    // Subtle center compass diamond medallion
+                    if (Math.abs(d - 23.0) < 0.85) {
+                        col = blendRgb(col, C_FRAME_GOLD, 0.40f);
+                    }
                     double manhattan = Math.abs(dx) + Math.abs(dy);
-                    if (Math.abs(manhattan - 6.0) < 0.75) {
-                        col = blendRgb(col, C_FRAME_GOLD, 0.35f);
-                    } else if (manhattan < 2.2) {
-                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.45f);
+                    if (Math.abs(manhattan - 12.0) < 1.1) {
+                        col = blendRgb(col, C_FRAME_GOLD, 0.36f);
+                    } else if (manhattan < 4.4) {
+                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.46f);
                     }
                     img.setRGB(x, y, col);
                 }
@@ -740,18 +744,21 @@ public class TextureGenerator {
     }
 
     private static BufferedImage generateTableSide() {
-        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        int s = 32;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
         Random rng = new Random(202);
         int[] oak = {0xFF9E7845, 0xFF8D6839, 0xFFAA844E, 0xFF7B582E};
 
-        for (int y = 0; y < 16; y++) {
-            boolean seam = (y == 0 || y == 3 || y == 8 || y == 12 || y == 15);
-            for (int x = 0; x < 16; x++) {
-                int c = oak[(x / 3 + y + rng.nextInt(2)) % oak.length];
+        for (int y = 0; y < s; y++) {
+            boolean seam = (y == 0 || y == 1 || y == 7 || y == 16 || y == 24 || y == 31);
+            for (int x = 0; x < s; x++) {
+                int c = oak[(x / 5 + y / 2 + rng.nextInt(2)) % oak.length];
                 if (seam) {
                     c = darken(c, 0.72f);
-                } else if (y == 1) {
-                    c = 0xFF226E3B;
+                } else if (y == 2 || y == 3) {
+                    c = (x % 6 == 0) ? 0xFF1A5E31 : 0xFF226E3B;
+                } else if (y == 17) {
+                    c = lighten(c, 1.08f);
                 }
                 img.setRGB(x, y, c);
             }
@@ -760,15 +767,20 @@ public class TextureGenerator {
     }
 
     private static BufferedImage generateTableLeg() {
-        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        int s = 32;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
         Random rng = new Random(303);
         int[] oak = {0xFF855F32, 0xFF765229, 0xFF946D3D, 0xFF664420};
 
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                int c = oak[(y / 3 + x + rng.nextInt(2)) % oak.length];
-                if (x == 0 || x == 15 || y == 0 || y == 15) {
-                    c = darken(c, 0.78f);
+        for (int y = 0; y < s; y++) {
+            for (int x = 0; x < s; x++) {
+                int c = oak[(y / 5 + x / 2 + rng.nextInt(2)) % oak.length];
+                if (x == 0 || x == 31 || y == 0 || y == 31) {
+                    c = darken(c, 0.76f);
+                } else if (x == 1 || y == 1) {
+                    c = darken(c, 0.86f);
+                } else if (x == 2 && (y & 3) == 0) {
+                    c = lighten(c, 1.09f);
                 }
                 img.setRGB(x, y, c);
             }
@@ -777,18 +789,21 @@ public class TextureGenerator {
     }
 
     private static BufferedImage generateChairWood() {
-        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        int s = 32;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
         Random rng = new Random(404);
         int[] oak = {0xFF8C6236, 0xFF7D562E, 0xFF9B6F40, 0xFF6E4A25};
 
-        for (int y = 0; y < 16; y++) {
-            boolean plankSeam = (y % 4 == 0);
-            for (int x = 0; x < 16; x++) {
-                int c = oak[(x / 2 + y + rng.nextInt(2)) % oak.length];
+        for (int y = 0; y < s; y++) {
+            boolean plankSeam = (y % 8 == 0);
+            for (int x = 0; x < s; x++) {
+                int c = oak[(x / 4 + y / 2 + rng.nextInt(2)) % oak.length];
                 if (plankSeam) {
-                    c = darken(c, 0.76f);
-                } else if (y % 4 == 1) {
-                    c = lighten(c, 1.07f);
+                    c = darken(c, 0.75f);
+                } else if (y % 8 == 1 || y % 8 == 2) {
+                    c = lighten(c, 1.06f);
+                } else if (((x + y * 2) & 7) == 0) {
+                    c = darken(c, 0.93f);
                 }
                 img.setRGB(x, y, c);
             }
@@ -797,23 +812,43 @@ public class TextureGenerator {
     }
 
     private static BufferedImage generateChairCushion() {
-        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        int s = 32;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
         Random rng = new Random(505);
         int[] velvet = {0xFF7E1F28, 0xFF701A22, 0xFF8C2530, 0xFF66161D};
 
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0; y < s; y++) {
+            for (int x = 0; x < s; x++) {
                 int c = velvet[(x + y * 3 + rng.nextInt(2)) % velvet.length];
-                if (x == 0 || y == 0 || x == 15 || y == 15) {
+                if (x <= 1 || y <= 1 || x >= s - 2 || y >= s - 2) {
                     c = darken(c, 0.72f); // Plush piping shadow
-                } else if (x == 1 || y == 1 || x == 14 || y == 14) {
-                    c = blendRgb(c, C_FRAME_GOLD, 0.35f); // Subtle gold trim piping
-                } else if ((x == 5 || x == 10) && (y == 5 || y == 10)) {
+                } else if (x == 2 || y == 2 || x == s - 3 || y == s - 3) {
+                    c = blendRgb(c, C_FRAME_GOLD, 0.38f); // Subtle gold trim piping
+                } else if ((Math.abs(x - 10) <= 1 || Math.abs(x - 21) <= 1)
+                        && (Math.abs(y - 10) <= 1 || Math.abs(y - 21) <= 1)) {
                     c = 0xFF470C12; // Tufted button dimple
-                } else if ((x == 4 || x == 9) && (y == 4 || y == 9)) {
-                    c = lighten(c, 1.15f); // Cushion tuft highlight
+                } else if ((x == 8 || x == 19) && (y == 8 || y == 19)) {
+                    c = lighten(c, 1.16f); // Cushion tuft highlight
+                } else if (((x + y) & 3) == 0) {
+                    c = darken(c, 0.94f);
                 }
                 img.setRGB(x, y, c);
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateGarlandGlow() {
+        int s = 32;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        double c = (s - 1) / 2.0;
+        for (int y = 0; y < s; y++) {
+            for (int x = 0; x < s; x++) {
+                double dist = Math.hypot(x - c, y - c) / c;
+                double a = Math.max(0.0, 1.0 - dist);
+                a = a * a;
+                int alphaByte = (int) Math.round(a * 255.0);
+                img.setRGB(x, y, (alphaByte << 24) | 0x00FFFFFF);
             }
         }
         return img;

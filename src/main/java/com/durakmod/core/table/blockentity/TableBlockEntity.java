@@ -18,6 +18,7 @@ import com.durakmod.core.table.TableGameDefinition;
 import com.durakmod.core.table.TableGameRegistry;
 import com.durakmod.core.table.TableMusicState;
 import com.durakmod.core.table.block.ChairBlock;
+import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.table.entity.SeatEntity;
 import com.durakmod.core.table.menu.TableMenu;
 import net.minecraft.core.BlockPos;
@@ -370,6 +371,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void broadcastStateToViewers() {
+        syncBotGhostedChairs();
         syncWorldVisuals();
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
@@ -377,6 +379,45 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         for (ServerPlayer sp : serverLevel.players()) {
             if (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
                 syncToPlayer(sp);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public void syncBotGhostedChairs() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        Set<Integer> ghostSlotIndices = new HashSet<>();
+        if (engine.isInMatch()) {
+            List<Float> botAngles = definition.getActiveBotSeatAngles(engine, humanSeatAngles);
+            for (Float ang : botAngles) {
+                if (ang != null && Float.isFinite(ang)) {
+                    ghostSlotIndices.add(TableChairSlots.findClosestSlotToAngle(ang).index());
+                }
+            }
+        }
+        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
+            BlockState cs = level.getBlockState(chairPos);
+            if (cs.getBlock() instanceof ChairBlock) {
+                boolean shouldGhost = ghostSlotIndices.contains(slot.index());
+                if (cs.getValue(ChairBlock.GHOST_OCCUPIED) != shouldGhost) {
+                    level.setBlock(chairPos, cs.setValue(ChairBlock.GHOST_OCCUPIED, shouldGhost), Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+    }
+
+    public void clearBotGhostedChairs() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
+            BlockState cs = level.getBlockState(chairPos);
+            if (cs.getBlock() instanceof ChairBlock && cs.getValue(ChairBlock.GHOST_OCCUPIED)) {
+                level.setBlock(chairPos, cs.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_CLIENTS);
             }
         }
     }

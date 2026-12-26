@@ -35,7 +35,7 @@ public class SeatEntity extends Entity {
     public static SeatEntity create(Level level, BlockPos chairPos, float yRot) {
         SeatEntity seat = new SeatEntity(ModEntities.SEAT.get(), level);
         seat.chairPos = chairPos.immutable();
-        seat.setPos(chairPos.getX() + 0.5, chairPos.getY() + 0.56, chairPos.getZ() + 0.5);
+        seat.setPos(chairPos.getX() + 0.5, chairPos.getY() + 0.935, chairPos.getZ() + 0.5);
         seat.setYRot(yRot);
         seat.setXRot(0.0F);
         return seat;

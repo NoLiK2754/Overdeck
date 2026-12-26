@@ -26,10 +26,13 @@
   "gui.durakmod.button.continue": "Продолжить",
   "gui.durakmod.button.new_game": "Новая игра",
   "gui.durakmod.button.to_lobby": "В лобби",
+  "gui.durakmod.button.solo_menu": "Меню",
   "gui.durakmod.button.replace_with_bot": "Заменить на бота",
   "gui.durakmod.button.abort_match": "Завершить партию",
   "gui.durakmod.button.emotes": "Смайлы",
   "gui.durakmod.button.music": "♪ Музыка",
+  "gui.durakmod.button.camera_top": "Вид: Сверху [V]",
+  "gui.durakmod.button.camera_chair": "Вид: Стул [V]",
 
   "gui.durakmod.music.title": "Музыка стола",
   "gui.durakmod.music.placeholder": "Ссылка на YouTube...",

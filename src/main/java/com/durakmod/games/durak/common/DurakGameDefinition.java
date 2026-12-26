@@ -1,8 +1,11 @@
 package com.durakmod.games.durak.common;
 
+import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.table.TableGameDefinition;
+import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakGameEngine;
+import com.durakmod.games.durak.engine.DurakPlayerSeatState;
 import com.durakmod.games.durak.engine.DurakWorldRenderState;
 import com.durakmod.games.durak.DurakGameModule;
 import com.durakmod.games.durak.engine.DurakAction;
@@ -11,7 +14,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -62,6 +69,35 @@ public final class DurakGameDefinition implements TableGameDefinition<
     @Override
     public DurakWorldRenderState readWorldState(CompoundTag tag) {
         return DurakCodecs.readWorldViewTag(tag);
+    }
+
+    @Override
+    public List<Float> getActiveBotSeatAngles(DurakGameEngine engine, Map<UUID, Float> humanSeatAngles) {
+        if (!engine.isInMatch()) {
+            return List.of();
+        }
+        Set<Integer> usedSlots = new HashSet<>();
+        if (humanSeatAngles != null) {
+            for (Float ang : humanSeatAngles.values()) {
+                if (ang != null && Float.isFinite(ang)) {
+                    usedSlots.add(TableChairSlots.findClosestSlotToAngle(ang).index());
+                }
+            }
+        }
+        List<Float> botAngles = new ArrayList<>();
+        for (DurakPlayerSeatState ps : engine.getMatchPlayersView()) {
+            if (ps.isLeftTable() || !BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                continue;
+            }
+            for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+                if (!usedSlots.contains(slot.index())) {
+                    usedSlots.add(slot.index());
+                    botAngles.add(slot.angleRad());
+                    break;
+                }
+            }
+        }
+        return botAngles;
     }
 
     @Override

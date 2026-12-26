@@ -20,6 +20,7 @@ public final class ModBlocks {
                     .instrument(NoteBlockInstrument.BASS)
                     .strength(2.5F, 3.0F)
                     .sound(SoundType.WOOD)
+                    .lightLevel(state -> 6)
                     .noOcclusion()));
 
     public static final DeferredBlock<TablePartBlock> DURAK_TABLE_PART = BLOCKS.register("durak_table_part",

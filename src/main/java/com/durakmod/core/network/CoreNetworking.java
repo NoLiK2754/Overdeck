@@ -5,10 +5,13 @@ import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
 import com.durakmod.core.network.payload.TableMusicControlPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
+import com.durakmod.core.network.payload.TableReopenPayload;
 import com.durakmod.core.network.payload.TableRequestSyncPayload;
 import com.durakmod.core.network.payload.TableSendEmotePayload;
 import com.durakmod.core.network.payload.TableSetMusicPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
+import com.durakmod.core.registry.ModBlocks;
+import com.durakmod.core.table.block.TableBlock;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -35,6 +38,11 @@ public final class CoreNetworking {
                 TableRequestSyncPayload.TYPE,
                 TableRequestSyncPayload.STREAM_CODEC,
                 CoreNetworking::handleRequestSyncOnServer
+        );
+        registrar.playToServer(
+                TableReopenPayload.TYPE,
+                TableReopenPayload.STREAM_CODEC,
+                CoreNetworking::handleReopenOnServer
         );
         registrar.playToServer(
                 TableSendEmotePayload.TYPE,
@@ -88,6 +96,18 @@ public final class CoreNetworking {
             if (context.player() instanceof ServerPlayer sp
                     && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
                 tableBe.handleRequestSync(sp);
+            }
+        });
+    }
+
+    private static void handleReopenOnServer(TableReopenPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp) {
+                var pos = payload.tablePos();
+                double distSq = sp.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                if (distSq <= 36.0 && sp.level().getBlockState(pos).is(ModBlocks.DURAK_TABLE.get())) {
+                    TableBlock.openTableForPlayer(sp.level(), pos, sp);
+                }
             }
         });
     }

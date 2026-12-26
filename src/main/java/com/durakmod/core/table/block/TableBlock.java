@@ -98,6 +98,9 @@ public class TableBlock extends BaseEntityBlock {
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!level.isClientSide && !state.is(newState.getBlock())) {
+            if (level.getBlockEntity(pos) instanceof TableBlockEntity tableBe) {
+                tableBe.clearBotGhostedChairs();
+            }
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     if (dx == 0 && dz == 0) {

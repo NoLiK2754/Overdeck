@@ -64,6 +64,22 @@ final class DurakPauseController {
         pausedLeaverUuids.add(leftUuid);
 
         if (countPresentHumans(players) == 0) {
+            int totalHumans = 0;
+            int totalBots = 0;
+            for (DurakPlayerSeatState ps : players) {
+                if (DurakBotRegistry.isBotUuid(ps.getUuid())) {
+                    totalBots++;
+                } else {
+                    totalHumans++;
+                }
+            }
+            if (totalHumans == 1 && totalBots > 0) {
+                if (currentPhase != DurakGamePhase.PAUSED) {
+                    phaseBeforePause = currentPhase;
+                    replaceVotes.clear();
+                }
+                return LeaveOutcome.PAUSED;
+            }
             resetMatchPauseState();
             return LeaveOutcome.ALL_HUMANS_LEFT;
         }

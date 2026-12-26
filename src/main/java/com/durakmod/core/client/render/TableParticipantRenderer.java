@@ -1,0 +1,363 @@
+package com.durakmod.core.client.render;
+
+import com.durakmod.core.client.TableBlockEntityRenderer;
+import com.durakmod.core.table.block.ChairBlock;
+import com.durakmod.core.table.block.TableChairSlots;
+import com.durakmod.core.registry.ModBlocks;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FastColor;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.client.model.data.ModelData;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Shared client-side renderer for ghost chair hints, ghost bot villagers, translucent chairs,
+ * in-hand opponent card fans, armrest card stacks, opaque 2-line billboard nametags,
+ * and floating 3D emotes around the game table.
+ */
+public final class TableParticipantRenderer {
+    public static final float GHOST_R = 0.65F;
+    public static final float GHOST_G = 0.85F;
+    public static final float GHOST_B = 1.00F;
+    public static final float GHOST_A = 0.45F;
+    public static final float HINT_CHAIR_A = 0.28F;
+    public static final int GHOST_COLOR_ARGB = FastColor.ARGB32.color(
+            Math.round(GHOST_A * 255.0F),
+            Math.round(GHOST_R * 255.0F),
+            Math.round(GHOST_G * 255.0F),
+            Math.round(GHOST_B * 255.0F));
+    public static final float CHAIR_HEIGHT_OFFSET = 0.375F;
+
+    private static final long EMOTE_DURATION_NS = 2_800_000_000L;
+    private static final ResourceLocation VILLAGER_TEXTURE =
+            ResourceLocation.withDefaultNamespace("textures/entity/villager/villager.png");
+
+    private record EmoteKey(BlockPos tablePos, UUID senderUuid) {
+    }
+
+    private record Active3DEmote(int emoteId, long startNs) {
+    }
+
+    private static final Map<EmoteKey, Active3DEmote> ACTIVE_EMOTES = new ConcurrentHashMap<>();
+
+    @Nullable
+    private static VillagerModel<Villager> villagerModel;
+
+    private TableParticipantRenderer() {
+    }
+
+    public static void onEmoteReceived(BlockPos tablePos, UUID senderUuid, int emoteId) {
+        if (emoteId < 0 || emoteId >= CardRenderer.EMOTE_COUNT) {
+            return;
+        }
+        ACTIVE_EMOTES.put(new EmoteKey(tablePos.immutable(), senderUuid),
+                new Active3DEmote(emoteId, System.nanoTime()));
+    }
+
+    public static void renderFloatingEmoteIfActive(BlockPos tablePos,
+                                                   UUID senderUuid,
+                                                   PoseStack poseStack,
+                                                   MultiBufferSource bufferSource,
+                                                   float localX,
+                                                   float localY,
+                                                   float localZ) {
+        EmoteKey key = new EmoteKey(tablePos, senderUuid);
+        Active3DEmote emote = ACTIVE_EMOTES.get(key);
+        if (emote == null) {
+            return;
+        }
+        long elapsedNs = System.nanoTime() - emote.startNs();
+        if (elapsedNs < 0L || elapsedNs >= EMOTE_DURATION_NS) {
+            ACTIVE_EMOTES.remove(key);
+            return;
+        }
+        float p = elapsedNs / (float) EMOTE_DURATION_NS;
+        float alpha = p < 0.15F ? (p / 0.15F) : (p > 0.65F ? (1.0F - (p - 0.65F) / 0.35F) : 1.0F);
+        alpha = Mth.clamp(alpha, 0.0F, 1.0F);
+        float scale = p < 0.15F ? Mth.lerp(p / 0.15F, 0.25F, 0.56F) : 0.52F;
+        float liftY = p * 0.65F;
+
+        int alphaByte = Math.round(alpha * 255.0F);
+        if (alphaByte <= 4) {
+            return;
+        }
+
+        Minecraft mc = Minecraft.getInstance();
+        poseStack.pushPose();
+        poseStack.translate(localX, localY + liftY, localZ);
+        poseStack.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+        poseStack.scale(scale, scale, scale);
+
+        Matrix4f mat = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(
+                RenderType.entityTranslucent(CardRenderer.getEmoteTexture(emote.emoteId())));
+        float hs = 0.5F;
+        vc.addVertex(mat, -hs, hs, 0.0F).setColor(255, 255, 255, alphaByte).setUv(0.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 0.0F, 1.0F);
+        vc.addVertex(mat, -hs, -hs, 0.0F).setColor(255, 255, 255, alphaByte).setUv(0.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 0.0F, 1.0F);
+        vc.addVertex(mat, hs, -hs, 0.0F).setColor(255, 255, 255, alphaByte).setUv(1.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 0.0F, 1.0F);
+        vc.addVertex(mat, hs, hs, 0.0F).setColor(255, 255, 255, alphaByte).setUv(1.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 0.0F, 1.0F);
+        poseStack.popPose();
+    }
+
+    private static VillagerModel<Villager> getVillagerModel() {
+        if (villagerModel == null) {
+            ModelPart part = Minecraft.getInstance().getEntityModels().bakeLayer(ModelLayers.VILLAGER);
+            villagerModel = new VillagerModel<>(part);
+            villagerModel.hatVisible(true);
+            if (villagerModel.getHead().hasChild("hat")) {
+                villagerModel.getHead().getChild("hat").visible = false;
+            }
+        }
+        return villagerModel;
+    }
+
+    public static void renderGhostChairHints(Level level,
+                                             BlockPos tablePos,
+                                             PoseStack poseStack,
+                                             MultiBufferSource bufferSource,
+                                             int packedLight,
+                                             int packedOverlay) {
+        float floorY = -TableBlockEntityRenderer.TABLE_TOP_Y;
+        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            BlockPos chairPos = TableChairSlots.slotPos(tablePos, slot);
+            if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
+                renderGhostChair(poseStack, bufferSource,
+                        slot.dx(), floorY, slot.dz(),
+                        TableChairSlots.yawRadForFacing(slot.facing()),
+                        HINT_CHAIR_A, packedLight, packedOverlay);
+            }
+        }
+    }
+
+    public static void renderGhostBotAndChair(Level level,
+                                              BlockPos tablePos,
+                                              float angleRad,
+                                              PoseStack poseStack,
+                                              MultiBufferSource bufferSource,
+                                              int packedLight,
+                                              int packedOverlay) {
+        TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(angleRad);
+        float bx = slot.dx();
+        float bz = slot.dz();
+        float yawRad = TableChairSlots.yawRadForFacing(slot.facing());
+        float floorY = -TableBlockEntityRenderer.TABLE_TOP_Y;
+
+        BlockPos chairPos = TableChairSlots.slotPos(tablePos, slot);
+        BlockState chairState = level.getBlockState(chairPos);
+        boolean needGhostChair = !(chairState.getBlock() instanceof ChairBlock)
+                || chairState.getValue(ChairBlock.GHOST_OCCUPIED);
+        if (needGhostChair) {
+            renderGhostChair(poseStack, bufferSource, bx, floorY, bz, yawRad, GHOST_A, packedLight, packedOverlay);
+        }
+
+        poseStack.pushPose();
+        poseStack.translate(bx, floorY + 0.04F + CHAIR_HEIGHT_OFFSET, bz);
+        poseStack.mulPose(Axis.YP.rotation(yawRad));
+        poseStack.scale(-0.9375F, -0.9375F, 0.9375F);
+        poseStack.translate(0.0F, -1.501F, 0.0F);
+
+        VillagerModel<Villager> model = getVillagerModel();
+        model.getHead().visible = true;
+        model.riding = true;
+        model.setupAnim(null, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
+        poseSeatedLegs(model.root());
+
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(VILLAGER_TEXTURE));
+        model.renderToBuffer(poseStack, vc, packedLight, OverlayTexture.NO_OVERLAY, GHOST_COLOR_ARGB);
+        poseStack.popPose();
+    }
+
+    private static void poseSeatedLegs(ModelPart root) {
+        if (root.hasChild("right_leg")) {
+            ModelPart rightLeg = root.getChild("right_leg");
+            rightLeg.xRot = -1.4137167F;
+            rightLeg.yRot = 0.31415927F;
+            rightLeg.zRot = 0.07853982F;
+        }
+        if (root.hasChild("left_leg")) {
+            ModelPart leftLeg = root.getChild("left_leg");
+            leftLeg.xRot = -1.4137167F;
+            leftLeg.yRot = -0.31415927F;
+            leftLeg.zRot = -0.07853982F;
+        }
+    }
+
+    private static void renderGhostChair(PoseStack poseStack,
+                                         MultiBufferSource bufferSource,
+                                         float bx,
+                                         float floorY,
+                                         float bz,
+                                         float yawRad,
+                                         float alpha,
+                                         int packedLight,
+                                         int packedOverlay) {
+        BlockState chairState = ModBlocks.DURAK_CHAIR.get()
+                .defaultBlockState()
+                .setValue(ChairBlock.FACING, Direction.NORTH)
+                .setValue(ChairBlock.GHOST_OCCUPIED, false);
+        BakedModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(chairState);
+        VertexConsumer chairVc = bufferSource.getBuffer(RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS));
+        RandomSource rand = RandomSource.create(42L);
+
+        poseStack.pushPose();
+        poseStack.translate(bx, floorY, bz);
+        poseStack.mulPose(Axis.YP.rotation(yawRad));
+        poseStack.translate(-0.5F, 0.0F, -0.5F);
+
+        emitQuads(chairVc, poseStack.last(), model.getQuads(chairState, null, rand, ModelData.EMPTY, null),
+                alpha, packedLight, packedOverlay);
+        for (Direction dir : Direction.values()) {
+            emitQuads(chairVc, poseStack.last(), model.getQuads(chairState, dir, rand, ModelData.EMPTY, null),
+                    alpha, packedLight, packedOverlay);
+        }
+
+        poseStack.popPose();
+    }
+
+    private static void emitQuads(VertexConsumer vc,
+                                  PoseStack.Pose pose,
+                                  List<BakedQuad> quads,
+                                  float alpha,
+                                  int packedLight,
+                                  int packedOverlay) {
+        for (BakedQuad quad : quads) {
+            vc.putBulkData(pose, quad, GHOST_R, GHOST_G, GHOST_B, alpha, packedLight, packedOverlay);
+        }
+    }
+
+    public static void renderHandFanInHands(PoseStack poseStack,
+                                            MultiBufferSource bufferSource,
+                                            int packedLight,
+                                            int cardCount) {
+        int visible = Math.min(10, cardCount);
+        if (visible <= 0) {
+            return;
+        }
+        float miniW = 0.16F;
+        float miniH = 0.23F;
+        float spread = Math.min(0.068F, 0.42F / Math.max(1, visible));
+
+        for (int c = 0; c < visible; c++) {
+            float norm = visible == 1 ? 0.0F : ((float) c / (visible - 1)) - 0.5F;
+            float cx = norm * spread * (visible - 1);
+            float cy = -norm * norm * 0.035F;
+            float cz = -c * 0.0025F;
+            float fanRollDeg = -norm * Math.min(28.0F, (visible - 1) * 5.0F);
+
+            poseStack.pushPose();
+            poseStack.translate(cx, cy, cz);
+            poseStack.mulPose(Axis.ZP.rotationDegrees(fanRollDeg));
+            poseStack.mulPose(Axis.XP.rotationDegrees(-76.0F));
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.CARD_BACK,
+                    miniW, miniH, packedLight, 255, 255, 255, 255);
+            poseStack.popPose();
+        }
+    }
+
+    public static void renderArmrestCards(PoseStack poseStack,
+                                          MultiBufferSource bufferSource,
+                                          int packedLight,
+                                          int cardCount) {
+        int layers = Math.min(8, Math.max(1, cardCount));
+        if (cardCount <= 0) {
+            return;
+        }
+        poseStack.pushPose();
+        poseStack.translate(0.38F, 0.0F, -0.05F);
+        for (int i = 0; i < layers; i++) {
+            float jitterRot = -10.0F + ((i % 3) - 1) * 3.5F;
+            float jx = ((i % 2 == 0) ? -0.004F : 0.004F);
+            float jz = ((i % 3 == 0) ? 0.003F : -0.003F);
+            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.CARD_BACK,
+                    jx, i * 0.0045F, jz, 0.16F, 0.23F, jitterRot, packedLight);
+        }
+        poseStack.popPose();
+    }
+
+    public static void renderTwoLineBillboardNametag(PoseStack poseStack,
+                                                     MultiBufferSource bufferSource,
+                                                     @Nullable String topLine,
+                                                     int topColorArgb,
+                                                     @Nullable String bottomLine,
+                                                     int bottomColorArgb,
+                                                     float localX,
+                                                     float localY,
+                                                     float localZ) {
+        if ((topLine == null || topLine.isEmpty()) && (bottomLine == null || bottomLine.isEmpty())) {
+            return;
+        }
+        String line1 = topLine != null ? topLine : "";
+        String line2 = bottomLine != null ? bottomLine : "";
+        Minecraft mc = Minecraft.getInstance();
+        Font font = mc.font;
+
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+
+        poseStack.pushPose();
+        poseStack.translate(localX, localY, localZ);
+        poseStack.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
+        poseStack.scale(0.020F, -0.020F, 0.020F);
+
+        int w1 = font.width(line1);
+        int w2 = font.width(line2);
+        float halfBoxW = (Math.max(w1, w2) + 8) * 0.5F;
+        float topY = -12.0F;
+        float bottomY = 10.0F;
+
+        Matrix4f bgMat = poseStack.last().pose();
+        VertexConsumer bgVc = bufferSource.getBuffer(RenderType.textBackground());
+        bgVc.addVertex(bgMat, -halfBoxW, bottomY, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+        bgVc.addVertex(bgMat, halfBoxW, bottomY, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+        bgVc.addVertex(bgMat, halfBoxW, topY, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+        bgVc.addVertex(bgMat, -halfBoxW, topY, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+
+        if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
+            bs.endBatch(RenderType.textBackground());
+        }
+
+        Matrix4f textMat = poseStack.last().pose();
+        int opaqueTop = 0xFF000000 | (topColorArgb & 0x00FFFFFF);
+        int opaqueBottom = 0xFF000000 | (bottomColorArgb & 0x00FFFFFF);
+        if (!line1.isEmpty()) {
+            font.drawInBatch(line1, -w1 * 0.5F, -9.0F, opaqueTop, true,
+                    textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        }
+        if (!line2.isEmpty()) {
+            font.drawInBatch(line2, -w2 * 0.5F, 1.0F, opaqueBottom, true,
+                    textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        }
+        poseStack.popPose();
+    }
+}

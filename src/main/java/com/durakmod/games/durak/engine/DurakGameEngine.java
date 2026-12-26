@@ -318,11 +318,31 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean continueSession(UUID actorUuid) { return startGameWithDeck(actorUuid, null); }
     public boolean continueSessionWithDeck(UUID actorUuid, List<Card> customDeck) { return startGameWithDeck(actorUuid, customDeck); }
 
+    public boolean isSoloVsBots() {
+        int humans = 0;
+        int bots = 0;
+        for (DurakPlayerSeatState ps : matchPlayers) {
+            if (isBotUuid(ps.getUuid())) {
+                bots++;
+            } else {
+                humans++;
+            }
+        }
+        return humans == 1 && bots > 0;
+    }
+
     public boolean startNewSessionWithDeck(UUID actorUuid, List<Card> customDeck) {
-        if ((phase != DurakGamePhase.LOBBY && phase != DurakGamePhase.FINISHED) || !seating.canControlTable(actorUuid, matchPlayers)) {
+        boolean soloRestart = isSoloVsBots() && phase.isInMatch();
+        if (!soloRestart && (phase != DurakGamePhase.LOBBY && phase != DurakGamePhase.FINISHED)) {
+            return false;
+        }
+        if (!seating.canControlTable(actorUuid, matchPlayers)) {
             return false;
         }
         session.clear();
+        if (soloRestart) {
+            phase = DurakGamePhase.LOBBY;
+        }
         return startGameWithDeck(actorUuid, customDeck);
     }
 
@@ -380,7 +400,8 @@ public final class DurakGameEngine implements TableGameEngine {
     }
 
     public boolean returnToLobby(UUID actorUuid) {
-        if (phase != DurakGamePhase.FINISHED) return false;
+        boolean soloReturn = isSoloVsBots() && phase.isInMatch();
+        if (phase != DurakGamePhase.FINISHED && !soloReturn) return false;
         if (!seating.canControlTable(actorUuid, matchPlayers)) return false;
 
         phase = DurakGamePhase.LOBBY;

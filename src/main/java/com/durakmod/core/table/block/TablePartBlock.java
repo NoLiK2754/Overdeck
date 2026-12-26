@@ -33,24 +33,28 @@ public class TablePartBlock extends Block {
 
     private static final VoxelShape EDGE_SLAB = Block.box(0, 12, 0, 16, 16, 16);
     private static final VoxelShape CORNER_NW = Shapes.or(
-            Block.box(6, 12, 6, 16, 16, 16),
-            Block.box(2, 12, 11, 16, 16, 16),
-            Block.box(11, 12, 2, 16, 16, 16)
+            Block.box(6, 12, 0, 16, 16, 16),
+            Block.box(3, 12, 2, 16, 16, 16),
+            Block.box(1, 12, 4, 16, 16, 16),
+            Block.box(0, 12, 6, 16, 16, 16)
     );
     private static final VoxelShape CORNER_NE = Shapes.or(
-            Block.box(0, 12, 6, 10, 16, 16),
-            Block.box(0, 12, 11, 14, 16, 16),
-            Block.box(0, 12, 2, 5, 16, 16)
+            Block.box(0, 12, 0, 10, 16, 16),
+            Block.box(0, 12, 2, 13, 16, 16),
+            Block.box(0, 12, 4, 15, 16, 16),
+            Block.box(0, 12, 6, 16, 16, 16)
     );
     private static final VoxelShape CORNER_SW = Shapes.or(
-            Block.box(6, 12, 0, 16, 16, 10),
-            Block.box(2, 12, 0, 16, 16, 5),
-            Block.box(11, 12, 0, 16, 16, 14)
+            Block.box(6, 12, 0, 16, 16, 16),
+            Block.box(3, 12, 0, 16, 16, 14),
+            Block.box(1, 12, 0, 16, 16, 12),
+            Block.box(0, 12, 0, 16, 16, 10)
     );
     private static final VoxelShape CORNER_SE = Shapes.or(
-            Block.box(0, 12, 0, 10, 16, 10),
-            Block.box(0, 12, 0, 14, 16, 5),
-            Block.box(0, 12, 0, 5, 16, 14)
+            Block.box(0, 12, 0, 10, 16, 16),
+            Block.box(0, 12, 0, 13, 16, 14),
+            Block.box(0, 12, 0, 15, 16, 12),
+            Block.box(0, 12, 0, 16, 16, 10)
     );
 
     public TablePartBlock(Properties properties) {

@@ -1,13 +1,16 @@
 package com.durakmod.core.client;
 
 import com.durakmod.core.client.audio.TableMusicManager;
+import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.network.ClientPacketRouter;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
+import com.durakmod.core.registry.ModSounds;
 import com.durakmod.core.table.menu.TableMenu;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 
 /**
  * Core client-side implementation of {@link ClientPacketRouter.Handler}.
@@ -38,7 +41,9 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
 
     @Override
     public void onEmote(TableEmotePayload payload) {
+        TableParticipantRenderer.onEmoteReceived(payload.tablePos(), payload.senderUuid(), payload.emoteId());
         Minecraft mc = Minecraft.getInstance();
+        mc.getSoundManager().play(SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.25F, 0.50F));
         if (mc.screen instanceof TableScreen screen
                 && screen.getMenu().getTablePos().equals(payload.tablePos())) {
             screen.onEmoteReceived(payload.senderUuid(), payload.emoteId());

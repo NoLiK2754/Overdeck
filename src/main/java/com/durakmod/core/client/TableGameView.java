@@ -8,6 +8,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -22,6 +23,8 @@ import java.util.function.Consumer;
 public interface TableGameView<S extends TableGameSnapshot> {
 
     interface Context {
+        BlockPos tablePos();
+
         void sendAction(TableGameAction action);
 
         TableGeometry geometry();
@@ -32,6 +35,9 @@ public interface TableGameView<S extends TableGameSnapshot> {
     }
 
     void init(Context context, Font font);
+
+    default void onClosed() {
+    }
 
     void onSnapshotUpdated(@Nullable S snapshot);
 

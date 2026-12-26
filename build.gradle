@@ -9,7 +9,24 @@ tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
-version = mod_version
+def bumpTasks = ['build', 'jar', 'assemble'] as Set
+def shouldBumpVersion = !project.hasProperty('skipVersionBump') && gradle.startParameter.taskNames.any { name ->
+    def shortName = name.contains(':') ? name.substring(name.lastIndexOf(':') + 1) : name
+    bumpTasks.contains(shortName)
+}
+
+def currentModVersion = project.property('mod_version').toString().trim()
+def resolvedModVersion = currentModVersion
+if (shouldBumpVersion) {
+    def matcher = (currentModVersion =~ /^(\d+)\.(\d+)\.(\d+)(.*)$/)
+    if (!matcher.matches()) {
+        throw new GradleException("Cannot auto-increment mod_version '${currentModVersion}': expected MAJOR.MINOR.PATCH")
+    }
+    def nextPatch = matcher.group(3).toInteger() + 1
+    resolvedModVersion = "${matcher.group(1)}.${matcher.group(2)}.${nextPatch}${matcher.group(4)}"
+}
+
+version = resolvedModVersion
 group = mod_group_id
 
 repositories {
@@ -81,6 +98,21 @@ tasks.named('test', Test).configure {
     useJUnitPlatform()
 }
 
+if (shouldBumpVersion) {
+    tasks.named('jar').configure {
+        doLast {
+            def propsFile = file('gradle.properties')
+            def content = propsFile.getText('UTF-8')
+            def updated = content.replaceFirst(/(?m)^mod_version=[^\r\n]*$/, "mod_version=${resolvedModVersion}")
+            if (updated == content) {
+                throw new GradleException("Failed to update mod_version in gradle.properties")
+            }
+            propsFile.setText(updated, 'UTF-8')
+            logger.lifecycle("Auto-bumped mod_version: {} -> {}", currentModVersion, resolvedModVersion)
+        }
+    }
+}
+
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [
             minecraft_version      : minecraft_version,
@@ -91,7 +123,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,
-            mod_version            : mod_version,
+            mod_version            : resolvedModVersion,
             mod_authors            : mod_authors,
             mod_description        : mod_description
     ]

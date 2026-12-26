@@ -16,7 +16,7 @@ com.durakmod
 │   ├── media/                           # Чистая Java: YoutubeUrlValidator
 │   ├── util/                            # Чистая Java: FestiveSeason
 │   ├── table/                           # Common MC: TableGameDefinition, TableGameRegistry, TableMusicState
-│   │   ├── block/                       # TableBlock, TablePartBlock, ChairBlock
+│   │   ├── block/                       # TableBlock, TablePartBlock, ChairBlock, ChairBlockItem, TableChairSlots
 │   │   ├── blockentity/                 # TableBlockEntity (хостит любой TableGameEngine + музыку + эмоции)
 │   │   ├── entity/                      # SeatEntity (сиденье стула)
 │   │   └── menu/                        # TableMenu (tablePos + gameId + TableGameSnapshot)
@@ -25,16 +25,17 @@ com.durakmod
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModSounds и др.)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │       │                                #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer
+│       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, TableParticipantRenderer, SnowGlobeRenderer
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay
 │       └── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
 ├── games/                               # Изолированные модули конкретных игр (знают только core.*)
 │   └── durak/
 │       ├── DurakGameModule.java         # Common-регистрация игры (durakmod:durak) в TableGameRegistry
-│       ├── engine/                      # Чистая Java: DurakGameEngine и 10+ подсистем правил/ИИ
+│       ├── engine/                      # Чистая Java: DurakGameEngine, DurakSeatAngleLayout и 10+ подсистем правил/ИИ
 │       ├── common/                      # Common MC: DurakGameDefinition, DurakCodecs (NBT, WorldTag, StreamCodec)
 │       └── client/                      # Dist.CLIENT: DurakClientModule, DurakTableView, DurakWorldRenderer,
-│                                        #   DurakTableLayout, DurakHudRenderer, DurakCardsRenderer,
+│                                        #   DurakTable3DInteraction, DurakTableLayout, DurakHudRenderer,
 │                                        #   DurakAnimationController, DurakIcons
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)

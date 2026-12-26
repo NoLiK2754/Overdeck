@@ -12,8 +12,10 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -24,37 +26,40 @@ import java.util.List;
 
 public class ChairBlock extends HorizontalDirectionalBlock {
     public static final MapCodec<ChairBlock> CODEC = simpleCodec(ChairBlock::new);
+    public static final BooleanProperty GHOST_OCCUPIED = BooleanProperty.create("ghost_occupied");
 
-    private static final VoxelShape COLLISION_SHAPE = Block.box(1, 0, 1, 15, 14, 15);
+    private static final VoxelShape COLLISION_SHAPE = Block.box(1, 0, 1, 15, 16, 15);
 
     private static final VoxelShape BASE_SHAPE = Shapes.or(
-            Block.box(1, 6, 1, 15, 10.5, 15),
-            Block.box(1, 0, 1, 4, 6, 4),
-            Block.box(12, 0, 1, 15, 6, 4),
-            Block.box(1, 0, 12, 4, 6, 15),
-            Block.box(12, 0, 12, 15, 6, 15)
+            Block.box(1, 12, 1, 15, 16.5, 15),
+            Block.box(1, 0, 1, 4, 12, 4),
+            Block.box(12, 0, 1, 15, 12, 4),
+            Block.box(1, 0, 12, 4, 12, 15),
+            Block.box(12, 0, 12, 15, 12, 15)
     );
 
     private static final VoxelShape SHAPE_NORTH = Shapes.or(BASE_SHAPE,
-            Block.box(1, 9, 12.5, 15, 21, 15.5),
-            Block.box(0.5, 10.5, 1, 3.2, 14, 13.5),
-            Block.box(12.8, 10.5, 1, 15.5, 14, 13.5));
+            Block.box(1, 15, 12.5, 15, 27, 15.5),
+            Block.box(0.5, 16.5, 1, 3.2, 20, 13.5),
+            Block.box(12.8, 16.5, 1, 15.5, 20, 13.5));
     private static final VoxelShape SHAPE_SOUTH = Shapes.or(BASE_SHAPE,
-            Block.box(1, 9, 0.5, 15, 21, 3.5),
-            Block.box(0.5, 10.5, 2.5, 3.2, 14, 15),
-            Block.box(12.8, 10.5, 2.5, 15.5, 14, 15));
+            Block.box(1, 15, 0.5, 15, 27, 3.5),
+            Block.box(0.5, 16.5, 2.5, 3.2, 20, 15),
+            Block.box(12.8, 16.5, 2.5, 15.5, 20, 15));
     private static final VoxelShape SHAPE_EAST = Shapes.or(BASE_SHAPE,
-            Block.box(0.5, 9, 1, 3.5, 21, 15),
-            Block.box(2.5, 10.5, 0.5, 15, 14, 3.2),
-            Block.box(2.5, 10.5, 12.8, 15, 14, 15.5));
+            Block.box(0.5, 15, 1, 3.5, 27, 15),
+            Block.box(2.5, 16.5, 0.5, 15, 20, 3.2),
+            Block.box(2.5, 16.5, 12.8, 15, 20, 15.5));
     private static final VoxelShape SHAPE_WEST = Shapes.or(BASE_SHAPE,
-            Block.box(12.5, 9, 1, 15.5, 21, 15),
-            Block.box(1, 10.5, 0.5, 13.5, 14, 3.2),
-            Block.box(1, 10.5, 12.8, 13.5, 14, 15.5));
+            Block.box(12.5, 15, 1, 15.5, 27, 15),
+            Block.box(1, 16.5, 0.5, 13.5, 20, 3.2),
+            Block.box(1, 16.5, 12.8, 13.5, 20, 15.5));
 
     public ChairBlock(Properties properties) {
         super(properties);
-        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+        this.registerDefaultState(this.stateDefinition.any()
+                .setValue(FACING, Direction.NORTH)
+                .setValue(GHOST_OCCUPIED, false));
     }
 
     @Override
@@ -64,12 +69,19 @@ public class ChairBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, GHOST_OCCUPIED);
+    }
+
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return state.getValue(GHOST_OCCUPIED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        TableChairSlots.Slot slot = TableChairSlots.findSlotAt(context.getLevel(), context.getClickedPos());
+        Direction facing = slot != null ? slot.facing() : context.getHorizontalDirection().getOpposite();
+        return this.defaultBlockState().setValue(FACING, facing).setValue(GHOST_OCCUPIED, false);
     }
 
     @Override

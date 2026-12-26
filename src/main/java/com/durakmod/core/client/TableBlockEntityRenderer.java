@@ -1,6 +1,9 @@
 package com.durakmod.core.client;
 
+import com.durakmod.DurakMod;
 import com.durakmod.core.client.render.CardRenderer;
+import com.durakmod.core.client.render.SnowGlobeRenderer;
+import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.game.TableWorldState;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
 import com.durakmod.core.util.FestiveSeason;
@@ -35,13 +38,19 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         poseStack.pushPose();
         poseStack.translate(0.5D, TABLE_TOP_Y, 0.5D);
 
+        if (be.getLevel() != null) {
+            TableParticipantRenderer.renderGhostChairHints(
+                    be.getLevel(), be.getBlockPos(), poseStack, bufferSource, packedLight, packedOverlay);
+        }
+
         if (FestiveSeason.isNewYearSeason()) {
             renderFestiveGarland(poseStack, bufferSource);
+            SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);
         }
 
         TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
         if (renderer != null) {
-            renderer.render(be.getClientRenderState(), partialTick, poseStack, bufferSource, packedLight, packedOverlay);
+            renderer.render(be.getBlockPos(), be.getClientRenderState(), partialTick, poseStack, bufferSource, packedLight, packedOverlay);
         }
 
         poseStack.popPose();
@@ -83,6 +92,45 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         poseStack.popPose();
     }
 
+    public static void renderQuad3D(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,
+                                    float w, float h, int packedLight, int r, int g, int b, int a) {
+        Matrix4f mat = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(texture));
+        float hw = w * 0.5F;
+        float hh = h * 0.5F;
+
+        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, a).setUv(0.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, a).setUv(0.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, a).setUv(1.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, a).setUv(1.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+    }
+
+    private static final ResourceLocation WHITE_TEX =
+            ResourceLocation.fromNamespaceAndPath("minecraft", "textures/block/white_concrete.png");
+    private static final ResourceLocation GARLAND_GLOW_TEX =
+            ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "textures/block/garland_glow.png");
+
+    public static void renderColoredQuad3D(PoseStack poseStack, MultiBufferSource bufferSource,
+                                           float w, float h, int packedLight, int r, int g, int b, int a) {
+        Matrix4f mat = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+        float hw = w * 0.5F;
+        float hh = h * 0.5F;
+
+        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, a).setUv(0.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, a).setUv(0.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, a).setUv(1.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, a).setUv(1.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+    }
+
     private void renderFestiveGarland(PoseStack poseStack, MultiBufferSource bufferSource) {
         int[][] colors = {
                 {255, 76, 76},
@@ -91,17 +139,61 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                 {102, 217, 255}
         };
         double timeSec = System.currentTimeMillis() / 1000.0;
-        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(
-                ResourceLocation.fromNamespaceAndPath("minecraft", "textures/block/white_concrete.png")));
-        float rimRadius = 1.38F;
-        float y = 0.008F;
-        float hs = 0.036F;
+        float rimHalf = 1.42F;
+        float chamferLimit = 2.46F;
+        float y = 0.009F;
+        float hs = 0.032F;
+        float hsGlow = 0.115F;
         int bulbs = 16;
 
+        // Pass 1: glow halos (never hold two VertexConsumers from MultiBufferSource at once)
+        VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityTranslucent(GARLAND_GLOW_TEX));
         for (int i = 0; i < bulbs; i++) {
             double ang = (2.0 * Math.PI * i) / bulbs;
-            float x = (float) Math.cos(ang) * rimRadius;
-            float z = (float) Math.sin(ang) * rimRadius;
+            float cx = (float) Math.cos(ang);
+            float sz = (float) Math.sin(ang);
+            float scale = rimHalf / Math.max(Math.abs(cx), Math.abs(sz));
+            float x = cx * scale;
+            float z = sz * scale;
+            float sum = Math.abs(x) + Math.abs(z);
+            if (sum > chamferLimit) {
+                float factor = chamferLimit / sum;
+                x *= factor;
+                z *= factor;
+            }
+            double twinkle = 0.55 + 0.45 * Math.sin(timeSec * 3.8 + i * 1.15);
+            int[] base = colors[i % colors.length];
+            int glowA = (int) Math.min(255, 118 * twinkle);
+
+            poseStack.pushPose();
+            poseStack.translate(x, y - 0.003F, z);
+            Matrix4f glowMat = poseStack.last().pose();
+            glowVc.addVertex(glowMat, -hsGlow, 0.0F, -hsGlow).setColor(base[0], base[1], base[2], glowA).setUv(0.0F, 0.0F)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
+            glowVc.addVertex(glowMat, -hsGlow, 0.0F, hsGlow).setColor(base[0], base[1], base[2], glowA).setUv(0.0F, 1.0F)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
+            glowVc.addVertex(glowMat, hsGlow, 0.0F, hsGlow).setColor(base[0], base[1], base[2], glowA).setUv(1.0F, 1.0F)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
+            glowVc.addVertex(glowMat, hsGlow, 0.0F, -hsGlow).setColor(base[0], base[1], base[2], glowA).setUv(1.0F, 0.0F)
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
+            poseStack.popPose();
+        }
+
+        // Pass 2: solid bulbs
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        for (int i = 0; i < bulbs; i++) {
+            double ang = (2.0 * Math.PI * i) / bulbs;
+            float cx = (float) Math.cos(ang);
+            float sz = (float) Math.sin(ang);
+            float scale = rimHalf / Math.max(Math.abs(cx), Math.abs(sz));
+            float x = cx * scale;
+            float z = sz * scale;
+            float sum = Math.abs(x) + Math.abs(z);
+            if (sum > chamferLimit) {
+                float factor = chamferLimit / sum;
+                x *= factor;
+                z *= factor;
+            }
             double twinkle = 0.55 + 0.45 * Math.sin(timeSec * 3.8 + i * 1.15);
             int[] base = colors[i % colors.length];
             int r = (int) Math.min(255, base[0] * twinkle);
@@ -131,6 +223,6 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
     @Override
     public AABB getRenderBoundingBox(TableBlockEntity blockEntity) {
-        return new AABB(blockEntity.getBlockPos()).inflate(2.0D, 1.0D, 2.0D);
+        return new AABB(blockEntity.getBlockPos()).inflate(3.5D, 2.5D, 3.5D);
     }
 }

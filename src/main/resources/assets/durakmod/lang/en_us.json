@@ -26,10 +26,13 @@
   "gui.durakmod.button.continue": "Continue",
   "gui.durakmod.button.new_game": "New Game",
   "gui.durakmod.button.to_lobby": "To Lobby",
+  "gui.durakmod.button.solo_menu": "Menu",
   "gui.durakmod.button.replace_with_bot": "Replace w/ Bot",
   "gui.durakmod.button.abort_match": "End Match",
   "gui.durakmod.button.emotes": "Emotes",
   "gui.durakmod.button.music": "♪ Music",
+  "gui.durakmod.button.camera_top": "View: Top [V]",
+  "gui.durakmod.button.camera_chair": "View: Seat [V]",
 
   "gui.durakmod.music.title": "Table Music",
   "gui.durakmod.music.placeholder": "YouTube link...",

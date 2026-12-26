@@ -48,3 +48,8 @@
   - Commit verified intermediate milestones locally on the active branch (`test` / `compileJava` must pass first).
   - **NEVER merge into `main` or push to `origin main` automatically** after refactors, migrations, or new game additions — wait for explicit user approval after in-game testing. Routine small bugfixes on `main` may be committed and pushed only if explicitly requested or already on `main` for a minor fix.
 - **Release & changelog policy:** Maintain `CHANGELOG.md` for every release version — when bumping `mod_version` in `gradle.properties`, prepend a new section in `CHANGELOG.md`, sync `README.md` version, keep previous `.jar` files in `build/libs/`, and use the `CHANGELOG.md` section as GitHub Release notes.
+
+## Subagent Workflow
+- **Code writing (`code-writer`):** Delegate code implementation and refactoring tasks to the `code-writer` subagent using `invoke_subagent` with `TypeName: "code-writer"` and `Model: "Gemini Neon (Medium)"`.
+- **Code review (`code-reviewer`):** Delegate code reviews to the `code-reviewer` subagent using `invoke_subagent` with `TypeName: "code-reviewer"` and `Model: "Gemini Helium (Medium)"`.
+- Subagent definitions live in `.agents/plugins/durakmod-subagents/agents/` (`code-writer.md`, `code-reviewer.md`). If they are not yet registered in the active session, define them from those files via `define_subagent` before invoking with the models above.

@@ -4,6 +4,7 @@ import com.durakmod.core.card.Card;
 import com.durakmod.core.card.Suit;
 import com.durakmod.core.game.TableWorldState;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Public-only (anti-cheat safe) visual snapshot of the Durak table for 3D in-world rendering.
@@ -23,10 +24,16 @@ public record DurakWorldRenderState(
     );
 
     public record SeatVisual(
+            UUID playerUuid,
+            String playerName,
             float angleRad,
             int cardCount,
             boolean mainAttacker,
-            boolean defender
+            boolean defender,
+            boolean passed,
+            boolean finished,
+            boolean canThrowIn,
+            boolean leftTable
     ) {
     }
 }

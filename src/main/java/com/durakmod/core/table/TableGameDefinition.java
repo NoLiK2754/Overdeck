@@ -9,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -38,6 +39,10 @@ public interface TableGameDefinition<
     CompoundTag writeWorldState(E engine, Map<UUID, Float> humanSeatAngles);
 
     W readWorldState(CompoundTag tag);
+
+    default List<Float> getActiveBotSeatAngles(E engine, Map<UUID, Float> humanSeatAngles) {
+        return List.of();
+    }
 
     void encodeAction(RegistryFriendlyByteBuf buf, A action);
 

@@ -1,6 +1,7 @@
 package com.durakmod.core.client;
 
 import com.durakmod.core.client.audio.TableMusicManager;
+import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.render.TableBackdropRenderer;
 import com.durakmod.core.client.render.TableGeometry;
 import com.durakmod.core.client.ui.TableButton;
@@ -17,6 +18,7 @@ import com.durakmod.core.network.payload.TableSendEmotePayload;
 import com.durakmod.core.network.payload.TableSetMusicPayload;
 import com.durakmod.core.table.menu.TableMenu;
 import com.durakmod.core.util.FestiveSeason;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -25,6 +27,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.UUID;
 
@@ -40,6 +43,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @Nullable
     private final TableGameView gameView;
 
+    private TableButton cameraButton;
     private TableVolumeSlider volumeSlider;
     private TableButton emoteButton;
 
@@ -64,6 +68,13 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         geometry.recompute(this.width, this.height);
 
+        this.cameraButton = new TableButton(
+                geometry.cameraBtnX, geometry.cameraBtnY, geometry.cameraBtnW, geometry.cameraBtnH,
+                getCameraButtonLabel(),
+                b -> toggleCameraView(),
+                TableButton.Style.WOOD_GOLD);
+        this.addRenderableWidget(this.cameraButton);
+
         this.volumeSlider = new TableVolumeSlider(geometry.sliderX, geometry.sliderY, geometry.sliderW, geometry.sliderH);
         this.addRenderableWidget(this.volumeSlider);
 
@@ -81,6 +92,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         if (this.gameView != null) {
             TableGameView.Context ctx = new TableGameView.Context() {
+                @Override
+                public net.minecraft.core.BlockPos tablePos() {
+                    return menu.getTablePos();
+                }
+
                 @Override
                 public void sendAction(TableGameAction action) {
                     PacketDistributor.sendToServer(new TableActionPayload(
@@ -105,14 +121,52 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             this.gameView.init(ctx, this.font);
         }
 
+        TableCameraManager.onTableScreenOpened(menu.getTablePos());
         updateChromeAndViewStates(menu.getLatestSnapshot());
         PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
         TableMusicManager.ensurePlaying();
     }
 
+    private void toggleCameraView() {
+        TableCameraManager.toggleCamera(menu.getTablePos());
+        updateCameraButtonState();
+    }
+
+    private Component getCameraButtonLabel() {
+        return Component.translatable(TableCameraManager.isTopDownActive()
+                ? "gui.durakmod.button.camera_chair"
+                : "gui.durakmod.button.camera_top");
+    }
+
+    private void updateCameraButtonState() {
+        if (cameraButton == null) {
+            return;
+        }
+        boolean show = TableCameraManager.canUseTopDown(Minecraft.getInstance().player)
+                && !musicOverlay.isModalOpen();
+        cameraButton.visible = show;
+        cameraButton.active = show;
+        if (show) {
+            cameraButton.setMessage(getCameraButtonLabel());
+        }
+    }
+
+    @Override
+    public void onClose() {
+        TableCameraManager.cancelFreeLook();
+        TableCameraManager.resetCamera();
+        super.onClose();
+    }
+
     @Override
     public void removed() {
-        TableMusicManager.onScreenClosed();
+        if (!TableCameraManager.isFreeLookActive()) {
+            if (this.gameView != null) {
+                this.gameView.onClosed();
+            }
+            TableMusicManager.onScreenClosed();
+        }
+        TableCameraManager.resetCamera();
         super.removed();
     }
 
@@ -140,6 +194,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         boolean allowMusic = snap != null && snap.allowMusicControls();
         boolean allowEmotes = snap != null && snap.allowEmotes() && !modalOpen;
 
+        updateCameraButtonState();
         musicOverlay.updateState(allowMusic);
         if (emoteButton != null) {
             emoteButton.visible = allowEmotes;
@@ -154,6 +209,14 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     }
 
     @Override
+    protected void renderBlurredBackground(float partialTick) {
+    }
+
+    @Override
+    public void renderTransparentBackground(GuiGraphics graphics) {
+    }
+
+    @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
     }
 
@@ -164,10 +227,6 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         emoteController.pruneFinished(now);
 
         boolean festive = FestiveSeason.isNewYearSeason();
-        if (festive) {
-            TableBackdropRenderer.drawFestiveSnowflakes(graphics, geometry, now);
-        }
-        TableBackdropRenderer.drawRoundTableFrame(graphics, geometry, festive, now);
 
         TableGameSnapshot snap = menu.getLatestSnapshot();
         if (snap == null) {
@@ -180,8 +239,6 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         if (gameView != null) {
             gameView.render(graphics, this.font, snap, partialTick, mouseX, mouseY);
-            emoteController.renderActiveEmotes(graphics, snap.viewerUuid(), geometry,
-                    gameView.getSeatPositions(), gameView.getViewerEmoteAnchor(geometry), now);
             if (gameView.shouldShowBottomMusicBar(snap)) {
                 musicOverlay.renderBottomBar(graphics, this.font, geometry, snap.allowMusicControls(), mouseX, mouseY);
             }
@@ -262,6 +319,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (gameView != null && gameView.mouseClicked(snap, mouseX, mouseY, button)) {
             return true;
         }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT
+                && !musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && !TableCameraManager.isTopDownActive()) {
+            if (TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
+                TableCameraManager.enterFreeLook(menu.getTablePos());
+            }
+            Minecraft.getInstance().setScreen(null);
+            return true;
+        }
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
@@ -295,8 +362,27 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     }
 
     @Override
+    public boolean shouldCloseOnEsc() {
+        return false;
+    }
+
+    @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (musicOverlay.isModalOpen()) {
+                musicOverlay.closeModal();
+            } else if (emoteController.isPickerOpen()) {
+                emoteController.closePicker();
+            }
+            return true;
+        }
         if (musicOverlay.handleKeyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        if (!musicOverlay.isModalOpen()
+                && keyCode == GLFW.GLFW_KEY_V
+                && TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
+            toggleCameraView();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

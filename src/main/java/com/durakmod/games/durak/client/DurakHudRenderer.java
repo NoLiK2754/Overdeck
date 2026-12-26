@@ -50,16 +50,17 @@ final class DurakHudRenderer {
             Component specText = Component.translatable("gui.durakmod.spectator");
             int sw = font.width(specText) + 10;
             int sx = 8;
-            graphics.fill(sx, topY, sx + sw, topY + 14, 0xCC4A3518);
-            CardRenderer.drawBorder(graphics, sx, topY, sw, 14, 1, TableGeometry.GOLD_TRIM);
-            graphics.drawString(font, specText, sx + 5, topY + 3, 0xFFFFD875, false);
+            int sy = geo.cameraBtnY + geo.cameraBtnH + 4;
+            graphics.fill(sx, sy, sx + sw, sy + 14, 0xCC4A3518);
+            CardRenderer.drawBorder(graphics, sx, sy, sw, 14, 1, TableGeometry.GOLD_TRIM);
+            graphics.drawString(font, specText, sx + 5, sy + 3, 0xFFFFD875, false);
         }
 
         int barY;
         if (snap.phase() == DurakGamePhase.LOBBY) {
             barY = Math.max(22, Math.min(geo.centerY - geo.radiusY + 20, layout.panelTop - 16));
         } else {
-            barY = geo.centerY - Math.round(geo.radiusY * 0.54F);
+            barY = 21;
         }
 
         if (snap.phase() == DurakGamePhase.TAKING_THROW_IN) {
@@ -163,14 +164,14 @@ final class DurakHudRenderer {
         }
     }
 
-    static void drawCircularOpponents(GuiGraphics graphics,
-                                      Font font,
-                                      DurakTableLayout layout,
-                                      DurakClientSnapshot snap,
-                                      long nowNs,
-                                      Map<UUID, float[]> outSeatPos,
-                                      List<DurakTableLayout.PlayerTooltipZone> outTooltipZones) {
-        Map<UUID, float[]> coords = layout.computeAllSeatCoords(snap);
+    static void drawEdgeOpponents(GuiGraphics graphics,
+                                  Font font,
+                                  DurakTableLayout layout,
+                                  DurakClientSnapshot snap,
+                                  long nowNs,
+                                  Map<UUID, float[]> outSeatPos,
+                                  List<DurakTableLayout.PlayerTooltipZone> outTooltipZones) {
+        Map<UUID, float[]> coords = layout.computeEdgeOpponentCoords(snap);
         outSeatPos.clear();
         outSeatPos.putAll(coords);
 
@@ -199,8 +200,8 @@ final class DurakHudRenderer {
                                           int cy,
                                           float pulse,
                                           List<DurakTableLayout.PlayerTooltipZone> outTooltipZones) {
-        int boxW = p.epoletLevel() > 0 ? 104 : 92;
-        int boxH = 34;
+        int boxW = p.epoletLevel() > 0 ? 100 : 88;
+        int boxH = 30;
         int bx = cx - boxW / 2;
         int by = cy - boxH / 2;
 
@@ -254,45 +255,32 @@ final class DurakHudRenderer {
 
         int textOffsetX = 0;
         if (p.epoletLevel() > 0) {
-            DurakIcons.drawEpoletIcon(graphics, p.epoletLevel(), bx + 3, by + 10, 14);
+            DurakIcons.drawEpoletIcon(graphics, p.epoletLevel(), bx + 3, by + 8, 14);
             textOffsetX = 7;
         }
         int textCx = cx + textOffsetX;
         int availW = boxW - (p.epoletLevel() > 0 ? 22 : 8);
-
-        int visibleMini = Math.min(p.cardCount(), 7);
-        int miniW = 9;
-        int miniH = 13;
-        if (visibleMini > 0) {
-            int step = 6;
-            int totalW = miniW + (visibleMini - 1) * step;
-            int startX = cx - totalW / 2;
-            int miniY = by - 9;
-            for (int c = 0; c < visibleMini; c++) {
-                CardRenderer.drawCardBack(graphics, startX + c * step, miniY, miniW, miniH);
-            }
-        }
 
         String name = p.name();
         if (font.width(name) > availW) {
             name = font.plainSubstrByWidth(name, Math.max(20, availW - 6)) + "...";
         }
         int nameColor = p.leftTable() ? 0xFF999999 : (p.bot() ? 0xFFD4EEFF : 0xFFFFFFFF);
-        graphics.drawCenteredString(font, name, textCx, by + 5, nameColor);
+        graphics.drawCenteredString(font, name, textCx, by + 4, nameColor);
 
         if (!rolePill.isEmpty()) {
             String full = rolePill + " (" + p.cardCount() + ")";
             int shieldPad = showDefenderShield ? 9 : 0;
             int pw = Math.min(availW + 4, font.width(full) + 8 + shieldPad);
             int pillLeft = textCx - pw / 2;
-            graphics.fill(pillLeft, by + 17, pillLeft + pw, by + 29, rolePillBg);
+            graphics.fill(pillLeft, by + 15, pillLeft + pw, by + 26, rolePillBg);
             if (showDefenderShield) {
                 int contentW = shieldPad + font.width(full);
                 int startX = textCx - contentW / 2;
-                DurakIcons.drawShieldIcon(graphics, startX, by + 19);
-                graphics.drawString(font, full, startX + shieldPad, by + 19, rolePillFg, false);
+                DurakIcons.drawShieldIcon(graphics, startX, by + 17);
+                graphics.drawString(font, full, startX + shieldPad, by + 17, rolePillFg, false);
             } else {
-                graphics.drawCenteredString(font, full, textCx, by + 19, rolePillFg);
+                graphics.drawCenteredString(font, full, textCx, by + 17, rolePillFg);
             }
         } else {
             String roleText = getPassiveRoleLabel(p);
@@ -300,7 +288,7 @@ final class DurakHudRenderer {
                     ? Component.translatable("gui.durakmod.cards_count", p.cardCount()).getString()
                     : roleText + " (" + p.cardCount() + ")";
             int subColor = p.passed() ? 0xFFE6DE88 : 0xFFB8D6BF;
-            graphics.drawCenteredString(font, sub, textCx, by + 19, subColor);
+            graphics.drawCenteredString(font, sub, textCx, by + 17, subColor);
         }
 
         outTooltipZones.add(new DurakTableLayout.PlayerTooltipZone(bx, by, boxW, boxH, p));
@@ -394,8 +382,7 @@ final class DurakHudRenderer {
         }
 
         if (text != null) {
-            int cardH = geo.compactLayout ? 58 : 64;
-            int pillY = geo.centerY + geo.radiusY - cardH - 25;
+            int pillY = geo.screenH - 46;
             int shieldPad = showShield ? 10 : 0;
             int pw = font.width(text) + 16 + shieldPad;
             int px = geo.centerX - pw / 2;

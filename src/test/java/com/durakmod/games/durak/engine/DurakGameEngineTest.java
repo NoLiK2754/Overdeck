@@ -399,6 +399,23 @@ class DurakGameEngineTest {
     }
 
     @Test
+    void soloVsBots_humanLeaves_autoPausesAndResumes() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(7));
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Alice")));
+        assertTrue(engine.addBot(P1));
+        assertTrue(engine.startGame(P1));
+        DurakGamePhase beforePause = engine.getPhase();
+        assertTrue(engine.isSoloVsBots());
+
+        engine.notifyPlayerLeft(P1);
+        assertEquals(DurakGamePhase.PAUSED, engine.getPhase());
+        assertFalse(engine.tickBotStep());
+
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Alice")));
+        assertEquals(beforePause, engine.getPhase());
+    }
+
+    @Test
     void antiCheatSnapshot_hidesOpponentHandsAndDeck() {
         DurakGameEngine engine = new DurakGameEngine(new Random(5));
         engine.syncSeatedPlayers(List.of(
