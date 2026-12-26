@@ -136,7 +136,7 @@ final class DurakSnapshotBuilder {
             }
         }
 
-        boolean viewerCanBluff = bluffManager.canDefenderBluff(viewerUuid, sessionStats.get(viewerUuid));
+        boolean viewerCanBluff = bluffManager.canPlayerBluff(viewerUuid, sessionStats.get(viewerUuid));
 
         return new DurakClientSnapshot(
                 phase,

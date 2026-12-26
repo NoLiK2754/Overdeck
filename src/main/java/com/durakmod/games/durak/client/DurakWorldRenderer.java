@@ -37,8 +37,12 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     @Override
     public void render(BlockPos tablePos, DurakWorldRenderState state, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+        float surfaceYawRad = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
         if (state.phase() == DurakGamePhase.LOBBY) {
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotation(surfaceYawRad));
             TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, 8, 12.0F);
+            poseStack.popPose();
             return;
         }
 
@@ -57,23 +61,18 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         boolean hideOwnFan = isActiveOpenTable && snap != null && !snap.spectator()
                 && snap.phase().isInMatch() && snap.phase() != DurakGamePhase.FINISHED;
 
-        // 1. Ghost bots on chairs, in-hand card fans for bots/humans, and 3D billboard nametags
+        // 1. Ghost bots on chairs, in-hand card fans for bots/humans, and 3D billboard nametags (unrotated world space)
         if (state.phase().isInMatch()) {
             renderParticipants(tablePos, state, viewerUuid, hideOwnFan, partialTick,
                     poseStack, bufferSource, packedLight, packedOverlay);
         }
 
-        // 2. Fixed deck/trump/discard in table world coordinates (independent of viewer angle)
+        // 2. Personal-rotated tabletop surface: deck/trump/discard, playfield, and interactive 3D player hand
         long nowNs = System.nanoTime();
-        renderDeckAndDiscard(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
-
-        // 3. Viewer-aligned playfield & interactive 3D player hand
-        float viewerAngle = DurakTable3DInteraction.resolveViewerAngle(tablePos, state);
-        float tableYawRad = DurakTable3DInteraction.tableYawRad(viewerAngle);
-
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotation(tableYawRad));
+        poseStack.mulPose(Axis.YP.rotation(surfaceYawRad));
 
+        renderDeckAndDiscard(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         renderPlayfieldSlots(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         if (hideOwnFan && DurakTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);

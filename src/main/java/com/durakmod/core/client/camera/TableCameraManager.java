@@ -2,6 +2,8 @@ package com.durakmod.core.client.camera;
 
 import com.durakmod.core.client.TableScreen;
 import com.durakmod.core.registry.ModBlocks;
+import com.durakmod.core.table.block.TableChairSlots;
+import com.durakmod.core.table.blockentity.TableBlockEntity;
 import com.durakmod.core.table.entity.SeatEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -30,6 +32,9 @@ public final class TableCameraManager {
     private static TableCameraEntity cameraEntity;
     @Nullable
     private static BlockPos activeTablePos;
+    private static boolean wasSeatedOnValidChair = false;
+    @Nullable
+    private static BlockPos lastSeatedChairPos = null;
 
     private TableCameraManager() {
     }
@@ -54,26 +59,35 @@ public final class TableCameraManager {
         freeLookTablePos = tablePos.immutable();
     }
 
+    public static void aimPlayerAtTable(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
+            return;
+        }
+        Vec3 eye = mc.player.getEyePosition();
+        double dx = (tablePos.getX() + 0.5) - eye.x;
+        double dy = (tablePos.getY() + 1.0) - eye.y;
+        double dz = (tablePos.getZ() + 0.5) - eye.z;
+        double horiz = Math.hypot(dx, dz);
+        if (horiz > 1e-4) {
+            float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float pitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
+            mc.player.setYRot(yaw);
+            mc.player.setXRot(pitch);
+            mc.player.yRotO = yaw;
+            mc.player.xRotO = pitch;
+            mc.player.yHeadRot = yaw;
+            mc.player.yHeadRotO = yaw;
+        }
+    }
+
     @Nullable
     public static BlockPos exitFreeLookAndAimAtTable() {
         BlockPos pos = freeLookTablePos;
         freeLookActive = false;
         freeLookTablePos = null;
-        Minecraft mc = Minecraft.getInstance();
-        if (pos != null && mc.player != null) {
-            Vec3 eye = mc.player.getEyePosition();
-            double dx = (pos.getX() + 0.5) - eye.x;
-            double dy = (pos.getY() + 1.0) - eye.y;
-            double dz = (pos.getZ() + 0.5) - eye.z;
-            double horiz = Math.hypot(dx, dz);
-            if (horiz > 1e-4) {
-                float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
-                float pitch = (float) (-Math.toDegrees(Math.atan2(dy, horiz)));
-                mc.player.setYRot(yaw);
-                mc.player.setXRot(pitch);
-                mc.player.yRotO = yaw;
-                mc.player.xRotO = pitch;
-            }
+        if (pos != null) {
+            aimPlayerAtTable(pos);
         }
         return pos;
     }
@@ -97,10 +111,15 @@ public final class TableCameraManager {
     public static void onTableScreenOpened(BlockPos tablePos) {
         cancelFreeLook();
         activeTablePos = tablePos.immutable();
-        if (preferTopDown && canUseTopDown(Minecraft.getInstance().player)) {
+        Player player = Minecraft.getInstance().player;
+        if (preferTopDown && canUseTopDown(player)) {
             enableTopDown(tablePos);
         } else {
             resetCamera();
+            if (player != null && player.getVehicle() instanceof SeatEntity seat
+                    && TableChairSlots.isValidSlotForTable(tablePos, seat.getChairPos())) {
+                aimPlayerAtTable(tablePos);
+            }
         }
     }
 
@@ -182,6 +201,28 @@ public final class TableCameraManager {
                 cancelFreeLook();
             }
         }
+        if (mc.player != null && mc.level != null && mc.player.getVehicle() instanceof SeatEntity seat) {
+            BlockPos chairPos = seat.getChairPos();
+            BlockPos tablePos = TableChairSlots.findTablePosForChair(mc.level, chairPos);
+            if (tablePos != null) {
+                if (!wasSeatedOnValidChair || !chairPos.equals(lastSeatedChairPos)) {
+                    if (mc.level.getBlockEntity(tablePos) instanceof TableBlockEntity tbe
+                            && tbe.getClientRenderState() != null
+                            && tbe.getClientRenderState().isMatchActive()
+                            && !isTopDownActive()) {
+                        aimPlayerAtTable(tablePos);
+                    }
+                }
+                wasSeatedOnValidChair = true;
+                lastSeatedChairPos = chairPos.immutable();
+            } else {
+                wasSeatedOnValidChair = false;
+                lastSeatedChairPos = null;
+            }
+        } else {
+            wasSeatedOnValidChair = false;
+            lastSeatedChairPos = null;
+        }
         if (!topDownActive && cameraEntity == null) {
             return;
         }
@@ -217,6 +258,8 @@ public final class TableCameraManager {
     }
 
     public static void onLoggingOut() {
+        wasSeatedOnValidChair = false;
+        lastSeatedChairPos = null;
         cancelFreeLook();
         resetCamera();
     }

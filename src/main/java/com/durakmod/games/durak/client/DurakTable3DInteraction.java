@@ -4,21 +4,17 @@ import com.durakmod.core.card.Card;
 import com.durakmod.core.client.TableBlockEntityRenderer;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
-import com.durakmod.core.table.entity.SeatEntity;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakGamePhase;
 import com.durakmod.games.durak.engine.DurakWorldRenderState;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Shared client-side bridge between {@link DurakTableView} and {@link DurakWorldRenderer}.
@@ -179,34 +175,6 @@ final class DurakTable3DInteraction {
         return currentHandHideOffsetY;
     }
 
-    static float resolveViewerAngle(BlockPos tablePos, @Nullable DurakWorldRenderState worldState) {
-        Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
-        double tableX = tablePos.getX() + 0.5;
-        double tableZ = tablePos.getZ() + 0.5;
-
-        if (player != null && worldState != null) {
-            UUID myId = player.getUUID();
-            for (DurakWorldRenderState.SeatVisual seat : worldState.seats()) {
-                if (myId.equals(seat.playerUuid())) {
-                    return seat.angleRad();
-                }
-            }
-        }
-        if (player != null && player.getVehicle() instanceof SeatEntity seat) {
-            BlockPos chairPos = seat.getChairPos();
-            return (float) Math.atan2((chairPos.getZ() + 0.5) - tableZ, (chairPos.getX() + 0.5) - tableX);
-        }
-        if (player != null) {
-            return (float) Math.atan2(player.getZ() - tableZ, player.getX() - tableX);
-        }
-        return (float) (Math.PI * 0.5);
-    }
-
-    static float tableYawRad(float viewerAngle) {
-        return (float) (Math.PI * 0.5) - viewerAngle;
-    }
-
     static SlotPose computeSlotPose(int index, int count) {
         int cols = count <= 3 ? count : (count == 4 ? 2 : 3);
         int rows = (count + cols - 1) / cols;
@@ -284,15 +252,13 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        float viewerAngle = resolveViewerAngle(tablePos, lastWorldState);
-        float yawRad = tableYawRad(viewerAngle);
+        float yawRad = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
         double tableOriginX = tablePos.getX() + 0.5;
         double tableOriginY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
         double tableOriginZ = tablePos.getZ() + 0.5;
 
-        Matrix4f fixedTableMat = new Matrix4f()
-                .translate((float) tableOriginX, (float) tableOriginY, (float) tableOriginZ);
-        Matrix4f baseMat = new Matrix4f(fixedTableMat)
+        Matrix4f baseMat = new Matrix4f()
+                .translate((float) tableOriginX, (float) tableOriginY, (float) tableOriginZ)
                 .rotateY(yawRad);
 
         // 1. Test 3D hand cards (foreground priority; closest hit wins)
@@ -319,9 +285,9 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        // 2. Test 3D deck when drawing (fixed world table coordinates)
+        // 2. Test 3D deck when drawing (personal surface coordinates)
         if (snap.canDrawFromDeck()) {
-            Matrix4f deckMat = new Matrix4f(fixedTableMat)
+            Matrix4f deckMat = new Matrix4f(baseMat)
                     .translate(DECK_X + 0.05F, 0.018F, DECK_Z);
             double deckT = hitTestQuad(ray, deckMat, PLAY_CARD_W * 0.85, PLAY_CARD_H * 0.65);
             if (deckT > 0.0) {

@@ -9,7 +9,7 @@
   "gui.durakmod.round_num": "Раунд #%s",
   "gui.durakmod.score_short": "В:%s П:%s",
   "gui.durakmod.bluff_ready": "Блеф: готов",
-  "gui.durakmod.bluff_used": "Блеф: пойман",
+  "gui.durakmod.bluff_used": "Блеф: использован",
   "gui.durakmod.spectator": "Наблюдатель",
   "gui.durakmod.music_volume": "♪ %s%%",
   "gui.durakmod.music_off": "♪ Выкл",

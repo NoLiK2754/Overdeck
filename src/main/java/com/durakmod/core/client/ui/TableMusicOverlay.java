@@ -94,6 +94,7 @@ public final class TableMusicOverlay {
         this.musicUrlBox.setMaxLength(256);
         this.musicUrlBox.setHint(Component.translatable("gui.durakmod.music.placeholder"));
         this.musicUrlBox.setVisible(false);
+        this.musicUrlBox.setResponder(v -> updateApplyButtonState());
         overlayWidgetAdder.accept(this.musicUrlBox);
 
         this.musicApplyButton = new TableButton(
@@ -143,7 +144,7 @@ public final class TableMusicOverlay {
         musicUrlBox.setVisible(modalOpen);
         musicUrlBox.active = modalOpen && ytAvailable;
         musicApplyButton.visible = modalOpen;
-        musicApplyButton.active = modalOpen && ytAvailable;
+        updateApplyButtonState();
         musicResetButton.visible = modalOpen;
         musicResetButton.active = modalOpen;
         musicCloseButton.visible = modalOpen;
@@ -159,6 +160,13 @@ public final class TableMusicOverlay {
         musicForwardButton.active = modalOpen && canSeek;
     }
 
+    private void updateApplyButtonState() {
+        if (musicApplyButton != null) {
+            boolean hasUrl = musicUrlBox != null && !musicUrlBox.getValue().trim().isEmpty();
+            musicApplyButton.active = modalOpen && YoutubeMusicPlayer.isBackendAvailable() && hasUrl;
+        }
+    }
+
     public void openModal() {
         if (modalOpen) {
             return;
@@ -170,6 +178,7 @@ public final class TableMusicOverlay {
             musicUrlBox.setValue(TableMusicManager.getSyncedUrl());
             musicUrlBox.setFocused(true);
         }
+        updateApplyButtonState();
     }
 
     private void toggleModal() {
@@ -208,7 +217,9 @@ public final class TableMusicOverlay {
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            submitUrl();
+            if (musicUrlBox != null && !musicUrlBox.getValue().trim().isEmpty()) {
+                submitUrl();
+            }
             return true;
         }
         invalidWarning = false;

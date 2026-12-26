@@ -136,12 +136,30 @@ final class DurakMoveValidator {
         return false;
     }
 
+    static boolean hasDefenseBluffedSlot(List<DurakTableSlot> tableSlots) {
+        for (DurakTableSlot slot : tableSlots) {
+            if (slot.isDefenseBluffed()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean hasAttackBluffedSlot(List<DurakTableSlot> tableSlots) {
+        for (DurakTableSlot slot : tableSlots) {
+            if (slot.isAttackBluffed()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean allActiveNonDefendersDone(List<DurakPlayerSeatState> players,
                                              int defenderIndex,
                                              int mainAttackerIndex,
                                              List<DurakTableSlot> tableSlots,
                                              Set<UUID> passedPlayers) {
-        boolean bluffedOnTable = hasBluffedSlot(tableSlots);
+        boolean defenseBluffedOnTable = hasDefenseBluffedSlot(tableSlots);
         for (int i = 0; i < players.size(); i++) {
             if (i == defenderIndex) {
                 continue;
@@ -150,7 +168,7 @@ final class DurakMoveValidator {
             if (!ps.isActive() || passedPlayers.contains(ps.getUuid())) {
                 continue;
             }
-            if (!ps.getHand().isEmpty() || (bluffedOnTable && i == mainAttackerIndex)) {
+            if (!ps.getHand().isEmpty() || (defenseBluffedOnTable && i == mainAttackerIndex)) {
                 return false;
             }
         }

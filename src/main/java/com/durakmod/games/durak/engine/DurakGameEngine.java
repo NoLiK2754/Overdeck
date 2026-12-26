@@ -426,6 +426,7 @@ public final class DurakGameEngine implements TableGameEngine {
         pauseController.resetMatchPauseState();
         bluffManager.clear();
         session.resetMatchEpolets();
+        session.resetRoundBluffFlags();
         discardCount = 0;
         firstBitoHappened = false;
         loserUuid = null;
@@ -437,12 +438,27 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean playAttackCard(UUID playerUuid, Card card) {
         if (!phase.isInMatch() || phase == DurakGamePhase.DRAWING || phase == DurakGamePhase.PAUSED || card == null) return false;
         int playerIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, playerUuid);
-        if (playerIdx == -1) return false;
+        if (playerIdx == -1 || playerIdx == defenderIndex) return false;
         DurakPlayerSeatState player = matchPlayers.get(playerIdx);
-        if (!player.isActive() || !player.getHand().contains(card) || !canCardAttack(playerIdx, card)) return false;
+        if (!player.isActive() || !player.getHand().contains(card)) return false;
+
+        boolean legal = canCardAttack(playerIdx, card);
+        boolean isAttackBluff = false;
+        if (!legal) {
+            boolean canTryAttackBluff = !tableSlots.isEmpty()
+                    && defenderIndex >= 0 && defenderIndex < matchPlayers.size()
+                    && (phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.DEFENDING || phase == DurakGamePhase.TAKING_THROW_IN)
+                    && !passedPlayers.contains(playerUuid)
+                    && tableSlots.size() < getMaxBoutCards()
+                    && DurakMoveValidator.countUndefended(tableSlots) < matchPlayers.get(defenderIndex).getHand().size()
+                    && bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid));
+            if (!canTryAttackBluff) return false;
+            isAttackBluff = true;
+            session.getOrCreateStats(playerUuid).setHasBluffedThisGame(true);
+        }
 
         player.getHand().remove(card);
-        tableSlots.add(new DurakTableSlot(card, playerUuid));
+        tableSlots.add(new DurakTableSlot(card, playerUuid, isAttackBluff));
         boutAttackerOrder.add(playerUuid);
         passedPlayers.clear();
         if (phase == DurakGamePhase.TAKING_THROW_IN) {
@@ -467,8 +483,9 @@ public final class DurakGameEngine implements TableGameEngine {
         boolean legal = DurakMoveValidator.canBeat(card, slot.getAttackCard(), trumpSuit);
         boolean isBluff = false;
         if (!legal) {
-            if (!bluffManager.canDefenderBluff(playerUuid, session.getStats(playerUuid))) return false;
+            if (!bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid))) return false;
             isBluff = true;
+            session.getOrCreateStats(playerUuid).setHasBluffedThisGame(true);
         }
 
         defender.getHand().remove(card);
@@ -485,16 +502,33 @@ public final class DurakGameEngine implements TableGameEngine {
 
     public BluffCheckResult inspectBluff(UUID inspectorUuid, int slotIndex) {
         if (defenderIndex < 0 || defenderIndex >= matchPlayers.size()) return BluffCheckResult.MISS;
-        DurakPlayerSeatState defender = matchPlayers.get(defenderIndex);
         BluffCheckResult result = bluffManager.inspectBluff(
-                phase, matchPlayers, mainAttackerIndex, defenderIndex,
-                tableSlots, inspectorUuid, slotIndex, session.getOrCreateStats(defender.getUuid()));
+                phase, matchPlayers, defenderIndex, tableSlots, inspectorUuid, slotIndex);
         if (result.caught()) {
             DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
-            phase = DurakGamePhase.DEFENDING;
-            passedPlayers.clear();
+            DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(matchPlayers, result.blufferUuid());
+            if (!Objects.equals(result.blufferUuid(), matchPlayers.get(defenderIndex).getUuid())) {
+                boolean hasRemainingSlot = false;
+                for (DurakTableSlot s : tableSlots) {
+                    if (Objects.equals(s.getAttackerUuid(), result.blufferUuid())) {
+                        hasRemainingSlot = true;
+                        break;
+                    }
+                }
+                if (!hasRemainingSlot) {
+                    boutAttackerOrder.remove(result.blufferUuid());
+                }
+            }
+            if (tableSlots.isEmpty() || DurakMoveValidator.countUndefended(tableSlots) == 0) {
+                phase = DurakGamePhase.ATTACKING;
+                passedPlayers.clear();
+            } else if (phase != DurakGamePhase.TAKING_THROW_IN) {
+                phase = DurakGamePhase.DEFENDING;
+                passedPlayers.clear();
+            }
             setStatus("gui.durakmod.status.bluff_caught",
-                    inspector != null ? inspector.getName() : "", defender.getName());
+                    inspector != null ? inspector.getName() : "",
+                    bluffer != null ? bluffer.getName() : "");
         }
         return result;
     }

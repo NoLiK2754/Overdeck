@@ -8,18 +8,23 @@ import com.durakmod.core.client.render.SnowGlobeRenderer;
 import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.client.render.TableRadioRenderer;
 import com.durakmod.core.game.TableWorldState;
+import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
+import com.durakmod.core.table.entity.SeatEntity;
 import com.durakmod.core.util.FestiveSeason;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import org.joml.Matrix4f;
 
@@ -35,6 +40,18 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     public TableBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
+    public static float getPersonalSurfaceYawRad(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player != null && player.getVehicle() instanceof SeatEntity seat) {
+            TableChairSlots.Slot slot = TableChairSlots.findSlotForTable(tablePos, seat.getChairPos());
+            if (slot != null) {
+                return (float) (Math.PI * 0.5) - slot.angleRad();
+            }
+        }
+        return 0.0F;
+    }
+
     @Override
     public void render(TableBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
@@ -46,8 +63,16 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                     be.getLevel(), be.getBlockPos(), poseStack, bufferSource, packedLight, packedOverlay);
         }
 
-        if (FestiveSeason.isNewYearSeason()) {
+        boolean newYearSeason = FestiveSeason.isNewYearSeason();
+        if (newYearSeason) {
             renderFestiveGarland(poseStack, bufferSource);
+        }
+
+        float surfaceYawRad = getPersonalSurfaceYawRad(be.getBlockPos());
+        poseStack.pushPose();
+        poseStack.mulPose(Axis.YP.rotation(surfaceYawRad));
+
+        if (newYearSeason) {
             SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);
         }
 
@@ -57,6 +82,8 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                 packedLight,
                 TableMusicManager.isPlayingForTable(be.getBlockPos()),
                 TableRadioInteraction.isRadioHovered(be.getBlockPos()));
+
+        poseStack.popPose();
 
         TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
         if (renderer != null) {

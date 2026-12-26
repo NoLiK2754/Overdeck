@@ -6,12 +6,18 @@ import java.util.UUID;
 public final class DurakTableSlot {
     private final Card attackCard;
     private Card defenseCard;
-    private boolean bluffed;
+    private final boolean attackBluffed;
+    private boolean defenseBluffed;
     private final UUID attackerUuid;
 
     public DurakTableSlot(Card attackCard, UUID attackerUuid) {
+        this(attackCard, attackerUuid, false);
+    }
+
+    public DurakTableSlot(Card attackCard, UUID attackerUuid, boolean attackBluffed) {
         this.attackCard = attackCard;
         this.attackerUuid = attackerUuid;
+        this.attackBluffed = attackBluffed;
     }
 
     public Card getAttackCard() {
@@ -28,17 +34,25 @@ public final class DurakTableSlot {
 
     public void setDefenseCard(Card defenseCard, boolean bluffed) {
         this.defenseCard = defenseCard;
-        this.bluffed = defenseCard != null && bluffed;
+        this.defenseBluffed = defenseCard != null && bluffed;
+    }
+
+    public boolean isAttackBluffed() {
+        return attackBluffed;
+    }
+
+    public boolean isDefenseBluffed() {
+        return defenseBluffed;
     }
 
     public boolean isBluffed() {
-        return bluffed;
+        return attackBluffed || isDefenseBluffed();
     }
 
     public Card removeDefenseCard() {
         Card removed = this.defenseCard;
         this.defenseCard = null;
-        this.bluffed = false;
+        this.defenseBluffed = false;
         return removed;
     }
 

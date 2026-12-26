@@ -91,16 +91,25 @@ public final class DurakBotAI {
 
         // 2. Defending (bot is defender)
         if (phase == DurakGamePhase.DEFENDING && isDefender) {
+            for (int i = 0; i < slots.size(); i++) {
+                DurakTableSlot slot = slots.get(i);
+                if (slot.isAttackBluffed()) {
+                    int roll = Math.abs(botUuid.hashCode() + slot.getAttackCard().getId() * 31) % 10;
+                    if (roll < 4) {
+                        return Decision.inspectBluff(i);
+                    }
+                }
+            }
             return decideDefenseOrTransfer(engine, botIdx, bot, trump, slots);
         }
 
         // 3. Attacking / throwing in (non-defender)
         if (!isDefender && (phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.TAKING_THROW_IN)) {
-            // Only the main attacker can inspect visible defended cards for illegal bluff plays (~40% deterministic chance)
-            if (isMainAttacker && phase == DurakGamePhase.ATTACKING && !slots.isEmpty()) {
+            // Any non-defender bot can inspect defense bluffs (~40% deterministic chance)
+            if (!slots.isEmpty()) {
                 for (int i = 0; i < slots.size(); i++) {
                     DurakTableSlot slot = slots.get(i);
-                    if (slot.isDefended() && !DurakMoveValidator.canBeat(slot.getDefenseCard(), slot.getAttackCard(), trump)) {
+                    if (slot.isDefenseBluffed() && slot.getDefenseCard() != null) {
                         int roll = Math.abs(botUuid.hashCode() + slot.getDefenseCard().getId() * 31) % 10;
                         if (roll < 4) {
                             return Decision.inspectBluff(i);

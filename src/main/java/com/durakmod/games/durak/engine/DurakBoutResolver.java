@@ -52,17 +52,18 @@ final class DurakBoutResolver {
         DurakPlayerSeatState defender = matchPlayers.get(defenderIndex);
 
         if (phase == DurakGamePhase.ATTACKING && DurakMoveValidator.countUndefended(tableSlots) == 0) {
-            boolean bluffedOnTable = DurakMoveValidator.hasBluffedSlot(tableSlots);
-            boolean limitHit = !bluffedOnTable && tableSlots.size() >= maxBoutCards;
-            boolean defenderEmpty = !bluffedOnTable && defender.getHand().isEmpty();
+            boolean defenseBluffedOnTable = DurakMoveValidator.hasDefenseBluffedSlot(tableSlots);
+            boolean limitHit = !defenseBluffedOnTable && tableSlots.size() >= maxBoutCards;
+            boolean defenderEmpty = !defenseBluffedOnTable && defender.getHand().isEmpty();
             boolean allAttackersDone = DurakMoveValidator.allActiveNonDefendersDone(
                     matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
             if (limitHit || defenderEmpty || allAttackersDone) {
                 return AutoFinishOutcome.BITO;
             }
         } else if (phase == DurakGamePhase.TAKING_THROW_IN) {
-            boolean limitHit = tableSlots.size() >= maxBoutCards;
-            boolean defenderHandLimitHit = DurakMoveValidator.countUndefended(tableSlots) >= defender.getHand().size();
+            boolean attackBluffedOnTable = DurakMoveValidator.hasAttackBluffedSlot(tableSlots);
+            boolean limitHit = !attackBluffedOnTable && tableSlots.size() >= maxBoutCards;
+            boolean defenderHandLimitHit = !attackBluffedOnTable && DurakMoveValidator.countUndefended(tableSlots) >= defender.getHand().size();
             boolean allAttackersDone = DurakMoveValidator.allActiveNonDefendersDone(
                     matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
             if (limitHit || defenderHandLimitHit || allAttackersDone) {

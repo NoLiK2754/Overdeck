@@ -96,14 +96,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public static boolean isChairInRange(BlockPos tablePos, BlockPos chairPos) {
-        int dy = Math.abs(chairPos.getY() - tablePos.getY());
-        if (dy > 1) {
-            return false;
-        }
-        double dx = chairPos.getX() - tablePos.getX();
-        double dz = chairPos.getZ() - tablePos.getZ();
-        double distSq = dx * dx + dz * dz;
-        return distSq > 0.01 && distSq <= SEAT_RADIUS_SQ;
+        return TableChairSlots.isValidSlotForTable(tablePos, chairPos);
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, TableBlockEntity be) {
@@ -145,15 +138,11 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         if (level.isClientSide) {
             return;
         }
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -4; dz <= 4; dz++) {
-                    BlockPos p = origin.offset(dx, dy, dz);
-                    if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe && isChairInRange(p, origin)) {
-                        tableBe.refreshSeatedPlayers();
-                        tableBe.broadcastStateToViewers();
-                    }
-                }
+        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            BlockPos p = origin.offset(-slot.dx(), 0, -slot.dz());
+            if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe) {
+                tableBe.refreshSeatedPlayers();
+                tableBe.broadcastStateToViewers();
             }
         }
     }
@@ -162,21 +151,17 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         if (level.isClientSide) {
             return;
         }
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -4; dz <= 4; dz++) {
-                    BlockPos p = origin.offset(dx, dy, dz);
-                    if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe && isChairInRange(p, origin)) {
-                        if (playerUuid != null) {
-                            tableBe.engine.notifyPlayerLeft(playerUuid);
-                        }
-                        tableBe.refreshSeatedPlayers();
-                        if (tableBe.engine.consumePersistenceDirty()) {
-                            tableBe.setChanged();
-                        }
-                        tableBe.broadcastStateToViewers();
-                    }
+        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            BlockPos p = origin.offset(-slot.dx(), 0, -slot.dz());
+            if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe) {
+                if (playerUuid != null) {
+                    tableBe.engine.notifyPlayerLeft(playerUuid);
                 }
+                tableBe.refreshSeatedPlayers();
+                if (tableBe.engine.consumePersistenceDirty()) {
+                    tableBe.setChanged();
+                }
+                tableBe.broadcastStateToViewers();
             }
         }
     }
@@ -193,25 +178,18 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         double centerZ = worldPosition.getZ() + 0.5;
         List<SeatedCandidate> candidates = new ArrayList<>();
 
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -4; dz <= 4; dz++) {
-                    BlockPos chairPos = worldPosition.offset(dx, dy, dz);
-                    if (!isChairInRange(worldPosition, chairPos)) {
-                        continue;
-                    }
-                    if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
-                        continue;
-                    }
-                    for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
-                        if (seat.getFirstPassenger() instanceof ServerPlayer sp && sp.isAlive() && !sp.hasDisconnected()) {
-                            double relX = (chairPos.getX() + 0.5) - centerX;
-                            double relZ = (chairPos.getZ() + 0.5) - centerZ;
-                            double angle = Math.atan2(relZ, relX);
-                            double distSq = relX * relX + relZ * relZ;
-                            candidates.add(new SeatedCandidate(sp.getUUID(), sp.getGameProfile().getName(), angle, distSq));
-                        }
-                    }
+        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
+            if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
+                continue;
+            }
+            for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
+                if (seat.getFirstPassenger() instanceof ServerPlayer sp && sp.isAlive() && !sp.hasDisconnected()) {
+                    double relX = (chairPos.getX() + 0.5) - centerX;
+                    double relZ = (chairPos.getZ() + 0.5) - centerZ;
+                    double angle = Math.atan2(relZ, relX);
+                    double distSq = relX * relX + relZ * relZ;
+                    candidates.add(new SeatedCandidate(sp.getUUID(), sp.getGameProfile().getName(), angle, distSq));
                 }
             }
         }

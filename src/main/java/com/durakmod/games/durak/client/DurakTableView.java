@@ -451,17 +451,14 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         if (hoveredSlot >= 0 && hoveredSlot < snap.tableSlots().size()) {
             DurakClientSnapshot.TableSlotView slot = snap.tableSlots().get(hoveredSlot);
             boolean isDefender = Objects.equals(snap.viewerUuid(), snap.defenderUuid());
-            boolean isMainAttacker = Objects.equals(snap.viewerUuid(), snap.mainAttackerUuid());
-            if (isMainAttacker && slot.isDefended()) {
-                context.sendAction(DurakAction.inspectBluff(hoveredSlot));
-                return true;
-            }
             if (selectedCardId >= 0 && snap.phase() == DurakGamePhase.DEFENDING && isDefender && !slot.isDefended()) {
                 context.sendAction(DurakAction.defend(selectedCardId, hoveredSlot));
                 setSelectedCardId(-1);
                 updateButtonStates(snap, false);
                 return true;
             }
+            context.sendAction(DurakAction.inspectBluff(hoveredSlot));
+            return true;
         }
 
         if (selectedCardId != -1) {

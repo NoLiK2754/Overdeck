@@ -45,7 +45,7 @@ public final class TableRadioInteraction {
             return;
         }
         Vec3 end = ray.origin().add(ray.dir().scale(12.0));
-        boolean hit = TableRadioRenderer.getWorldAabb(tablePos).clip(ray.origin(), end).isPresent();
+        boolean hit = TableRadioRenderer.clipRay(tablePos, ray.origin(), end).isPresent();
         hoveredRadioTablePos = hit ? tablePos.immutable() : null;
     }
 
@@ -76,7 +76,7 @@ public final class TableRadioInteraction {
                     if (!mc.level.getBlockState(cursor).is(ModBlocks.DURAK_TABLE.get())) {
                         continue;
                     }
-                    Optional<Vec3> hit = TableRadioRenderer.getWorldAabb(cursor).clip(eye, end);
+                    Optional<Vec3> hit = TableRadioRenderer.clipRay(cursor, eye, end);
                     if (hit.isPresent()) {
                         double distSq = hit.get().distanceToSqr(eye);
                         if (distSq < closestDistSq) {

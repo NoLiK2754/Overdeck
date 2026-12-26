@@ -179,25 +179,18 @@ public class TableBlock extends BaseEntityBlock {
     private static BlockPos findNearestFreeChair(Level level, BlockPos tablePos, Player player) {
         BlockPos best = null;
         double bestDistSq = Double.MAX_VALUE;
-        for (int dx = -4; dx <= 4; dx++) {
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -4; dz <= 4; dz++) {
-                    BlockPos candidate = tablePos.offset(dx, dy, dz);
-                    if (!TableBlockEntity.isChairInRange(tablePos, candidate)) {
-                        continue;
-                    }
-                    if (!(level.getBlockState(candidate).getBlock() instanceof ChairBlock)) {
-                        continue;
-                    }
-                    if (ChairBlock.isChairOccupied(level, candidate)) {
-                        continue;
-                    }
-                    double dSq = player.distanceToSqr(candidate.getX() + 0.5, candidate.getY() + 0.5, candidate.getZ() + 0.5);
-                    if (dSq < bestDistSq) {
-                        bestDistSq = dSq;
-                        best = candidate.immutable();
-                    }
-                }
+        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            BlockPos candidate = TableChairSlots.slotPos(tablePos, slot);
+            if (!(level.getBlockState(candidate).getBlock() instanceof ChairBlock)) {
+                continue;
+            }
+            if (ChairBlock.isChairOccupied(level, candidate)) {
+                continue;
+            }
+            double dSq = player.distanceToSqr(candidate.getX() + 0.5, candidate.getY() + 0.5, candidate.getZ() + 0.5);
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                best = candidate.immutable();
             }
         }
         return best;

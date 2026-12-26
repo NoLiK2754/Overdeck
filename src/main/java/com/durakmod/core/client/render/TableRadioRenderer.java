@@ -16,6 +16,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
+import java.util.Optional;
+
 /**
  * 3D tabletop retro walnut & brass radio with carry handle, telescoping antenna,
  * glowing status LED, and crisp white wireframe AABB hover outline.
@@ -45,16 +47,50 @@ public final class TableRadioRenderer {
     }
 
     public static Vec3 getRadioCenterWorldPos(BlockPos tablePos) {
+        float yaw = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
+        double cos = Math.cos(yaw);
+        double sin = Math.sin(yaw);
+        double rx = RADIO_X * cos + RADIO_Z * sin;
+        double rz = -RADIO_X * sin + RADIO_Z * cos;
         return new Vec3(
-                tablePos.getX() + 0.5 + RADIO_X,
+                tablePos.getX() + 0.5 + rx,
                 tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y + 0.13,
-                tablePos.getZ() + 0.5 + RADIO_Z);
+                tablePos.getZ() + 0.5 + rz);
     }
 
     public static AABB getLocalAabb() {
         return new AABB(
                 RADIO_X - 0.21, 0.0, RADIO_Z - 0.17,
                 RADIO_X + 0.21, 0.29, RADIO_Z + 0.17);
+    }
+
+    public static Optional<Vec3> clipRay(BlockPos tablePos, Vec3 worldStart, Vec3 worldEnd) {
+        float yaw = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
+        double cx = tablePos.getX() + 0.5;
+        double cy = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
+        double cz = tablePos.getZ() + 0.5;
+        double cos = Math.cos(yaw);
+        double sin = Math.sin(yaw);
+
+        double sx = worldStart.x - cx;
+        double sy = worldStart.y - cy;
+        double sz = worldStart.z - cz;
+        Vec3 localStart = new Vec3(sx * cos - sz * sin, sy, sx * sin + sz * cos);
+
+        double ex = worldEnd.x - cx;
+        double ey = worldEnd.y - cy;
+        double ez = worldEnd.z - cz;
+        Vec3 localEnd = new Vec3(ex * cos - ez * sin, ey, ex * sin + ez * cos);
+
+        Optional<Vec3> localHit = getLocalAabb().clip(localStart, localEnd);
+        if (localHit.isEmpty()) {
+            return Optional.empty();
+        }
+        Vec3 h = localHit.get();
+        double wx = cx + (h.x * cos + h.z * sin);
+        double wy = cy + h.y;
+        double wz = cz + (-h.x * sin + h.z * cos);
+        return Optional.of(new Vec3(wx, wy, wz));
     }
 
     public static AABB getWorldAabb(BlockPos tablePos) {

@@ -33,6 +33,36 @@ public final class TableChairSlots {
     }
 
     @Nullable
+    public static Slot findSlotForTable(BlockPos tablePos, BlockPos chairPos) {
+        if (chairPos.getY() != tablePos.getY()) {
+            return null;
+        }
+        int dx = chairPos.getX() - tablePos.getX();
+        int dz = chairPos.getZ() - tablePos.getZ();
+        for (Slot slot : SLOTS) {
+            if (slot.dx() == dx && slot.dz() == dz) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
+    public static boolean isValidSlotForTable(BlockPos tablePos, BlockPos chairPos) {
+        return findSlotForTable(tablePos, chairPos) != null;
+    }
+
+    @Nullable
+    public static BlockPos findTablePosForChair(Level level, BlockPos chairPos) {
+        for (Slot slot : SLOTS) {
+            BlockPos tablePos = chairPos.offset(-slot.dx(), 0, -slot.dz());
+            if (level.getBlockState(tablePos).getBlock() instanceof TableBlock) {
+                return tablePos.immutable();
+            }
+        }
+        return null;
+    }
+
+    @Nullable
     public static BlockPos findNearestTableForChairPlacement(Level level, BlockPos targetPos) {
         BlockPos best = null;
         double bestDistSq = Double.MAX_VALUE;

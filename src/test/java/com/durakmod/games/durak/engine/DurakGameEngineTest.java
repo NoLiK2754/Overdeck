@@ -646,13 +646,14 @@ class DurakGameEngineTest {
     }
 
     @Test
-    void bluff_unlimitedUntilCaught_onlyMainAttackerCanInspect() {
+    void bluff_defense_oncePerRound_anyNonDefenderCanInspect_resetsNextRound() {
         DurakGameEngine engine = new DurakGameEngine(new Random(1));
-        engine.syncSeatedPlayers(List.of(
+        List<SeatPlayerInfo> seats = List.of(
                 new SeatPlayerInfo(P1, "Alice"),
                 new SeatPlayerInfo(P2, "Bob"),
                 new SeatPlayerInfo(P3, "Carol")
-        ));
+        );
+        engine.syncSeatedPlayers(seats);
         engine.setLastLoserUuid(P2);
 
         List<Card> h1 = List.of(
@@ -674,58 +675,177 @@ class DurakGameEngineTest {
         assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, h2, h3), new Card(Suit.HEARTS, Rank.TEN))));
         assertEquals(P1, engine.getMainAttackerUuid());
         assertEquals(P2, engine.getDefenderUuid());
+        assertTrue(engine.buildSnapshotFor(P2).viewerCanBluff());
 
         assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.ACE)));
 
-        // Bob bluffs with Diamonds 6 (illegal normally) — NOT locked out yet!
+        // Bob bluffs with Diamonds 6 (illegal normally) — IMMEDIATELY consumes 1x per round bluff!
         assertTrue(engine.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SIX), 0));
-        assertFalse(engine.getOrCreateStats(P2).hasBluffedThisGame());
+        assertTrue(engine.getOrCreateStats(P2).hasBluffedThisGame());
+        assertFalse(engine.buildSnapshotFor(P2).viewerCanBluff());
+        assertTrue(engine.getTableSlotsView().get(0).isDefenseBluffed());
         // Anti-cheat: client snapshot MUST NOT expose the bluff flag
         assertTrue(engine.buildSnapshotFor(P1).tableSlots().get(0).isDefended());
 
-        // Non-main attacker P3 and defender P2 CANNOT inspect!
-        assertFalse(engine.inspectBluff(P3, 0).caught());
+        // Defender P2 CANNOT inspect their own defense bluff
         assertFalse(engine.inspectBluff(P2, 0).caught());
 
-        // Carol (P3) throws Diamonds Ace (matches Ace on table) and Bob bluffs a SECOND time in the very same bout!
+        // Carol (P3) throws Diamonds Ace (matches Ace on table); Bob CANNOT bluff a second time in the same round!
         assertTrue(engine.playAttackCard(P3, new Card(Suit.DIAMONDS, Rank.ACE)));
-        assertTrue(engine.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SEVEN), 1));
-        assertFalse(engine.getOrCreateStats(P2).hasBluffedThisGame());
+        assertFalse(engine.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SEVEN), 1));
 
-        // Both attackers pass (Bito) -> bluff goes uncaught; P2 can still bluff in future bouts!
-        assertTrue(engine.declareBitoOrPass(P1));
-        assertTrue(engine.declareBitoOrPass(P3));
-        completeManualDrawing(engine);
+        // End round and start next round via continueSessionWithDeck -> bluff flag resets for all players!
+        engine.notifyPlayerLeft(P3);
+        assertEquals(DurakGamePhase.PAUSED, engine.getPhase());
+        assertTrue(engine.abortPausedMatch(P1));
+        assertEquals(DurakGamePhase.FINISHED, engine.getPhase());
+        engine.syncSeatedPlayers(seats);
+        engine.setLastLoserUuid(P2);
+        assertTrue(engine.continueSessionWithDeck(P1, buildDeck(List.of(h1, h2, h3), new Card(Suit.HEARTS, Rank.TEN))));
         assertFalse(engine.getOrCreateStats(P2).hasBluffedThisGame());
+        assertTrue(engine.buildSnapshotFor(P2).viewerCanBluff());
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.ACE)));
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SIX), 0));
 
-        // Verify caught scenario in a fresh engine where P1 attacks P2
-        DurakGameEngine engine2 = new DurakGameEngine(new Random(1));
-        engine2.syncSeatedPlayers(List.of(
+        // Any active non-defender (including non-main-attacker P3) can inspect and catch defense bluff!
+        DurakGameEngine.BluffCheckResult res = engine.inspectBluff(P3, 0);
+        assertTrue(res.caught());
+        assertEquals(0, res.slotIndex());
+        assertEquals(P2, res.blufferUuid());
+        assertEquals(DurakGamePhase.DEFENDING, engine.getPhase());
+        assertFalse(engine.getTableSlotsView().get(0).isDefended());
+        assertTrue(engine.getMatchPlayersView().get(1).getHand().contains(new Card(Suit.DIAMONDS, Rank.SIX)));
+        assertTrue(engine.getOrCreateStats(P2).hasBluffedThisGame());
+
+        // Bob cannot bluff again in the same round after being caught
+        assertFalse(engine.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SEVEN), 0));
+    }
+
+    @Test
+    void bluff_attackAndThrowIn_oncePerRound_caughtReturnsCardsAndRemovesSlot() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(1));
+        engine.syncSeatedPlayers(List.of(
                 new SeatPlayerInfo(P1, "Alice"),
                 new SeatPlayerInfo(P2, "Bob"),
                 new SeatPlayerInfo(P3, "Carol")
         ));
-        engine2.setLastLoserUuid(P2);
-        assertTrue(engine2.startGameWithDeck(P1, buildDeck(List.of(h1, h2, h3), new Card(Suit.HEARTS, Rank.TEN))));
-        assertTrue(engine2.playAttackCard(P1, new Card(Suit.CLUBS, Rank.ACE)));
-        assertTrue(engine2.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SIX), 0));
+        engine.setLastLoserUuid(P2);
 
-        // Main attacker P1 inspects slot 0 -> CAUGHT! Card returned & P2 locked out until New Game!
-        DurakGameEngine.BluffCheckResult res = engine2.inspectBluff(P1, 0);
+        List<Card> h1 = List.of(
+                new Card(Suit.CLUBS, Rank.SIX), new Card(Suit.DIAMONDS, Rank.KING),
+                new Card(Suit.DIAMONDS, Rank.QUEEN), new Card(Suit.CLUBS, Rank.NINE),
+                new Card(Suit.CLUBS, Rank.TEN), new Card(Suit.CLUBS, Rank.JACK)
+        );
+        List<Card> h2 = List.of(
+                new Card(Suit.CLUBS, Rank.EIGHT), new Card(Suit.SPADES, Rank.ACE),
+                new Card(Suit.DIAMONDS, Rank.SIX), new Card(Suit.DIAMONDS, Rank.SEVEN),
+                new Card(Suit.DIAMONDS, Rank.EIGHT), new Card(Suit.DIAMONDS, Rank.NINE)
+        );
+        List<Card> h3 = List.of(
+                new Card(Suit.SPADES, Rank.QUEEN), new Card(Suit.SPADES, Rank.JACK),
+                new Card(Suit.SPADES, Rank.NINE), new Card(Suit.SPADES, Rank.TEN),
+                new Card(Suit.SPADES, Rank.SEVEN), new Card(Suit.SPADES, Rank.EIGHT)
+        );
+        assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, h2, h3), new Card(Suit.HEARTS, Rank.TEN))));
+        assertEquals(P1, engine.getMainAttackerUuid());
+        assertEquals(P2, engine.getDefenderUuid());
+
+        // Legal opening attack and defense (table ranks: 6, 8)
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.CLUBS, Rank.EIGHT), 0));
+        assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
+
+        // Main attacker P1 bluffs with Diamonds King (rank KING is NOT on table)
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.DIAMONDS, Rank.KING)));
+        assertTrue(engine.getOrCreateStats(P1).hasBluffedThisGame());
+        assertEquals(2, engine.getTableSlotsView().size());
+        assertTrue(engine.getTableSlotsView().get(1).isAttackBluffed());
+        assertEquals(DurakGamePhase.DEFENDING, engine.getPhase());
+
+        // Bluffer P1 cannot catch themselves, and cannot bluff a second time in the same round
+        assertFalse(engine.inspectBluff(P1, 1).caught());
+        assertFalse(engine.playAttackCard(P1, new Card(Suit.DIAMONDS, Rank.QUEEN)));
+
+        // Defender P2 inspects slot 1 -> CAUGHT! Slot removed, Diamonds King returned to P1, phase -> ATTACKING
+        DurakGameEngine.BluffCheckResult attackCaught = engine.inspectBluff(P2, 1);
+        assertTrue(attackCaught.caught());
+        assertEquals(1, attackCaught.slotIndex());
+        assertEquals(P1, attackCaught.blufferUuid());
+        assertEquals(1, engine.getTableSlotsView().size());
+        assertTrue(engine.getMatchPlayersView().get(0).getHand().contains(new Card(Suit.DIAMONDS, Rank.KING)));
+        assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
+
+        // Throw-in player P3 bluffs with Spades Queen (rank QUEEN is NOT on table)
+        assertTrue(engine.playAttackCard(P3, new Card(Suit.SPADES, Rank.QUEEN)));
+        assertTrue(engine.getOrCreateStats(P3).hasBluffedThisGame());
+        assertEquals(2, engine.getTableSlotsView().size());
+        assertTrue(engine.getTableSlotsView().get(1).isAttackBluffed());
+        assertFalse(engine.inspectBluff(P3, 1).caught());
+        assertFalse(engine.playAttackCard(P3, new Card(Suit.SPADES, Rank.JACK)));
+
+        // Defender P2 legally defends the bluffed throw-in with Spades Ace, then inspects slot 1 -> CAUGHT!
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.SPADES, Rank.ACE), 1));
+        assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
+
+        DurakGameEngine.BluffCheckResult throwInCaught = engine.inspectBluff(P2, 1);
+        assertTrue(throwInCaught.caught());
+        assertEquals(1, throwInCaught.slotIndex());
+        assertEquals(P3, throwInCaught.blufferUuid());
+        assertEquals(1, engine.getTableSlotsView().size());
+        assertTrue(engine.getMatchPlayersView().get(2).getHand().contains(new Card(Suit.SPADES, Rank.QUEEN)));
+        assertTrue(engine.getMatchPlayersView().get(1).getHand().contains(new Card(Suit.SPADES, Rank.ACE)));
+        assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
+    }
+
+    @Test
+    void bluff_throwInDuringTaking_caughtByDefenderReturnsCardAndKeepsTakingPhase() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(1));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "Alice"),
+                new SeatPlayerInfo(P2, "Bob"),
+                new SeatPlayerInfo(P3, "Carol")
+        ));
+        engine.setLastLoserUuid(P2);
+
+        List<Card> h1 = List.of(
+                new Card(Suit.CLUBS, Rank.ACE), new Card(Suit.CLUBS, Rank.KING),
+                new Card(Suit.CLUBS, Rank.QUEEN), new Card(Suit.CLUBS, Rank.JACK),
+                new Card(Suit.CLUBS, Rank.TEN), new Card(Suit.CLUBS, Rank.NINE)
+        );
+        List<Card> h2 = List.of(
+                new Card(Suit.DIAMONDS, Rank.SIX), new Card(Suit.DIAMONDS, Rank.SEVEN),
+                new Card(Suit.DIAMONDS, Rank.EIGHT), new Card(Suit.DIAMONDS, Rank.NINE),
+                new Card(Suit.SPADES, Rank.SIX), new Card(Suit.SPADES, Rank.SEVEN)
+        );
+        List<Card> h3 = List.of(
+                new Card(Suit.SPADES, Rank.KING), new Card(Suit.SPADES, Rank.QUEEN),
+                new Card(Suit.SPADES, Rank.JACK), new Card(Suit.SPADES, Rank.TEN),
+                new Card(Suit.SPADES, Rank.NINE), new Card(Suit.SPADES, Rank.EIGHT)
+        );
+        assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, h2, h3), new Card(Suit.HEARTS, Rank.TEN))));
+        assertEquals(P1, engine.getMainAttackerUuid());
+        assertEquals(P2, engine.getDefenderUuid());
+
+        // P1 opens with Clubs Ace; P2 declares TAKE -> TAKING_THROW_IN
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.ACE)));
+        assertTrue(engine.declareTake(P2));
+        assertEquals(DurakGamePhase.TAKING_THROW_IN, engine.getPhase());
+
+        // P3 bluffs a throw-in with Spades King (rank KING not on table) during TAKING_THROW_IN
+        assertTrue(engine.playAttackCard(P3, new Card(Suit.SPADES, Rank.KING)));
+        assertEquals(DurakGamePhase.TAKING_THROW_IN, engine.getPhase());
+        assertEquals(2, engine.getTableSlotsView().size());
+        assertTrue(engine.getTableSlotsView().get(1).isAttackBluffed());
+        assertTrue(engine.getOrCreateStats(P3).hasBluffedThisGame());
+
+        // Defender P2 inspects slot 1 -> CAUGHT! Bluffed card returned to P3, phase remains TAKING_THROW_IN
+        DurakGameEngine.BluffCheckResult res = engine.inspectBluff(P2, 1);
         assertTrue(res.caught());
-        assertEquals(0, res.slotIndex());
-        assertEquals(P2, res.blufferUuid());
-        assertEquals(DurakGamePhase.DEFENDING, engine2.getPhase());
-        assertFalse(engine2.getTableSlotsView().get(0).isDefended());
-        assertTrue(engine2.getMatchPlayersView().get(1).getHand().contains(new Card(Suit.DIAMONDS, Rank.SIX)));
-        assertTrue(engine2.getOrCreateStats(P2).hasBluffedThisGame());
-
-        // Bob cannot bluff again once caught in this session!
-        assertFalse(engine2.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SEVEN), 0));
-
-        // After clearSessionStats (New Game), Bob can bluff again!
-        engine2.clearSessionStats();
-        assertFalse(engine2.getOrCreateStats(P2).hasBluffedThisGame());
+        assertEquals(1, res.slotIndex());
+        assertEquals(P3, res.blufferUuid());
+        assertEquals(1, engine.getTableSlotsView().size());
+        assertTrue(engine.getMatchPlayersView().get(2).getHand().contains(new Card(Suit.SPADES, Rank.KING)));
+        assertEquals(DurakGamePhase.TAKING_THROW_IN, engine.getPhase());
     }
 
     @Test

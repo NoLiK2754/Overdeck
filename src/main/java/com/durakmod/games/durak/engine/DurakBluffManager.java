@@ -10,23 +10,21 @@ import java.util.UUID;
 final class DurakBluffManager {
     private DurakGameEngine.BluffCheckResult lastBluffCaughtEvent;
 
-    boolean canDefenderBluff(UUID playerUuid, DurakPlayerSessionStats stats) {
+    boolean canPlayerBluff(UUID playerUuid, DurakPlayerSessionStats stats) {
         return !DurakBotRegistry.isBotUuid(playerUuid) && (stats == null || !stats.hasBluffedThisGame());
     }
 
     DurakGameEngine.BluffCheckResult inspectBluff(DurakGamePhase phase,
                                                   List<DurakPlayerSeatState> players,
-                                                  int mainAttackerIndex,
                                                   int defenderIndex,
                                                   List<DurakTableSlot> tableSlots,
                                                   UUID inspectorUuid,
-                                                  int slotIndex,
-                                                  DurakPlayerSessionStats defenderStats) {
+                                                  int slotIndex) {
         if (phase != DurakGamePhase.ATTACKING && phase != DurakGamePhase.DEFENDING && phase != DurakGamePhase.TAKING_THROW_IN) {
             return DurakGameEngine.BluffCheckResult.MISS;
         }
         int inspectorIdx = DurakMoveValidator.findPlayerIndex(players, inspectorUuid);
-        if (inspectorIdx == -1 || inspectorIdx != mainAttackerIndex) {
+        if (inspectorIdx == -1) {
             return DurakGameEngine.BluffCheckResult.MISS;
         }
         DurakPlayerSeatState inspector = players.get(inspectorIdx);
@@ -37,18 +35,37 @@ final class DurakBluffManager {
             return DurakGameEngine.BluffCheckResult.MISS;
         }
         DurakTableSlot slot = tableSlots.get(slotIndex);
-        if (!slot.isDefended() || !slot.isBluffed()) {
-            return DurakGameEngine.BluffCheckResult.MISS;
+        DurakPlayerSeatState defender = players.get(defenderIndex);
+
+        // Priority 1: Defense bluff — any active non-defender can inspect and catch it
+        if (slot.isDefenseBluffed() && inspectorIdx != defenderIndex) {
+            Card falseCard = slot.removeDefenseCard();
+            if (falseCard != null) {
+                defender.getHand().add(falseCard);
+            }
+            DurakGameEngine.BluffCheckResult result =
+                    new DurakGameEngine.BluffCheckResult(true, slotIndex, defender.getUuid());
+            lastBluffCaughtEvent = result;
+            return result;
         }
 
-        DurakPlayerSeatState defender = players.get(defenderIndex);
-        defenderStats.setHasBluffedThisGame(true);
-        Card falseCard = slot.removeDefenseCard();
-        defender.getHand().add(falseCard);
-        DurakGameEngine.BluffCheckResult result =
-                new DurakGameEngine.BluffCheckResult(true, slotIndex, defender.getUuid());
-        lastBluffCaughtEvent = result;
-        return result;
+        // Priority 2: Attack / Throw-in bluff — any active player other than the bluffer can inspect and catch it
+        if (slot.isAttackBluffed() && !inspectorUuid.equals(slot.getAttackerUuid())) {
+            DurakTableSlot removed = tableSlots.remove(slotIndex);
+            DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(players, removed.getAttackerUuid());
+            if (bluffer != null) {
+                bluffer.getHand().add(removed.getAttackCard());
+            }
+            if (removed.getDefenseCard() != null) {
+                defender.getHand().add(removed.getDefenseCard());
+            }
+            DurakGameEngine.BluffCheckResult result =
+                    new DurakGameEngine.BluffCheckResult(true, slotIndex, removed.getAttackerUuid());
+            lastBluffCaughtEvent = result;
+            return result;
+        }
+
+        return DurakGameEngine.BluffCheckResult.MISS;
     }
 
     DurakGameEngine.BluffCheckResult pollLastBluffCaught() {

@@ -71,6 +71,12 @@ final class DurakSessionState {
         lastMatchEpoletsLevel = 0;
     }
 
+    void resetRoundBluffFlags() {
+        for (DurakPlayerSessionStats stats : sessionStats.values()) {
+            stats.setHasBluffedThisGame(false);
+        }
+    }
+
     void clear() {
         sessionStats.clear();
         roundsPlayed = 0;
