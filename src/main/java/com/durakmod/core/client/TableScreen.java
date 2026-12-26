@@ -135,9 +135,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     }
 
     private Component getCameraButtonLabel() {
-        return Component.translatable(TableCameraManager.isTopDownActive()
-                ? "gui.durakmod.button.camera_chair"
-                : "gui.durakmod.button.camera_top");
+        return Component.translatable(
+                TableCameraManager.isTopDownActive()
+                        ? "gui.durakmod.button.camera_chair"
+                        : "gui.durakmod.button.camera_top",
+                ModKeyMappings.getTogglePovDisplayName());
     }
 
     private void updateCameraButtonState() {
@@ -327,7 +329,13 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (gameView != null && gameView.mouseClicked(snap, mouseX, mouseY, button)) {
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT
+        if (!musicOverlay.isModalOpen()
+                && ModKeyMappings.matchesMouse(ModKeyMappings.TOGGLE_POV.get(), button)
+                && TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
+            toggleCameraView();
+            return true;
+        }
+        if (ModKeyMappings.matchesMouse(ModKeyMappings.TABLE_INTERACT.get(), button)
                 && !musicOverlay.isModalOpen()
                 && !emoteController.isPickerOpen()) {
             TableRadioInteraction.updateFromScreenMouse(menu.getTablePos(), mouseX, mouseY, false);
@@ -392,9 +400,22 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             return true;
         }
         if (!musicOverlay.isModalOpen()
-                && keyCode == GLFW.GLFW_KEY_V
+                && ModKeyMappings.matchesKey(ModKeyMappings.TOGGLE_POV.get(), keyCode, scanCode)
                 && TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
             toggleCameraView();
+            return true;
+        }
+        if (!musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && ModKeyMappings.matchesKey(ModKeyMappings.TABLE_INTERACT.get(), keyCode, scanCode)) {
+            if (TableRadioInteraction.isRadioHovered(menu.getTablePos())) {
+                musicOverlay.openModal();
+                return true;
+            }
+            if (TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
+                TableCameraManager.enterFreeLook(menu.getTablePos());
+            }
+            Minecraft.getInstance().setScreen(null);
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

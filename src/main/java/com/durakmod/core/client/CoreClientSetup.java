@@ -22,6 +22,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
@@ -86,27 +87,45 @@ public final class CoreClientSetup {
             }
         });
         NeoForge.EVENT_BUS.addListener((InputEvent.MouseButton.Pre e) -> {
-            if (e.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
-                    && e.getAction() == GLFW.GLFW_PRESS) {
-                Minecraft mc = Minecraft.getInstance();
-                if (mc.screen == null && mc.player != null) {
-                    TableRadioInteraction.updateFromPlayerCrosshair();
-                    BlockPos radioTable = TableRadioInteraction.getHoveredRadioTablePos();
-                    if (radioTable != null) {
-                        e.setCanceled(true);
-                        mc.setScreen(new RadioMusicScreen(radioTable));
-                        return;
-                    }
-                    if (TableCameraManager.isFreeLookActive() && TableCameraManager.canUseTopDown(mc.player)) {
-                        e.setCanceled(true);
-                        BlockPos pos = TableCameraManager.exitFreeLookAndAimAtTable();
-                        if (pos != null) {
-                            PacketDistributor.sendToServer(new TableReopenPayload(pos));
-                        }
-                    }
-                }
+            if (e.getAction() == GLFW.GLFW_PRESS
+                    && ModKeyMappings.matchesMouse(ModKeyMappings.TABLE_INTERACT.get(), e.getButton())
+                    && handleWorldTableInteract()) {
+                e.setCanceled(true);
             }
         });
+        NeoForge.EVENT_BUS.addListener((InputEvent.Key e) -> {
+            if (e.getAction() == GLFW.GLFW_PRESS
+                    && ModKeyMappings.matchesKey(ModKeyMappings.TABLE_INTERACT.get(), e.getKey(), e.getScanCode())) {
+                handleWorldTableInteract();
+            }
+        });
+    }
+
+    private static boolean handleWorldTableInteract() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null) {
+            return false;
+        }
+        TableRadioInteraction.updateFromPlayerCrosshair();
+        BlockPos radioTable = TableRadioInteraction.getHoveredRadioTablePos();
+        if (radioTable != null) {
+            mc.setScreen(new RadioMusicScreen(radioTable));
+            return true;
+        }
+        if (TableCameraManager.isFreeLookActive() && TableCameraManager.canUseTopDown(mc.player)) {
+            BlockPos pos = TableCameraManager.exitFreeLookAndAimAtTable();
+            if (pos != null) {
+                PacketDistributor.sendToServer(new TableReopenPayload(pos));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    @SubscribeEvent
+    public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
+        event.register(ModKeyMappings.TABLE_INTERACT.get());
+        event.register(ModKeyMappings.TOGGLE_POV.get());
     }
 
     @SubscribeEvent

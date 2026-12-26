@@ -3,6 +3,10 @@
   "block.durakmod.durak_table": "Игровой стол для Дурака",
   "block.durakmod.durak_chair": "Игровой стул",
 
+  "key.categories.durakmod": "Карточная игра «Дурак»",
+  "key.durakmod.table_interact": "Взаимодействие со столом",
+  "key.durakmod.toggle_pov": "Изменение POV",
+
   "gui.durakmod.mode.podkidnoy": "Подкидной",
   "gui.durakmod.mode.perevodnoy": "Переводной",
   "gui.durakmod.bout_limit": "Лимит: %s",
@@ -31,8 +35,8 @@
   "gui.durakmod.button.abort_match": "Завершить партию",
   "gui.durakmod.button.emotes": "Смайлы",
   "gui.durakmod.button.music": "♪ Музыка",
-  "gui.durakmod.button.camera_top": "Вид: Сверху [V]",
-  "gui.durakmod.button.camera_chair": "Вид: Стул [V]",
+  "gui.durakmod.button.camera_top": "Вид: Сверху [%s]",
+  "gui.durakmod.button.camera_chair": "Вид: Стул [%s]",
 
   "gui.durakmod.music.title": "Музыка стола",
   "gui.durakmod.music.placeholder": "Ссылка на YouTube или аудиопоток...",

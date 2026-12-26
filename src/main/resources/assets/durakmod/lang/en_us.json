@@ -3,6 +3,10 @@
   "block.durakmod.durak_table": "Durak Card Table",
   "block.durakmod.durak_chair": "Card Table Chair",
 
+  "key.categories.durakmod": "Durak Card Game",
+  "key.durakmod.table_interact": "Table Interaction",
+  "key.durakmod.toggle_pov": "Toggle POV",
+
   "gui.durakmod.mode.podkidnoy": "Podkidnoy",
   "gui.durakmod.mode.perevodnoy": "Perevodnoy",
   "gui.durakmod.bout_limit": "Limit: %s",
@@ -31,8 +35,8 @@
   "gui.durakmod.button.abort_match": "End Match",
   "gui.durakmod.button.emotes": "Emotes",
   "gui.durakmod.button.music": "♪ Music",
-  "gui.durakmod.button.camera_top": "View: Top [V]",
-  "gui.durakmod.button.camera_chair": "View: Seat [V]",
+  "gui.durakmod.button.camera_top": "View: Top [%s]",
+  "gui.durakmod.button.camera_chair": "View: Seat [%s]",
 
   "gui.durakmod.music.title": "Table Music",
   "gui.durakmod.music.placeholder": "YouTube or audio stream URL...",

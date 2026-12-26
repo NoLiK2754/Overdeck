@@ -1,0 +1,78 @@
+package com.durakmod.core.client;
+
+import com.durakmod.core.client.camera.TableCameraManager;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.client.settings.IKeyConflictContext;
+import net.neoforged.neoforge.common.util.Lazy;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Client key mappings for DurakMod table interactions and camera controls.
+ */
+public final class ModKeyMappings {
+    public static final String CATEGORY = "key.categories.durakmod";
+
+    public static final IKeyConflictContext TABLE_CONTEXT = new IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            Minecraft mc = Minecraft.getInstance();
+            return mc.screen instanceof TableScreen
+                    || TableCameraManager.isFreeLookActive()
+                    || TableCameraManager.canUseTopDown(mc.player);
+        }
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return this == other;
+        }
+    };
+
+    public static final Lazy<KeyMapping> TABLE_INTERACT = Lazy.of(() -> new KeyMapping(
+            "key.durakmod.table_interact",
+            TABLE_CONTEXT,
+            InputConstants.Type.MOUSE,
+            GLFW.GLFW_MOUSE_BUTTON_RIGHT,
+            CATEGORY
+    ));
+
+    public static final Lazy<KeyMapping> TOGGLE_POV = Lazy.of(() -> new KeyMapping(
+            "key.durakmod.toggle_pov",
+            TABLE_CONTEXT,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_V,
+            CATEGORY
+    ));
+
+    private ModKeyMappings() {
+    }
+
+    public static boolean matchesMouse(KeyMapping mapping, int button) {
+        if (mapping.isUnbound()) {
+            return false;
+        }
+        InputConstants.Key key = mapping.getKey();
+        return key.getType() == InputConstants.Type.MOUSE
+                && key.getValue() == button
+                && mapping.getKeyModifier().isActive(null);
+    }
+
+    public static boolean matchesKey(KeyMapping mapping, int keyCode, int scanCode) {
+        if (mapping.isUnbound()) {
+            return false;
+        }
+        InputConstants.Key key = mapping.getKey();
+        boolean keyMatches = switch (key.getType()) {
+            case KEYSYM -> key.getValue() == keyCode;
+            case SCANCODE -> key.getValue() == scanCode;
+            default -> false;
+        };
+        return keyMatches && mapping.getKeyModifier().isActive(null);
+    }
+
+    public static Component getTogglePovDisplayName() {
+        return TOGGLE_POV.get().getTranslatedKeyMessage();
+    }
+}
