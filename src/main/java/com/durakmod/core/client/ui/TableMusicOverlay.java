@@ -4,6 +4,7 @@ import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.audio.YoutubeMusicPlayer;
 import com.durakmod.core.client.render.CardRenderer;
 import com.durakmod.core.client.render.TableGeometry;
+import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.media.YoutubeUrlValidator;
 import com.durakmod.core.network.payload.TableMusicControlPayload;
 import net.minecraft.client.gui.Font;
@@ -12,9 +13,12 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -37,6 +41,7 @@ public final class TableMusicOverlay {
 
     private boolean modalOpen = false;
     private boolean invalidWarning = false;
+    private boolean suppressEditClear = false;
     private boolean draggingModalBar = false;
     private boolean draggingBottomBar = false;
     private float dragRatio = 0.0F;
@@ -89,36 +94,48 @@ public final class TableMusicOverlay {
                 TableButton.Style.WOOD_GOLD);
         overlayWidgetAdder.accept(this.musicForwardButton);
 
-        this.musicUrlBox = new EditBox(font, mpx + 14, mpy + 90, TableGeometry.MUSIC_MODAL_W - 28, 18,
+        this.musicUrlBox = new EditBox(font, mpx + 14, mpy + 88, TableGeometry.MUSIC_MODAL_W - 28, 18,
                 Component.translatable("gui.durakmod.music.placeholder"));
         this.musicUrlBox.setMaxLength(256);
         this.musicUrlBox.setHint(Component.translatable("gui.durakmod.music.placeholder"));
         this.musicUrlBox.setVisible(false);
-        this.musicUrlBox.setResponder(v -> updateApplyButtonState());
+        this.musicUrlBox.setResponder(v -> {
+            if (!suppressEditClear) {
+                invalidWarning = false;
+                TableMusicManager.clearPlaybackError();
+            }
+            updateApplyButtonState();
+        });
         overlayWidgetAdder.accept(this.musicUrlBox);
 
         this.musicApplyButton = new TableButton(
-                mpx + 14, mpy + 118, 88, 20,
+                mpx + 14, mpy + 142, 88, 20,
                 Component.translatable("gui.durakmod.music.play"),
                 b -> submitUrl(),
                 TableButton.Style.EMERALD);
         overlayWidgetAdder.accept(this.musicApplyButton);
 
         this.musicResetButton = new TableButton(
-                mpx + 108, mpy + 118, 86, 20,
+                mpx + 108, mpy + 142, 86, 20,
                 Component.translatable("gui.durakmod.music.reset"),
                 b -> {
                     invalidWarning = false;
+                    TableMusicManager.clearPlaybackError();
                     onSetMusic.accept("");
                     modalOpen = false;
-                    musicUrlBox.setValue("");
+                    suppressEditClear = true;
+                    try {
+                        musicUrlBox.setValue("");
+                    } finally {
+                        suppressEditClear = false;
+                    }
                     musicUrlBox.setFocused(false);
                 },
                 TableButton.Style.WOOD_GOLD);
         overlayWidgetAdder.accept(this.musicResetButton);
 
         this.musicCloseButton = new TableButton(
-                mpx + 200, mpy + 118, 68, 20,
+                mpx + 200, mpy + 142, 68, 20,
                 Component.translatable("gui.durakmod.music.close"),
                 b -> closeModal(),
                 TableButton.Style.CRIMSON);
@@ -139,6 +156,8 @@ public final class TableMusicOverlay {
         boolean hasBar = TableMusicManager.hasMusicBarTrack();
         boolean loading = TableMusicManager.isLoadingCurrentTrack();
         boolean ready = TableMusicManager.isTrackReady();
+        boolean isError = !TableMusicManager.isBuiltInTrackActive()
+                && TableMusicManager.getYoutubeStatus() == YoutubeMusicPlayer.Status.ERROR;
         boolean canSeek = ready && TableMusicManager.canSeekCurrentTrack();
 
         musicUrlBox.setVisible(modalOpen);
@@ -153,7 +172,7 @@ public final class TableMusicOverlay {
         musicBackButton.visible = modalOpen && hasBar;
         musicBackButton.active = modalOpen && canSeek;
         musicTogglePauseButton.visible = modalOpen && hasBar;
-        musicTogglePauseButton.active = modalOpen && hasBar && !loading;
+        musicTogglePauseButton.active = modalOpen && hasBar && !loading && !isError;
         musicTogglePauseButton.setMessage(Component.translatable(
                 TableMusicManager.isSyncedPaused() ? "gui.durakmod.music.resume_btn" : "gui.durakmod.music.pause_btn"));
         musicForwardButton.visible = modalOpen && hasBar;
@@ -175,7 +194,12 @@ public final class TableMusicOverlay {
         modalOpen = true;
         invalidWarning = false;
         if (musicUrlBox != null) {
-            musicUrlBox.setValue(TableMusicManager.getSyncedUrl());
+            suppressEditClear = true;
+            try {
+                musicUrlBox.setValue(TableMusicManager.getSyncedUrl());
+            } finally {
+                suppressEditClear = false;
+            }
             musicUrlBox.setFocused(true);
         }
         updateApplyButtonState();
@@ -204,8 +228,8 @@ public final class TableMusicOverlay {
             return;
         }
         invalidWarning = false;
+        TableMusicManager.clearPlaybackError();
         onSetMusic.accept(normalized);
-        closeModal();
     }
 
     public boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
@@ -222,7 +246,6 @@ public final class TableMusicOverlay {
             }
             return true;
         }
-        invalidWarning = false;
         musicUrlBox.keyPressed(keyCode, scanCode, modifiers);
         return true;
     }
@@ -231,7 +254,6 @@ public final class TableMusicOverlay {
         if (!modalOpen) {
             return false;
         }
-        invalidWarning = false;
         musicUrlBox.charTyped(codePoint, modifiers);
         return true;
     }
@@ -293,12 +315,14 @@ public final class TableMusicOverlay {
             return false;
         }
         boolean loading = TableMusicManager.isLoadingCurrentTrack();
+        boolean isError = !TableMusicManager.isBuiltInTrackActive()
+                && TableMusicManager.getYoutubeStatus() == YoutubeMusicPlayer.Status.ERROR;
         boolean canSeek = TableMusicManager.isTrackReady() && TableMusicManager.canSeekCurrentTrack();
         if (canSeek && geo.bottomBackBtn.contains(mouseX, mouseY)) {
             seekByDelta(-10_000L);
             return true;
         }
-        if (!loading && geo.bottomPlayBtn.contains(mouseX, mouseY)) {
+        if (!loading && !isError && geo.bottomPlayBtn.contains(mouseX, mouseY)) {
             onMusicControl.accept(TableMusicControlPayload.ControlAction.TOGGLE_PAUSE,
                     TableMusicManager.getDisplayTimeMs());
             return true;
@@ -368,10 +392,12 @@ public final class TableMusicOverlay {
         CardRenderer.drawBorder(graphics, px, py, pw, ph, 1, 0xAACFA24A);
 
         boolean loading = TableMusicManager.isLoadingCurrentTrack();
+        boolean isError = !TableMusicManager.isBuiltInTrackActive()
+                && TableMusicManager.getYoutubeStatus() == YoutubeMusicPlayer.Status.ERROR;
         boolean canSeek = canControl && TableMusicManager.isTrackReady() && TableMusicManager.canSeekCurrentTrack();
         boolean paused = TableMusicManager.isSyncedPaused();
         drawMiniTransportBtn(graphics, font, geo.bottomBackBtn, "«", canSeek, mouseX, mouseY, 0xFFE8E4CC);
-        drawMiniTransportBtn(graphics, font, geo.bottomPlayBtn, paused ? "▶" : "⏸", canControl && !loading, mouseX, mouseY,
+        drawMiniTransportBtn(graphics, font, geo.bottomPlayBtn, paused ? "▶" : "⏸", canControl && !loading && !isError, mouseX, mouseY,
                 paused ? 0xFFFFE082 : 0xFF8CFFAE);
         drawMiniTransportBtn(graphics, font, geo.bottomFwdBtn, "»", canSeek, mouseX, mouseY, 0xFFE8E4CC);
 
@@ -425,9 +451,12 @@ public final class TableMusicOverlay {
             statusColor = 0xFFFFC266;
         } else {
             YoutubeMusicPlayer.Status ytStatus = TableMusicManager.getYoutubeStatus();
-            if (ytStatus == YoutubeMusicPlayer.Status.LOADING) {
+            if (ytStatus == YoutubeMusicPlayer.Status.LOADING || ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
                 statusLine = Component.translatable("gui.durakmod.music.now_loading").getString();
                 statusColor = 0xFFFFE082;
+            } else if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
+                statusLine = Component.translatable("gui.durakmod.music.now_error").getString();
+                statusColor = 0xFFFF6B6B;
             } else if (TableMusicManager.isSyncedPaused()) {
                 String title = TableMusicManager.getYoutubeTitle();
                 if (title.isEmpty()) title = syncedUrl;
@@ -438,9 +467,6 @@ public final class TableMusicOverlay {
                 if (title.isEmpty()) title = syncedUrl;
                 statusLine = Component.translatable("gui.durakmod.music.now_playing", title).getString();
                 statusColor = 0xFF8CFFAE;
-            } else if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
-                statusLine = Component.translatable("gui.durakmod.music.now_error").getString();
-                statusColor = 0xFFFF8888;
             } else {
                 statusLine = syncedUrl;
                 statusColor = 0xFFBFDDC6;
@@ -495,6 +521,60 @@ public final class TableMusicOverlay {
         }
         if (musicCloseButton != null && musicCloseButton.visible) {
             musicCloseButton.render(graphics, mouseX, mouseY, partialTick);
+        }
+
+        renderInputFeedback(graphics, font, px + 14, py + 111, pw - 28, syncedUrl);
+    }
+
+    private void renderInputFeedback(GuiGraphics graphics,
+                                     Font font,
+                                     int x,
+                                     int y,
+                                     int maxWidth,
+                                     String syncedUrl) {
+        Component msg = null;
+        int color = 0xFFCCCCCC;
+
+        if (invalidWarning) {
+            msg = Component.translatable("gui.durakmod.music.invalid_url");
+            color = 0xFFFF6B6B;
+        } else if (!syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable()) {
+            YoutubeMusicPlayer.Status st = TableMusicManager.getYoutubeStatus();
+            if (st == YoutubeMusicPlayer.Status.LOADING) {
+                msg = Component.translatable("gui.durakmod.music.status.loading");
+                color = 0xFFCCCCCC;
+            } else if (st == YoutubeMusicPlayer.Status.RETRYING) {
+                int attempt = Math.max(2, Math.min(3, TableMusicManager.getPlaybackAttempt()));
+                msg = Component.translatable("gui.durakmod.music.status.retrying", attempt);
+                color = 0xFFFFE066;
+            } else if (st == YoutubeMusicPlayer.Status.ERROR && TableMusicManager.isPlaybackErrorVisible()) {
+                AudioErrorClassifier.ErrorKind kind = TableMusicManager.getPlaybackErrorKind();
+                String key = (kind != null && !kind.translationKey().isEmpty())
+                        ? kind.translationKey()
+                        : "gui.durakmod.music.err.generic";
+                msg = Component.translatable(key);
+                color = 0xFFFF6B6B;
+            }
+        }
+
+        if (msg == null) {
+            return;
+        }
+
+        List<FormattedText> lines = font.getSplitter().splitLines(msg.getString(), maxWidth, Style.EMPTY);
+        if (lines.isEmpty()) {
+            return;
+        }
+        int lineCount = Math.min(2, lines.size());
+        for (int i = 0; i < lineCount; i++) {
+            String lineText = lines.get(i).getString();
+            if (i == 1 && lines.size() > 2) {
+                int ellipsisW = font.width("...");
+                String truncated = font.plainSubstrByWidth(lineText, Math.max(10, maxWidth - ellipsisW)).trim() + "...";
+                graphics.drawString(font, truncated, x, y + 10, color, false);
+            } else {
+                graphics.drawString(font, lineText, x, y + i * 10, color, false);
+            }
         }
     }
 

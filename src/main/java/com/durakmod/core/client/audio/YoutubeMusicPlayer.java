@@ -1,6 +1,7 @@
 package com.durakmod.core.client.audio;
 
 import com.durakmod.compat.watermedia.WaterMediaBridge;
+import com.durakmod.core.media.AudioErrorClassifier;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
@@ -12,6 +13,7 @@ public final class YoutubeMusicPlayer {
     public enum Status {
         IDLE,
         LOADING,
+        RETRYING,
         PLAYING,
         PAUSED,
         ERROR
@@ -20,8 +22,11 @@ public final class YoutubeMusicPlayer {
     private static final String WATERMEDIA_MOD_ID = "watermedia";
 
     private static volatile Status status = Status.IDLE;
+    private static volatile int attemptNumber = 0;
     private static volatile String currentTitle = "";
+    private static volatile AudioErrorClassifier.ErrorKind errorKind = AudioErrorClassifier.ErrorKind.NONE;
     private static volatile String errorDetail = "";
+    private static volatile boolean errorVisible = false;
 
     private YoutubeMusicPlayer() {
     }
@@ -36,6 +41,22 @@ public final class YoutubeMusicPlayer {
 
     public static Status getStatus() {
         return status;
+    }
+
+    public static int getAttemptNumber() {
+        return attemptNumber;
+    }
+
+    public static AudioErrorClassifier.ErrorKind getErrorKind() {
+        return errorKind;
+    }
+
+    public static boolean isErrorVisible() {
+        return status == Status.ERROR && errorVisible;
+    }
+
+    public static void clearError() {
+        errorVisible = false;
     }
 
     public static boolean isIdle() {
@@ -129,8 +150,11 @@ public final class YoutubeMusicPlayer {
             }
         }
         status = Status.IDLE;
+        attemptNumber = 0;
         currentTitle = "";
+        errorKind = AudioErrorClassifier.ErrorKind.NONE;
         errorDetail = "";
+        errorVisible = false;
     }
 
     public static void load(int trackId,
@@ -141,33 +165,46 @@ public final class YoutubeMusicPlayer {
                             @Nullable Runnable onFatalFallback) {
         if (!isBackendAvailable()) {
             status = Status.ERROR;
+            attemptNumber = 0;
             currentTitle = "";
+            errorKind = AudioErrorClassifier.ErrorKind.UNKNOWN;
             errorDetail = "WATERMeDIA not installed";
+            errorVisible = true;
             if (onFatalFallback != null) {
                 onFatalFallback.run();
             }
             return;
         }
         status = Status.LOADING;
+        attemptNumber = 1;
         currentTitle = "";
+        errorKind = AudioErrorClassifier.ErrorKind.NONE;
         errorDetail = "";
+        errorVisible = false;
         try {
             WaterMediaBridge.load(
                     youtubeUrl,
                     startPaused,
                     startPosMs,
                     initialVolume,
-                    (nextStatus, title, err) -> {
+                    (nextStatus, attempt, title, kind, err) -> {
                         status = nextStatus;
+                        attemptNumber = attempt;
                         currentTitle = title;
-                        errorDetail = err;
+                        errorKind = kind != null ? kind : AudioErrorClassifier.ErrorKind.NONE;
+                        errorDetail = err != null ? err : "";
+                        errorVisible = (nextStatus == Status.ERROR);
                     },
                     onFatalFallback
             );
         } catch (Throwable t) {
+            String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
             status = Status.ERROR;
+            attemptNumber = 1;
             currentTitle = "";
-            errorDetail = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
+            errorKind = AudioErrorClassifier.classify(t, msg, 0);
+            errorDetail = msg;
+            errorVisible = true;
             if (onFatalFallback != null) {
                 onFatalFallback.run();
             }

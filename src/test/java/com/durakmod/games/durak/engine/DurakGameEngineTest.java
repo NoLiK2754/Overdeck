@@ -1063,9 +1063,12 @@ class DurakGameEngineTest {
         assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/live/" + id));
         assertEquals(canonical, YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/embed/" + id));
 
+        assertEquals("https://radio.example.com/stream.mp3",
+                YoutubeUrlValidator.normalizeOrNull("https://radio.example.com/stream.mp3"));
+
         assertNull(YoutubeUrlValidator.normalizeOrNull("not a url"));
-        assertNull(YoutubeUrlValidator.normalizeOrNull("https://vimeo.com/123456789"));
-        assertNull(YoutubeUrlValidator.normalizeOrNull("https://evil.com/watch?v=" + id));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("file:///C:/music/song.mp3"));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("javascript:alert(1)"));
         assertNull(YoutubeUrlValidator.normalizeOrNull("https://www.youtube.com/watch?v=short"));
         assertNull(YoutubeUrlValidator.normalizeOrNull("ftp://youtu.be/" + id));
     }

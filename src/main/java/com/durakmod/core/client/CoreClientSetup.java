@@ -28,6 +28,7 @@ import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
@@ -47,6 +48,11 @@ public final class CoreClientSetup {
             TableCameraManager.onLoggingOut();
             TableCameraRaycaster.reset();
             TableRadioInteraction.clear();
+        });
+        NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
+            if (e.getLevel().isClientSide()) {
+                TableMusicManager.releaseAll();
+            }
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             TableCameraManager.onClientTickPost();

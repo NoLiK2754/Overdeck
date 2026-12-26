@@ -3,6 +3,7 @@ package com.durakmod.core.client.audio;
 import com.durakmod.core.client.TableScreen;
 import com.durakmod.core.client.render.TableRadioRenderer;
 import com.durakmod.core.client.ui.RadioMusicScreen;
+import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -61,14 +62,24 @@ public final class TableMusicManager {
     }
 
     public static boolean isPlayingForTable(BlockPos pos) {
-        return Objects.equals(activeTablePos, pos) && !syncedPaused;
+        if (!Objects.equals(activeTablePos, pos) || syncedPaused) {
+            return false;
+        }
+        if (!isBuiltInTrackActive() && YoutubeMusicPlayer.getStatus() == YoutubeMusicPlayer.Status.ERROR) {
+            return false;
+        }
+        return true;
     }
 
     public static boolean isSyncedPaused() {
         if (isBuiltInTrackActive()) {
             return syncedPaused || LocalOggMusicPlayer.isPaused();
         }
-        return syncedPaused || YoutubeMusicPlayer.getStatus() == YoutubeMusicPlayer.Status.PAUSED;
+        YoutubeMusicPlayer.Status st = YoutubeMusicPlayer.getStatus();
+        if (st == YoutubeMusicPlayer.Status.ERROR) {
+            return true;
+        }
+        return syncedPaused || st == YoutubeMusicPlayer.Status.PAUSED;
     }
 
     public static YoutubeMusicPlayer.Status getYoutubeStatus() {
@@ -79,6 +90,26 @@ public final class TableMusicManager {
         return YoutubeMusicPlayer.getCurrentTitle();
     }
 
+    public static int getPlaybackAttempt() {
+        return YoutubeMusicPlayer.getAttemptNumber();
+    }
+
+    public static AudioErrorClassifier.ErrorKind getPlaybackErrorKind() {
+        return YoutubeMusicPlayer.getErrorKind();
+    }
+
+    public static String getPlaybackErrorDetail() {
+        return YoutubeMusicPlayer.getErrorDetail();
+    }
+
+    public static boolean isPlaybackErrorVisible() {
+        return YoutubeMusicPlayer.isErrorVisible();
+    }
+
+    public static void clearPlaybackError() {
+        YoutubeMusicPlayer.clearError();
+    }
+
     public static boolean isLoadingCurrentTrack() {
         if (isBuiltInTrackActive() || !isCustomTrackActive()) {
             return false;
@@ -87,7 +118,9 @@ public final class TableMusicManager {
         if (st == YoutubeMusicPlayer.Status.ERROR) {
             return false;
         }
-        if (st == YoutubeMusicPlayer.Status.LOADING || st == YoutubeMusicPlayer.Status.IDLE) {
+        if (st == YoutubeMusicPlayer.Status.LOADING
+                || st == YoutubeMusicPlayer.Status.RETRYING
+                || st == YoutubeMusicPlayer.Status.IDLE) {
             return true;
         }
         return YoutubeMusicPlayer.getDurationMs() <= 0L && !YoutubeMusicPlayer.isLive();
@@ -134,7 +167,13 @@ public final class TableMusicManager {
     }
 
     public static long getDisplayDurationMs() {
-        return isBuiltInTrackActive() ? LocalOggMusicPlayer.getDurationMs() : YoutubeMusicPlayer.getDurationMs();
+        if (isBuiltInTrackActive()) {
+            return LocalOggMusicPlayer.getDurationMs();
+        }
+        if (YoutubeMusicPlayer.getStatus() == YoutubeMusicPlayer.Status.ERROR) {
+            return 0L;
+        }
+        return YoutubeMusicPlayer.getDurationMs();
     }
 
     public static boolean canSeekCurrentTrack() {

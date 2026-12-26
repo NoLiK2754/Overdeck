@@ -13,7 +13,7 @@ com.durakmod
 │   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, BotIdentityRegistry
 │   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState
-│   ├── media/                           # Чистая Java: YoutubeUrlValidator
+│   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier
 │   ├── util/                            # Чистая Java: FestiveSeason
 │   ├── table/                           # Common MC: TableGameDefinition, TableGameRegistry, TableMusicState
 │   │   ├── block/                       # TableBlock, TablePartBlock, ChairBlock, ChairBlockItem, TableChairSlots
@@ -39,7 +39,7 @@ com.durakmod
 │                                        #   DurakAnimationController, DurakIcons
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
-    └── watermedia/                      # WaterMediaBridge (единственный класс с org.watermedia.*)
+    └── watermedia/                      # WaterMediaBridge, DurakAudioPlatform (единственный пакет с org.watermedia.*)
 ```
 
 ---
