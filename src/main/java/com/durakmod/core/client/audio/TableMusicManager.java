@@ -118,7 +118,7 @@ public final class TableMusicManager {
     }
 
     public static boolean isLimitRejected() {
-        return limitRejectedActive;
+        return limitRejectedActive && (activeTablePos == null || Objects.equals(activeTablePos, limitRejectedTablePos));
     }
 
     public static void clearLimitRejected() {

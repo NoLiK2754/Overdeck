@@ -57,6 +57,9 @@ public class RadioBlockEntity extends BlockEntity implements RadioSource {
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, RadioBlockEntity be) {
         be.tickCounter++;
+        if (be.tickCounter == 1) {
+            be.updatePlayingBlockState();
+        }
         if (be.tickCounter % 20 == 0 && level instanceof ServerLevel sl) {
             long stamp = be.radioState.getSyncStamp();
             double syncRange = Math.max(be.radioState.getRadius() + 16, 48);

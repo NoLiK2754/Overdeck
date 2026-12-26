@@ -12,6 +12,7 @@ import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
+import com.durakmod.core.registry.ModBlocks;
 import com.durakmod.core.registry.ModSounds;
 import com.durakmod.core.table.menu.TableMenu;
 import net.minecraft.client.Minecraft;
@@ -70,8 +71,15 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
 
     @Override
     public void onRadioLimitRejected(RadioLimitRejectedPayload payload) {
-        TableMusicManager.notifyLimitRejected(payload.pos());
-        StandaloneRadioManager.notifyLimitRejected(payload.pos());
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            return;
+        }
+        if (mc.level.getBlockState(payload.pos()).is(ModBlocks.RADIO.get())) {
+            StandaloneRadioManager.notifyLimitRejected(payload.pos());
+        } else if (mc.level.getBlockState(payload.pos()).is(ModBlocks.DURAK_TABLE.get())) {
+            TableMusicManager.notifyLimitRejected(payload.pos());
+        }
     }
 
     @Override
