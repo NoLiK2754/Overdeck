@@ -1,6 +1,7 @@
 package com.durakmod;
 
 import com.durakmod.core.network.CoreNetworking;
+import com.durakmod.core.radio.ActiveRadioManager;
 import com.durakmod.core.registry.ModBlockEntities;
 import com.durakmod.core.registry.ModBlocks;
 import com.durakmod.core.registry.ModCreativeTabs;
@@ -12,6 +13,10 @@ import com.durakmod.games.durak.DurakGameModule;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.slf4j.Logger;
 
 @Mod(DurakMod.MOD_ID)
@@ -32,5 +37,13 @@ public class DurakMod {
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
 
         modEventBus.addListener(CoreNetworking::registerPayloads);
+
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> ActiveRadioManager.clear());
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> ActiveRadioManager.clear());
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
+            if (e.getServer().getTickCount() % 40 == 0) {
+                ActiveRadioManager.validateAll(e.getServer());
+            }
+        });
     }
 }

@@ -65,9 +65,11 @@ public final class CoreClientSetup {
         });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
             TableCameraRaycaster.onRenderLevelStage(e);
-            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES
-                    && Minecraft.getInstance().screen == null) {
-                TableRadioInteraction.updateFromPlayerCrosshair();
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+                TableMusicManager.onRenderFrame();
+                if (Minecraft.getInstance().screen == null) {
+                    TableRadioInteraction.updateFromPlayerCrosshair();
+                }
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Pre e) -> {

@@ -121,15 +121,13 @@ public final class TableMusicOverlay {
                 b -> {
                     invalidWarning = false;
                     TableMusicManager.clearPlaybackError();
-                    onSetMusic.accept("");
-                    modalOpen = false;
                     suppressEditClear = true;
                     try {
                         musicUrlBox.setValue("");
                     } finally {
                         suppressEditClear = false;
                     }
-                    musicUrlBox.setFocused(false);
+                    onSetMusic.accept("");
                 },
                 TableButton.Style.WOOD_GOLD);
         overlayWidgetAdder.accept(this.musicResetButton);
@@ -193,6 +191,7 @@ public final class TableMusicOverlay {
         onOpeningModal.run();
         modalOpen = true;
         invalidWarning = false;
+        TableMusicManager.clearLimitRejected();
         if (musicUrlBox != null) {
             suppressEditClear = true;
             try {
@@ -216,6 +215,7 @@ public final class TableMusicOverlay {
     public void closeModal() {
         modalOpen = false;
         invalidWarning = false;
+        TableMusicManager.clearLimitRejected();
         if (musicUrlBox != null) {
             musicUrlBox.setFocused(false);
         }
@@ -438,6 +438,9 @@ public final class TableMusicOverlay {
         if (invalidWarning) {
             statusLine = Component.translatable("gui.durakmod.music.invalid_url").getString();
             statusColor = 0xFFFF7A7A;
+        } else if (TableMusicManager.isLimitRejected()) {
+            statusLine = Component.translatable("gui.durakmod.music.err.limit_reached").getString();
+            statusColor = 0xFFFF6B6B;
         } else if (syncedUrl.isEmpty()) {
             if (TableMusicManager.isSyncedPaused()) {
                 statusLine = Component.translatable("gui.durakmod.music.default_paused").getString();
@@ -537,6 +540,9 @@ public final class TableMusicOverlay {
 
         if (invalidWarning) {
             msg = Component.translatable("gui.durakmod.music.invalid_url");
+            color = 0xFFFF6B6B;
+        } else if (TableMusicManager.isLimitRejected()) {
+            msg = Component.translatable("gui.durakmod.music.err.limit_reached");
             color = 0xFFFF6B6B;
         } else if (!syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable()) {
             YoutubeMusicPlayer.Status st = TableMusicManager.getYoutubeStatus();

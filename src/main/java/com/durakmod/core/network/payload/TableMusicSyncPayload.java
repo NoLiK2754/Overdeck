@@ -28,7 +28,7 @@ public record TableMusicSyncPayload(
             StreamCodec.of(TableMusicSyncPayload::encode, TableMusicSyncPayload::decode);
 
     private static float clampVolume(float v) {
-        return Float.isFinite(v) ? Math.max(0.0F, Math.min(1.0F, v)) : 0.45F;
+        return Float.isFinite(v) ? Math.max(0.0F, Math.min(1.0F, v)) : 0.10F;
     }
 
     private static void encode(RegistryFriendlyByteBuf buf, TableMusicSyncPayload payload) {

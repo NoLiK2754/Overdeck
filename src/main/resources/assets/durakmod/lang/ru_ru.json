@@ -57,6 +57,7 @@
   "gui.durakmod.music.err.timeout": "Превышено время ожидания ответа от сервера",
   "gui.durakmod.music.err.codec": "Не удалось декодировать аудиопоток",
   "gui.durakmod.music.err.generic": "Не удалось воспроизвести аудиопоток",
+  "gui.durakmod.music.err.limit_reached": "Достигнут лимит: одновременно может играть не более 2 радио",
   "gui.durakmod.music.need_watermedia": "Для онлайн-музыки установите мод WATERMeDIA",
   "gui.durakmod.music.set_by": "Включил: %s",
   "gui.durakmod.music.live": "● LIVE",

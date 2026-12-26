@@ -6,6 +6,7 @@ import com.durakmod.core.game.TableGameSnapshot;
 import com.durakmod.core.game.TableWorldState;
 import com.durakmod.core.lobby.SeatPlayerInfo;
 import com.durakmod.core.media.YoutubeUrlValidator;
+import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
 import com.durakmod.core.network.payload.TableActionPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
@@ -13,6 +14,8 @@ import com.durakmod.core.network.payload.TableMusicControlPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableSetMusicPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
+import com.durakmod.core.radio.ActiveRadioManager;
+import com.durakmod.core.radio.RadioSource;
 import com.durakmod.core.registry.ModBlockEntities;
 import com.durakmod.core.table.TableGameDefinition;
 import com.durakmod.core.table.TableGameRegistry;
@@ -22,6 +25,7 @@ import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.table.entity.SeatEntity;
 import com.durakmod.core.table.menu.TableMenu;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -56,10 +60,11 @@ import java.util.UUID;
  * Game-agnostic table BlockEntity hosting any registered {@link TableGameEngine},
  * chair seating detection, bot ticking, emotes, synced music, and anti-cheat snapshots.
  */
-public class TableBlockEntity extends BlockEntity implements MenuProvider {
+public class TableBlockEntity extends BlockEntity implements MenuProvider, RadioSource {
     public static final double SEAT_RADIUS = 3.5;
     private static final double SEAT_RADIUS_SQ = SEAT_RADIUS * SEAT_RADIUS;
     private static final int EMOTE_COUNT = 16;
+    private static final int EMPTY_TABLE_MUSIC_TIMEOUT_TICKS = 200;
 
     private ResourceLocation gameId;
     @SuppressWarnings("rawtypes")
@@ -71,6 +76,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
     private final Map<UUID, Float> matchHumanSeatAngles = new HashMap<>();
     private int tickCounter = 0;
     private int botActionCooldown = 0;
+    private int emptyTableMusicTicks = 0;
 
     // Client-side public visual snapshot for 3D BlockEntityRenderer
     private TableWorldState clientRenderState;
@@ -93,6 +99,22 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
 
     public TableWorldState getClientRenderState() {
         return clientRenderState;
+    }
+
+    @Override
+    public boolean isRadioPlaying() {
+        return musicState.isPlaying();
+    }
+
+    @Nullable
+    private GlobalPos globalPos() {
+        return level != null ? GlobalPos.of(level.dimension(), worldPosition) : null;
+    }
+
+    private void releaseRadioSlot() {
+        if (level != null && !level.isClientSide) {
+            ActiveRadioManager.release(globalPos());
+        }
     }
 
     public static boolean isChairInRange(BlockPos tablePos, BlockPos chairPos) {
@@ -118,6 +140,23 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
                     be.syncedMusicStampByPlayer.remove(sp.getUUID());
                 }
             }
+        }
+
+        if (be.musicState.isPlaying()) {
+            if (!be.humanSeatAngles.isEmpty()) {
+                be.emptyTableMusicTicks = 0;
+            } else {
+                be.emptyTableMusicTicks++;
+                if (be.emptyTableMusicTicks >= EMPTY_TABLE_MUSIC_TIMEOUT_TICKS) {
+                    be.emptyTableMusicTicks = 0;
+                    if (be.musicState.pause()) {
+                        be.releaseRadioSlot();
+                        be.broadcastMusicSync();
+                    }
+                }
+            }
+        } else {
+            be.emptyTableMusicTicks = 0;
         }
 
         if (be.engine.isInMatch() && be.engine.hasPendingBotMove()) {
@@ -207,6 +246,9 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
             humanSeatAngles.put(c.uuid(), (float) c.angle());
             clockwise.add(new SeatPlayerInfo(c.uuid(), c.name()));
         }
+        if (!humanSeatAngles.isEmpty()) {
+            emptyTableMusicTicks = 0;
+        }
 
         boolean changed = engine.syncSeatedPlayers(clockwise);
         syncMatchHumanSeatAngles();
@@ -281,7 +323,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         if (normalized == null) {
             return;
         }
+        if (level instanceof ServerLevel sl) {
+            if (!ActiveRadioManager.tryAcquire(sl.getServer(), globalPos())) {
+                PacketDistributor.sendToPlayer(player, new RadioLimitRejectedPayload(worldPosition));
+                return;
+            }
+        }
         musicState.applySetMusic(normalized, player.getGameProfile().getName());
+        emptyTableMusicTicks = 0;
         broadcastMusicSync();
     }
 
@@ -289,20 +338,43 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
             return;
         }
-        musicState.applyControl(payload.action(), payload.valueMs());
+        TableMusicControlPayload.ControlAction action = payload.action();
+        boolean willPlay = action == TableMusicControlPayload.ControlAction.RESUME
+                || (action == TableMusicControlPayload.ControlAction.TOGGLE_PAUSE && !musicState.isPlaying());
+        if (willPlay && level instanceof ServerLevel sl) {
+            if (!ActiveRadioManager.tryAcquire(sl.getServer(), globalPos())) {
+                PacketDistributor.sendToPlayer(player, new RadioLimitRejectedPayload(worldPosition));
+                return;
+            }
+        }
+        musicState.applyControl(action, payload.valueMs());
+        if (!musicState.isPlaying()) {
+            releaseRadioSlot();
+        }
+        emptyTableMusicTicks = 0;
         broadcastMusicSync();
     }
 
     public void pauseCustomMusic() {
+        releaseRadioSlot();
+        emptyTableMusicTicks = 0;
         if (musicState.pause()) {
             broadcastMusicSync();
         }
     }
 
     public void stopMusicOnBreak() {
+        releaseRadioSlot();
+        emptyTableMusicTicks = 0;
         if (musicState.pause()) {
             broadcastMusicSync();
         }
+    }
+
+    @Override
+    public void setRemoved() {
+        releaseRadioSlot();
+        super.setRemoved();
     }
 
     public void onViewerClosed(ServerPlayer player) {

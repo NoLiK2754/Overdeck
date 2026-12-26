@@ -1,5 +1,6 @@
 package com.durakmod.core.network;
 
+import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
 import com.durakmod.core.network.payload.TableActionPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
@@ -80,6 +81,11 @@ public final class CoreNetworking {
                 TableMusicSyncPayload.STREAM_CODEC,
                 CoreNetworking::handleMusicSyncOnClient
         );
+        registrar.playToClient(
+                RadioLimitRejectedPayload.TYPE,
+                RadioLimitRejectedPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioLimitRejectedOnClient
+        );
     }
 
     private static void handleActionOnServer(TableActionPayload payload, IPayloadContext context) {
@@ -153,5 +159,9 @@ public final class CoreNetworking {
 
     private static void handleMusicSyncOnClient(TableMusicSyncPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ClientPacketRouter.dispatchMusicSync(payload));
+    }
+
+    private static void handleRadioLimitRejectedOnClient(RadioLimitRejectedPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchRadioLimitRejected(payload));
     }
 }

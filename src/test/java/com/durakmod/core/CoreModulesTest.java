@@ -6,6 +6,7 @@ import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.lobby.SeatPlayerInfo;
 import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.media.DirectStreamResolver;
+import com.durakmod.core.media.RadioSlotTracker;
 import com.durakmod.core.media.YoutubeUrlValidator;
 import org.junit.jupiter.api.Test;
 
@@ -140,5 +141,45 @@ class CoreModulesTest {
                 """;
         assertEquals(URI.create("https://stream1.example.com:8443/live.ogg"),
                 DirectStreamResolver.parsePlsFirstStream(plsBody, plsBase));
+    }
+
+    @Test
+    void radioSlotTracker_enforcesMaxSlotsAndLifecycle() {
+        RadioSlotTracker<String> tracker = new RadioSlotTracker<>();
+        assertEquals(0, tracker.size());
+
+        // Acquiring 2 slots succeeds
+        assertTrue(tracker.tryAcquire("radio-1"));
+        assertTrue(tracker.tryAcquire("radio-2"));
+        assertEquals(2, tracker.size());
+        assertTrue(tracker.contains("radio-1"));
+        assertTrue(tracker.contains("radio-2"));
+
+        // 3rd distinct slot is rejected
+        assertFalse(tracker.tryAcquire("radio-3"));
+        assertFalse(tracker.contains("radio-3"));
+        assertEquals(2, tracker.size());
+
+        // Re-acquiring an existing slot succeeds (track switch)
+        assertTrue(tracker.tryAcquire("radio-1"));
+        assertEquals(2, tracker.size());
+
+        // Releasing frees a slot
+        tracker.release("radio-1");
+        assertEquals(1, tracker.size());
+        assertFalse(tracker.contains("radio-1"));
+        assertTrue(tracker.tryAcquire("radio-3"));
+        assertEquals(2, tracker.size());
+
+        // retainIf removes invalid entries
+        tracker.retainIf(key -> key.equals("radio-3"));
+        assertEquals(1, tracker.size());
+        assertFalse(tracker.contains("radio-2"));
+        assertTrue(tracker.contains("radio-3"));
+
+        // clear empties all
+        tracker.clear();
+        assertEquals(0, tracker.size());
+        assertFalse(tracker.contains("radio-3"));
     }
 }

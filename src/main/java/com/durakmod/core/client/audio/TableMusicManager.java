@@ -19,8 +19,14 @@ import java.util.Objects;
 public final class TableMusicManager {
     public static final double RADIO_HEAR_RADIUS = 8.0;
 
-    private static float radioVolume = 0.45F;
+    private static float radioVolume = 0.10F;
     private static float lastAppliedEffectiveVolume = -1.0F;
+    private static float smoothedEffectiveVolume = -1.0F;
+    private static long lastVolumeUpdateNanos = 0L;
+
+    @Nullable
+    private static BlockPos limitRejectedTablePos;
+    private static boolean limitRejectedActive = false;
 
     @Nullable
     private static BlockPos activeTablePos;
@@ -106,8 +112,23 @@ public final class TableMusicManager {
         return YoutubeMusicPlayer.isErrorVisible();
     }
 
+    public static void notifyLimitRejected(BlockPos pos) {
+        limitRejectedTablePos = pos;
+        limitRejectedActive = true;
+    }
+
+    public static boolean isLimitRejected() {
+        return limitRejectedActive;
+    }
+
+    public static void clearLimitRejected() {
+        limitRejectedActive = false;
+        limitRejectedTablePos = null;
+    }
+
     public static void clearPlaybackError() {
         YoutubeMusicPlayer.clearError();
+        clearLimitRejected();
     }
 
     public static boolean isLoadingCurrentTrack() {
@@ -219,9 +240,35 @@ public final class TableMusicManager {
             activeTablePos = null;
             syncedPaused = true;
             lastAppliedEffectiveVolume = -1.0F;
+            smoothedEffectiveVolume = -1.0F;
+            lastVolumeUpdateNanos = 0L;
             return;
         }
         updateSpatialVolume(false);
+    }
+
+    public static void onRenderFrame() {
+        if (activeTablePos == null) {
+            return;
+        }
+        long now = System.nanoTime();
+        double dt = lastVolumeUpdateNanos == 0L
+                ? 0.016
+                : (now - lastVolumeUpdateNanos) / 1_000_000_000.0;
+        lastVolumeUpdateNanos = now;
+        dt = Mth.clamp(dt, 0.001, 0.1);
+
+        float target = computeSpatialVolume(activeTablePos, radioVolume);
+        if (smoothedEffectiveVolume < 0.0F) {
+            smoothedEffectiveVolume = target;
+        } else {
+            float alpha = 1.0F - (float) Math.exp(-12.0 * dt);
+            smoothedEffectiveVolume += (target - smoothedEffectiveVolume) * alpha;
+            if (Math.abs(target - smoothedEffectiveVolume) < 0.0005F) {
+                smoothedEffectiveVolume = target;
+            }
+        }
+        applyEffectiveVolume(smoothedEffectiveVolume, false);
     }
 
     private static float computeSpatialVolume(BlockPos tablePos, float baseVolume) {
@@ -234,8 +281,8 @@ public final class TableMusicManager {
                 ? mc.gameRenderer.getMainCamera().getPosition()
                 : mc.player.getEyePosition();
         double dist = listenerPos.distanceTo(radioPos);
-        float t = (float) Mth.clamp(1.0 - (dist / RADIO_HEAR_RADIUS), 0.0, 1.0);
-        float attenuation = t * t * (3.0F - 2.0F * t);
+        double t = Mth.clamp(dist / RADIO_HEAR_RADIUS, 0.0, 1.0);
+        float attenuation = (float) (0.5 * (1.0 + Math.cos(Math.PI * t)));
         return Mth.clamp(baseVolume * attenuation, 0.0F, 1.0F);
     }
 
@@ -243,8 +290,21 @@ public final class TableMusicManager {
         if (activeTablePos == null) {
             return;
         }
-        float effective = computeSpatialVolume(activeTablePos, radioVolume);
-        if (force || Math.abs(effective - lastAppliedEffectiveVolume) > 0.002F
+        float target = computeSpatialVolume(activeTablePos, radioVolume);
+        if (force || smoothedEffectiveVolume < 0.0F) {
+            smoothedEffectiveVolume = target;
+            lastVolumeUpdateNanos = System.nanoTime();
+        } else {
+            smoothedEffectiveVolume += (target - smoothedEffectiveVolume) * 0.45F;
+            if (Math.abs(target - smoothedEffectiveVolume) < 0.0005F) {
+                smoothedEffectiveVolume = target;
+            }
+        }
+        applyEffectiveVolume(smoothedEffectiveVolume, force);
+    }
+
+    private static void applyEffectiveVolume(float effective, boolean force) {
+        if (force || Math.abs(effective - lastAppliedEffectiveVolume) > 0.0015F
                 || (effective == 0.0F && lastAppliedEffectiveVolume != 0.0F)) {
             lastAppliedEffectiveVolume = effective;
             LocalOggMusicPlayer.setVolume(effective);
@@ -290,7 +350,10 @@ public final class TableMusicManager {
         boolean sameTable = Objects.equals(activeTablePos, tablePos);
         String nextUrl = youtubeUrl == null ? "" : youtubeUrl.trim();
         String nextSetBy = setByName == null ? "" : setByName;
-        float clampedVolume = Float.isFinite(volume) ? Mth.clamp(volume, 0.0F, 1.0F) : 0.45F;
+        float clampedVolume = Float.isFinite(volume) ? Mth.clamp(volume, 0.0F, 1.0F) : 0.10F;
+        if (!paused) {
+            clearLimitRejected();
+        }
         boolean trackChanged = !sameTable || trackId != syncedTrackId || !Objects.equals(nextUrl, syncedUrl);
         boolean revChanged = controlRev != syncedControlRev;
         boolean pauseChanged = paused != syncedPaused;
@@ -323,6 +386,8 @@ public final class TableMusicManager {
         }
 
         float effective = computeSpatialVolume(tablePos, radioVolume);
+        smoothedEffectiveVolume = effective;
+        lastVolumeUpdateNanos = System.nanoTime();
         lastAppliedEffectiveVolume = effective;
 
         if (nextUrl.isEmpty()) {
@@ -378,5 +443,8 @@ public final class TableMusicManager {
         pendingSeekUntilMs = 0L;
         syncedSetBy = "";
         lastAppliedEffectiveVolume = -1.0F;
+        smoothedEffectiveVolume = -1.0F;
+        lastVolumeUpdateNanos = 0L;
+        clearLimitRejected();
     }
 }

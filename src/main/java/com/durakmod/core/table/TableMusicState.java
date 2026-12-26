@@ -16,7 +16,7 @@ public final class TableMusicState {
     private long positionMs = 0L;
     private long anchorMs = 0L;
     private String setBy = "";
-    private float volume = 0.45F;
+    private float volume = 0.10F;
 
     public float getVolume() {
         return volume;
@@ -52,15 +52,15 @@ public final class TableMusicState {
         trackId++;
         controlRev = 0;
         url = normalizedUrl;
-        paused = normalizedUrl.isEmpty();
+        paused = false;
         positionMs = 0L;
-        anchorMs = normalizedUrl.isEmpty() ? 0L : System.currentTimeMillis();
+        anchorMs = System.currentTimeMillis();
         setBy = normalizedUrl.isEmpty() ? "" : playerName;
     }
 
     public void applyControl(TableMusicControlPayload.ControlAction action, long valueMs) {
         if (action == TableMusicControlPayload.ControlAction.SET_VOLUME) {
-            float v = Float.isFinite(valueMs / 1000.0F) ? Math.max(0.0F, Math.min(1.0F, valueMs / 1000.0F)) : 0.45F;
+            float v = Float.isFinite(valueMs / 1000.0F) ? Math.max(0.0F, Math.min(1.0F, valueMs / 1000.0F)) : 0.10F;
             volume = v;
             volumeRev++;
             return;

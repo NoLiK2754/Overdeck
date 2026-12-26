@@ -1,5 +1,6 @@
 package com.durakmod.core.network;
 
+import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
@@ -19,6 +20,8 @@ public final class ClientPacketRouter {
         void onEmote(TableEmotePayload payload);
 
         void onMusicSync(TableMusicSyncPayload payload);
+
+        void onRadioLimitRejected(RadioLimitRejectedPayload payload);
     }
 
     @Nullable
@@ -56,6 +59,13 @@ public final class ClientPacketRouter {
         Handler h = handler;
         if (h != null) {
             h.onMusicSync(payload);
+        }
+    }
+
+    static void dispatchRadioLimitRejected(RadioLimitRejectedPayload payload) {
+        Handler h = handler;
+        if (h != null) {
+            h.onRadioLimitRejected(payload);
         }
     }
 }

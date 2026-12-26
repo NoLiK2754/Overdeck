@@ -46,7 +46,7 @@ public final class LocalOggMusicPlayer {
     private static volatile boolean decodeFailed = false;
 
     private static volatile boolean paused = true;
-    private static volatile float volume = 0.45F;
+    private static volatile float volume = 0.10F;
     private static volatile int frameCursor = 0;
     private static volatile long seekEpoch = 0L;
     private static volatile boolean shutdown = false;

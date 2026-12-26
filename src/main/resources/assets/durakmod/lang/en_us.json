@@ -57,6 +57,7 @@
   "gui.durakmod.music.err.timeout": "Server response timed out",
   "gui.durakmod.music.err.codec": "Failed to decode audio stream",
   "gui.durakmod.music.err.generic": "Failed to play audio stream",
+  "gui.durakmod.music.err.limit_reached": "Limit reached: at most 2 radios can play simultaneously",
   "gui.durakmod.music.need_watermedia": "Install WATERMeDIA mod for online music",
   "gui.durakmod.music.set_by": "Set by: %s",
   "gui.durakmod.music.live": "● LIVE",

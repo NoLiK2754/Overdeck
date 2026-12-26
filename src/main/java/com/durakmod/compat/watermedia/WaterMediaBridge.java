@@ -58,7 +58,7 @@ public final class WaterMediaBridge {
     private static volatile boolean fetchingMrl = false;
     private static volatile boolean desiredPaused = false;
     private static volatile long desiredStartPositionMs = 0L;
-    private static volatile float targetVolume = 0.45F;
+    private static volatile float targetVolume = 0.10F;
     private static volatile String lastKnownTitle = "";
 
     private WaterMediaBridge() {

@@ -3,6 +3,7 @@ package com.durakmod.core.client;
 import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.network.ClientPacketRouter;
+import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
@@ -61,5 +62,10 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
                 payload.positionMs(),
                 payload.setByName(),
                 payload.volume());
+    }
+
+    @Override
+    public void onRadioLimitRejected(RadioLimitRejectedPayload payload) {
+        TableMusicManager.notifyLimitRejected(payload.pos());
     }
 }
