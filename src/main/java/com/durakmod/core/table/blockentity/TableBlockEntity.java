@@ -66,6 +66,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
     private TableGameDefinition definition;
     private TableGameEngine engine;
     private final TableMusicState musicState = new TableMusicState();
+    private final Map<UUID, Long> syncedMusicStampByPlayer = new HashMap<>();
     private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
     private final Map<UUID, Float> matchHumanSeatAngles = new HashMap<>();
     private int tickCounter = 0;
@@ -110,6 +111,19 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         if (be.tickCounter % 10 == 0) {
             if (be.refreshSeatedPlayers()) {
                 be.broadcastStateToViewers();
+            }
+        }
+        if (be.tickCounter % 20 == 0 && level instanceof ServerLevel serverLevel) {
+            long stamp = be.musicState.getSyncStamp();
+            for (ServerPlayer sp : serverLevel.players()) {
+                double dSq = sp.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                if (dSq <= 256.0) {
+                    if (!Long.valueOf(stamp).equals(be.syncedMusicStampByPlayer.get(sp.getUUID()))) {
+                        be.sendMusicSyncToPlayer(sp);
+                    }
+                } else if (dSq > 676.0) {
+                    be.syncedMusicStampByPlayer.remove(sp.getUUID());
+                }
             }
         }
 
@@ -307,6 +321,12 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         }
     }
 
+    public void stopMusicOnBreak() {
+        if (musicState.pause()) {
+            broadcastMusicSync();
+        }
+    }
+
     public void onViewerClosed(ServerPlayer player) {
         // Music continues playing independently of screen open/close state.
     }
@@ -318,6 +338,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
 
     public void sendMusicSyncToPlayer(ServerPlayer player) {
         PacketDistributor.sendToPlayer(player, musicState.toSyncPayload(worldPosition));
+        syncedMusicStampByPlayer.put(player.getUUID(), musicState.getSyncStamp());
     }
 
     public void broadcastMusicSync() {
@@ -325,10 +346,13 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         TableMusicSyncPayload musicPayload = musicState.toSyncPayload(worldPosition);
+        long stamp = musicState.getSyncStamp();
         for (ServerPlayer sp : serverLevel.players()) {
-            if ((sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition))
-                    || isPlayerInInteractRange(sp)) {
+            double distSq = sp.distanceToSqr(worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5);
+            if (distSq <= 576.0
+                    || (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition))) {
                 PacketDistributor.sendToPlayer(sp, musicPayload);
+                syncedMusicStampByPlayer.put(sp.getUUID(), stamp);
             }
         }
     }

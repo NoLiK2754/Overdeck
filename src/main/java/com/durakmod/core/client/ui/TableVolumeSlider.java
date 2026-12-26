@@ -1,20 +1,37 @@
 package com.durakmod.core.client.ui;
 
 import com.durakmod.core.client.audio.TableMusicManager;
+import com.durakmod.core.network.payload.TableMusicControlPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Compact tabletop-styled volume slider for synchronized table music.
  */
 public class TableVolumeSlider extends AbstractSliderButton {
+    private final BlockPos tablePos;
+    private long lastSentMs = 0L;
+    private boolean dragging = false;
 
-    public TableVolumeSlider(int x, int y, int width, int height) {
+    public TableVolumeSlider(BlockPos tablePos, int x, int y, int width, int height) {
         super(x, y, width, height, Component.empty(), TableMusicManager.getVolume());
+        this.tablePos = tablePos.immutable();
         updateMessage();
+    }
+
+    public void syncFromManager() {
+        if (!dragging) {
+            float synced = TableMusicManager.getVolume();
+            if (Math.abs(synced - (float) this.value) > 0.005F) {
+                this.value = synced;
+                updateMessage();
+            }
+        }
     }
 
     @Override
@@ -29,7 +46,30 @@ public class TableVolumeSlider extends AbstractSliderButton {
 
     @Override
     protected void applyValue() {
-        TableMusicManager.setVolume((float) this.value);
+        float vol = (float) this.value;
+        TableMusicManager.setVolume(vol);
+        long now = System.currentTimeMillis();
+        if (now - lastSentMs >= 50L) {
+            PacketDistributor.sendToServer(new TableMusicControlPayload(
+                    tablePos, TableMusicControlPayload.ControlAction.SET_VOLUME, Math.round(vol * 1000.0F)));
+            lastSentMs = now;
+        }
+    }
+
+    @Override
+    public void onClick(double mouseX, double mouseY, int button) {
+        this.dragging = true;
+        super.onClick(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void onRelease(double mouseX, double mouseY) {
+        this.dragging = false;
+        float vol = (float) this.value;
+        PacketDistributor.sendToServer(new TableMusicControlPayload(
+                tablePos, TableMusicControlPayload.ControlAction.SET_VOLUME, Math.round(vol * 1000.0F)));
+        this.lastSentMs = System.currentTimeMillis();
+        super.onRelease(mouseX, mouseY);
     }
 
     @Override

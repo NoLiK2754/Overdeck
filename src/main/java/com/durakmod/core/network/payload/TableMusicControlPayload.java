@@ -24,7 +24,8 @@ public record TableMusicControlPayload(
         PAUSE,
         RESUME,
         SEEK,
-        SEEK_DELTA;
+        SEEK_DELTA,
+        SET_VOLUME;
 
         public static ControlAction fromOrdinal(int ordinal) {
             ControlAction[] values = values();

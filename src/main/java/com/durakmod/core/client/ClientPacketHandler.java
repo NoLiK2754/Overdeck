@@ -59,6 +59,7 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
                 payload.youtubeUrl(),
                 payload.paused(),
                 payload.positionMs(),
-                payload.setByName());
+                payload.setByName(),
+                payload.volume());
     }
 }

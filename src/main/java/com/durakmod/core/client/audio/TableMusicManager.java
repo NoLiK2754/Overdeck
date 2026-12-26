@@ -1,10 +1,13 @@
 package com.durakmod.core.client.audio;
 
 import com.durakmod.core.client.TableScreen;
+import com.durakmod.core.client.render.TableRadioRenderer;
 import com.durakmod.core.client.ui.RadioMusicScreen;
+import com.durakmod.core.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
@@ -13,7 +16,10 @@ import java.util.Objects;
  * Client-side manager for synchronized table music (built-in seekable OGG theme or WATERMeDIA stream).
  */
 public final class TableMusicManager {
-    private static float musicVolume = 0.45F;
+    public static final double RADIO_HEAR_RADIUS = 8.0;
+
+    private static float radioVolume = 0.45F;
+    private static float lastAppliedEffectiveVolume = -1.0F;
 
     @Nullable
     private static BlockPos activeTablePos;
@@ -31,7 +37,7 @@ public final class TableMusicManager {
     }
 
     public static float getVolume() {
-        return musicVolume;
+        return radioVolume;
     }
 
     public static String getSyncedUrl() {
@@ -143,9 +149,8 @@ public final class TableMusicManager {
     }
 
     public static void setVolume(float volume) {
-        musicVolume = Mth.clamp(volume, 0.0F, 1.0F);
-        YoutubeMusicPlayer.setVolume(musicVolume);
-        LocalOggMusicPlayer.setVolume(musicVolume);
+        radioVolume = Mth.clamp(volume, 0.0F, 1.0F);
+        updateSpatialVolume(true);
     }
 
     public static void ensurePlaying() {
@@ -157,8 +162,55 @@ public final class TableMusicManager {
             }
         }
         LocalOggMusicPlayer.preloadAsync();
-        LocalOggMusicPlayer.setVolume(musicVolume);
-        YoutubeMusicPlayer.setVolume(musicVolume);
+        updateSpatialVolume(true);
+    }
+
+    public static void onClientTickPost() {
+        if (activeTablePos == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) {
+            return;
+        }
+        if (!mc.level.isLoaded(activeTablePos)
+                || !mc.level.getBlockState(activeTablePos).is(ModBlocks.DURAK_TABLE.get())) {
+            LocalOggMusicPlayer.stop();
+            YoutubeMusicPlayer.stop();
+            activeTablePos = null;
+            syncedPaused = true;
+            lastAppliedEffectiveVolume = -1.0F;
+            return;
+        }
+        updateSpatialVolume(false);
+    }
+
+    private static float computeSpatialVolume(BlockPos tablePos, float baseVolume) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
+            return 0.0F;
+        }
+        Vec3 radioPos = TableRadioRenderer.getRadioCenterWorldPos(tablePos);
+        Vec3 listenerPos = mc.gameRenderer.getMainCamera().isInitialized()
+                ? mc.gameRenderer.getMainCamera().getPosition()
+                : mc.player.getEyePosition();
+        double dist = listenerPos.distanceTo(radioPos);
+        float t = (float) Mth.clamp(1.0 - (dist / RADIO_HEAR_RADIUS), 0.0, 1.0);
+        float attenuation = t * t * (3.0F - 2.0F * t);
+        return Mth.clamp(baseVolume * attenuation, 0.0F, 1.0F);
+    }
+
+    private static void updateSpatialVolume(boolean force) {
+        if (activeTablePos == null) {
+            return;
+        }
+        float effective = computeSpatialVolume(activeTablePos, radioVolume);
+        if (force || Math.abs(effective - lastAppliedEffectiveVolume) > 0.002F
+                || (effective == 0.0F && lastAppliedEffectiveVolume != 0.0F)) {
+            lastAppliedEffectiveVolume = effective;
+            LocalOggMusicPlayer.setVolume(effective);
+            YoutubeMusicPlayer.setVolume(effective);
+        }
     }
 
     public static void applySyncedTrack(BlockPos tablePos,
@@ -167,20 +219,50 @@ public final class TableMusicManager {
                                         String youtubeUrl,
                                         boolean paused,
                                         long positionMs,
-                                        String setByName) {
+                                        String setByName,
+                                        float volume) {
         Minecraft mc = Minecraft.getInstance();
-        boolean matchingScreen = (mc.screen instanceof TableScreen screen && screen.getMenu().getTablePos().equals(tablePos))
-                || (mc.screen instanceof RadioMusicScreen radioScreen && radioScreen.getTablePos().equals(tablePos));
-        if (!matchingScreen) {
-            return;
+        if (activeTablePos != null && !activeTablePos.equals(tablePos)) {
+            boolean viewingActiveTable = (mc.screen instanceof TableScreen screen
+                    && screen.getMenu().getTablePos().equals(activeTablePos))
+                    || (mc.screen instanceof RadioMusicScreen radioScreen
+                    && radioScreen.getTablePos().equals(activeTablePos));
+            if (viewingActiveTable) {
+                return;
+            }
+            if (paused) {
+                return;
+            }
+            if (!syncedPaused) {
+                if (mc.player == null) {
+                    return;
+                }
+                Vec3 listenerPos = mc.gameRenderer.getMainCamera().isInitialized()
+                        ? mc.gameRenderer.getMainCamera().getPosition()
+                        : mc.player.getEyePosition();
+                double distNew = listenerPos.distanceToSqr(TableRadioRenderer.getRadioCenterWorldPos(tablePos));
+                double distActive = listenerPos.distanceToSqr(TableRadioRenderer.getRadioCenterWorldPos(activeTablePos));
+                if (distNew >= distActive) {
+                    return;
+                }
+            }
         }
 
         boolean sameTable = Objects.equals(activeTablePos, tablePos);
         String nextUrl = youtubeUrl == null ? "" : youtubeUrl.trim();
         String nextSetBy = setByName == null ? "" : setByName;
+        float clampedVolume = Mth.clamp(volume, 0.0F, 1.0F);
         boolean trackChanged = !sameTable || trackId != syncedTrackId || !Objects.equals(nextUrl, syncedUrl);
         boolean revChanged = controlRev != syncedControlRev;
         boolean pauseChanged = paused != syncedPaused;
+
+        if (sameTable && !trackChanged && !pauseChanged && Math.abs(clampedVolume - radioVolume) > 1e-4F) {
+            syncedControlRev = controlRev;
+            radioVolume = clampedVolume;
+            updateSpatialVolume(true);
+            return;
+        }
+
         boolean isSeek = !trackChanged && revChanged && !pauseChanged;
 
         boolean wasLocallyPaused = locallyPaused;
@@ -193,15 +275,19 @@ public final class TableMusicManager {
         syncedPaused = paused;
         syncedPositionMs = Math.max(0L, positionMs);
         syncedSetBy = nextSetBy;
+        radioVolume = clampedVolume;
 
         if (trackChanged) {
             pendingSeekTargetMs = -1L;
             pendingSeekUntilMs = 0L;
         }
 
+        float effective = computeSpatialVolume(tablePos, radioVolume);
+        lastAppliedEffectiveVolume = effective;
+
         if (nextUrl.isEmpty()) {
             YoutubeMusicPlayer.stop();
-            LocalOggMusicPlayer.setVolume(musicVolume);
+            LocalOggMusicPlayer.setVolume(effective);
             if (isSeek) {
                 pendingSeekTargetMs = syncedPositionMs;
                 pendingSeekUntilMs = System.currentTimeMillis() + 450L;
@@ -215,7 +301,7 @@ public final class TableMusicManager {
             return;
         }
 
-        YoutubeMusicPlayer.setVolume(musicVolume);
+        YoutubeMusicPlayer.setVolume(effective);
         if (!trackChanged && YoutubeMusicPlayer.isPlayerAlive()) {
             if (isSeek) {
                 pendingSeekTargetMs = syncedPositionMs;
@@ -228,7 +314,7 @@ public final class TableMusicManager {
         }
 
         if (trackChanged || revChanged || pauseChanged || YoutubeMusicPlayer.isIdle()) {
-            YoutubeMusicPlayer.load(trackId, nextUrl, paused, syncedPositionMs, musicVolume, null);
+            YoutubeMusicPlayer.load(trackId, nextUrl, paused, syncedPositionMs, effective, null);
         }
     }
 
@@ -251,5 +337,6 @@ public final class TableMusicManager {
         pendingSeekTargetMs = -1L;
         pendingSeekUntilMs = 0L;
         syncedSetBy = "";
+        lastAppliedEffectiveVolume = -1.0F;
     }
 }

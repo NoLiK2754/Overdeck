@@ -44,7 +44,7 @@ public class RadioMusicScreen extends Screen {
         int sliderH = 16;
         int sliderX = geometry.centerX - sliderW / 2;
         int sliderY = Math.max(8, geometry.musicModalY - sliderH - 6);
-        this.volumeSlider = new TableVolumeSlider(sliderX, sliderY, sliderW, sliderH);
+        this.volumeSlider = new TableVolumeSlider(this.tablePos, sliderX, sliderY, sliderW, sliderH);
         this.addWidget(this.volumeSlider);
 
         musicOverlay.openModal();
@@ -66,6 +66,7 @@ public class RadioMusicScreen extends Screen {
         }
         musicOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY, partialTick);
         if (volumeSlider != null) {
+            volumeSlider.syncFromManager();
             volumeSlider.render(graphics, mouseX, mouseY, partialTick);
         }
     }

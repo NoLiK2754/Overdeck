@@ -15,6 +15,19 @@ public final class TableMusicState {
     private long positionMs = 0L;
     private long anchorMs = 0L;
     private String setBy = "";
+    private float volume = 0.45F;
+
+    public float getVolume() {
+        return volume;
+    }
+
+    public boolean isPlaying() {
+        return !paused;
+    }
+
+    public long getSyncStamp() {
+        return (((long) trackId) << 32) ^ (controlRev & 0xFFFFFFFFL);
+    }
 
     public long getCurrentPositionMs() {
         if (paused) {
@@ -45,6 +58,11 @@ public final class TableMusicState {
     }
 
     public void applyControl(TableMusicControlPayload.ControlAction action, long valueMs) {
+        if (action == TableMusicControlPayload.ControlAction.SET_VOLUME) {
+            volume = Math.max(0.0F, Math.min(1.0F, valueMs / 1000.0F));
+            controlRev++;
+            return;
+        }
         long now = System.currentTimeMillis();
         long currentPos = getCurrentPositionMs();
         long reportedPos = valueMs > 0L ? valueMs : currentPos;
@@ -63,6 +81,8 @@ public final class TableMusicState {
             }
             case SEEK -> positionMs = Math.max(0L, valueMs);
             case SEEK_DELTA -> positionMs = Math.max(0L, currentPos + valueMs);
+            case SET_VOLUME -> {
+            }
         }
         anchorMs = now;
         controlRev++;
@@ -76,7 +96,8 @@ public final class TableMusicState {
                 url,
                 paused,
                 getCurrentPositionMs(),
-                setBy
+                setBy,
+                volume
         );
     }
 }

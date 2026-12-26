@@ -50,6 +50,7 @@ public final class CoreClientSetup {
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             TableCameraManager.onClientTickPost();
+            TableMusicManager.onClientTickPost();
             if (Minecraft.getInstance().screen == null) {
                 TableRadioInteraction.updateFromPlayerCrosshair();
             }

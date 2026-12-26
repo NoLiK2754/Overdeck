@@ -76,7 +76,8 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 TableButton.Style.WOOD_GOLD);
         this.addRenderableWidget(this.cameraButton);
 
-        this.volumeSlider = new TableVolumeSlider(geometry.sliderX, geometry.sliderY, geometry.sliderW, geometry.sliderH);
+        this.volumeSlider = new TableVolumeSlider(
+                menu.getTablePos(), geometry.sliderX, geometry.sliderY, geometry.sliderW, geometry.sliderH);
         this.addRenderableWidget(this.volumeSlider);
 
         this.emoteButton = new TableButton(
@@ -252,6 +253,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @SuppressWarnings("unchecked")
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        if (volumeSlider != null) {
+            volumeSlider.syncFromManager();
+        }
         super.render(graphics, mouseX, mouseY, partialTick);
         TableGameSnapshot snap = menu.getLatestSnapshot();
         graphics.flush();

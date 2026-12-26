@@ -100,6 +100,7 @@ public class TableBlock extends BaseEntityBlock {
         if (!level.isClientSide && !state.is(newState.getBlock())) {
             if (level.getBlockEntity(pos) instanceof TableBlockEntity tableBe) {
                 tableBe.clearBotGhostedChairs();
+                tableBe.stopMusicOnBreak();
             }
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {

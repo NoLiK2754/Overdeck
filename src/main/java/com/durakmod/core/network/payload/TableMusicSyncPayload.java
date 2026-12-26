@@ -14,7 +14,8 @@ public record TableMusicSyncPayload(
         String youtubeUrl,
         boolean paused,
         long positionMs,
-        String setByName
+        String setByName,
+        float volume
 ) implements CustomPacketPayload {
 
     public static final int MAX_URL_LENGTH = 256;
@@ -34,6 +35,7 @@ public record TableMusicSyncPayload(
         buf.writeBoolean(payload.paused);
         buf.writeVarLong(Math.max(0L, payload.positionMs));
         buf.writeUtf(payload.setByName == null ? "" : payload.setByName, MAX_NAME_LENGTH);
+        buf.writeFloat(Math.max(0.0F, Math.min(1.0F, payload.volume)));
     }
 
     private static TableMusicSyncPayload decode(RegistryFriendlyByteBuf buf) {
@@ -44,7 +46,8 @@ public record TableMusicSyncPayload(
                 buf.readUtf(MAX_URL_LENGTH),
                 buf.readBoolean(),
                 Math.max(0L, buf.readVarLong()),
-                buf.readUtf(MAX_NAME_LENGTH)
+                buf.readUtf(MAX_NAME_LENGTH),
+                Math.max(0.0F, Math.min(1.0F, buf.readFloat()))
         );
     }
 
