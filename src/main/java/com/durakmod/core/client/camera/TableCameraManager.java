@@ -44,8 +44,11 @@ public final class TableCameraManager {
     }
 
     public static void enterFreeLook(BlockPos tablePos) {
-        if (isTopDownActive() || !canUseTopDown(Minecraft.getInstance().player)) {
+        if (!canUseTopDown(Minecraft.getInstance().player)) {
             return;
+        }
+        if (isTopDownActive()) {
+            resetCamera();
         }
         freeLookActive = true;
         freeLookTablePos = tablePos.immutable();

@@ -43,10 +43,10 @@ final class DurakTable3DInteraction {
     static final float DEFENSE_OFFSET_Z = 0.070F;
     static final float DEFENSE_ROT_DEG = 12.0F;
 
-    static final float HAND_TOPDOWN_Y = 0.22F;
-    static final float HAND_TOPDOWN_Z = 0.88F;
-    static final float HAND_TOPDOWN_TILT_DEG = 24.0F;
-    static final float HAND_TOPDOWN_SCALE = 1.00F;
+    static final float HAND_TOPDOWN_Y = 0.88F;
+    static final float HAND_TOPDOWN_Z = 0.74F;
+    static final float HAND_TOPDOWN_TILT_DEG = 12.0F;
+    static final float HAND_TOPDOWN_SCALE = 1.12F;
 
     static final float HAND_SEATED_Y = 0.14F;
     static final float HAND_SEATED_Z = 1.32F;

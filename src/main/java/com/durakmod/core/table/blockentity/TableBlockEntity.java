@@ -67,6 +67,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
     private TableGameEngine engine;
     private final TableMusicState musicState = new TableMusicState();
     private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
+    private final Map<UUID, Float> matchHumanSeatAngles = new HashMap<>();
     private int tickCounter = 0;
     private int botActionCooldown = 0;
 
@@ -116,6 +117,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
             if (be.botActionCooldown > 0) {
                 be.botActionCooldown--;
             } else if (be.engine.tickBotStep()) {
+                be.syncMatchHumanSeatAngles();
                 be.botActionCooldown = be.engine.getBotActionDelayTicks();
                 be.flushEventsAndDirty();
                 be.broadcastStateToViewers();
@@ -153,7 +155,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
                     if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe && isChairInRange(p, origin)) {
                         if (playerUuid != null) {
                             tableBe.engine.notifyPlayerLeft(playerUuid);
-                            tableBe.pauseCustomMusic();
                         }
                         tableBe.refreshSeatedPlayers();
                         if (tableBe.engine.consumePersistenceDirty()) {
@@ -208,7 +209,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         }
         candidates.sort(Comparator.comparingDouble(SeatedCandidate::angle));
 
-        Set<UUID> prevSeatedHumans = new HashSet<>(humanSeatAngles.keySet());
         humanSeatAngles.clear();
         List<SeatPlayerInfo> clockwise = new ArrayList<>(candidates.size());
         for (SeatedCandidate c : candidates) {
@@ -216,22 +216,29 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
             clockwise.add(new SeatPlayerInfo(c.uuid(), c.name()));
         }
 
-        boolean humanLeft = false;
-        for (UUID prevId : prevSeatedHumans) {
-            if (!humanSeatAngles.containsKey(prevId)) {
-                humanLeft = true;
-                break;
-            }
-        }
-        if (humanLeft) {
-            pauseCustomMusic();
-        }
-
         boolean changed = engine.syncSeatedPlayers(clockwise);
+        syncMatchHumanSeatAngles();
         if (engine.consumePersistenceDirty()) {
             setChanged();
         }
         return changed;
+    }
+
+    private void syncMatchHumanSeatAngles() {
+        if (engine.isInMatch()) {
+            matchHumanSeatAngles.putAll(humanSeatAngles);
+        } else {
+            matchHumanSeatAngles.clear();
+        }
+    }
+
+    private Map<UUID, Float> effectiveHumanSeatAngles() {
+        if (!engine.isInMatch()) {
+            return humanSeatAngles;
+        }
+        Map<UUID, Float> combined = new HashMap<>(matchHumanSeatAngles);
+        combined.putAll(humanSeatAngles);
+        return combined;
     }
 
     public void handleGameAction(ServerPlayer player, TableActionPayload payload) {
@@ -243,7 +250,9 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         }
 
         refreshSeatedPlayers();
+        syncMatchHumanSeatAngles();
         boolean changed = engine.handleAction(player.getUUID(), payload.action());
+        syncMatchHumanSeatAngles();
         flushEventsAndDirty();
 
         if (changed) {
@@ -276,10 +285,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
             return;
         }
-        refreshSeatedPlayers();
-        if (!engine.canControlTable(player.getUUID())) {
-            return;
-        }
         String normalized = YoutubeUrlValidator.normalizeOrNull(payload.youtubeUrl());
         if (normalized == null) {
             return;
@@ -290,10 +295,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
 
     public void handleMusicControl(ServerPlayer player, TableMusicControlPayload payload) {
         if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
-            return;
-        }
-        refreshSeatedPlayers();
-        if (!engine.canControlTable(player.getUUID())) {
             return;
         }
         musicState.applyControl(payload.action(), payload.valueMs());
@@ -307,22 +308,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void onViewerClosed(ServerPlayer player) {
-        if (level == null || level.isClientSide) {
-            return;
-        }
-        boolean wasSeated = humanSeatAngles.containsKey(player.getUUID());
-        boolean anyOtherViewerOpen = false;
-        if (level instanceof ServerLevel serverLevel) {
-            for (ServerPlayer sp : serverLevel.players()) {
-                if (sp != player && sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
-                    anyOtherViewerOpen = true;
-                    break;
-                }
-            }
-        }
-        if (wasSeated || !anyOtherViewerOpen) {
-            pauseCustomMusic();
-        }
+        // Music continues playing independently of screen open/close state.
     }
 
     public void syncToPlayer(ServerPlayer player) {
@@ -340,7 +326,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         }
         TableMusicSyncPayload musicPayload = musicState.toSyncPayload(worldPosition);
         for (ServerPlayer sp : serverLevel.players()) {
-            if (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
+            if ((sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition))
+                    || isPlayerInInteractRange(sp)) {
                 PacketDistributor.sendToPlayer(sp, musicPayload);
             }
         }
@@ -390,7 +377,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
         }
         Set<Integer> ghostSlotIndices = new HashSet<>();
         if (engine.isInMatch()) {
-            List<Float> botAngles = definition.getActiveBotSeatAngles(engine, humanSeatAngles);
+            List<Float> botAngles = definition.getActiveBotSeatAngles(engine, effectiveHumanSeatAngles());
             for (Float ang : botAngles) {
                 if (ang != null && Float.isFinite(ang)) {
                     ghostSlotIndices.add(TableChairSlots.findClosestSlotToAngle(ang).index());
@@ -448,7 +435,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider {
 
     @SuppressWarnings("unchecked")
     private CompoundTag writeWorldViewTag() {
-        return definition.writeWorldState(engine, humanSeatAngles);
+        return definition.writeWorldState(engine, effectiveHumanSeatAngles());
     }
 
     @SuppressWarnings("unchecked")

@@ -1,9 +1,12 @@
 package com.durakmod.core.client;
 
 import com.durakmod.DurakMod;
+import com.durakmod.core.client.audio.TableMusicManager;
+import com.durakmod.core.client.camera.TableRadioInteraction;
 import com.durakmod.core.client.render.CardRenderer;
 import com.durakmod.core.client.render.SnowGlobeRenderer;
 import com.durakmod.core.client.render.TableParticipantRenderer;
+import com.durakmod.core.client.render.TableRadioRenderer;
 import com.durakmod.core.game.TableWorldState;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
 import com.durakmod.core.util.FestiveSeason;
@@ -38,7 +41,7 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         poseStack.pushPose();
         poseStack.translate(0.5D, TABLE_TOP_Y, 0.5D);
 
-        if (be.getLevel() != null) {
+        if (be.getLevel() != null && (be.getClientRenderState() == null || !be.getClientRenderState().isMatchActive())) {
             TableParticipantRenderer.renderGhostChairHints(
                     be.getLevel(), be.getBlockPos(), poseStack, bufferSource, packedLight, packedOverlay);
         }
@@ -47,6 +50,13 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
             renderFestiveGarland(poseStack, bufferSource);
             SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);
         }
+
+        TableRadioRenderer.render(
+                poseStack,
+                bufferSource,
+                packedLight,
+                TableMusicManager.isPlayingForTable(be.getBlockPos()),
+                TableRadioInteraction.isRadioHovered(be.getBlockPos()));
 
         TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
         if (renderer != null) {

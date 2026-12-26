@@ -1,6 +1,7 @@
 package com.durakmod.core.client.audio;
 
 import com.durakmod.core.client.TableScreen;
+import com.durakmod.core.client.ui.RadioMusicScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -51,6 +52,10 @@ public final class TableMusicManager {
 
     public static boolean hasMusicBarTrack() {
         return isBuiltInTrackActive() || isCustomTrackActive();
+    }
+
+    public static boolean isPlayingForTable(BlockPos pos) {
+        return Objects.equals(activeTablePos, pos) && !syncedPaused;
     }
 
     public static boolean isSyncedPaused() {
@@ -164,7 +169,9 @@ public final class TableMusicManager {
                                         long positionMs,
                                         String setByName) {
         Minecraft mc = Minecraft.getInstance();
-        if (!(mc.screen instanceof TableScreen screen) || !screen.getMenu().getTablePos().equals(tablePos)) {
+        boolean matchingScreen = (mc.screen instanceof TableScreen screen && screen.getMenu().getTablePos().equals(tablePos))
+                || (mc.screen instanceof RadioMusicScreen radioScreen && radioScreen.getTablePos().equals(tablePos));
+        if (!matchingScreen) {
             return;
         }
 

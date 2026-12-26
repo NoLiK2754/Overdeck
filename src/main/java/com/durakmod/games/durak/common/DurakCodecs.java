@@ -22,6 +22,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -306,6 +307,70 @@ public final class DurakCodecs {
         }
     }
 
+    public static float[] assignSeatAngles(List<DurakPlayerSeatState> players, @Nullable Map<UUID, Float> humanSeatAngles) {
+        float[] seatAngles = new float[players.size()];
+        Arrays.fill(seatAngles, Float.NaN);
+        boolean[] assigned = new boolean[players.size()];
+        boolean[] usedSlots = new boolean[TableChairSlots.SLOTS.size()];
+
+        if (humanSeatAngles != null) {
+            for (Float ang : humanSeatAngles.values()) {
+                if (ang != null && Float.isFinite(ang)) {
+                    usedSlots[TableChairSlots.findClosestSlotToAngle(ang).index()] = true;
+                }
+            }
+        }
+
+        // Pass 1: anchored human players in the match
+        for (int i = 0; i < players.size(); i++) {
+            DurakPlayerSeatState ps = players.get(i);
+            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                continue;
+            }
+            Float humanAng = humanSeatAngles != null ? humanSeatAngles.get(ps.getUuid()) : null;
+            if (humanAng != null && Float.isFinite(humanAng)) {
+                TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(humanAng);
+                seatAngles[i] = slot.angleRad();
+                usedSlots[slot.index()] = true;
+                assigned[i] = true;
+            }
+        }
+
+        // Pass 2: unanchored human players in the match (e.g. after world reload)
+        for (int i = 0; i < players.size(); i++) {
+            DurakPlayerSeatState ps = players.get(i);
+            if (assigned[i] || BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                continue;
+            }
+            for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+                if (!usedSlots[slot.index()]) {
+                    usedSlots[slot.index()] = true;
+                    seatAngles[i] = slot.angleRad();
+                    assigned[i] = true;
+                    break;
+                }
+            }
+        }
+
+        // Pass 3: bots take remaining free slots
+        for (int i = 0; i < players.size(); i++) {
+            DurakPlayerSeatState ps = players.get(i);
+            if (assigned[i] || !BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                continue;
+            }
+            for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+                if (!usedSlots[slot.index()]) {
+                    usedSlots[slot.index()] = true;
+                    seatAngles[i] = slot.angleRad();
+                    assigned[i] = true;
+                    break;
+                }
+            }
+        }
+
+        return seatAngles;
+    }
+
     public static CompoundTag writeWorldViewTag(DurakGameEngine engine, Map<UUID, Float> humanSeatAngles) {
         CompoundTag view = new CompoundTag();
         view.putByte("Phase", (byte) engine.getPhase().getId());
@@ -328,31 +393,7 @@ public final class DurakCodecs {
         for (DurakPlayerSeatState ps : players) {
             activePlayers.add(ps);
         }
-        float[] seatAngles = new float[activePlayers.size()];
-        boolean[] usedSlots = new boolean[TableChairSlots.SLOTS.size()];
-        for (int i = 0; i < activePlayers.size(); i++) {
-            DurakPlayerSeatState ps = activePlayers.get(i);
-            Float humanAng = humanSeatAngles != null ? humanSeatAngles.get(ps.getUuid()) : null;
-            if (humanAng != null && Float.isFinite(humanAng)) {
-                TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(humanAng);
-                seatAngles[i] = slot.angleRad();
-                usedSlots[slot.index()] = true;
-            }
-        }
-        for (int i = 0; i < activePlayers.size(); i++) {
-            DurakPlayerSeatState ps = activePlayers.get(i);
-            Float humanAng = humanSeatAngles != null ? humanSeatAngles.get(ps.getUuid()) : null;
-            if (humanAng != null && Float.isFinite(humanAng)) {
-                continue;
-            }
-            for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
-                if (!usedSlots[slot.index()]) {
-                    usedSlots[slot.index()] = true;
-                    seatAngles[i] = slot.angleRad();
-                    break;
-                }
-            }
-        }
+        float[] seatAngles = assignSeatAngles(activePlayers, humanSeatAngles);
 
         ListTag seatsTag = new ListTag();
         UUID mainAtk = engine.getMainAttackerUuid();

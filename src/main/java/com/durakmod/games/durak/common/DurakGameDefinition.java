@@ -2,7 +2,6 @@ package com.durakmod.games.durak.common;
 
 import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.table.TableGameDefinition;
-import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakGameEngine;
 import com.durakmod.games.durak.engine.DurakPlayerSeatState;
@@ -15,10 +14,8 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -76,25 +73,13 @@ public final class DurakGameDefinition implements TableGameDefinition<
         if (!engine.isInMatch()) {
             return List.of();
         }
-        Set<Integer> usedSlots = new HashSet<>();
-        if (humanSeatAngles != null) {
-            for (Float ang : humanSeatAngles.values()) {
-                if (ang != null && Float.isFinite(ang)) {
-                    usedSlots.add(TableChairSlots.findClosestSlotToAngle(ang).index());
-                }
-            }
-        }
+        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
+        float[] seatAngles = DurakCodecs.assignSeatAngles(players, humanSeatAngles);
         List<Float> botAngles = new ArrayList<>();
-        for (DurakPlayerSeatState ps : engine.getMatchPlayersView()) {
-            if (ps.isLeftTable() || !BotIdentityRegistry.isBotUuid(ps.getUuid())) {
-                continue;
-            }
-            for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
-                if (!usedSlots.contains(slot.index())) {
-                    usedSlots.add(slot.index());
-                    botAngles.add(slot.angleRad());
-                    break;
-                }
+        for (int i = 0; i < players.size(); i++) {
+            DurakPlayerSeatState ps = players.get(i);
+            if (!ps.isLeftTable() && BotIdentityRegistry.isBotUuid(ps.getUuid()) && Float.isFinite(seatAngles[i])) {
+                botAngles.add(seatAngles[i]);
             }
         }
         return botAngles;

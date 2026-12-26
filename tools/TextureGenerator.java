@@ -350,12 +350,13 @@ public class TextureGenerator {
         savePng(generateChairWood(), BASE_TEX_DIR + "/block/durak_chair_wood.png");
         savePng(generateChairCushion(), BASE_TEX_DIR + "/block/durak_chair_cushion.png");
         savePng(generateGarlandGlow(), BASE_TEX_DIR + "/block/garland_glow.png");
+        generateRadioTextures();
 
         for (int level = 1; level <= 9; level++) {
             savePng(generateEpoletIcon(level), BASE_TEX_DIR + "/gui/epolets/epolet_" + level + ".png");
         }
 
-        System.out.println("Generated " + count + " cards, card_back, 4 suit icons, 6 block textures, and 9 epaulet icons successfully!");
+        System.out.println("Generated " + count + " cards, card_back, 4 suit icons, 10 block textures, and 9 epaulet icons successfully!");
     }
 
     private static BufferedImage createCardBase() {
@@ -849,6 +850,198 @@ public class TextureGenerator {
                 a = a * a;
                 int alphaByte = (int) Math.round(a * 255.0);
                 img.setRGB(x, y, (alphaByte << 24) | 0x00FFFFFF);
+            }
+        }
+        return img;
+    }
+
+    private static void generateRadioTextures() throws IOException {
+        savePng(generateRadioFront(), BASE_TEX_DIR + "/block/radio_front.png");
+        savePng(generateRadioSide(), BASE_TEX_DIR + "/block/radio_side.png");
+        savePng(generateRadioTop(), BASE_TEX_DIR + "/block/radio_top.png");
+        savePng(generateRadioBack(), BASE_TEX_DIR + "/block/radio_back.png");
+    }
+
+    private static BufferedImage createRadioWalnutBase(long seed, float darkness) {
+        int s = 32;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(seed);
+        int[] walnut = {0xFF5D3A20, 0xFF503019, 0xFF6A4326, 0xFF452814};
+
+        for (int y = 0; y < s; y++) {
+            int rowShift = rng.nextInt(walnut.length);
+            for (int x = 0; x < s; x++) {
+                int c = walnut[(x / 6 + y / 2 + rowShift + rng.nextInt(2)) % walnut.length];
+                if (((y * 3 + x / 4) % 7) == 0) {
+                    c = darken(c, 0.90f);
+                }
+                if (darkness != 1.0f) {
+                    c = darken(c, darkness);
+                }
+                // Beveled outer walnut frame
+                if (x == 0 || y == 0 || x == s - 1 || y == s - 1) {
+                    c = darken(c, 0.58f);
+                } else if (x == 1 || y == 1) {
+                    c = lighten(c, 1.22f);
+                } else if (x == s - 2 || y == s - 2) {
+                    c = darken(c, 0.74f);
+                }
+                img.setRGB(x, y, c);
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateRadioFront() {
+        BufferedImage img = createRadioWalnutBase(901L, 1.0f);
+
+        // Subtle inner walnut trim
+        drawBox(img, 2, 2, 28, 28, 0xFF3A2110);
+
+        // Brass corner pins
+        img.setRGB(2, 2, C_FRAME_GOLD_HI);
+        img.setRGB(29, 2, C_FRAME_GOLD_HI);
+        img.setRGB(2, 29, C_FRAME_GOLD);
+        img.setRGB(29, 29, C_FRAME_GOLD);
+
+        // Left half: woven brass/dark-gold speaker grille (x=3..15, y=4..27)
+        drawBox(img, 3, 4, 13, 24, C_FRAME_GOLD_DK);
+        fillRect(img, 4, 5, 11, 22, 0xFF21160E);
+        for (int y = 5; y <= 26; y++) {
+            for (int x = 4; x <= 14; x++) {
+                boolean weaveA = ((x + y) & 1) == 0;
+                boolean rib = (y % 4 == 1);
+                if (weaveA && rib) {
+                    img.setRGB(x, y, C_FRAME_GOLD_HI);
+                } else if (weaveA) {
+                    img.setRGB(x, y, 0xFF9C7628);
+                } else if (rib) {
+                    img.setRGB(x, y, 0xFF6B4E1B);
+                } else {
+                    img.setRGB(x, y, 0xFF2A1C12);
+                }
+            }
+        }
+        // Subtle brass highlight along top-left of grille bezel
+        for (int x = 3; x <= 15; x++) {
+            img.setRGB(x, 4, C_FRAME_GOLD);
+        }
+
+        // Upper-right: glowing amber backlit frequency dial (x=17..28, y=5..14)
+        drawBox(img, 17, 5, 12, 10, 0xFF2B190D);
+        drawBox(img, 18, 6, 10, 8, C_FRAME_GOLD_DK);
+        for (int y = 7; y <= 12; y++) {
+            for (int x = 19; x <= 26; x++) {
+                float glow = 1.0f - Math.abs(y - 9.5f) * 0.08f;
+                int amber = (y <= 8) ? 0xFFF7CA68 : 0xFFE8A438;
+                img.setRGB(x, y, darken(amber, glow));
+            }
+        }
+        // Dark horizontal scale bar & ticks
+        for (int x = 19; x <= 26; x++) {
+            img.setRGB(x, 10, 0xFF4A2C12);
+            if ((x & 1) == 1) {
+                img.setRGB(x, 9, 0xFF3A200B);
+            }
+        }
+        // Crisp red tuning indicator needle
+        for (int y = 7; y <= 12; y++) {
+            img.setRGB(24, y, 0xFFD92428);
+        }
+        img.setRGB(24, 7, 0xFFFF5E62);
+
+        // Lower-right: dark recessed control plate with two brass rotary knobs (x=17..28, y=17..27)
+        fillRect(img, 17, 17, 12, 11, 0xFF2A190E);
+        drawBox(img, 17, 17, 12, 11, 0xFF472A16);
+        drawRadioKnob(img, 20, 22);
+        drawRadioKnob(img, 25, 22);
+
+        return img;
+    }
+
+    private static void drawRadioKnob(BufferedImage img, int cx, int cy) {
+        for (int dy = -2; dy <= 2; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
+                int d2 = dx * dx + dy * dy;
+                if (d2 > 5) {
+                    continue;
+                }
+                int col;
+                if (d2 >= 4) {
+                    col = 0xFF1A1008;
+                } else if (dx <= 0 && dy <= 0) {
+                    col = C_FRAME_GOLD_HI;
+                } else if (dx >= 1 && dy >= 1) {
+                    col = C_FRAME_GOLD_DK;
+                } else {
+                    col = C_FRAME_GOLD;
+                }
+                setPixelSafe(img, cx + dx, cy + dy, col);
+            }
+        }
+        // Indicator notch
+        setPixelSafe(img, cx, cy - 1, 0xFF2B180A);
+    }
+
+    private static BufferedImage generateRadioSide() {
+        BufferedImage img = createRadioWalnutBase(902L, 0.96f);
+        drawBox(img, 2, 2, 28, 28, 0xFF361F10);
+        drawBox(img, 3, 3, 26, 26, 0xFF4A2B16);
+
+        // Brass corner accents
+        fillRect(img, 2, 2, 3, 3, C_FRAME_GOLD);
+        img.setRGB(2, 2, C_FRAME_GOLD_HI);
+        fillRect(img, 27, 2, 3, 3, C_FRAME_GOLD);
+        img.setRGB(29, 2, C_FRAME_GOLD_DK);
+        fillRect(img, 2, 27, 3, 3, C_FRAME_GOLD);
+        img.setRGB(2, 29, C_FRAME_GOLD_DK);
+        fillRect(img, 27, 27, 3, 3, C_FRAME_GOLD_DK);
+        img.setRGB(27, 27, C_FRAME_GOLD);
+
+        return img;
+    }
+
+    private static BufferedImage generateRadioTop() {
+        BufferedImage img = createRadioWalnutBase(903L, 1.02f);
+        // Recessed walnut border
+        drawBox(img, 2, 2, 28, 28, 0xFF3A2110);
+        drawBox(img, 3, 3, 26, 26, 0xFF70492B);
+
+        // Subtle brushed brass center strip
+        for (int y = 13; y <= 18; y++) {
+            for (int x = 4; x <= 27; x++) {
+                int col;
+                if (y == 13 || y == 18 || x == 4 || x == 27) {
+                    col = C_FRAME_GOLD_DK;
+                } else if (y == 14) {
+                    col = ((x & 3) == 0) ? C_FRAME_GOLD : C_FRAME_GOLD_HI;
+                } else if (y == 17) {
+                    col = darken(C_FRAME_GOLD, 0.86f);
+                } else {
+                    col = ((x + y) % 5 == 0) ? C_FRAME_GOLD_HI : C_FRAME_GOLD;
+                }
+                img.setRGB(x, y, col);
+            }
+        }
+        return img;
+    }
+
+    private static BufferedImage generateRadioBack() {
+        BufferedImage img = createRadioWalnutBase(904L, 0.78f);
+        drawBox(img, 2, 2, 28, 28, 0xFF26150A);
+
+        // Brass screw heads in corners
+        img.setRGB(4, 4, C_FRAME_GOLD);
+        img.setRGB(27, 4, C_FRAME_GOLD);
+        img.setRGB(4, 27, C_FRAME_GOLD);
+        img.setRGB(27, 27, C_FRAME_GOLD);
+
+        // Horizontal ventilation slots
+        for (int slot = 0; slot < 5; slot++) {
+            int sy = 7 + slot * 4;
+            fillRect(img, 6, sy, 20, 2, 0xFF140B06);
+            for (int x = 6; x < 26; x++) {
+                img.setRGB(x, sy + 2, 0xFF4F301A);
             }
         }
         return img;

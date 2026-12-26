@@ -4,6 +4,8 @@ import com.durakmod.DurakMod;
 import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
+import com.durakmod.core.client.camera.TableRadioInteraction;
+import com.durakmod.core.client.ui.RadioMusicScreen;
 import com.durakmod.core.network.ClientPacketRouter;
 import com.durakmod.core.network.payload.TableReopenPayload;
 import com.durakmod.core.registry.ModBlockEntities;
@@ -23,6 +25,8 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
@@ -42,9 +46,21 @@ public final class CoreClientSetup {
             TableMusicManager.releaseAll();
             TableCameraManager.onLoggingOut();
             TableCameraRaycaster.reset();
+            TableRadioInteraction.clear();
         });
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> TableCameraManager.onClientTickPost());
-        NeoForge.EVENT_BUS.addListener(TableCameraRaycaster::onRenderLevelStage);
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+            TableCameraManager.onClientTickPost();
+            if (Minecraft.getInstance().screen == null) {
+                TableRadioInteraction.updateFromPlayerCrosshair();
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
+            TableCameraRaycaster.onRenderLevelStage(e);
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES
+                    && Minecraft.getInstance().screen == null) {
+                TableRadioInteraction.updateFromPlayerCrosshair();
+            }
+        });
         NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Pre e) -> {
             if (Minecraft.getInstance().screen instanceof TableScreen || TableCameraManager.isTopDownActive()) {
                 e.setCanceled(true);
@@ -55,16 +71,30 @@ public final class CoreClientSetup {
                 e.setCanceled(true);
             }
         });
+        NeoForge.EVENT_BUS.addListener((ViewportEvent.ComputeFov e) -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen instanceof TableScreen || TableCameraManager.isTopDownActive()) {
+                e.setFOV(110.0D);
+            }
+        });
         NeoForge.EVENT_BUS.addListener((InputEvent.MouseButton.Pre e) -> {
             if (e.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT
-                    && e.getAction() == GLFW.GLFW_PRESS
-                    && TableCameraManager.isFreeLookActive()) {
+                    && e.getAction() == GLFW.GLFW_PRESS) {
                 Minecraft mc = Minecraft.getInstance();
-                if (mc.screen == null && mc.player != null && TableCameraManager.canUseTopDown(mc.player)) {
-                    e.setCanceled(true);
-                    BlockPos pos = TableCameraManager.exitFreeLookAndAimAtTable();
-                    if (pos != null) {
-                        PacketDistributor.sendToServer(new TableReopenPayload(pos));
+                if (mc.screen == null && mc.player != null) {
+                    TableRadioInteraction.updateFromPlayerCrosshair();
+                    BlockPos radioTable = TableRadioInteraction.getHoveredRadioTablePos();
+                    if (radioTable != null) {
+                        e.setCanceled(true);
+                        mc.setScreen(new RadioMusicScreen(radioTable));
+                        return;
+                    }
+                    if (TableCameraManager.isFreeLookActive() && TableCameraManager.canUseTopDown(mc.player)) {
+                        e.setCanceled(true);
+                        BlockPos pos = TableCameraManager.exitFreeLookAndAimAtTable();
+                        if (pos != null) {
+                            PacketDistributor.sendToServer(new TableReopenPayload(pos));
+                        }
                     }
                 }
             }

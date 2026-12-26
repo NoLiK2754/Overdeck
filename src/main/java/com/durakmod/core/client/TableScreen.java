@@ -2,6 +2,7 @@ package com.durakmod.core.client;
 
 import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.camera.TableCameraManager;
+import com.durakmod.core.client.camera.TableRadioInteraction;
 import com.durakmod.core.client.render.TableBackdropRenderer;
 import com.durakmod.core.client.render.TableGeometry;
 import com.durakmod.core.client.ui.TableButton;
@@ -160,11 +161,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @Override
     public void removed() {
+        TableRadioInteraction.clear();
         if (!TableCameraManager.isFreeLookActive()) {
             if (this.gameView != null) {
                 this.gameView.onClosed();
             }
-            TableMusicManager.onScreenClosed();
         }
         TableCameraManager.resetCamera();
         super.removed();
@@ -225,6 +226,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         long now = System.nanoTime();
         emoteController.pruneFinished(now);
+        TableRadioInteraction.updateFromScreenMouse(
+                menu.getTablePos(), mouseX, mouseY,
+                musicOverlay.isModalOpen() || emoteController.isPickerOpen());
 
         boolean festive = FestiveSeason.isNewYearSeason();
 
@@ -321,8 +325,12 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT
                 && !musicOverlay.isModalOpen()
-                && !emoteController.isPickerOpen()
-                && !TableCameraManager.isTopDownActive()) {
+                && !emoteController.isPickerOpen()) {
+            TableRadioInteraction.updateFromScreenMouse(menu.getTablePos(), mouseX, mouseY, false);
+            if (TableRadioInteraction.isRadioHovered(menu.getTablePos())) {
+                musicOverlay.openModal();
+                return true;
+            }
             if (TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
                 TableCameraManager.enterFreeLook(menu.getTablePos());
             }

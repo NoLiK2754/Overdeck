@@ -23,6 +23,11 @@ public record DurakWorldRenderState(
             DurakGamePhase.LOBBY, null, null, 36, 0, List.of(), List.of()
     );
 
+    @Override
+    public boolean isMatchActive() {
+        return phase != null && phase.isInMatch();
+    }
+
     public record SeatVisual(
             UUID playerUuid,
             String playerName,

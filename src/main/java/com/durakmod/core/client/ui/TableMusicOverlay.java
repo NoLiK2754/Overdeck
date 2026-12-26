@@ -159,16 +159,25 @@ public final class TableMusicOverlay {
         musicForwardButton.active = modalOpen && canSeek;
     }
 
-    private void toggleModal() {
+    public void openModal() {
         if (modalOpen) {
-            closeModal();
             return;
         }
         onOpeningModal.run();
         modalOpen = true;
         invalidWarning = false;
-        musicUrlBox.setValue(TableMusicManager.getSyncedUrl());
-        musicUrlBox.setFocused(true);
+        if (musicUrlBox != null) {
+            musicUrlBox.setValue(TableMusicManager.getSyncedUrl());
+            musicUrlBox.setFocused(true);
+        }
+    }
+
+    private void toggleModal() {
+        if (modalOpen) {
+            closeModal();
+            return;
+        }
+        openModal();
     }
 
     public void closeModal() {
