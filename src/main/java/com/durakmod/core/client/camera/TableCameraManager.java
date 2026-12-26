@@ -3,7 +3,6 @@ package com.durakmod.core.client.camera;
 import com.durakmod.core.client.TableScreen;
 import com.durakmod.core.registry.ModBlocks;
 import com.durakmod.core.table.block.TableChairSlots;
-import com.durakmod.core.table.blockentity.TableBlockEntity;
 import com.durakmod.core.table.entity.SeatEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -206,10 +205,7 @@ public final class TableCameraManager {
             BlockPos tablePos = TableChairSlots.findTablePosForChair(mc.level, chairPos);
             if (tablePos != null) {
                 if (!wasSeatedOnValidChair || !chairPos.equals(lastSeatedChairPos)) {
-                    if (mc.level.getBlockEntity(tablePos) instanceof TableBlockEntity tbe
-                            && tbe.getClientRenderState() != null
-                            && tbe.getClientRenderState().isMatchActive()
-                            && !isTopDownActive()) {
+                    if (!isTopDownActive()) {
                         aimPlayerAtTable(tablePos);
                     }
                 }

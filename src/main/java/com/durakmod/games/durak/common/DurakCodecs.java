@@ -269,7 +269,7 @@ public final class DurakCodecs {
             st.putInt("Losses", val.getLosses());
             st.putInt("Draws", val.getDraws());
             st.putInt("Epolet", val.getEpoletLevel());
-            st.putBoolean("Bluffed", val.hasBluffedThisGame());
+            st.putBoolean("Bluffed", val.isBluffLockedForRound());
             statsList.add(st);
         }
         tag.put("SessionStats", statsList);

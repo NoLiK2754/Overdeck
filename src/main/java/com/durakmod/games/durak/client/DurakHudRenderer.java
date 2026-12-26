@@ -313,24 +313,24 @@ final class DurakHudRenderer {
             return;
         }
 
+        String scoreLine = Component.translatable("gui.durakmod.score_short", me.wins(), me.losses()).getString();
+        String bluffLine = Component.translatable(
+                snap.viewerCanBluff() ? "gui.durakmod.bluff_ready" : "gui.durakmod.bluff_used").getString();
+
+        int textOffset = me.epoletLevel() > 0 ? 20 : 5;
         int px = 10;
         int py = Math.max(8, layout.geo.screenH - 58);
-        int pw = 96;
+        int pw = Math.max(106, textOffset + Math.max(font.width(scoreLine), font.width(bluffLine)) + 8);
         int ph = 28;
         graphics.fill(px, py, px + pw, py + ph, 0xCC0D2315);
         CardRenderer.drawBorder(graphics, px, py, pw, ph, 1, 0x88CFA24A);
 
-        int tx = px + 5;
+        int tx = px + textOffset;
         if (me.epoletLevel() > 0) {
             DurakIcons.drawEpoletIcon(graphics, me.epoletLevel(), px + 3, py + 7, 14);
-            tx = px + 20;
         }
-        String scoreLine = Component.translatable("gui.durakmod.score_short", me.wins(), me.losses()).getString();
         graphics.drawString(font, scoreLine, tx, py + 4, 0xFFFFE599, false);
-
-        String bluffLine = Component.translatable(
-                snap.viewerCanBluff() ? "gui.durakmod.bluff_ready" : "gui.durakmod.bluff_used").getString();
-        graphics.drawString(font, bluffLine, tx, py + 15, snap.viewerCanBluff() ? 0xFF9EFFB8 : 0xFFAAAAAA, false);
+        graphics.drawString(font, bluffLine, tx, py + 15, snap.viewerCanBluff() ? 0xFF9EFFB8 : 0xFFFF8888, false);
 
         outTooltipZones.add(new DurakTableLayout.PlayerTooltipZone(px, py, pw, ph, me));
     }

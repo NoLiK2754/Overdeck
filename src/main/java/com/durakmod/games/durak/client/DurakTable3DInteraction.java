@@ -27,10 +27,10 @@ final class DurakTable3DInteraction {
     static final float HAND_CARD_W = 0.25F;
     static final float HAND_CARD_H = 0.36F;
 
-    static final float DECK_X = -1.02F;
-    static final float DECK_Z = -0.92F;
-    static final float DISCARD_X = 1.04F;
-    static final float DISCARD_Z = 0.86F;
+    static final float DECK_X = -0.58F;
+    static final float DECK_Z = -0.80F;
+    static final float DISCARD_X = 0.78F;
+    static final float DISCARD_Z = 0.56F;
 
     static final float PLAYFIELD_Z_OFFSET = 0.0F;
     static final float SLOT_SPACING_X = 0.48F;

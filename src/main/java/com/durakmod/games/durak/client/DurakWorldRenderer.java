@@ -150,14 +150,14 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
                 if (seat.cardCount() > 0) {
                     poseStack.pushPose();
-                    poseStack.translate(bx, 1.455F - TableBlockEntityRenderer.TABLE_TOP_Y, bz);
+                    poseStack.translate(bx, 1.12F - TableBlockEntityRenderer.TABLE_TOP_Y, bz);
                     poseStack.mulPose(Axis.YP.rotation(yawRad));
                     poseStack.translate(0.0F, 0.0F, -0.40F);
                     TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
                     poseStack.popPose();
                 }
 
-                float headTopY = 2.85F - TableBlockEntityRenderer.TABLE_TOP_Y;
+                float headTopY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
                 TableParticipantRenderer.renderFloatingEmoteIfActive(
                         tablePos, seat.playerUuid(), poseStack, bufferSource, bx, headTopY + 0.42F, bz);
                 nametags.add(new QueuedNametag(topLine, topColor, bottomLine, bottomColor,
@@ -183,15 +183,15 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     px = slot.dx();
                     pz = slot.dz();
                     facingYawRad = TableChairSlots.yawRadForFacing(slot.facing());
-                    handY = 1.455F - TableBlockEntityRenderer.TABLE_TOP_Y;
-                    headY = 2.85F - TableBlockEntityRenderer.TABLE_TOP_Y;
+                    handY = 1.12F - TableBlockEntityRenderer.TABLE_TOP_Y;
+                    headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
                 }
 
                 boolean cardsOnArmrest = seat.leftTable() || (isLocal && TableCameraManager.isFreeLookActive());
                 if (seat.cardCount() > 0) {
                     if (cardsOnArmrest) {
                         poseStack.pushPose();
-                        poseStack.translate(slot.dx(), 1.26F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
+                        poseStack.translate(slot.dx(), 0.885F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
                         poseStack.mulPose(Axis.YP.rotation(TableChairSlots.yawRadForFacing(slot.facing())));
                         TableParticipantRenderer.renderArmrestCards(poseStack, bufferSource, packedLight, seat.cardCount());
                         poseStack.popPose();

@@ -8,17 +8,17 @@ public final class DurakPlayerSessionStats {
     private int losses;
     private int draws;
     private int epoletLevel;
-    private boolean hasBluffedThisGame;
+    private boolean bluffLockedForRound;
 
     public DurakPlayerSessionStats() {
     }
 
-    public DurakPlayerSessionStats(int wins, int losses, int draws, int epoletLevel, boolean hasBluffedThisGame) {
+    public DurakPlayerSessionStats(int wins, int losses, int draws, int epoletLevel, boolean bluffLockedForRound) {
         this.wins = Math.max(0, wins);
         this.losses = Math.max(0, losses);
         this.draws = Math.max(0, draws);
         this.epoletLevel = Math.max(0, Math.min(DurakEpoletRank.MAX_LEVEL, epoletLevel));
-        this.hasBluffedThisGame = hasBluffedThisGame;
+        this.bluffLockedForRound = bluffLockedForRound;
     }
 
     public int getWins() {
@@ -76,12 +76,20 @@ public final class DurakPlayerSessionStats {
         return epoletLevel;
     }
 
+    public boolean isBluffLockedForRound() {
+        return bluffLockedForRound;
+    }
+
+    public void setBluffLockedForRound(boolean bluffLockedForRound) {
+        this.bluffLockedForRound = bluffLockedForRound;
+    }
+
     public boolean hasBluffedThisGame() {
-        return hasBluffedThisGame;
+        return isBluffLockedForRound();
     }
 
     public void setHasBluffedThisGame(boolean hasBluffedThisGame) {
-        this.hasBluffedThisGame = hasBluffedThisGame;
+        setBluffLockedForRound(hasBluffedThisGame);
     }
 
     public void resetForNewSession() {
@@ -89,6 +97,6 @@ public final class DurakPlayerSessionStats {
         this.losses = 0;
         this.draws = 0;
         this.epoletLevel = 0;
-        this.hasBluffedThisGame = false;
+        this.bluffLockedForRound = false;
     }
 }

@@ -8,7 +8,6 @@ import com.durakmod.core.client.render.SnowGlobeRenderer;
 import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.client.render.TableRadioRenderer;
 import com.durakmod.core.game.TableWorldState;
-import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
 import com.durakmod.core.table.entity.SeatEntity;
 import com.durakmod.core.util.FestiveSeason;
@@ -44,9 +43,14 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player != null && player.getVehicle() instanceof SeatEntity seat) {
-            TableChairSlots.Slot slot = TableChairSlots.findSlotForTable(tablePos, seat.getChairPos());
-            if (slot != null) {
-                return (float) (Math.PI * 0.5) - slot.angleRad();
+            BlockPos chairPos = seat.getChairPos();
+            if (Math.abs(chairPos.getY() - tablePos.getY()) <= 1) {
+                double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
+                double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
+                double distSq = dx * dx + dz * dz;
+                if (distSq > 1e-4 && distSq <= 16.0) {
+                    return (float) Math.atan2(dx, dz);
+                }
             }
         }
         return 0.0F;
@@ -178,13 +182,12 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         double timeSec = System.currentTimeMillis() / 1000.0;
         float rimHalf = 1.42F;
         float chamferLimit = 2.46F;
-        float y = 0.009F;
-        float hs = 0.032F;
         float hsGlow = 0.115F;
         int bulbs = 16;
 
-        // Pass 1: glow halos (never hold two VertexConsumers from MultiBufferSource at once)
-        VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityTranslucent(GARLAND_GLOW_TEX));
+        float[] bx = new float[bulbs];
+        float[] bz = new float[bulbs];
+        double[] twinkles = new double[bulbs];
         for (int i = 0; i < bulbs; i++) {
             double ang = (2.0 * Math.PI * i) / bulbs;
             float cx = (float) Math.cos(ang);
@@ -198,12 +201,60 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                 x *= factor;
                 z *= factor;
             }
-            double twinkle = 0.55 + 0.45 * Math.sin(timeSec * 3.8 + i * 1.15);
+            bx[i] = x;
+            bz[i] = z;
+            twinkles[i] = 0.55 + 0.45 * Math.sin(timeSec * 3.8 + i * 1.15);
+        }
+
+        // Pass 1: solid 3D sockets and stepped lightbulb bodies (never hold two VertexConsumers at once)
+        VertexConsumer solidVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        for (int i = 0; i < bulbs; i++) {
             int[] base = colors[i % colors.length];
-            int glowA = (int) Math.min(255, 118 * twinkle);
+            double twinkle = twinkles[i];
+            int r = (int) Math.min(255, base[0] * twinkle);
+            int g = (int) Math.min(255, base[1] * twinkle);
+            int b = (int) Math.min(255, base[2] * twinkle);
 
             poseStack.pushPose();
-            poseStack.translate(x, y - 0.003F, z);
+            poseStack.translate(bx[i], 0.0F, bz[i]);
+            Matrix4f mat = poseStack.last().pose();
+
+            // Dark metallic/brass socket base
+            drawBox(solidVc, mat, -0.017F, 0.0F, -0.017F, 0.017F, 0.016F, 0.017F,
+                    58, 52, 46, 255, LightTexture.FULL_BRIGHT);
+            // Stepped 3D glowing bulb body: lower neck, fuller middle bulb, tapered top tip
+            drawBox(solidVc, mat, -0.020F, 0.016F, -0.020F, 0.020F, 0.028F, 0.020F,
+                    r, g, b, 255, LightTexture.FULL_BRIGHT);
+            drawBox(solidVc, mat, -0.030F, 0.028F, -0.030F, 0.030F, 0.062F, 0.030F,
+                    r, g, b, 255, LightTexture.FULL_BRIGHT);
+            drawBox(solidVc, mat, -0.018F, 0.062F, -0.018F, 0.018F, 0.076F, 0.018F,
+                    r, g, b, 255, LightTexture.FULL_BRIGHT);
+
+            poseStack.popPose();
+        }
+
+        // Pass 2: soft 3D translucent outer glow shells around each bulb
+        VertexConsumer shellVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+        for (int i = 0; i < bulbs; i++) {
+            int[] base = colors[i % colors.length];
+            int shellA = (int) Math.min(255, Math.round(70.0 * twinkles[i]));
+
+            poseStack.pushPose();
+            poseStack.translate(bx[i], 0.0F, bz[i]);
+            Matrix4f mat = poseStack.last().pose();
+            drawBox(shellVc, mat, -0.044F, 0.018F, -0.044F, 0.044F, 0.084F, 0.044F,
+                    base[0], base[1], base[2], shellA, LightTexture.FULL_BRIGHT);
+            poseStack.popPose();
+        }
+
+        // Pass 3: soft rim surface glow halos underneath each bulb
+        VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityTranslucent(GARLAND_GLOW_TEX));
+        for (int i = 0; i < bulbs; i++) {
+            int[] base = colors[i % colors.length];
+            int glowA = (int) Math.min(255, 118 * twinkles[i]);
+
+            poseStack.pushPose();
+            poseStack.translate(bx[i], 0.004F, bz[i]);
             Matrix4f glowMat = poseStack.last().pose();
             glowVc.addVertex(glowMat, -hsGlow, 0.0F, -hsGlow).setColor(base[0], base[1], base[2], glowA).setUv(0.0F, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
@@ -215,42 +266,41 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
             poseStack.popPose();
         }
+    }
 
-        // Pass 2: solid bulbs
-        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
-        for (int i = 0; i < bulbs; i++) {
-            double ang = (2.0 * Math.PI * i) / bulbs;
-            float cx = (float) Math.cos(ang);
-            float sz = (float) Math.sin(ang);
-            float scale = rimHalf / Math.max(Math.abs(cx), Math.abs(sz));
-            float x = cx * scale;
-            float z = sz * scale;
-            float sum = Math.abs(x) + Math.abs(z);
-            if (sum > chamferLimit) {
-                float factor = chamferLimit / sum;
-                x *= factor;
-                z *= factor;
-            }
-            double twinkle = 0.55 + 0.45 * Math.sin(timeSec * 3.8 + i * 1.15);
-            int[] base = colors[i % colors.length];
-            int r = (int) Math.min(255, base[0] * twinkle);
-            int g = (int) Math.min(255, base[1] * twinkle);
-            int b = (int) Math.min(255, base[2] * twinkle);
-
-            poseStack.pushPose();
-            poseStack.translate(x, y, z);
-            poseStack.mulPose(Axis.YP.rotationDegrees(45.0F));
-            Matrix4f mat = poseStack.last().pose();
-            vc.addVertex(mat, -hs, 0.0F, -hs).setColor(r, g, b, 255).setUv(0.0F, 0.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            vc.addVertex(mat, -hs, 0.0F, hs).setColor(r, g, b, 255).setUv(0.0F, 1.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            vc.addVertex(mat, hs, 0.0F, hs).setColor(r, g, b, 255).setUv(1.0F, 1.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            vc.addVertex(mat, hs, 0.0F, -hs).setColor(r, g, b, 255).setUv(1.0F, 0.0F)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-            poseStack.popPose();
-        }
+    private static void drawBox(VertexConsumer vc, Matrix4f m,
+                                float x1, float y1, float z1, float x2, float y2, float z2,
+                                int r, int g, int b, int a, int light) {
+        // North (-Z)
+        vc.addVertex(m, x2, y1, z1).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, -1);
+        vc.addVertex(m, x2, y2, z1).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, -1);
+        vc.addVertex(m, x1, y2, z1).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, -1);
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, -1);
+        // South (+Z)
+        vc.addVertex(m, x1, y1, z2).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+        vc.addVertex(m, x1, y2, z2).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+        vc.addVertex(m, x2, y1, z2).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 0, 1);
+        // West (-X)
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(-1, 0, 0);
+        vc.addVertex(m, x1, y2, z1).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(-1, 0, 0);
+        vc.addVertex(m, x1, y2, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(-1, 0, 0);
+        vc.addVertex(m, x1, y1, z2).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(-1, 0, 0);
+        // East (+X)
+        vc.addVertex(m, x2, y1, z2).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(1, 0, 0);
+        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(1, 0, 0);
+        vc.addVertex(m, x2, y2, z1).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(1, 0, 0);
+        vc.addVertex(m, x2, y1, z1).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(1, 0, 0);
+        // Up (+Y)
+        vc.addVertex(m, x1, y2, z2).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x1, y2, z1).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x2, y2, z1).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+        // Down (-Y)
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
+        vc.addVertex(m, x1, y1, z2).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
+        vc.addVertex(m, x2, y1, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
+        vc.addVertex(m, x2, y1, z1).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
     }
 
     @Override

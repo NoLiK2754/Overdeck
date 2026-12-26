@@ -54,7 +54,7 @@ public final class TableParticipantRenderer {
             Math.round(GHOST_R * 255.0F),
             Math.round(GHOST_G * 255.0F),
             Math.round(GHOST_B * 255.0F));
-    public static final float CHAIR_HEIGHT_OFFSET = 0.375F;
+    public static final float CHAIR_HEIGHT_OFFSET = 0.04F;
 
     private static final long EMOTE_DURATION_NS = 2_800_000_000L;
     private static final ResourceLocation VILLAGER_TEXTURE =
@@ -295,7 +295,7 @@ public final class TableParticipantRenderer {
             return;
         }
         poseStack.pushPose();
-        poseStack.translate(0.38F, 0.0F, -0.05F);
+        poseStack.translate(0.36F, 0.0F, -0.05F);
         for (int i = 0; i < layers; i++) {
             float jitterRot = -10.0F + ((i % 3) - 1) * 3.5F;
             float jx = ((i % 2 == 0) ? -0.004F : 0.004F);

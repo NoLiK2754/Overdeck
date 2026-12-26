@@ -9,7 +9,7 @@
   "gui.durakmod.round_num": "Round #%s",
   "gui.durakmod.score_short": "W:%s L:%s",
   "gui.durakmod.bluff_ready": "Bluff: ready",
-  "gui.durakmod.bluff_used": "Bluff: used",
+  "gui.durakmod.bluff_used": "Bluff: caught",
   "gui.durakmod.spectator": "Spectator",
   "gui.durakmod.music_volume": "♪ %s%%",
   "gui.durakmod.music_off": "♪ Off",

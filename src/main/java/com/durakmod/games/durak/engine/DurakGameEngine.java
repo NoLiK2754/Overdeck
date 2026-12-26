@@ -56,6 +56,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
     private final List<DurakTableSlot> tableSlots = new ArrayList<>();
     private boolean firstBitoHappened;
+    private int roundTurnIndex = 1;
     private int mainAttackerIndex = -1;
     private int defenderIndex = -1;
 
@@ -80,6 +81,10 @@ public final class DurakGameEngine implements TableGameEngine {
 
     public static boolean isBotUuid(UUID uuid) {
         return DurakBotRegistry.isBotUuid(uuid);
+    }
+
+    public static double computeBotBluffDetectChance(int turnIndex) {
+        return DurakBluffManager.computeBotBluffDetectChance(turnIndex);
     }
 
     // ---- Persistence & state accessors ----
@@ -112,6 +117,7 @@ public final class DurakGameEngine implements TableGameEngine {
     public int getDeckCount() { return deck.size(); }
     public int getDiscardCount() { return discardCount; }
     public boolean isFirstBitoHappened() { return firstBitoHappened; }
+    public int getRoundTurnIndex() { return roundTurnIndex; }
     public int getMaxBoutCards() { return firstBitoHappened ? STANDARD_BOUT_LIMIT : INITIAL_BOUT_LIMIT; }
     public UUID getLoserUuid() { return loserUuid; }
     public boolean isDraw() { return draw; }
@@ -429,6 +435,7 @@ public final class DurakGameEngine implements TableGameEngine {
         session.resetRoundBluffFlags();
         discardCount = 0;
         firstBitoHappened = false;
+        roundTurnIndex = 1;
         loserUuid = null;
         draw = false;
     }
@@ -454,11 +461,11 @@ public final class DurakGameEngine implements TableGameEngine {
                     && bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid));
             if (!canTryAttackBluff) return false;
             isAttackBluff = true;
-            session.getOrCreateStats(playerUuid).setHasBluffedThisGame(true);
         }
 
+        boolean botDetected = isAttackBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
         player.getHand().remove(card);
-        tableSlots.add(new DurakTableSlot(card, playerUuid, isAttackBluff));
+        tableSlots.add(new DurakTableSlot(card, playerUuid, isAttackBluff, botDetected));
         boutAttackerOrder.add(playerUuid);
         passedPlayers.clear();
         if (phase == DurakGamePhase.TAKING_THROW_IN) {
@@ -485,11 +492,11 @@ public final class DurakGameEngine implements TableGameEngine {
         if (!legal) {
             if (!bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid))) return false;
             isBluff = true;
-            session.getOrCreateStats(playerUuid).setHasBluffedThisGame(true);
         }
 
+        boolean botDetected = isBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
         defender.getHand().remove(card);
-        slot.setDefenseCard(card, isBluff);
+        slot.setDefenseCard(card, isBluff, botDetected);
         if (DurakMoveValidator.countUndefended(tableSlots) == 0) {
             phase = DurakGamePhase.ATTACKING;
             passedPlayers.clear();
@@ -505,6 +512,7 @@ public final class DurakGameEngine implements TableGameEngine {
         BluffCheckResult result = bluffManager.inspectBluff(
                 phase, matchPlayers, defenderIndex, tableSlots, inspectorUuid, slotIndex);
         if (result.caught()) {
+            session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
             DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
             DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(matchPlayers, result.blufferUuid());
             if (!Objects.equals(result.blufferUuid(), matchPlayers.get(defenderIndex).getUuid())) {
@@ -642,6 +650,7 @@ public final class DurakGameEngine implements TableGameEngine {
         }
         if (checkGameOver()) return;
 
+        roundTurnIndex++;
         DurakPlayerSeatState prevDefender = (defenderIndex >= 0 && defenderIndex < matchPlayers.size())
                 ? matchPlayers.get(defenderIndex) : null;
         if (!drawManager.isPendingBoutDefenderTook() && prevDefender != null && prevDefender.isActive()) {

@@ -11,7 +11,12 @@ final class DurakBluffManager {
     private DurakGameEngine.BluffCheckResult lastBluffCaughtEvent;
 
     boolean canPlayerBluff(UUID playerUuid, DurakPlayerSessionStats stats) {
-        return !DurakBotRegistry.isBotUuid(playerUuid) && (stats == null || !stats.hasBluffedThisGame());
+        return !DurakBotRegistry.isBotUuid(playerUuid) && (stats == null || !stats.isBluffLockedForRound());
+    }
+
+    static double computeBotBluffDetectChance(int turnIndex) {
+        double progress = Math.min(1.0, Math.max(0, turnIndex - 1) / 7.0);
+        return 0.20 + 0.50 * (1.0 - Math.pow(1.0 - progress, 1.4));
     }
 
     DurakGameEngine.BluffCheckResult inspectBluff(DurakGamePhase phase,
