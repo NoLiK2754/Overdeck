@@ -1,5 +1,6 @@
 package com.durakmod.core.client.camera;
 
+import com.durakmod.core.client.TableScreen;
 import com.durakmod.core.client.render.TableRadioRenderer;
 import com.durakmod.core.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
@@ -50,7 +51,14 @@ public final class TableRadioInteraction {
 
     public static void updateFromPlayerCrosshair() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null || mc.player == null || mc.level == null) {
+        if (mc.screen != null) {
+            if (!(mc.screen instanceof TableScreen)) {
+                hoveredRadioTablePos = null;
+            }
+            return;
+        }
+        if (mc.player == null || mc.level == null) {
+            hoveredRadioTablePos = null;
             return;
         }
         Vec3 eye = mc.player.getEyePosition();

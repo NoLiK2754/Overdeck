@@ -27,6 +27,10 @@ public record TableMusicSyncPayload(
     public static final StreamCodec<RegistryFriendlyByteBuf, TableMusicSyncPayload> STREAM_CODEC =
             StreamCodec.of(TableMusicSyncPayload::encode, TableMusicSyncPayload::decode);
 
+    private static float clampVolume(float v) {
+        return Float.isFinite(v) ? Math.max(0.0F, Math.min(1.0F, v)) : 0.45F;
+    }
+
     private static void encode(RegistryFriendlyByteBuf buf, TableMusicSyncPayload payload) {
         buf.writeBlockPos(payload.tablePos);
         buf.writeVarInt(payload.trackId);
@@ -35,7 +39,7 @@ public record TableMusicSyncPayload(
         buf.writeBoolean(payload.paused);
         buf.writeVarLong(Math.max(0L, payload.positionMs));
         buf.writeUtf(payload.setByName == null ? "" : payload.setByName, MAX_NAME_LENGTH);
-        buf.writeFloat(Math.max(0.0F, Math.min(1.0F, payload.volume)));
+        buf.writeFloat(clampVolume(payload.volume));
     }
 
     private static TableMusicSyncPayload decode(RegistryFriendlyByteBuf buf) {
@@ -47,7 +51,7 @@ public record TableMusicSyncPayload(
                 buf.readBoolean(),
                 Math.max(0L, buf.readVarLong()),
                 buf.readUtf(MAX_NAME_LENGTH),
-                Math.max(0.0F, Math.min(1.0F, buf.readFloat()))
+                clampVolume(buf.readFloat())
         );
     }
 

@@ -51,8 +51,9 @@ public final class CoreClientSetup {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
             TableCameraManager.onClientTickPost();
             TableMusicManager.onClientTickPost();
-            if (Minecraft.getInstance().screen == null) {
-                TableRadioInteraction.updateFromPlayerCrosshair();
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen != null && !(mc.screen instanceof TableScreen)) {
+                TableRadioInteraction.clear();
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {

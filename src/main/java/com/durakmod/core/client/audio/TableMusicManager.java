@@ -251,13 +251,14 @@ public final class TableMusicManager {
         boolean sameTable = Objects.equals(activeTablePos, tablePos);
         String nextUrl = youtubeUrl == null ? "" : youtubeUrl.trim();
         String nextSetBy = setByName == null ? "" : setByName;
-        float clampedVolume = Mth.clamp(volume, 0.0F, 1.0F);
+        float clampedVolume = Float.isFinite(volume) ? Mth.clamp(volume, 0.0F, 1.0F) : 0.45F;
         boolean trackChanged = !sameTable || trackId != syncedTrackId || !Objects.equals(nextUrl, syncedUrl);
         boolean revChanged = controlRev != syncedControlRev;
         boolean pauseChanged = paused != syncedPaused;
 
-        if (sameTable && !trackChanged && !pauseChanged && Math.abs(clampedVolume - radioVolume) > 1e-4F) {
-            syncedControlRev = controlRev;
+        boolean playerAlreadySynced = !locallyPaused
+                && (nextUrl.isEmpty() || !YoutubeMusicPlayer.isBackendAvailable() || !YoutubeMusicPlayer.isIdle());
+        if (sameTable && !trackChanged && !revChanged && !pauseChanged && playerAlreadySynced) {
             radioVolume = clampedVolume;
             updateSpatialVolume(true);
             return;
