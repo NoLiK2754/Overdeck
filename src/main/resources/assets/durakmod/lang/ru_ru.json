@@ -249,5 +249,7 @@
   "gui.durakmod.pile.three_to_five": "3–5 карт",
   "gui.durakmod.pile.approx_cards": "~%s карт",
   "gui.durakmod.hint.epolets_hang": "Погоны: повесьте 2–4 карты номинала %s (на столе: %d/4)",
-  "gui.durakmod.finished.epolets_count": "Погоны: %s (%d карт.)"
+  "gui.durakmod.finished.epolets_count": "Погоны: %s (%d карт.)",
+  "gui.durakmod.lobby.spectator_banner": "Режим наблюдателя — сядьте на стул за столом, чтобы управлять игрой",
+  "gui.durakmod.lobby.spectator_only_tooltip": "Доступно только сидящим за столом"
 }

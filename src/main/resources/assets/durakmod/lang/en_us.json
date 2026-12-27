@@ -249,5 +249,7 @@
   "gui.durakmod.pile.three_to_five": "3–5 cards",
   "gui.durakmod.pile.approx_cards": "~%s cards",
   "gui.durakmod.hint.epolets_hang": "Epaulets: hang 2–4 cards of rank %s (on table: %d/4)",
-  "gui.durakmod.finished.epolets_count": "Epaulets: %s (%d cards)"
+  "gui.durakmod.finished.epolets_count": "Epaulets: %s (%d cards)",
+  "gui.durakmod.lobby.spectator_banner": "Spectator mode — sit on a chair at the table to manage the game",
+  "gui.durakmod.lobby.spectator_only_tooltip": "Available only to players seated at the table"
 }

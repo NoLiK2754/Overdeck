@@ -53,16 +53,14 @@ final class DurakSeatingManager {
                 return true;
             }
         }
-        boolean anyPresentMatchHuman = false;
         for (DurakPlayerSeatState ps : matchPlayers) {
             if (!DurakBotRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
-                anyPresentMatchHuman = true;
                 if (ps.getUuid().equals(actorUuid)) {
                     return true;
                 }
             }
         }
-        return humanSeated.isEmpty() && !anyPresentMatchHuman;
+        return false;
     }
 
     boolean rebuildEffectiveSeated() {

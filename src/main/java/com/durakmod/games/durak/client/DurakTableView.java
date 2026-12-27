@@ -7,6 +7,8 @@ import com.durakmod.core.client.render.TableGeometry;
 import com.durakmod.core.client.ui.GameInfoModal;
 import com.durakmod.core.client.ui.LobbyGameShowcasePanel;
 import com.durakmod.core.client.ui.TableButton;
+import com.durakmod.core.table.blockentity.TableBlockEntity;
+import net.minecraft.client.Minecraft;
 import com.durakmod.core.game.TableGameEvent;
 import com.durakmod.core.registry.ModSounds;
 import com.durakmod.games.durak.engine.DurakAction;
@@ -51,6 +53,13 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
     private int selectedCardId = -1;
     private boolean chromeModalOpen = false;
+    private int spectatorPreviewCatalogIndex = -1;
+
+    private boolean isEffectiveSpectator(@Nullable DurakClientSnapshot snap) {
+        if (snap == null || snap.spectator()) return true;
+        Minecraft mc = Minecraft.getInstance();
+        return !TableBlockEntity.isClientValidSeatedPlayer(mc.level, context.tablePos(), mc.player);
+    }
 
     private final List<DurakTableLayout.PlayerTooltipZone> playerTooltipZones = new ArrayList<>();
     private final Map<UUID, float[]> lastSeatPos = new HashMap<>();
@@ -175,22 +184,24 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             return;
         }
 
+        boolean spectator = isEffectiveSpectator(snap);
         boolean lobby = snap.phase() == DurakGamePhase.LOBBY;
         boolean inMatch = snap.phase().isInMatch();
         boolean paused = snap.phase() == DurakGamePhase.PAUSED;
         boolean finished = snap.phase() == DurakGamePhase.FINISHED;
+        if (!lobby || !spectator) spectatorPreviewCatalogIndex = -1;
 
-        bitoPassButton.visible = inMatch && !paused && !snap.spectator() && snap.phase() != DurakGamePhase.DRAWING;
-        bitoPassButton.active = snap.canBitoOrPass();
+        bitoPassButton.visible = inMatch && !paused && !spectator && snap.phase() != DurakGamePhase.DRAWING;
+        bitoPassButton.active = !spectator && snap.canBitoOrPass();
         bitoPassButton.setMessage(Component.translatable(
                 snap.phase() == DurakGamePhase.ATTACKING ? "gui.durakmod.button.bito" : "gui.durakmod.button.pass"));
 
-        takeButton.visible = inMatch && !paused && !snap.spectator() && snap.phase() != DurakGamePhase.DRAWING;
-        takeButton.active = snap.canTake();
+        takeButton.visible = inMatch && !paused && !spectator && snap.phase() != DurakGamePhase.DRAWING;
+        takeButton.active = !spectator && snap.canTake();
 
         boolean isDefending = snap.phase() == DurakGamePhase.DEFENDING && Objects.equals(snap.viewerUuid(), snap.defenderUuid());
         boolean noDefendedCards = snap.tableSlots().stream().noneMatch(DurakClientSnapshot.TableSlotView::isDefended);
-        boolean showTransfer = inMatch && !paused && !snap.spectator()
+        boolean showTransfer = inMatch && !paused && !spectator
                 && snap.mode() == DurakGameMode.PEREVODNOY
                 && isDefending
                 && noDefendedCards
@@ -198,8 +209,8 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         transferButton.visible = showTransfer;
         transferButton.active = showTransfer;
 
-        continueButton.visible = finished;
-        continueButton.active = snap.canContinueSession();
+        continueButton.visible = finished && !spectator;
+        continueButton.active = !spectator && snap.canContinueSession();
         if (finished && snap.autoContinueTicks() > 0) {
             int secs = Math.max(1, (snap.autoContinueTicks() + 19) / 20);
             continueButton.setMessage(Component.translatable("gui.durakmod.button.continue_countdown", secs));
@@ -207,17 +218,17 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             continueButton.setMessage(Component.translatable("gui.durakmod.button.continue"));
         }
 
-        newGameButton.visible = finished;
-        newGameButton.active = snap.canNewGame();
+        newGameButton.visible = finished && !spectator;
+        newGameButton.active = !spectator && snap.canNewGame();
 
-        returnLobbyButton.visible = finished;
-        returnLobbyButton.active = snap.canReturnToLobby();
+        returnLobbyButton.visible = finished && !spectator;
+        returnLobbyButton.active = !spectator && snap.canReturnToLobby();
 
-        voteReplaceBotButton.visible = paused;
-        voteReplaceBotButton.active = snap.canVoteReplaceBot();
+        voteReplaceBotButton.visible = paused && !spectator;
+        voteReplaceBotButton.active = !spectator && snap.canVoteReplaceBot();
 
-        abortPausedButton.visible = paused;
-        abortPausedButton.active = snap.canAbortPausedMatch();
+        abortPausedButton.visible = paused && !spectator;
+        abortPausedButton.active = !spectator && snap.canAbortPausedMatch();
     }
 
     private void setAllButtonsVisible(boolean visible) {
@@ -249,6 +260,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         }
         long now = System.nanoTime();
         boolean block3DHover = chromeModalOpen
+                || isEffectiveSpectator(snap)
                 || snap.phase() == DurakGamePhase.PAUSED
                 || snap.phase() == DurakGamePhase.LOBBY
                 || snap.phase() == DurakGamePhase.FINISHED;
@@ -334,14 +346,16 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     @Override
     public boolean mouseClicked(@Nullable DurakClientSnapshot snap, double mouseX, double mouseY, int button) {
         if (snap != null && snap.phase() == DurakGamePhase.LOBBY && !chromeModalOpen) {
-            LobbyGameShowcasePanel.Callbacks cbs = lobbyCallbacks();
-            List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap);
+            boolean spectator = isEffectiveSpectator(snap);
+            int displayIdx = (spectator && spectatorPreviewCatalogIndex >= 0) ? spectatorPreviewCatalogIndex : snap.selectedCatalogIndex();
+            LobbyGameShowcasePanel.Callbacks cbs = lobbyCallbacks(spectator);
+            List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap, displayIdx, spectator);
             if (lobbyShowcase.handleSettingsClick(context.geometry(), mouseX, mouseY, settings, cbs)) {
                 return true;
             }
             return lobbyShowcase.mouseClicked(context.geometry(), mouseX, mouseY, button, cbs);
         }
-        if (button != 0 || snap == null || snap.spectator() || !snap.phase().isInMatch() || snap.phase() == DurakGamePhase.PAUSED) {
+        if (button != 0 || snap == null || isEffectiveSpectator(snap) || !snap.phase().isInMatch() || snap.phase() == DurakGamePhase.PAUSED) {
             return false;
         }
 
@@ -461,41 +475,44 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     }
 
     private void renderLobbyShowcase(GuiGraphics graphics, Font font, DurakClientSnapshot snap, int mouseX, int mouseY) {
-        List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap);
+        boolean spectator = isEffectiveSpectator(snap);
+        int displayIdx = (spectator && spectatorPreviewCatalogIndex >= 0) ? spectatorPreviewCatalogIndex : snap.selectedCatalogIndex();
+        List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap, displayIdx, spectator);
         List<LobbyGameShowcasePanel.SeatDisplayEntry> seatEntries = buildLobbySeats(snap);
-        CardGameDescriptor selected = GameCatalogRegistry.getByIndex(snap.selectedCatalogIndex());
+        CardGameDescriptor selected = GameCatalogRegistry.getByIndex(displayIdx);
         Component disabledReason = null;
-        if (!snap.canStartGame()) {
+        if (spectator) {
+            disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_spectator");
+        } else if (!snap.canStartGame()) {
             if (selected != null && !selected.playable()) {
                 disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_soon");
             } else if (snap.currentlySeatedCount() < 2) {
                 disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_players");
-            } else if (snap.spectator()) {
-                disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_spectator");
             }
         }
         lobbyShowcase.render(
                 graphics, font, context.geometry(),
-                snap.selectedCatalogIndex(),
+                displayIdx,
                 settings,
                 seatEntries,
                 snap.players().size(),
-                snap.canRemoveBot(),
-                snap.canAddBot(),
-                snap.canStartGame(),
+                !spectator && snap.canRemoveBot(),
+                !spectator && snap.canAddBot(),
+                !spectator && snap.canStartGame(),
+                spectator,
                 disabledReason,
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
     }
 
-    private List<LobbyGameShowcasePanel.SettingDisplayItem> buildLobbySettings(DurakClientSnapshot snap) {
-        CardGameDescriptor game = GameCatalogRegistry.getByIndex(snap.selectedCatalogIndex());
+    private List<LobbyGameShowcasePanel.SettingDisplayItem> buildLobbySettings(DurakClientSnapshot snap, int catalogIndex, boolean spectator) {
+        CardGameDescriptor game = GameCatalogRegistry.getByIndex(catalogIndex);
         if (game == null) {
             return List.of();
         }
         List<LobbyGameShowcasePanel.SettingDisplayItem> list = new ArrayList<>();
-        boolean isDurak = game.playable();
-        boolean canEdit = isDurak && snap.canToggleMode();
+        boolean isDurak = game.playable() && catalogIndex == 0;
+        boolean canEdit = !spectator && isDurak && snap.canToggleMode();
         for (CardGameDescriptor.GameSettingEntry entry : game.settings()) {
             if (!isDurak) {
                 list.add(new LobbyGameShowcasePanel.SettingDisplayItem(
@@ -564,10 +581,14 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         return List.of(slots);
     }
 
-    private LobbyGameShowcasePanel.Callbacks lobbyCallbacks() {
+    private LobbyGameShowcasePanel.Callbacks lobbyCallbacks(boolean spectator) {
         return new LobbyGameShowcasePanel.Callbacks() {
             @Override
             public void onSelectGame(int catalogIndex) {
+                if (spectator) {
+                    spectatorPreviewCatalogIndex = catalogIndex;
+                    return;
+                }
                 CardGameDescriptor g = GameCatalogRegistry.getByIndex(catalogIndex);
                 if (g != null) {
                     context.selectGame(g.id());
@@ -583,6 +604,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
             @Override
             public void onSettingClicked(String settingId) {
+                if (spectator) return;
                 switch (settingId) {
                     case "mode" -> context.sendAction(DurakAction.simple(DurakAction.ActionType.TOGGLE_MODE));
                     case "bluff" -> context.sendAction(DurakAction.simple(DurakAction.ActionType.TOGGLE_BLUFF));
@@ -594,16 +616,19 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
             @Override
             public void onRemoveBot() {
+                if (spectator) return;
                 context.sendAction(DurakAction.simple(DurakAction.ActionType.REMOVE_BOT));
             }
 
             @Override
             public void onAddBot() {
+                if (spectator) return;
                 context.sendAction(DurakAction.simple(DurakAction.ActionType.ADD_BOT));
             }
 
             @Override
             public void onStartGame() {
+                if (spectator) return;
                 context.sendAction(DurakAction.simple(DurakAction.ActionType.START_GAME));
             }
         };

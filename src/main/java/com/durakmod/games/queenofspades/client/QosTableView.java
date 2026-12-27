@@ -8,6 +8,7 @@ import com.durakmod.core.client.render.TableGeometry;
 import com.durakmod.core.client.ui.GameInfoModal;
 import com.durakmod.core.client.ui.LobbyGameShowcasePanel;
 import com.durakmod.core.client.ui.TableButton;
+import com.durakmod.core.table.blockentity.TableBlockEntity;
 import com.durakmod.core.game.TableGameEvent;
 import com.durakmod.core.registry.ModSounds;
 import com.durakmod.core.util.ApproximateCardCount;
@@ -49,6 +50,13 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     private TableButton abortPausedButton;
 
     private boolean chromeModalOpen = false;
+    private int spectatorPreviewCatalogIndex = -1;
+
+    private boolean isEffectiveSpectator(@Nullable QosClientSnapshot snap) {
+        if (snap == null || snap.spectator()) return true;
+        Minecraft mc = Minecraft.getInstance();
+        return !TableBlockEntity.isClientValidSeatedPlayer(mc.level, context.tablePos(), mc.player);
+    }
     private int selectedCardId = -1;
     @Nullable
     private QosClientSnapshot latestSnapshot;
@@ -156,32 +164,34 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
             setAllVisible(false);
             return;
         }
-        boolean inPlay = snap.phase().isActivePlay() && !snap.spectator();
+        boolean spectator = isEffectiveSpectator(snap);
+        if (snap.phase() != QosPhase.LOBBY || !spectator) spectatorPreviewCatalogIndex = -1;
+        boolean inPlay = snap.phase().isActivePlay() && !spectator;
         shuffleButton.visible = inPlay && snap.canShuffleHand();
-        shuffleButton.active = snap.canShuffleHand();
+        shuffleButton.active = !spectator && snap.canShuffleHand();
 
         discardPairButton.visible = inPlay && snap.canDiscardPair();
-        discardPairButton.active = snap.canDiscardPair();
+        discardPairButton.active = !spectator && snap.canDiscardPair();
 
         boolean fin = snap.phase() == QosPhase.ROUND_END;
-        nextRoundButton.visible = fin;
-        nextRoundButton.active = snap.canNextRound();
+        nextRoundButton.visible = fin && !spectator;
+        nextRoundButton.active = !spectator && snap.canNextRound();
         if (fin && snap.autoContinueTicks() > 0) {
             int secs = Math.max(1, (snap.autoContinueTicks() + 19) / 20);
             nextRoundButton.setMessage(Component.translatable("gui.durakmod.button.continue_countdown", secs));
         } else {
             nextRoundButton.setMessage(Component.translatable("gui.durakmod.qos.button.next_round"));
         }
-        newGameButton.visible = fin;
-        newGameButton.active = snap.canNewGame();
-        returnLobbyButton.visible = fin;
-        returnLobbyButton.active = snap.canReturnToLobby();
+        newGameButton.visible = fin && !spectator;
+        newGameButton.active = !spectator && snap.canNewGame();
+        returnLobbyButton.visible = fin && !spectator;
+        returnLobbyButton.active = !spectator && snap.canReturnToLobby();
 
         boolean paused = snap.phase() == QosPhase.PAUSED;
-        voteReplaceBotButton.visible = paused;
-        voteReplaceBotButton.active = snap.canVoteReplaceBot();
-        abortPausedButton.visible = paused;
-        abortPausedButton.active = snap.canAbortPaused();
+        voteReplaceBotButton.visible = paused && !spectator;
+        voteReplaceBotButton.active = !spectator && snap.canVoteReplaceBot();
+        abortPausedButton.visible = paused && !spectator;
+        abortPausedButton.active = !spectator && snap.canAbortPaused();
     }
 
     private void setAllVisible(boolean v) {
@@ -198,7 +208,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     public void render(GuiGraphics graphics, Font font, @Nullable QosClientSnapshot snap,
                        float partialTick, int mouseX, int mouseY) {
         if (snap == null) return;
-        boolean block3D = chromeModalOpen || snap.phase() == QosPhase.LOBBY || snap.phase() == QosPhase.PAUSED || snap.phase() == QosPhase.ROUND_END;
+        boolean block3D = chromeModalOpen || isEffectiveSpectator(snap) || snap.phase() == QosPhase.LOBBY || snap.phase() == QosPhase.PAUSED || snap.phase() == QosPhase.ROUND_END;
         QosTable3DInteraction.setLatestSnapshot(snap);
         QosTable3DInteraction.updateHover(mouseX, mouseY, block3D);
 
@@ -351,14 +361,16 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     @Override
     public boolean mouseClicked(@Nullable QosClientSnapshot snap, double mouseX, double mouseY, int button) {
         if (snap != null && snap.phase() == QosPhase.LOBBY && !chromeModalOpen) {
-            LobbyGameShowcasePanel.Callbacks cbs = lobbyCallbacks();
-            List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap);
+            boolean spectator = isEffectiveSpectator(snap);
+            int displayIdx = (spectator && spectatorPreviewCatalogIndex >= 0) ? spectatorPreviewCatalogIndex : snap.selectedCatalogIndex();
+            LobbyGameShowcasePanel.Callbacks cbs = lobbyCallbacks(spectator);
+            List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap, displayIdx, spectator);
             if (lobbyShowcase.handleSettingsClick(context.geometry(), mouseX, mouseY, settings, cbs)) {
                 return true;
             }
             return lobbyShowcase.mouseClicked(context.geometry(), mouseX, mouseY, button, cbs);
         }
-        if (button != 0 || snap == null || snap.spectator() || !snap.phase().isActivePlay()) {
+        if (button != 0 || snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay()) {
             return false;
         }
         QosTable3DInteraction.setLatestSnapshot(snap);
@@ -413,32 +425,38 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     }
 
     private void renderLobbyShowcase(GuiGraphics graphics, Font font, QosClientSnapshot snap, int mouseX, int mouseY) {
+        boolean spectator = isEffectiveSpectator(snap);
+        int displayIdx = (spectator && spectatorPreviewCatalogIndex >= 0) ? spectatorPreviewCatalogIndex : snap.selectedCatalogIndex();
+        CardGameDescriptor selected = GameCatalogRegistry.getByIndex(displayIdx);
         Component disabledReason = null;
-        if (!snap.canStartGame()) {
-            if (snap.currentlySeatedCount() < 2) {
+        if (spectator) {
+            disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_spectator");
+        } else if (!snap.canStartGame()) {
+            if (selected != null && !selected.playable()) {
+                disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_soon");
+            } else if (snap.currentlySeatedCount() < 2) {
                 disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_players");
-            } else if (snap.spectator()) {
-                disabledReason = Component.translatable("gui.durakmod.lobby.start_disabled_spectator");
             }
         }
         lobbyShowcase.render(graphics, font, context.geometry(),
-                snap.selectedCatalogIndex(),
-                buildLobbySettings(snap),
+                displayIdx,
+                buildLobbySettings(snap, displayIdx, spectator),
                 buildLobbySeats(snap),
                 snap.players().size(),
-                snap.canRemoveBot(),
-                snap.canAddBot(),
-                snap.canStartGame(),
+                !spectator && snap.canRemoveBot(),
+                !spectator && snap.canAddBot(),
+                !spectator && snap.canStartGame(),
+                spectator,
                 disabledReason,
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
     }
 
-    private List<LobbyGameShowcasePanel.SettingDisplayItem> buildLobbySettings(QosClientSnapshot snap) {
-        CardGameDescriptor game = GameCatalogRegistry.getByIndex(snap.selectedCatalogIndex());
+    private List<LobbyGameShowcasePanel.SettingDisplayItem> buildLobbySettings(QosClientSnapshot snap, int catalogIndex, boolean spectator) {
+        CardGameDescriptor game = GameCatalogRegistry.getByIndex(catalogIndex);
         if (game == null) return List.of();
         boolean isQos = Objects.equals(game.id(), GameCatalogRegistry.QUEEN_OF_SPADES_ID);
-        boolean canEdit = isQos && snap.canEditSettings();
+        boolean canEdit = !spectator && isQos && snap.canEditSettings();
         List<LobbyGameShowcasePanel.SettingDisplayItem> list = new ArrayList<>();
         for (CardGameDescriptor.GameSettingEntry entry : game.settings()) {
             if (!isQos) {
@@ -481,10 +499,14 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         return List.of(slots);
     }
 
-    private LobbyGameShowcasePanel.Callbacks lobbyCallbacks() {
+    private LobbyGameShowcasePanel.Callbacks lobbyCallbacks(boolean spectator) {
         return new LobbyGameShowcasePanel.Callbacks() {
             @Override
             public void onSelectGame(int catalogIndex) {
+                if (spectator) {
+                    spectatorPreviewCatalogIndex = catalogIndex;
+                    return;
+                }
                 CardGameDescriptor g = GameCatalogRegistry.getByIndex(catalogIndex);
                 if (g != null) {
                     context.selectGame(g.id());
@@ -498,6 +520,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
 
             @Override
             public void onSettingClicked(String settingId) {
+                if (spectator) return;
                 switch (settingId) {
                     case "deck" -> context.sendAction(QosAction.simple(QosAction.ActionType.CYCLE_DECK_SIZE));
                     case "pairs" -> context.sendAction(QosAction.simple(QosAction.ActionType.TOGGLE_PAIR_RULE));
@@ -510,16 +533,19 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
 
             @Override
             public void onRemoveBot() {
+                if (spectator) return;
                 context.sendAction(QosAction.simple(QosAction.ActionType.REMOVE_BOT));
             }
 
             @Override
             public void onAddBot() {
+                if (spectator) return;
                 context.sendAction(QosAction.simple(QosAction.ActionType.ADD_BOT));
             }
 
             @Override
             public void onStartGame() {
+                if (spectator) return;
                 context.sendAction(QosAction.simple(QosAction.ActionType.START_GAME));
             }
         };

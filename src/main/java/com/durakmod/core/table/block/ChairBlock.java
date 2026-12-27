@@ -236,7 +236,7 @@ public class ChairBlock extends HorizontalDirectionalBlock {
                 }
                 seat.discard();
             }
-            TableBlockEntity.refreshNearbyTables(level, pos);
+            TableBlockEntity.onChairRemoved(level, pos);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
     }

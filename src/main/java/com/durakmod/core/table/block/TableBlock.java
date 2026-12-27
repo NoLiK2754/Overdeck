@@ -167,33 +167,10 @@ public class TableBlock extends BaseEntityBlock {
             return InteractionResult.PASS;
         }
 
-        // Reconcile physical riders with seats[0..5] BEFORE deciding anything, so a seated player
-        // is always recognised and never re-seated / teleported by a table right-click.
+        // Reconcile physical riders with seats[0..5] BEFORE opening the menu.
+        // Standing players remain strict spectators (never auto-seated/teleported onto a chair
+        // when right-clicking the table); already-seated players are never moved either.
         tableBe.reconcileSeatedPlayers();
-        boolean physicallySeated = isSeatedAtThisTable(level, serverPlayer, centerPos);
-        TableSeatRegistry.RightClickDecision decision =
-                tableBe.decideTableRightClick(serverPlayer.getUUID(), physicallySeated);
-
-        if (!serverPlayer.isShiftKeyDown()) {
-            switch (decision) {
-                case ALREADY_SEATED_DO_NOTHING -> {
-                    // Strictly no stopRiding/startRiding/teleport/new SeatEntity: only open the table UI.
-                }
-                case SIT_ON_RESERVED_SLOT -> {
-                    BlockPos reservedChair = tableBe.getRegistryChairPos(serverPlayer.getUUID());
-                    if (reservedChair != null && !isSeatedOnChair(serverPlayer, reservedChair)) {
-                        ChairBlock.sitPlayerOnChair(level, reservedChair, serverPlayer);
-                    }
-                }
-                case SIT_ON_FREE_SLOT -> {
-                    BlockPos freeChair = findNearestFreeChair(level, centerPos, serverPlayer, tableBe);
-                    if (freeChair != null) {
-                        ChairBlock.sitPlayerOnChair(level, freeChair, serverPlayer);
-                    }
-                }
-            }
-        }
-
         tableBe.refreshSeatedPlayers();
         serverPlayer.openMenu(tableBe, buf -> {
             buf.writeBlockPos(centerPos);

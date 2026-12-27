@@ -156,6 +156,16 @@ public final class TableSeatRegistry {
         return isValidIndex(seatIndex) && slots[seatIndex].hasBot();
     }
 
+    public int getHumanCount() {
+        int count = 0;
+        for (int i = 0; i < SEAT_COUNT; i++) {
+            if (slots[i].hasPlayer()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public int getBotCount() {
         int count = 0;
         for (int i = 0; i < SEAT_COUNT; i++) {
@@ -164,6 +174,60 @@ public final class TableSeatRegistry {
             }
         }
         return count;
+    }
+
+    /**
+     * Strict participant validation: returns {@code true} ONLY when the player sits on a physical chair
+     * at a valid table slot, rides a {@code SeatEntity} bound to this table/chair, and is registered in
+     * {@code seats[physicalSeatIndex]}.
+     */
+    public boolean isValidSeatedPlayer(UUID playerUuid,
+                                       boolean hasPhysicalChair,
+                                       boolean ridingBoundSeat,
+                                       int physicalSeatIndex) {
+        if (playerUuid == null || BotIdentityRegistry.isBotUuid(playerUuid)) {
+            return false;
+        }
+        if (!hasPhysicalChair || !ridingBoundSeat || !isValidIndex(physicalSeatIndex)) {
+            return false;
+        }
+        return playerUuid.equals(slots[physicalSeatIndex].playerUuid);
+    }
+
+    /**
+     * Checks start-game preconditions: actor must be a valid seated player, at least 1 real human must be seated,
+     * total seated participants must be within {@code [minPlayers, maxPlayers]}, and the selected game must be playable.
+     */
+    public boolean canStartGame(UUID actorUuid,
+                                boolean actorIsValidSeated,
+                                int minPlayers,
+                                int maxPlayers,
+                                boolean gamePlayable) {
+        if (!actorIsValidSeated || !gamePlayable || findPlayerSeatIndex(actorUuid) < 0) {
+            return false;
+        }
+        int humans = getHumanCount();
+        if (humans < 1) {
+            return false;
+        }
+        int total = humans + getBotCount();
+        return total >= minPlayers && total <= maxPlayers;
+    }
+
+    /**
+     * Handles physical chair removal at {@code seatIndex}. In lobby, immediately clears any human or bot
+     * occupying that slot so broken chairs never leave stale participants behind.
+     */
+    public boolean onChairRemoved(int seatIndex, boolean matchActive) {
+        if (!isValidIndex(seatIndex) || matchActive) {
+            return false;
+        }
+        SeatSlot slot = slots[seatIndex];
+        boolean changed = slot.hasPlayer() || slot.hasBot();
+        slot.clearPlayer();
+        slot.setBot(null);
+        assertInvariants();
+        return changed;
     }
 
     public RightClickDecision decideTableRightClick(UUID playerUuid,

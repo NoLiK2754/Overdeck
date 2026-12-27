@@ -1,5 +1,7 @@
 package com.durakmod.core.client;
 
+import com.durakmod.core.table.blockentity.TableBlockEntity;
+
 import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableRadioInteraction;
@@ -270,11 +272,17 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         this.emoteController.onEmoteReceived(senderUuid, emoteId);
     }
 
+    private boolean isLocalSeatedParticipant() {
+        Minecraft mc = Minecraft.getInstance();
+        return TableBlockEntity.isClientValidSeatedPlayer(mc.level, menu.getTablePos(), mc.player);
+    }
+
     @SuppressWarnings("unchecked")
     private void updateChromeAndViewStates(@Nullable TableGameSnapshot snap) {
         boolean modalOpen = musicOverlay.isModalOpen();
-        boolean allowMusic = snap != null && snap.allowMusicControls();
-        boolean allowEmotes = snap != null && snap.allowEmotes() && !modalOpen;
+        boolean seatedParticipant = isLocalSeatedParticipant();
+        boolean allowMusic = snap != null && snap.allowMusicControls() && seatedParticipant;
+        boolean allowEmotes = snap != null && snap.allowEmotes() && !modalOpen && seatedParticipant;
 
         if (snap == null || snap.isLobby()) {
             if (TableCameraManager.isTopDownActive()) {
@@ -288,7 +296,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         wasFinished = finished;
 
         updateCameraButtonState(snap);
-        boolean showMenu = snap != null && !snap.isLobby() && !modalOpen;
+        boolean showMenu = snap != null && !snap.isLobby() && !modalOpen && seatedParticipant;
         if (menuButton != null) {
             menuButton.visible = showMenu;
             menuButton.active = showMenu;

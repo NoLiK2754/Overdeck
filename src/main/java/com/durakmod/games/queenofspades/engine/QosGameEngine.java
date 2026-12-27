@@ -219,14 +219,12 @@ public final class QosGameEngine implements TableGameEngine {
         for (SeatPlayerInfo info : humanSeated) {
             if (info.uuid().equals(actorUuid)) return true;
         }
-        boolean anyPresentHuman = false;
         for (QosPlayerSeatState ps : matchPlayers) {
             if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
-                anyPresentHuman = true;
                 if (ps.getUuid().equals(actorUuid)) return true;
             }
         }
-        return humanSeated.isEmpty() && !anyPresentHuman;
+        return false;
     }
 
     private UUID getHostUuid() {
@@ -411,7 +409,7 @@ public final class QosGameEngine implements TableGameEngine {
     }
 
     public boolean startWithDeck(List<Card> presetDeck) {
-        if (currentlySeated.size() < MIN_PLAYERS) return false;
+        if (humanSeated.isEmpty() || currentlySeated.size() < MIN_PLAYERS || currentlySeated.size() > MAX_PLAYERS) return false;
 
         matchPlayers.clear();
         for (SeatPlayerInfo info : currentlySeated) {
@@ -942,7 +940,8 @@ public final class QosGameEngine implements TableGameEngine {
         boolean canEditSettings = (phase == QosPhase.LOBBY || phase == QosPhase.ROUND_END) && canControl;
         boolean canAddBot = canEditSettings && humanSeated.size() + botCount < MAX_PLAYERS && botCount < MAX_BOTS;
         boolean canRemoveBot = canEditSettings && botCount > 0;
-        boolean canStart = canEditSettings && currentlySeated.size() >= MIN_PLAYERS;
+        boolean canStart = canEditSettings && !humanSeated.isEmpty()
+                && currentlySeated.size() >= MIN_PLAYERS && currentlySeated.size() <= MAX_PLAYERS;
 
         boolean canDiscardPair = viewerState != null && !viewerState.isSafe()
                 && ((phase == QosPhase.INITIAL_DISCARD)

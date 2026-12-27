@@ -496,6 +496,7 @@ public final class DurakGameEngine implements TableGameEngine {
             return false;
         }
         seating.rebuildEffectiveSeated();
+        if (seating.getHumanSeated().isEmpty()) return false;
         int seatedCount = seating.getCurrentlySeated().size();
         if (seatedCount < MIN_PLAYERS || seatedCount > MAX_PLAYERS) return false;
 

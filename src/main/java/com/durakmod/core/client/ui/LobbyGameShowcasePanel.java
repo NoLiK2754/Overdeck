@@ -68,7 +68,8 @@ public final class LobbyGameShowcasePanel {
     private int botBtnY, botBtnW, botBtnH = 16;
     private int startX, startY, startW, startH = 19;
 
-    private boolean canRemoveBot, canAddBot, canStartGame;
+    private boolean canRemoveBot, canAddBot, canStartGame, spectatorMode;
+    private List<SettingDisplayItem> lastSettings = List.of();
     @Nullable
     private Component startDisabledReason;
 
@@ -147,13 +148,16 @@ public final class LobbyGameShowcasePanel {
                        boolean canRemoveBot,
                        boolean canAddBot,
                        boolean canStartGame,
+                       boolean spectatorMode,
                        @Nullable Component startDisabledReason,
                        int mouseX,
                        int mouseY,
                        boolean blockHover) {
-        this.canRemoveBot = canRemoveBot;
-        this.canAddBot = canAddBot;
-        this.canStartGame = canStartGame;
+        this.canRemoveBot = !spectatorMode && canRemoveBot;
+        this.canAddBot = !spectatorMode && canAddBot;
+        this.canStartGame = !spectatorMode && canStartGame;
+        this.spectatorMode = spectatorMode;
+        this.lastSettings = settings != null ? settings : List.of();
         this.startDisabledReason = startDisabledReason;
 
         computeLayout(geo);
@@ -164,6 +168,16 @@ public final class LobbyGameShowcasePanel {
         int selIdx = Mth.clamp(selectedCatalogIndex, 0, games.size() - 1);
         int maxOffset = Math.max(0, games.size() - VISIBLE_CARDS);
         carouselOffset = Mth.clamp(carouselOffset, 0, maxOffset);
+
+        if (spectatorMode) {
+            Component banner = Component.translatable("gui.durakmod.lobby.spectator_banner");
+            int bh = 14;
+            int by = Math.max(4, py - bh - 3);
+            graphics.fill(px + 2, by + 1, px + pw + 2, by + bh + 1, 0x77000000);
+            graphics.fillGradient(px, by, px + pw, by + bh, 0xEE3B2B10, 0xEE221707);
+            drawThinBorder(graphics, px, by, pw, bh, GOLD_BRIGHT);
+            graphics.drawCenteredString(font, clip(font, banner.getString(), pw - 12), geo.centerX, by + 3, 0xFFFFEBA0);
+        }
 
         // Panel backdrop with vertical deep-emerald gradient & ornate double gold frame
         graphics.fill(px + 3, py + 4, px + pw + 3, py + ph + 4, 0x88000000);
@@ -354,6 +368,29 @@ public final class LobbyGameShowcasePanel {
             int infoY = showcaseY + 3;
             if (isIn(mouseX, mouseY, infoX, infoY, 12, 12)) {
                 graphics.renderTooltip(font, Component.translatable("gui.durakmod.lobby.rules_tooltip"), mouseX, mouseY);
+                return;
+            }
+        }
+        if (spectatorMode) {
+            Component specTip = Component.translatable("gui.durakmod.lobby.spectator_only_tooltip");
+            if (isIn(mouseX, mouseY, settingsX, settingsListY, settingsW, settingsListH)) {
+                int btnW = settingsMaxScrollY > 0 ? settingsW - 5 : settingsW;
+                int ry = settingsListY - settingsScrollY;
+                for (int i = 0; i < lastSettings.size(); i++) {
+                    if (isIn(mouseX, mouseY, settingsX, ry, btnW, SETTING_ROW_H)) {
+                        graphics.renderTooltip(font, specTip, mouseX, mouseY);
+                        return;
+                    }
+                    ry += SETTING_ROW_H + SETTING_ROW_GAP;
+                }
+            }
+            if (isIn(mouseX, mouseY, seatsX, botBtnY, botBtnW, botBtnH)
+                    || isIn(mouseX, mouseY, seatsX + botBtnW + 4, botBtnY, botBtnW, botBtnH)) {
+                graphics.renderTooltip(font, specTip, mouseX, mouseY);
+                return;
+            }
+            if (isIn(mouseX, mouseY, startX, startY, startW, startH)) {
+                graphics.renderTooltip(font, startDisabledReason != null ? startDisabledReason : specTip, mouseX, mouseY);
                 return;
             }
         }

@@ -698,4 +698,84 @@ class CoreModulesTest {
             }
         }
     }
+
+    @Test
+    void accessControl_1_standingOrMisboundPlayerIsNeverValidSeatedPlayer() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID seated = UUID.randomUUID();
+        UUID standing = UUID.randomUUID();
+        registry.seatPlayer(0, seated, "Alice", false);
+
+        assertTrue(registry.isValidSeatedPlayer(seated, true, true, 0));
+        assertFalse(registry.isValidSeatedPlayer(standing, true, false, 0));
+        assertFalse(registry.isValidSeatedPlayer(standing, false, false, -1));
+        assertFalse(registry.isValidSeatedPlayer(seated, false, true, 0));
+        assertFalse(registry.isValidSeatedPlayer(seated, true, false, 0));
+        assertFalse(registry.isValidSeatedPlayer(seated, true, true, 1));
+
+        registry.addBot(idx -> true);
+        assertFalse(registry.canStartGame(standing, false, 2, 6, true));
+    }
+
+    @Test
+    void accessControl_2_cannotStartGameWithoutAtLeastOneRealSeatedHuman() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID spectator = UUID.randomUUID();
+
+        assertFalse(registry.canStartGame(spectator, false, 2, 6, true));
+        assertTrue(registry.addBot(idx -> true) >= 0);
+        assertTrue(registry.addBot(idx -> true) >= 0);
+        assertEquals(0, registry.getHumanCount());
+        assertEquals(2, registry.getBotCount());
+        assertFalse(registry.canStartGame(spectator, false, 2, 6, true));
+        assertFalse(registry.canStartGame(spectator, true, 2, 6, true));
+    }
+
+    @Test
+    void accessControl_3_chairConstrainedBotLimitRespectedWhenOnlySpecificChairsExist() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID human = UUID.randomUUID();
+        registry.seatPlayer(0, human, "Alice", false);
+
+        int firstBotSlot = registry.addBot(idx -> idx == 0 || idx == 2);
+        assertEquals(2, firstBotSlot);
+        assertEquals(1, registry.getBotCount());
+
+        assertEquals(-1, registry.addBot(idx -> idx == 0 || idx == 2));
+        assertEquals(1, registry.getBotCount());
+        registry.assertInvariants();
+    }
+
+    @Test
+    void accessControl_4_validSeatedHumanWithBotCanStartPlayableGameOnly() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID human = UUID.randomUUID();
+        registry.seatPlayer(0, human, "Alice", false);
+
+        assertFalse(registry.canStartGame(human, true, 2, 6, true));
+        assertTrue(registry.addBot(idx -> true) >= 0);
+        assertTrue(registry.canStartGame(human, true, 2, 6, true));
+        assertFalse(registry.canStartGame(human, true, 2, 6, false));
+    }
+
+    @Test
+    void accessControl_5_removingChairInLobbyFreesSlotAndInvalidatesOccupant() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID human = UUID.randomUUID();
+        registry.seatPlayer(1, human, "Bob", false);
+        int botSlot = registry.addBot(idx -> true);
+        assertTrue(botSlot >= 0);
+        assertTrue(registry.canStartGame(human, true, 2, 6, true));
+
+        assertTrue(registry.onChairRemoved(botSlot, false));
+        assertFalse(registry.hasBot(botSlot));
+        assertEquals(0, registry.getBotCount());
+        assertFalse(registry.canStartGame(human, true, 2, 6, true));
+
+        assertTrue(registry.onChairRemoved(1, false));
+        assertEquals(-1, registry.findPlayerSeatIndex(human));
+        assertFalse(registry.isValidSeatedPlayer(human, false, false, 1));
+        assertEquals(0, registry.getHumanCount());
+        registry.assertInvariants();
+    }
 }

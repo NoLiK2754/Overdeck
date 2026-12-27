@@ -103,7 +103,8 @@ final class DurakSnapshotBuilder {
 
         boolean inMatchSeat = viewerMatchIdx != -1 && !matchPlayers.get(viewerMatchIdx).isLeftTable();
         boolean canControl = !DurakBotRegistry.isBotUuid(viewerUuid) && (seatedNow || inMatchSeat);
-        boolean validPlayerCount = currentlySeated.size() >= DurakGameEngine.MIN_PLAYERS
+        boolean validPlayerCount = !humanSeated.isEmpty()
+                && currentlySeated.size() >= DurakGameEngine.MIN_PLAYERS
                 && currentlySeated.size() <= DurakGameEngine.MAX_PLAYERS;
         boolean canStartGame = phase == DurakGamePhase.LOBBY && canControl && validPlayerCount && selectedCatalogIndex == 0;
         boolean canToggleMode = phase == DurakGamePhase.LOBBY && canControl;
@@ -112,10 +113,10 @@ final class DurakSnapshotBuilder {
         boolean canRemoveBot = (phase == DurakGamePhase.LOBBY || phase == DurakGamePhase.FINISHED) && canControl && botCount > 0;
         boolean canContinueSession = phase == DurakGamePhase.FINISHED && canControl && validPlayerCount;
         boolean canNewGame = canContinueSession;
-        boolean canReturnToLobby = phase == DurakGamePhase.FINISHED && (canControl || humanSeated.isEmpty());
+        boolean canReturnToLobby = phase == DurakGamePhase.FINISHED && canControl;
 
         boolean canVoteReplaceBot = pauseController.canVoteReplace(phase, viewerUuid, matchPlayers, viewerMatchIdx);
-        boolean canAbortPausedMatch = phase == DurakGamePhase.PAUSED && (canControl || humanSeated.isEmpty());
+        boolean canAbortPausedMatch = phase == DurakGamePhase.PAUSED && canControl;
         String pausedLeaverName = pauseController.getPausedLeaverNames(matchPlayers);
 
         boolean canBitoOrPass = false;
