@@ -73,6 +73,7 @@ public final class QosGameEngine implements TableGameEngine {
     private boolean persistenceDirty = false;
     private int lastShuffledSeatIndex = -1;
     private boolean deckShufflePending = false;
+    private int autoContinueTicks = 0;
 
     public QosGameEngine() {
         this(new Random());
@@ -116,6 +117,7 @@ public final class QosGameEngine implements TableGameEngine {
     }
     public List<QosPlayerSeatState> getMatchPlayersView() { return Collections.unmodifiableList(matchPlayers); }
     public List<QosPlayerSeatState> getMutableMatchPlayers() { return matchPlayers; }
+    public List<SeatPlayerInfo> getCurrentlySeatedView() { return Collections.unmodifiableList(currentlySeated); }
     public Map<UUID, QosPlayerSessionStats> getSessionStatsView() { return Collections.unmodifiableMap(sessionStats); }
     public void putSessionStats(UUID uuid, QosPlayerSessionStats stats) {
         if (uuid != null && stats != null) sessionStats.put(uuid, stats);
@@ -137,6 +139,59 @@ public final class QosGameEngine implements TableGameEngine {
 
     @Override
     public boolean isInMatch() { return phase.isInMatch(); }
+
+    @Override
+    public boolean isFinished() { return phase == QosPhase.ROUND_END; }
+
+    @Override
+    public boolean isLobby() { return phase == QosPhase.LOBBY; }
+
+    @Override
+    public int getAutoContinueTicks() { return autoContinueTicks; }
+
+    @Override
+    public void setAutoContinueTicks(int ticks) { this.autoContinueTicks = Math.max(0, ticks); }
+
+    @Override
+    public boolean autoContinueNextRound() {
+        if (phase != QosPhase.ROUND_END) return false;
+        if (humanSeated.isEmpty() || currentlySeated.size() < MIN_PLAYERS) {
+            return false;
+        }
+        autoContinueTicks = 0;
+        return startWithDeck(null);
+    }
+
+    @Override
+    public boolean forceReturnToLobby() {
+        phase = QosPhase.LOBBY;
+        autoContinueTicks = 0;
+        matchPlayers.clear();
+        sessionStats.clear();
+        roundsPlayed = 0;
+        setLobbyBotCount(0);
+        deckSize = QosDeckSize.DECK_36;
+        pairRule = QosPairRule.BY_COLOR;
+        autoDiscardPairs = true;
+        gameMode = QosGameMode.CLASSIC;
+        selectedCatalogIndex = 1;
+        donorIndex = -1;
+        drawerIndex = -1;
+        lastDrawnCard = null;
+        lastDiscardedPair.clear();
+        discardPileCount = 0;
+        revealedQueenCard = null;
+        finalHolderUuid = null;
+        phaseTimerTicks = 0;
+        botHoverDonorIndex = -1;
+        botDonorShuffleRolled = false;
+        pausedMissingPlayerUuid = null;
+        pausedMissingPlayerName = "";
+        pauseReplaceVotes.clear();
+        setStatus("gui.durakmod.status.lobby_waiting", "", "");
+        persistenceDirty = true;
+        return true;
+    }
 
     @Override
     public int getLobbyBotCount() { return botCount; }
@@ -352,31 +407,7 @@ public final class QosGameEngine implements TableGameEngine {
 
     public boolean returnToLobby(UUID actorUuid) {
         if (!canControlTable(actorUuid)) return false;
-        phase = QosPhase.LOBBY;
-        matchPlayers.clear();
-        sessionStats.clear();
-        roundsPlayed = 0;
-        setLobbyBotCount(0);
-        deckSize = QosDeckSize.DECK_36;
-        pairRule = QosPairRule.BY_COLOR;
-        autoDiscardPairs = true;
-        gameMode = QosGameMode.CLASSIC;
-        selectedCatalogIndex = 1;
-        donorIndex = -1;
-        drawerIndex = -1;
-        lastDrawnCard = null;
-        lastDiscardedPair.clear();
-        discardPileCount = 0;
-        revealedQueenCard = null;
-        finalHolderUuid = null;
-        phaseTimerTicks = 0;
-        botHoverDonorIndex = -1;
-        botDonorShuffleRolled = false;
-        pausedMissingPlayerUuid = null;
-        pausedMissingPlayerName = "";
-        pauseReplaceVotes.clear();
-        setStatus("gui.durakmod.status.lobby_waiting", "", "");
-        return true;
+        return forceReturnToLobby();
     }
 
     public boolean startWithDeck(List<Card> presetDeck) {
@@ -418,6 +449,7 @@ public final class QosGameEngine implements TableGameEngine {
 
         phase = QosPhase.DEALING;
         phaseTimerTicks = DEAL_DURATION_TICKS;
+        autoContinueTicks = 0;
         setStatus("gui.durakmod.qos.status.dealing", "", "");
         persistenceDirty = true;
         return true;
@@ -566,7 +598,6 @@ public final class QosGameEngine implements TableGameEngine {
 
     private void finishRound() {
         phase = QosPhase.ROUND_END;
-        deckShufflePending = true;
         donorIndex = -1;
         drawerIndex = -1;
         botHoverDonorIndex = -1;
@@ -956,7 +987,8 @@ public final class QosGameEngine implements TableGameEngine {
                 canControl && phase != QosPhase.LOBBY,
                 canControl && phase != QosPhase.LOBBY,
                 phase == QosPhase.PAUSED && canControl,
-                phase == QosPhase.PAUSED && canControl
+                phase == QosPhase.PAUSED && canControl,
+                autoContinueTicks
         );
     }
 

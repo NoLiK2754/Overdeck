@@ -459,20 +459,22 @@ final class DurakHudRenderer {
 
     static void drawFinishedOverlay(GuiGraphics graphics, Font font, DurakTableLayout layout, DurakClientSnapshot snap) {
         TableGeometry geo = layout.geo;
-        int pw = 286;
-        int ph = snap.lastMatchEpoletsAwarded() ? 66 : 56;
+        int pw = 292;
+        boolean hasEpolets = snap.lastMatchEpoletsAwarded();
+        int ph = hasEpolets ? 62 : 50;
         int px = geo.centerX - pw / 2;
-        int py = Math.max(geo.centerY + 40 - (ph - 24), geo.screenH - ph - 6);
+        int py = Math.max(42, layout.finY - ph - 6);
 
-        graphics.fill(px, py, px + pw, py + ph, 0xEC0B2214);
+        graphics.fill(px, py, px + pw, py + ph, 0xDD0B2214);
         CardRenderer.drawBorder(graphics, px, py, pw, ph, 2, TableGeometry.GOLD_TRIM);
 
         Component resultLine = snap.draw()
                 ? Component.translatable("gui.durakmod.finished.draw")
                 : Component.translatable("gui.durakmod.finished.loser", findPlayerName(snap, snap.loserUuid()));
-        graphics.drawCenteredString(font, resultLine, geo.centerX, py + 6, snap.draw() ? 0xFF99EEFF : 0xFFFF8080);
+        graphics.drawCenteredString(font, resultLine, geo.centerX, py + 7, snap.draw() ? 0xFF99EEFF : 0xFFFF8080);
 
-        if (snap.lastMatchEpoletsAwarded()) {
+        int nextY = py + 20;
+        if (hasEpolets) {
             DurakEpoletRank awarded = DurakEpoletRank.fromLevel(snap.lastMatchEpoletsLevel());
             int undefCount = 0;
             for (DurakClientSnapshot.TableSlotView slot : snap.tableSlots()) {
@@ -485,7 +487,30 @@ final class DurakHudRenderer {
                             Component.translatable(awarded.getTranslationKey()), undefCount)
                     : Component.translatable("gui.durakmod.finished.epolets",
                             Component.translatable(awarded.getTranslationKey()));
-            graphics.drawCenteredString(font, epLine, geo.centerX, py + 18, 0xFFFFE599);
+            graphics.drawCenteredString(font, epLine, geo.centerX, nextY, 0xFFFFE599);
+            nextY += 12;
+        }
+
+        StringBuilder statsLine = new StringBuilder();
+        for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+            if (statsLine.length() > 0) statsLine.append("  |  ");
+            statsLine.append(p.name()).append(": ").append(p.wins()).append("/").append(p.losses());
+        }
+        if (statsLine.length() > 0) {
+            String clipped = font.plainSubstrByWidth(statsLine.toString(), pw - 16);
+            graphics.drawCenteredString(font, Component.literal(clipped), geo.centerX, nextY, 0xFFE6EAD8);
+        }
+
+        if (snap.autoContinueTicks() > 0) {
+            float frac = Math.max(0.0F, Math.min(1.0F, snap.autoContinueTicks() / 100.0F));
+            int barX = px + 6;
+            int barY = py + ph - 6;
+            int barW = pw - 12;
+            graphics.fill(barX, barY, barX + barW, barY + 3, 0xFF1A3A26);
+            int fillW = Math.round(barW * frac);
+            if (fillW > 0) {
+                graphics.fill(barX, barY, barX + fillW, barY + 3, 0xFFF2D27A);
+            }
         }
     }
 

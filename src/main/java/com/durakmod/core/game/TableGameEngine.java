@@ -10,11 +10,36 @@ import java.util.UUID;
  * Implementations MUST NOT import any Minecraft or NeoForge classes.
  */
 public interface TableGameEngine {
+    int AUTO_CONTINUE_TICKS = 100;
+
     int getMinPlayers();
 
     int getMaxPlayers();
 
     boolean isInMatch();
+
+    default boolean isFinished() {
+        return false;
+    }
+
+    default boolean isLobby() {
+        return !isInMatch() && !isFinished();
+    }
+
+    default int getAutoContinueTicks() {
+        return 0;
+    }
+
+    default void setAutoContinueTicks(int ticks) {
+    }
+
+    default boolean autoContinueNextRound() {
+        return false;
+    }
+
+    default boolean forceReturnToLobby() {
+        return false;
+    }
 
     boolean syncSeatedPlayers(List<SeatPlayerInfo> seatedClockwise);
 

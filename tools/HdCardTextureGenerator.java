@@ -44,8 +44,8 @@ public class HdCardTextureGenerator {
                 count++;
             }
         }
-        ImageIO.write(generateCardBack(), "PNG", new File(OUT_BACK));
-        System.out.println("Generated " + count + " HD cards (" + W + "x" + H + ") and card_back.png!");
+        // Default card_back.png (golden question-mark design) is owned by IconAndMysteryCardGenerator.
+        System.out.println("Generated " + count + " HD cards (" + W + "x" + H + ")!");
     }
 
     private static Graphics2D createG2(BufferedImage img) {

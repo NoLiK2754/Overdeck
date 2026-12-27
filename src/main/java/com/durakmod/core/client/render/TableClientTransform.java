@@ -54,6 +54,37 @@ public final class TableClientTransform {
     }
 
     /**
+     * Returns the client-side viewing angle ({@code 0, 90, 180, 270}) for orienting rim nameplates
+     * so every client reads all 4 table edges naturally without upside-down text.
+     * Uses {@link #getClientAngleDegrees(BlockPos)} when seated at the table, or snaps the camera
+     * position/direction around the table center when spectating.
+     */
+    public static float getViewerAngleDegrees(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player != null && player.getVehicle() instanceof SeatEntity seat) {
+            BlockPos chairPos = seat.getChairPos();
+            if (Math.abs(chairPos.getY() - tablePos.getY()) <= 1) {
+                double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
+                double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
+                double distSq = dx * dx + dz * dz;
+                if (distSq > 1e-4 && distSq <= 16.0) {
+                    return getClientAngleDegrees(tablePos);
+                }
+            }
+        }
+        var cam = mc.gameRenderer.getMainCamera();
+        Vec3 camPos = cam.getPosition();
+        double dx = camPos.x - (tablePos.getX() + 0.5);
+        double dz = camPos.z - (tablePos.getZ() + 0.5);
+        if (dx * dx + dz * dz > 0.04) {
+            return TableTransformMath.snapAngleDegrees(dx, dz, null);
+        }
+        var look = cam.getLookVector();
+        return TableTransformMath.snapAngleDegrees(-look.x, -look.z, null);
+    }
+
+    /**
      * Returns the seated player's chair offset relative to the table center in local rotated
      * tabletop coordinates (rotated by {@code -clientAngleDeg}), or {@code null} if not seated
      * at this table.

@@ -273,6 +273,10 @@ final class DurakAudioPlatform implements Platform {
             chosen = chosenCandidates.get(0);
         }
 
+        if (chosen != null && !probedOk && chosen.isVisionOs()) {
+            throw new PlatformException("durak-audio", "Primary YouTube formats unreachable (VISIONOS-only)");
+        }
+
         if (chosen == null || chosenRoot == null) {
             return PlatformAPI.fetch(cleanUri);
         }
@@ -282,24 +286,47 @@ final class DurakAudioPlatform implements Platform {
 
     private static Platform.Resolution resolveYouTubeFallbackOnly(URI cleanUri) throws PlatformException {
         String cleanUrl = cleanUri.toString();
-        try {
-            JsonObject root = runYtDlpInfo(cleanUrl, List.of(
-                    "--no-playlist",
-                    "--extractor-args",
-                    "youtube:player_client=ios,mweb,tv_embedded"));
-            if (root != null) {
-                List<AudioCandidate> candidates = extractAudioCandidates(root);
-                if (!candidates.isEmpty()) {
-                    ProbeResult pr = pickFirstReachable(candidates);
-                    AudioCandidate chosen = (pr.probed() && pr.chosen() != null) ? pr.chosen() : candidates.get(0);
-                    return toYoutubeResolution(cleanUri, root, chosen, true, pr.probed());
+        List<String> profiles = List.of(
+                "youtube:player_client=android_vr,tv",
+                "youtube:player_client=web_safari,tv_simply",
+                "youtube:player_client=android,ios,mweb"
+        );
+        JsonObject bestRoot = null;
+        AudioCandidate bestCandidate = null;
+        Throwable lastError = null;
+
+        for (String profile : profiles) {
+            try {
+                JsonObject root = runYtDlpInfo(cleanUrl, List.of(
+                        "--no-playlist",
+                        "--extractor-args",
+                        profile));
+                if (root != null) {
+                    List<AudioCandidate> candidates = extractAudioCandidates(root);
+                    if (!candidates.isEmpty()) {
+                        ProbeResult pr = pickFirstReachable(candidates);
+                        if (pr.probed() && pr.chosen() != null) {
+                            return toYoutubeResolution(cleanUri, root, pr.chosen(), true, true);
+                        }
+                        AudioCandidate first = candidates.get(0);
+                        if (bestCandidate == null || (bestCandidate.isVisionOs() && !first.isVisionOs())) {
+                            bestRoot = root;
+                            bestCandidate = first;
+                        }
+                    }
                 }
+            } catch (Throwable t) {
+                LOGGER.warn("DurakAudioPlatform fallback yt-dlp ({}) failed for '{}': {}", profile, cleanUrl, t.getMessage());
+                lastError = t;
             }
-        } catch (Throwable t) {
-            LOGGER.warn("DurakAudioPlatform fallback yt-dlp resolve failed for '{}': {}", cleanUrl, t.getMessage());
-            throw new PlatformException("durak-audio", "Fallback yt-dlp resolve failed: " + t.getMessage(), t);
         }
-        throw new PlatformException("durak-audio", "No playable YouTube audio formats found");
+
+        if (bestCandidate != null && bestRoot != null) {
+            return toYoutubeResolution(cleanUri, bestRoot, bestCandidate, true, false);
+        }
+        throw new PlatformException("durak-audio",
+                "Fallback yt-dlp resolve failed: " + (lastError != null ? lastError.getMessage() : "no playable formats"),
+                lastError);
     }
 
     private static Platform.Resolution toYoutubeResolution(URI cleanUri,
@@ -391,7 +418,6 @@ final class DurakAudioPlatform implements Platform {
         cmd.add(cleanUrl);
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
-        pb.redirectError(ProcessBuilder.Redirect.DISCARD);
         Process proc = pb.start();
 
         AtomicReference<byte[]> stdoutRef = new AtomicReference<>(new byte[0]);
@@ -404,6 +430,29 @@ final class DurakAudioPlatform implements Platform {
         reader.setDaemon(true);
         reader.start();
 
+        AtomicReference<String> stderrRef = new AtomicReference<>("");
+        Thread errReader = new Thread(() -> {
+            try (InputStream in = proc.getErrorStream()) {
+                byte[] buf = new byte[4096];
+                int total = 0;
+                byte[] tmp = new byte[1024];
+                int n;
+                while ((n = in.read(tmp)) >= 0) {
+                    if (total < buf.length) {
+                        int copy = Math.min(n, buf.length - total);
+                        System.arraycopy(tmp, 0, buf, total, copy);
+                        total += copy;
+                    }
+                }
+                if (total > 0) {
+                    stderrRef.set(new String(buf, 0, total, StandardCharsets.UTF_8));
+                }
+            } catch (IOException ignored) {
+            }
+        }, "durakmod-ytdlp-stderr");
+        errReader.setDaemon(true);
+        errReader.start();
+
         boolean finished;
         try {
             finished = proc.waitFor(25, TimeUnit.SECONDS);
@@ -412,6 +461,7 @@ final class DurakAudioPlatform implements Platform {
                 throw new IOException("yt-dlp timed out after 25s");
             }
             reader.join(2000);
+            errReader.join(1000);
         } catch (InterruptedException e) {
             proc.destroyForcibly();
             Thread.currentThread().interrupt();
@@ -420,9 +470,32 @@ final class DurakAudioPlatform implements Platform {
         int exit = proc.exitValue();
         String stdout = new String(stdoutRef.get(), StandardCharsets.UTF_8);
         if (exit != 0 || stdout.isBlank()) {
-            throw new IOException("yt-dlp exited with code " + exit);
+            String errSnippet = summarizeStderr(stderrRef.get());
+            String msg = "yt-dlp exited with code " + exit + (errSnippet.isEmpty() ? "" : ": " + errSnippet);
+            throw new IOException(msg);
         }
         return JsonParser.parseString(stdout).getAsJsonObject();
+    }
+
+    private static String summarizeStderr(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String collapsed = raw.replace('\r', '\n').trim();
+        String[] lines = collapsed.split("\\n+");
+        StringBuilder sb = new StringBuilder();
+        for (int i = Math.max(0, lines.length - 2); i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(" | ");
+            }
+            sb.append(line);
+        }
+        String out = sb.toString().trim();
+        return out.length() > 240 ? out.substring(0, 237) + "..." : out;
     }
 
     private static List<AudioCandidate> extractAudioCandidates(JsonObject root) {

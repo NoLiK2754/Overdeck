@@ -340,4 +340,74 @@ class QueenOfSpadesGameTest {
         assertEquals(engine.getSeatIndexForPlayer(donor), engine.consumeLastShuffledSeatIndex());
         assertEquals(-1, engine.consumeLastShuffledSeatIndex());
     }
+
+    @Test
+    void autoContinue_preservesRevealedQueen_noImmediateShuffle_triggersAt100Ticks_andCancelsOnLobby() {
+        com.durakmod.core.game.TableAutoContinueController controller =
+                new com.durakmod.core.game.TableAutoContinueController();
+        QosGameEngine engine = new QosGameEngine(new Random(99));
+        engine.setAutoDiscardPairs(true);
+        engine.syncSeatedPlayers(seats(2));
+        List<Card> preset = List.of(
+                new Card(Suit.SPADES, Rank.QUEEN), // P1 holds ♠Q
+                new Card(Suit.SPADES, Rank.ACE),   // P2
+                new Card(Suit.CLUBS, Rank.ACE)     // P1
+        );
+        assertTrue(engine.startWithDeck(preset));
+        assertTrue(engine.consumeDeckShuffleTrigger());
+
+        int guard = 0;
+        while (engine.getPhase() != QosPhase.ROUND_END && guard++ < 500) {
+            if (engine.tickEngine()) continue;
+            if (engine.getPhase() == QosPhase.DRAWING) {
+                engine.drawFromDonor(engine.getDrawerUuid(), 0);
+            } else if (engine.getPhase() == QosPhase.RESOLVE_PAIR) {
+                engine.discardPairAction(engine.getDrawerUuid(), -1);
+            }
+        }
+        assertEquals(QosPhase.ROUND_END, engine.getPhase());
+        assertNotNull(engine.getRevealedQueenCard(), "Revealed Queen must stay on the table");
+        assertFalse(engine.getLastDiscardedPairView().isEmpty(), "Last discarded pair must stay on the table");
+        assertFalse(engine.consumeDeckShuffleTrigger(), "Deck shuffle must NOT trigger immediately at ROUND_END");
+
+        assertEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.STARTED,
+                controller.onStateChanged(engine, true));
+        assertEquals(100, engine.getAutoContinueTicks());
+        assertEquals(100, engine.buildSnapshotFor(P1).autoContinueTicks());
+
+        // Advance 99 ticks: still ROUND_END
+        for (int i = 0; i < 99; i++) {
+            var out = controller.tick(engine, true);
+            assertNotEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.TRIGGERED, out);
+            assertEquals(QosPhase.ROUND_END, engine.getPhase());
+        }
+        assertEquals(1, engine.getAutoContinueTicks());
+
+        // 100th tick: auto-continues into DEALING with shuffle trigger
+        assertEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.TRIGGERED,
+                controller.tick(engine, true));
+        assertEquals(QosPhase.DEALING, engine.getPhase());
+        assertEquals(0, engine.getAutoContinueTicks());
+        assertTrue(engine.consumeDeckShuffleTrigger(), "Deck shuffle must trigger when starting next round");
+
+        // Cancel via returnToLobby before 100 ticks
+        assertTrue(engine.startWithDeck(preset));
+        while (engine.getPhase() != QosPhase.ROUND_END && guard++ < 1000) {
+            if (engine.tickEngine()) continue;
+            if (engine.getPhase() == QosPhase.DRAWING) {
+                engine.drawFromDonor(engine.getDrawerUuid(), 0);
+            } else if (engine.getPhase() == QosPhase.RESOLVE_PAIR) {
+                engine.discardPairAction(engine.getDrawerUuid(), -1);
+            }
+        }
+        assertEquals(QosPhase.ROUND_END, engine.getPhase());
+        assertEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.STARTED,
+                controller.onStateChanged(engine, true));
+        assertTrue(controller.isActive());
+        engine.returnToLobby(P1);
+        assertEquals(QosPhase.LOBBY, engine.getPhase());
+        assertEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.CANCELLED,
+                controller.onStateChanged(engine, true));
+        assertFalse(controller.isActive());
+    }
 }

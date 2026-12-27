@@ -1,5 +1,6 @@
 package com.durakmod.core.table.block;
 
+import com.durakmod.core.lobby.TableSeatRegistry;
 import com.durakmod.core.registry.ModBlockEntities;
 import com.durakmod.core.registry.ModBlocks;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
@@ -166,16 +167,29 @@ public class TableBlock extends BaseEntityBlock {
             return InteractionResult.PASS;
         }
 
+        // Reconcile physical riders with seats[0..5] BEFORE deciding anything, so a seated player
+        // is always recognised and never re-seated / teleported by a table right-click.
+        tableBe.reconcileSeatedPlayers();
+        boolean physicallySeated = isSeatedAtThisTable(level, serverPlayer, centerPos);
+        TableSeatRegistry.RightClickDecision decision =
+                tableBe.decideTableRightClick(serverPlayer.getUUID(), physicallySeated);
+
         if (!serverPlayer.isShiftKeyDown()) {
-            BlockPos reservedChair = tableBe.getReservedChairPos(serverPlayer.getUUID());
-            if (reservedChair != null) {
-                if (!isSeatedOnChair(serverPlayer, reservedChair)) {
-                    ChairBlock.sitPlayerOnChair(level, reservedChair, serverPlayer);
+            switch (decision) {
+                case ALREADY_SEATED_DO_NOTHING -> {
+                    // Strictly no stopRiding/startRiding/teleport/new SeatEntity: only open the table UI.
                 }
-            } else if (!isSeatedAtThisTable(serverPlayer, centerPos)) {
-                BlockPos freeChair = findNearestFreeChair(level, centerPos, serverPlayer, tableBe);
-                if (freeChair != null) {
-                    ChairBlock.sitPlayerOnChair(level, freeChair, serverPlayer);
+                case SIT_ON_RESERVED_SLOT -> {
+                    BlockPos reservedChair = tableBe.getRegistryChairPos(serverPlayer.getUUID());
+                    if (reservedChair != null && !isSeatedOnChair(serverPlayer, reservedChair)) {
+                        ChairBlock.sitPlayerOnChair(level, reservedChair, serverPlayer);
+                    }
+                }
+                case SIT_ON_FREE_SLOT -> {
+                    BlockPos freeChair = findNearestFreeChair(level, centerPos, serverPlayer, tableBe);
+                    if (freeChair != null) {
+                        ChairBlock.sitPlayerOnChair(level, freeChair, serverPlayer);
+                    }
                 }
             }
         }
@@ -190,9 +204,14 @@ public class TableBlock extends BaseEntityBlock {
         return InteractionResult.CONSUME;
     }
 
-    private static boolean isSeatedAtThisTable(Player player, BlockPos tablePos) {
+    /**
+     * Facing-aware check: the player rides a {@link SeatEntity} bound to this table (or whose chair
+     * is one of this table's 6 slots for the table's actual facing).
+     */
+    public static boolean isSeatedAtThisTable(Level level, Player player, BlockPos tablePos) {
         if (player.getVehicle() instanceof SeatEntity seat) {
-            return TableBlockEntity.isChairInRange(tablePos, seat.getChairPos());
+            return seat.isBoundToTable(tablePos)
+                    || TableBlockEntity.isChairInRange(level, tablePos, seat.getChairPos());
         }
         return false;
     }
@@ -213,7 +232,8 @@ public class TableBlock extends BaseEntityBlock {
             if (!(level.getBlockState(candidate).getBlock() instanceof ChairBlock)) {
                 continue;
             }
-            if (tableBe.isSlotReservedByOther(candidate, player.getUUID())) {
+            if (tableBe.isSlotReservedByOther(candidate, player.getUUID())
+                    || tableBe.isSlotOccupiedByOther(slot.index(), player.getUUID())) {
                 continue;
             }
             if (ChairBlock.isChairOccupied(level, candidate)) {

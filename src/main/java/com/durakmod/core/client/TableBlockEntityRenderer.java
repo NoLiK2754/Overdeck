@@ -148,6 +148,23 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     private static final ResourceLocation GARLAND_GLOW_TEX =
             ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "textures/block/garland_glow.png");
 
+    public static void renderOpaqueColoredQuad3D(PoseStack poseStack, MultiBufferSource bufferSource,
+                                                 float w, float h, int packedLight, int r, int g, int b) {
+        Matrix4f mat = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        float hw = w * 0.5F;
+        float hh = h * 0.5F;
+
+        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, 255).setUv(0.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, 255).setUv(0.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, 255).setUv(1.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, 255).setUv(1.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+    }
+
     public static void renderColoredQuad3D(PoseStack poseStack, MultiBufferSource bufferSource,
                                            float w, float h, int packedLight, int r, int g, int b, int a) {
         Matrix4f mat = poseStack.last().pose();

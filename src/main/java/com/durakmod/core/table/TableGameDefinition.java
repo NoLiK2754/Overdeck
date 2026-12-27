@@ -5,6 +5,7 @@ import com.durakmod.core.game.TableGameEngine;
 import com.durakmod.core.game.TableGameEvent;
 import com.durakmod.core.game.TableGameSnapshot;
 import com.durakmod.core.game.TableWorldState;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -36,7 +37,12 @@ public interface TableGameDefinition<
 
     void loadNbt(E engine, CompoundTag tag);
 
-    CompoundTag writeWorldState(E engine, Map<UUID, Float> humanSeatAngles);
+    /**
+     * Writes the public 3D world state. Seat slot indices MUST be resolved against
+     * {@code TableChairSlots.getSlotsForFacing(tableFacing)} (same index space as the table's
+     * {@code seats[0..5]}), never against the NORTH-only default slot list.
+     */
+    CompoundTag writeWorldState(E engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing);
 
     W readWorldState(CompoundTag tag);
 

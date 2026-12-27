@@ -9,6 +9,8 @@ import com.durakmod.games.durak.engine.DurakWorldRenderState;
 import com.durakmod.games.durak.DurakGameModule;
 import com.durakmod.games.durak.engine.DurakAction;
 import com.durakmod.games.durak.engine.DurakBluffCaughtEvent;
+import com.durakmod.core.table.block.TableChairSlots;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -60,8 +62,8 @@ public final class DurakGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public CompoundTag writeWorldState(DurakGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        return DurakCodecs.writeWorldViewTag(engine, humanSeatAngles);
+    public CompoundTag writeWorldState(DurakGameEngine engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing) {
+        return DurakCodecs.writeWorldViewTag(engine, humanSeatAngles, tableFacing);
     }
 
     @Override
@@ -71,11 +73,11 @@ public final class DurakGameDefinition implements TableGameDefinition<
 
     @Override
     public List<Float> getActiveBotSeatAngles(DurakGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        if (!engine.isInMatch()) {
+        if (engine.isLobby()) {
             return List.of();
         }
         List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
-        float[] seatAngles = DurakCodecs.assignSeatAngles(players, humanSeatAngles);
+        float[] seatAngles = DurakCodecs.assignSeatAngles(players, humanSeatAngles, TableChairSlots.SLOTS);
         List<Float> botAngles = new ArrayList<>();
         for (int i = 0; i < players.size(); i++) {
             DurakPlayerSeatState ps = players.get(i);

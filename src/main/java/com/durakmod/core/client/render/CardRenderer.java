@@ -23,8 +23,7 @@ public final class CardRenderer {
 
     public static final ResourceLocation CARD_BACK =
             ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "textures/gui/card_back.png");
-    public static final ResourceLocation MYSTERY_CARD =
-            ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "textures/gui/mystery_card.png");
+    public static final ResourceLocation MYSTERY_CARD = CARD_BACK;
 
     private static final ResourceLocation[] CARD_TEXTURES = new ResourceLocation[Card.TOTAL_CARDS];
     private static final Map<Suit, ResourceLocation> SUIT_TEXTURES = new EnumMap<>(Suit.class);

@@ -14,6 +14,7 @@ import com.durakmod.games.queenofspades.engine.QosPhase;
 import com.durakmod.games.queenofspades.engine.QosPlayerSeatState;
 import com.durakmod.games.queenofspades.engine.QosPlayerSessionStats;
 import com.durakmod.games.queenofspades.engine.QosWorldRenderState;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -150,6 +151,7 @@ public final class QosCodecs {
                 | (s.canVoteReplaceBot() ? 1024 : 0)
                 | (s.canAbortPaused() ? 2048 : 0);
         buf.writeVarInt(perms);
+        buf.writeVarInt(s.autoContinueTicks());
     }
 
     public static QosClientSnapshot decodeSnapshot(RegistryFriendlyByteBuf buf) {
@@ -220,6 +222,7 @@ public final class QosCodecs {
         int pauseVotes = buf.readByte();
         int pauseNeeded = buf.readByte();
         int perms = buf.readVarInt();
+        int autoContinueTicks = buf.readVarInt();
 
         return new QosClientSnapshot(
                 phase, deckSize, pairRule, autoDiscard, mode, catalogIdx,
@@ -239,7 +242,8 @@ public final class QosCodecs {
                 (perms & 256) != 0,
                 (perms & 512) != 0,
                 (perms & 1024) != 0,
-                (perms & 2048) != 0
+                (perms & 2048) != 0,
+                autoContinueTicks
         );
     }
 
@@ -284,6 +288,12 @@ public final class QosCodecs {
     }
 
     public static CompoundTag writeWorldState(QosGameEngine engine, Map<UUID, Float> humanSeatAngles) {
+        return writeWorldState(engine, humanSeatAngles, Direction.NORTH);
+    }
+
+    public static CompoundTag writeWorldState(QosGameEngine engine, Map<UUID, Float> humanSeatAngles,
+                                              Direction tableFacing) {
+        List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForFacing(tableFacing);
         CompoundTag view = new CompoundTag();
         view.putInt("Phase", engine.getPhase().getId());
         UUID donorUuid = engine.getDonorUuid();
@@ -314,27 +324,47 @@ public final class QosCodecs {
         view.putInt("RevealedQueen", revealed != null ? revealed.getId() : -1);
 
         ListTag seatsTag = new ListTag();
-        for (QosPlayerSeatState ps : engine.getMatchPlayersView()) {
-            CompoundTag st = new CompoundTag();
-            st.putUUID("Id", ps.getUuid());
-            st.putString("Name", ps.getName());
-            int slotIdx = ps.getChairSlotIndex();
-            float angle;
-            if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
-                angle = TableChairSlots.SLOTS.get(slotIdx).angleRad();
-            } else {
-                Float humanAng = humanSeatAngles.get(ps.getUuid());
-                angle = humanAng != null ? humanAng : 0.0F;
-                slotIdx = TableChairSlots.findClosestSlotToAngle(angle).index();
+        if (engine.getPhase() == QosPhase.LOBBY) {
+            for (var seat : engine.getCurrentlySeatedView()) {
+                CompoundTag st = new CompoundTag();
+                st.putUUID("Id", seat.uuid());
+                st.putString("Name", seat.name());
+                int slotIdx = seat.chairSlotIndex();
+                float angle = (slotIdx >= 0 && slotIdx < tableSlots.size())
+                        ? tableSlots.get(slotIdx).angleRad()
+                        : 0.0F;
+                st.putFloat("Angle", angle);
+                st.putInt("SlotIdx", slotIdx);
+                st.putInt("Cards", 0);
+                st.putBoolean("Safe", false);
+                st.putBoolean("Donor", false);
+                st.putBoolean("Drawer", false);
+                st.putBoolean("Left", false);
+                seatsTag.add(st);
             }
-            st.putFloat("Angle", angle);
-            st.putInt("SlotIdx", slotIdx);
-            st.putInt("Cards", ps.getHand().size());
-            st.putBoolean("Safe", ps.isSafe());
-            st.putBoolean("Donor", Objects.equals(ps.getUuid(), donorUuid));
-            st.putBoolean("Drawer", Objects.equals(ps.getUuid(), drawerUuid));
-            st.putBoolean("Left", ps.isLeftTable());
-            seatsTag.add(st);
+        } else {
+            for (QosPlayerSeatState ps : engine.getMatchPlayersView()) {
+                CompoundTag st = new CompoundTag();
+                st.putUUID("Id", ps.getUuid());
+                st.putString("Name", ps.getName());
+                int slotIdx = ps.getChairSlotIndex();
+                float angle;
+                if (slotIdx >= 0 && slotIdx < tableSlots.size()) {
+                    angle = tableSlots.get(slotIdx).angleRad();
+                } else {
+                    Float humanAng = humanSeatAngles.get(ps.getUuid());
+                    angle = humanAng != null ? humanAng : 0.0F;
+                    slotIdx = TableChairSlots.findClosestSlotToAngle(tableSlots, angle).index();
+                }
+                st.putFloat("Angle", angle);
+                st.putInt("SlotIdx", slotIdx);
+                st.putInt("Cards", ps.getHand().size());
+                st.putBoolean("Safe", ps.isSafe());
+                st.putBoolean("Donor", Objects.equals(ps.getUuid(), donorUuid));
+                st.putBoolean("Drawer", Objects.equals(ps.getUuid(), drawerUuid));
+                st.putBoolean("Left", ps.isLeftTable());
+                seatsTag.add(st);
+            }
         }
         view.put("Seats", seatsTag);
         return view;

@@ -7,18 +7,23 @@ import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.lobby.SeatPlayerInfo;
 import com.durakmod.core.lobby.SeatRing;
 import com.durakmod.core.lobby.TableHandHoverTracker;
+import com.durakmod.core.lobby.TableSeatRegistry;
 import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.media.DirectStreamResolver;
 import com.durakmod.core.media.RadioSlotTracker;
 import com.durakmod.core.media.YoutubeUrlValidator;
 import com.durakmod.core.util.ApproximateCardCount;
+import com.durakmod.core.util.RimNameplateFormat;
 import com.durakmod.core.util.TableTransformMath;
 import org.junit.jupiter.api.Test;
 
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -159,6 +164,60 @@ class CoreModulesTest {
                 """;
         assertEquals(URI.create("https://stream1.example.com:8443/live.ogg"),
                 DirectStreamResolver.parsePlsFirstStream(plsBody, plsBase));
+    }
+
+    @Test
+    void directStreamResolver_resolvesHttpAudioRedirectAndRejectsHtml() throws Exception {
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        String base = "http://127.0.0.1:" + port;
+
+        server.createContext("/audio.mp3", exchange -> {
+            byte[] body = new byte[]{0x49, 0x44, 0x33};
+            exchange.getResponseHeaders().set("Content-Type", "audio/mpeg");
+            exchange.sendResponseHeaders(200, body.length);
+            try (java.io.OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/redirect", exchange -> {
+            exchange.getResponseHeaders().set("Location", base + "/playlist.m3u");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/playlist.m3u", exchange -> {
+            byte[] body = ("#EXTM3U\n" + base + "/audio.mp3\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "audio/x-mpegurl");
+            exchange.sendResponseHeaders(200, body.length);
+            try (java.io.OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/page.html", exchange -> {
+            byte[] body = "<html><body>Watch</body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(200, body.length);
+            try (java.io.OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.start();
+        try {
+            DirectStreamResolver.ResolutionResult direct = DirectStreamResolver.resolve(base + "/audio.mp3");
+            assertTrue(direct.success(), direct.errorDetail());
+            assertEquals(URI.create(base + "/audio.mp3"), direct.finalUri());
+
+            DirectStreamResolver.ResolutionResult redirected = DirectStreamResolver.resolve(base + "/redirect");
+            assertTrue(redirected.success(), redirected.errorDetail());
+            assertEquals(URI.create(base + "/audio.mp3"), redirected.finalUri());
+
+            DirectStreamResolver.ResolutionResult html = DirectStreamResolver.resolve(base + "/page.html");
+            assertFalse(html.success());
+            assertEquals(AudioErrorClassifier.ErrorKind.UNSUPPORTED_CODEC, html.errorKind());
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test
@@ -435,6 +494,208 @@ class CoreModulesTest {
         tracker.clearAll();
         for (int s = 0; s < SeatRing.SEAT_COUNT; s++) {
             assertEquals(-1, tracker.getHoveredIndex(s));
+        }
+    }
+
+    @Test
+    void rimNameplateOrientation_allFourRimsAndAllFourViewerAnglesNeverUpsideDown() {
+        double[][] rims = {
+                {0.0, 2.0},   // South rim
+                {2.0, 0.0},   // East rim
+                {0.0, -2.0},  // North rim
+                {-2.0, 0.0}   // West rim
+        };
+        float[] viewerAngles = {0.0F, 90.0F, 180.0F, 270.0F};
+
+        for (float viewerAngle : viewerAngles) {
+            TableTransformMath.Vec3d vf = TableTransformMath.textUpDirection(viewerAngle);
+            TableTransformMath.Vec3d vr = TableTransformMath.textRightDirection(viewerAngle);
+
+            for (double[] rim : rims) {
+                double dx = rim[0];
+                double dz = rim[1];
+                float yaw = TableTransformMath.computeRimNameplateYawDegrees(dx, dz, viewerAngle);
+                TableTransformMath.Vec3d u = TableTransformMath.textUpDirection(yaw);
+                TableTransformMath.Vec3d r = TableTransformMath.textRightDirection(yaw);
+
+                double dotUpForward = u.x() * vf.x() + u.z() * vf.z();
+                double dotRightRight = r.x() * vr.x() + r.z() * vr.z();
+
+                assertTrue(dotUpForward >= -1e-6,
+                        "Text must never be upside down: viewer=" + viewerAngle + " rim=(" + dx + "," + dz + ") yaw=" + yaw);
+
+                double dist = Math.hypot(dx, dz);
+                double rimAlignForward = Math.abs((dx / dist) * vf.x() + (dz / dist) * vf.z());
+                if (rimAlignForward > 0.5) {
+                    // Near or Far rim: must be horizontal facing viewer left-to-right
+                    assertEquals(1.0, dotUpForward, 1e-6,
+                            "Near/far rim up must match viewer forward: viewer=" + viewerAngle + " rim=(" + dx + "," + dz + ")");
+                    assertEquals(1.0, dotRightRight, 1e-6,
+                            "Near/far rim right must match viewer right: viewer=" + viewerAngle + " rim=(" + dx + "," + dz + ")");
+                } else {
+                    // Left or Right rim: text runs along edge (perpendicular to viewer forward)
+                    assertEquals(0.0, dotUpForward, 1e-6,
+                            "Side rim must be perpendicular to viewer forward: viewer=" + viewerAngle + " rim=(" + dx + "," + dz + ")");
+                }
+            }
+        }
+    }
+
+    @Test
+    void rimNameplateFormat_cleanNameAndStatusWithoutCardCount() {
+        assertEquals("Alex", RimNameplateFormat.stripBotPrefixOrSuffix("Alex [Бот]"));
+        assertEquals("Bob", RimNameplateFormat.stripBotPrefixOrSuffix("[Bot] Bob"));
+        assertEquals("Alex • Атака", RimNameplateFormat.formatCompactLine("Alex [Бот]", "Атака"));
+        assertEquals("Carol • Подкидывает", RimNameplateFormat.formatCompactLine("Carol", "  Подкидывает "));
+        assertEquals("Dan", RimNameplateFormat.formatCompactLine("Dan", ""));
+        assertFalse(RimNameplateFormat.formatCompactLine("Alex", "Защита").matches(".*\\d+.*"),
+                "Rim nameplate must not include numeric card counts");
+    }
+
+    @Test
+    void seatRegistry_repeatedRightClickWhileSeatedNeverMovesOrDuplicatesPlayer() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID player = UUID.randomUUID();
+        int seatK = 3;
+
+        assertTrue(registry.seatPlayer(seatK, player, "PlayerOne", false));
+        assertEquals(seatK, registry.findPlayerSeatIndex(player));
+
+        // Repeated table right-clicks in lobby and active match while physically seated
+        for (int i = 0; i < 5; i++) {
+            assertEquals(TableSeatRegistry.RightClickDecision.ALREADY_SEATED_DO_NOTHING,
+                    registry.decideTableRightClick(player, true, false));
+            assertEquals(TableSeatRegistry.RightClickDecision.ALREADY_SEATED_DO_NOTHING,
+                    registry.decideTableRightClick(player, true, true));
+            assertTrue(registry.seatPlayer(seatK, player, "PlayerOne", false));
+            assertEquals(seatK, registry.findPlayerSeatIndex(player));
+        }
+
+        // Player must appear in exactly one slot (seatK), with zero duplicates
+        int occurrences = 0;
+        for (TableSeatRegistry.SeatSlot slot : registry.getSlotsView()) {
+            if (player.equals(slot.getPlayerUuid())) {
+                occurrences++;
+                assertEquals(seatK, slot.getSeatIndex());
+            }
+            assertFalse(slot.hasPlayer() && slot.hasBot());
+        }
+        assertEquals(1, occurrences);
+
+        // Standing up during active match keeps reservation and right-click returns strictly to seatK
+        assertFalse(registry.onPlayerStandUp(player, true));
+        assertEquals(seatK, registry.findPlayerSeatIndex(player));
+        assertEquals(TableSeatRegistry.RightClickDecision.SIT_ON_RESERVED_SLOT,
+                registry.decideTableRightClick(player, false, true));
+
+        // Standing up in lobby frees the slot
+        assertTrue(registry.onPlayerStandUp(player, false));
+        assertEquals(-1, registry.findPlayerSeatIndex(player));
+        assertTrue(registry.isSlotFree(seatK));
+    }
+
+    @Test
+    void seatRegistry_addBotFillsOnlyFreeSlotsAndNeverOverwritesPlayer() {
+        int[] playerSeats = {0, 2, 4};
+        for (int playerSeat : playerSeats) {
+            TableSeatRegistry registry = new TableSeatRegistry();
+            UUID player = UUID.randomUUID();
+            assertTrue(registry.seatPlayer(playerSeat, player, "Human", false));
+
+            Set<Integer> botSlots = new HashSet<>();
+            for (int call = 0; call < 5; call++) {
+                int assigned = registry.addBot(idx -> idx != playerSeat);
+                assertTrue(assigned >= 0 && assigned < TableSeatRegistry.SEAT_COUNT,
+                        "Expected valid free slot for bot #" + (call + 1) + " with player at " + playerSeat);
+                assertNotEquals(playerSeat, assigned, "Bot must never overwrite player slot " + playerSeat);
+                assertTrue(botSlots.add(assigned), "Bot must not reuse an already occupied slot");
+            }
+
+            // 6th call must be safely rejected (table full: 1 human + 5 bots = 6)
+            assertEquals(-1, registry.addBot(idx -> idx != playerSeat));
+            assertEquals(5, registry.getBotCount());
+            assertEquals(playerSeat, registry.findPlayerSeatIndex(player));
+            assertEquals(player, registry.getSlot(playerSeat).getPlayerUuid());
+            assertNull(registry.getSlot(playerSeat).getBot());
+
+            // Invariant !(hasPlayer && hasBot) holds on all 6 slots
+            for (TableSeatRegistry.SeatSlot slot : registry.getSlotsView()) {
+                assertFalse(slot.hasPlayer() && slot.hasBot(),
+                        "Slot " + slot.getSeatIndex() + " must never hold both player and bot");
+                if (slot.getSeatIndex() == playerSeat) {
+                    assertTrue(slot.hasPlayer());
+                    assertFalse(slot.hasBot());
+                } else {
+                    assertFalse(slot.hasPlayer());
+                    assertTrue(slot.hasBot());
+                    assertEquals(slot.getSeatIndex(), slot.getBot().chairSlotIndex());
+                }
+            }
+            registry.assertInvariants();
+        }
+    }
+
+    @Test
+    void seatRegistry_removeBotRemovesOnlyBotsAndPreservesPlayerSlot() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID player = UUID.randomUUID();
+        int playerSeat = 2;
+        assertTrue(registry.seatPlayer(playerSeat, player, "Human", false));
+
+        for (int i = 0; i < 5; i++) {
+            assertTrue(registry.addBot(idx -> idx != playerSeat) >= 0);
+        }
+
+        // removeBot removes bots from highest seatIndex down, skipping playerSeat (2)
+        int[] expectedRemovalOrder = {5, 4, 3, 1, 0};
+        for (int expectedSlot : expectedRemovalOrder) {
+            int removed = registry.removeBot();
+            assertEquals(expectedSlot, removed);
+            assertTrue(registry.isSlotFree(expectedSlot));
+            assertEquals(playerSeat, registry.findPlayerSeatIndex(player));
+            assertTrue(registry.hasPlayer(playerSeat));
+            assertFalse(registry.hasBot(playerSeat));
+        }
+
+        // No bots left: further removeBot returns -1 and player slot remains intact
+        assertEquals(-1, registry.removeBot());
+        assertEquals(0, registry.getBotCount());
+        assertEquals(playerSeat, registry.findPlayerSeatIndex(player));
+        assertEquals(player, registry.getSlot(playerSeat).getPlayerUuid());
+        registry.assertInvariants();
+    }
+
+    @Test
+    void seatRegistry_chairOffsetToSeatIndexMatchesAddBotAndRenderAcrossAllFourFacings() {
+        for (SeatRing.TableFacing facing : SeatRing.TableFacing.values()) {
+            List<SeatRing.LocalSeat> ordered = SeatRing.orderedSeats(facing);
+            assertEquals(TableSeatRegistry.SEAT_COUNT, ordered.size());
+
+            for (SeatRing.LocalSeat physicalChair : ordered) {
+                int resolvedIndex = TableSeatRegistry.resolveSeatIndexForOffset(
+                        physicalChair.worldDx(), physicalChair.worldDz(), facing);
+                assertEquals(physicalChair.index(), resolvedIndex,
+                        "Mismatch for facing=" + facing + " chair=(" + physicalChair.worldDx() + "," + physicalChair.worldDz() + ")");
+
+                TableSeatRegistry registry = new TableSeatRegistry();
+                UUID player = UUID.randomUUID();
+                registry.reconcileSeatedPlayers(
+                        Map.of(resolvedIndex, new SeatPlayerInfo(player, "Player", resolvedIndex)),
+                        false);
+
+                assertEquals(physicalChair.index(), registry.findPlayerSeatIndex(player));
+                assertTrue(registry.isSlotOccupiedByOther(resolvedIndex, UUID.randomUUID()));
+
+                // Fill remaining 5 slots with bots and verify none lands on physicalChair.index()
+                for (int b = 0; b < 5; b++) {
+                    int botSlot = registry.addBot(idx -> idx != resolvedIndex);
+                    assertTrue(botSlot >= 0);
+                    assertNotEquals(resolvedIndex, botSlot,
+                            "Bot collided with seated player on facing=" + facing + " slot=" + resolvedIndex);
+                }
+                assertEquals(-1, registry.addBot(idx -> idx != resolvedIndex));
+                registry.assertInvariants();
+            }
         }
     }
 }

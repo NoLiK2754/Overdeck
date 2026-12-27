@@ -144,7 +144,7 @@ public final class TableCameraManager {
         } else {
             resetCamera();
             if (player != null && player.getVehicle() instanceof SeatEntity seat
-                    && TableChairSlots.isValidSlotForTable(tablePos, seat.getChairPos())) {
+                    && TableChairSlots.isValidSlotForTable(player.level(), tablePos, seat.getChairPos())) {
                 aimPlayerAtTable(tablePos);
             }
         }

@@ -27,7 +27,7 @@ public record DurakWorldRenderState(
 
     @Override
     public boolean isMatchActive() {
-        return phase != null && phase.isInMatch();
+        return phase != null && phase != DurakGamePhase.LOBBY;
     }
 
     public record SeatVisual(

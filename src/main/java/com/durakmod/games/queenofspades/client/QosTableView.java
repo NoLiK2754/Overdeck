@@ -89,19 +89,19 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         context.addBaseWidget(this.discardPairButton);
 
         int finY = geo.bottomMusicY - 30;
-        this.nextRoundButton = new TableButton(geo.centerX - 134, finY, 86, 19,
+        this.nextRoundButton = new TableButton(geo.centerX - 140, finY, 108, 19,
                 Component.translatable("gui.durakmod.qos.button.next_round"),
                 b -> context.sendAction(QosAction.simple(QosAction.ActionType.NEXT_ROUND)),
                 TableButton.Style.EMERALD);
         context.addBaseWidget(this.nextRoundButton);
 
-        this.newGameButton = new TableButton(geo.centerX - 43, finY, 86, 19,
+        this.newGameButton = new TableButton(geo.centerX - 28, finY, 82, 19,
                 Component.translatable("gui.durakmod.button.new_game"),
                 b -> context.sendAction(QosAction.simple(QosAction.ActionType.NEW_GAME)),
                 TableButton.Style.WOOD_GOLD);
         context.addBaseWidget(this.newGameButton);
 
-        this.returnLobbyButton = new TableButton(geo.centerX + 48, finY, 86, 19,
+        this.returnLobbyButton = new TableButton(geo.centerX + 58, finY, 82, 19,
                 Component.translatable("gui.durakmod.button.to_lobby"),
                 b -> context.sendAction(QosAction.simple(QosAction.ActionType.RETURN_TO_LOBBY)),
                 TableButton.Style.WOOD_GOLD);
@@ -166,6 +166,12 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         boolean fin = snap.phase() == QosPhase.ROUND_END;
         nextRoundButton.visible = fin;
         nextRoundButton.active = snap.canNextRound();
+        if (fin && snap.autoContinueTicks() > 0) {
+            int secs = Math.max(1, (snap.autoContinueTicks() + 19) / 20);
+            nextRoundButton.setMessage(Component.translatable("gui.durakmod.button.continue_countdown", secs));
+        } else {
+            nextRoundButton.setMessage(Component.translatable("gui.durakmod.qos.button.next_round"));
+        }
         newGameButton.visible = fin;
         newGameButton.active = snap.canNewGame();
         returnLobbyButton.visible = fin;
@@ -257,6 +263,17 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         graphics.drawCenteredString(font,
                 Component.translatable("gui.durakmod.qos.rounds_played", snap.roundsPlayed()),
                 geo.centerX, py + 50, 0xFFB8C9B8);
+        if (snap.autoContinueTicks() > 0) {
+            float frac = Math.max(0.0F, Math.min(1.0F, snap.autoContinueTicks() / 100.0F));
+            int barX = px + 6;
+            int barY = py + ph - 6;
+            int barW = pw - 12;
+            graphics.fill(barX, barY, barX + barW, barY + 3, 0xFF1A3A26);
+            int fillW = Math.round(barW * frac);
+            if (fillW > 0) {
+                graphics.fill(barX, barY, barX + fillW, barY + 3, 0xFFF2D27A);
+            }
+        }
     }
 
     @Override

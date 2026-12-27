@@ -52,7 +52,8 @@ public record QosClientSnapshot(
         boolean canNewGame,
         boolean canReturnToLobby,
         boolean canVoteReplaceBot,
-        boolean canAbortPaused
+        boolean canAbortPaused,
+        int autoContinueTicks
 ) implements TableGameSnapshot {
 
     public record PlayerPublicInfo(

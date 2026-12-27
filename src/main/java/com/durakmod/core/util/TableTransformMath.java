@@ -90,4 +90,45 @@ public final class TableTransformMath {
     public static float topDownCameraYaw(float clientAngleDeg) {
         return wrapDegrees(180.0F - clientAngleDeg);
     }
+
+    /**
+     * Computes the personal Y-axis rotation (in degrees) for a flat rim nameplate at {@code (rimDx, rimDz)}
+     * relative to a viewer seated/looking from {@code viewerAngleDeg} ({@code 0° / 90° / 180° / 270°}).
+     * Ensures near &amp; far rims are horizontal and left-to-right facing the viewer (never upside down),
+     * while left &amp; right rims run naturally along the edge toward the table center.
+     */
+    public static float computeRimNameplateYawDegrees(double rimDx, double rimDz, float viewerAngleDeg) {
+        int rimAngle;
+        if (Math.abs(rimDz) >= Math.abs(rimDx)) {
+            rimAngle = rimDz >= 0.0 ? 0 : 180;
+        } else {
+            rimAngle = rimDx >= 0.0 ? 90 : 270;
+        }
+        int viewerAngle = Math.floorMod(Math.round(viewerAngleDeg / 90.0F) * 90, 360);
+        int rel = Math.floorMod(rimAngle - viewerAngle, 360);
+        float relYaw = switch (rel) {
+            case 270 -> 90.0F;   // Left rim relative to viewer
+            case 90 -> -90.0F;   // Right rim relative to viewer
+            default -> 0.0F;     // Near (0) & Far (180) rims: always horizontal facing viewer
+        };
+        return wrapDegrees(viewerAngle + relYaw);
+    }
+
+    /**
+     * Returns the world-space "up" unit vector on the XZ plane for flat text transformed by
+     * {@code Axis.YP.rotationDegrees(yawDeg)} followed by {@code Axis.XP.rotationDegrees(90)}.
+     */
+    public static Vec3d textUpDirection(float yawDeg) {
+        double rad = Math.toRadians(yawDeg);
+        return new Vec3d(-Math.sin(rad), 0.0, -Math.cos(rad));
+    }
+
+    /**
+     * Returns the world-space "right" (reading) unit vector on the XZ plane for flat text transformed by
+     * {@code Axis.YP.rotationDegrees(yawDeg)} followed by {@code Axis.XP.rotationDegrees(90)}.
+     */
+    public static Vec3d textRightDirection(float yawDeg) {
+        double rad = Math.toRadians(yawDeg);
+        return new Vec3d(Math.cos(rad), 0.0, -Math.sin(rad));
+    }
 }

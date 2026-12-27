@@ -21,6 +21,7 @@ import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -42,7 +43,9 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
     public void render(BlockPos tablePos, QosWorldRenderState state, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
         if (state.phase() == QosPhase.LOBBY) {
+            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
             float shuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, System.nanoTime());
@@ -71,7 +74,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
 
         // 1. Unrotated world-space participants, chair ghost bots, card fans, and 3D role nametags
         if (state.phase().isInMatch()) {
-            renderParticipants(tablePos, state, viewerUuid, isActiveOpen, hideOwnFan, partialTick,
+            renderParticipants(tablePos, state, viewerUuid, viewerAngle, isActiveOpen, hideOwnFan, partialTick,
                     poseStack, bufferSource, packedLight, packedOverlay);
         }
 
@@ -107,7 +110,36 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
     private record QueuedTag(String top, int topColor, String bottom, int bottomColor, float x, float y, float z) {
     }
 
+    private void renderLobbyRimNameplates(BlockPos tablePos,
+                                          QosWorldRenderState state,
+                                          float viewerAngle,
+                                          PoseStack poseStack,
+                                          MultiBufferSource bufferSource) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
+        if (level == null || state.seats().isEmpty()) {
+            return;
+        }
+        Player localPlayer = mc.player;
+        List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, tablePos);
+        for (QosWorldRenderState.SeatVisual seat : state.seats()) {
+            if (seat.playerName() == null || seat.playerName().isBlank()) {
+                continue;
+            }
+            int slotIdx = seat.chairSlotIndex();
+            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < tableSlots.size())
+                    ? tableSlots.get(slotIdx)
+                    : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
+            boolean isLocal = localPlayer != null && localPlayer.getUUID().equals(seat.playerUuid());
+            String seatLabel = "#" + (slot.index() + 1);
+            TableParticipantRenderer.renderRimNameplate(
+                    poseStack, bufferSource, seat.playerName(), seatLabel, 0xFFD4C294,
+                    isLocal, false, slot, viewerAngle);
+        }
+    }
+
     private void renderParticipants(BlockPos tablePos, QosWorldRenderState state, UUID viewerUuid,
+                                    float viewerAngle,
                                     boolean isActiveOpen, boolean hideOwnFan, float partialTick,
                                     PoseStack poseStack, MultiBufferSource bufferSource,
                                     int packedLight, int packedOverlay) {
@@ -119,6 +151,14 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         double topY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
         double cz = tablePos.getZ() + 0.5D;
         List<QueuedTag> tags = new ArrayList<>();
+        List<TableChairSlots.Slot> allSlots = TableChairSlots.getSlotsForTable(level, tablePos);
+        java.util.Set<Integer> humanOccupiedSlots = new java.util.HashSet<>();
+        for (QosWorldRenderState.SeatVisual sv : state.seats()) {
+            if (!BotIdentityRegistry.isBotUuid(sv.playerUuid()) && !sv.leftTable()
+                    && sv.chairSlotIndex() >= 0 && sv.chairSlotIndex() < allSlots.size()) {
+                humanOccupiedSlots.add(sv.chairSlotIndex());
+            }
+        }
 
         for (QosWorldRenderState.SeatVisual seat : state.seats()) {
             boolean isBot = BotIdentityRegistry.isBotUuid(seat.playerUuid());
@@ -155,7 +195,38 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < tableSlots.size())
                     ? tableSlots.get(slotIdx)
                     : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
-            TableParticipantRenderer.renderRimNameplate(poseStack, bufferSource, name, slot);
+            if (isBot && humanOccupiedSlots.contains(slot.index())) {
+                // Hard safeguard: a bot model/fan/nametag is never drawn on a real player's chair.
+                continue;
+            }
+            String rimStatus;
+            int rimStatusColor;
+            boolean isActiveTurn = false;
+            if (seat.safe()) {
+                rimStatus = I18n.get("gui.durakmod.rim.finished");
+                rimStatusColor = 0x55CC88;
+            } else if (seat.drawer() && state.phase() == QosPhase.RESOLVE_PAIR) {
+                rimStatus = I18n.get("gui.durakmod.rim.qos_discard");
+                rimStatusColor = 0xFFDD55;
+                isActiveTurn = true;
+            } else if (seat.drawer()) {
+                rimStatus = I18n.get("gui.durakmod.rim.qos_draws");
+                rimStatusColor = 0x66FF77;
+                isActiveTurn = true;
+            } else if (seat.donor()) {
+                rimStatus = I18n.get("gui.durakmod.rim.qos_gives");
+                rimStatusColor = 0xFFBB33;
+                isActiveTurn = true;
+            } else if (state.phase() == QosPhase.INITIAL_DISCARD) {
+                rimStatus = I18n.get("gui.durakmod.rim.qos_discard");
+                rimStatusColor = 0xFFDD55;
+            } else {
+                rimStatus = I18n.get("gui.durakmod.rim.waiting");
+                rimStatusColor = 0xB8B8B8;
+            }
+            TableParticipantRenderer.renderRimNameplate(
+                    poseStack, bufferSource, name, rimStatus, rimStatusColor,
+                    isLocal, isActiveTurn, slot, viewerAngle);
             Direction facing = slot.facing();
             BlockState cs = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
             if (cs.getBlock() instanceof ChairBlock) {
@@ -164,7 +235,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             float yawRad = TableChairSlots.yawRadForFacing(facing);
 
             if (isBot) {
-                TableParticipantRenderer.renderGhostBotAndChair(level, tablePos, slot.angleRad(), poseStack, bufferSource, packedLight, packedOverlay);
+                TableParticipantRenderer.renderGhostBotAndChair(level, tablePos, slot, poseStack, bufferSource, packedLight, packedOverlay);
                 if (seat.cardCount() > 0) {
                     poseStack.pushPose();
                     poseStack.translate(slot.dx(), 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());

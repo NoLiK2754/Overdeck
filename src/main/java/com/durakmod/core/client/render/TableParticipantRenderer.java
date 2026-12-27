@@ -4,6 +4,8 @@ import com.durakmod.core.client.TableBlockEntityRenderer;
 import com.durakmod.core.table.block.ChairBlock;
 import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.registry.ModBlocks;
+import com.durakmod.core.util.RimNameplateFormat;
+import com.durakmod.core.util.TableTransformMath;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -170,6 +172,19 @@ public final class TableParticipantRenderer {
                                               int packedOverlay) {
         TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(
                 TableChairSlots.getSlotsForTable(level, tablePos), angleRad);
+        renderGhostBotAndChair(level, tablePos, slot, poseStack, bufferSource, packedLight, packedOverlay);
+    }
+
+    public static void renderGhostBotAndChair(Level level,
+                                              BlockPos tablePos,
+                                              TableChairSlots.Slot slot,
+                                              PoseStack poseStack,
+                                              MultiBufferSource bufferSource,
+                                              int packedLight,
+                                              int packedOverlay) {
+        if (slot == null) {
+            return;
+        }
         float bx = slot.dx();
         float bz = slot.dz();
         float yawRad = TableChairSlots.yawRadForFacing(slot.facing());
@@ -410,14 +425,21 @@ public final class TableParticipantRenderer {
     }
 
     /**
-     * Renders ONLY the participant's pure name flat on the table rim opposite their chair.
-     * No role tags, card counts, seat numbers, or bot labels are ever shown here.
+     * Renders a fully opaque, personally oriented nameplate flat on the wooden table rim opposite
+     * the participant's chair: clean name (highlighted for local player / active turn) plus a short
+     * 1-word status indicator. Card counts and verbose bot tags are never shown.
      */
     public static void renderRimNameplate(PoseStack poseStack,
                                           MultiBufferSource bufferSource,
-                                          @Nullable String pureName,
-                                          TableChairSlots.Slot slot) {
-        if (pureName == null || pureName.isBlank() || slot == null) {
+                                          @Nullable String rawName,
+                                          @Nullable String statusLabel,
+                                          int statusColorRgb,
+                                          boolean isLocal,
+                                          boolean isActiveTurn,
+                                          TableChairSlots.Slot slot,
+                                          float viewerAngleDeg) {
+        String pureName = RimNameplateFormat.stripBotPrefixOrSuffix(rawName);
+        if (pureName.isEmpty() || slot == null) {
             return;
         }
         double dist = Math.hypot(slot.dx(), slot.dz());
@@ -429,19 +451,64 @@ public final class TableParticipantRenderer {
         float rimRadius = 1.24F;
         float rx = ux * rimRadius;
         float rz = uz * rimRadius;
-        float yawDeg = (float) Math.toDegrees(Math.atan2(ux, uz));
+        float yawDeg = TableTransformMath.computeRimNameplateYawDegrees(slot.dx(), slot.dz(), viewerAngleDeg);
 
         Font font = Minecraft.getInstance().font;
-        int textW = Math.max(1, font.width(pureName));
-        float scale = Math.min(0.0115F, 0.72F / textW);
+        String sep = " • ";
+        boolean hasStatus = statusLabel != null && !statusLabel.isBlank();
+        String trimmedStatus = hasStatus ? statusLabel.trim() : "";
+
+        int nameW = font.width(pureName);
+        int sepW = hasStatus ? font.width(sep) : 0;
+        int statusW = hasStatus ? font.width(trimmedStatus) : 0;
+        int totalW = Math.max(1, nameW + sepW + statusW);
+        float scale = Math.min(0.0110F, 0.76F / totalW);
+
+        float padX = 0.032F;
+        float plaqueW = totalW * scale + padX * 2.0F;
+        float plaqueH = 9.0F * scale + 0.026F;
+        float borderThick = 0.012F;
+
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+
+        // Pass 1: 100% opaque thin wooden/emerald plaque with gold border directly on the rim
+        poseStack.pushPose();
+        poseStack.translate(rx, 0.0026F, rz);
+        poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
+        int br = isActiveTurn ? 242 : 207;
+        int bg = isActiveTurn ? 212 : 162;
+        int bb = isActiveTurn ? 118 : 74;
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
+                poseStack, bufferSource, plaqueW + borderThick * 2.0F, plaqueH + borderThick * 2.0F,
+                LightTexture.FULL_BRIGHT, br, bg, bb);
+        poseStack.translate(0.0F, 0.0003F, 0.0F);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
+                poseStack, bufferSource, plaqueW, plaqueH,
+                LightTexture.FULL_BRIGHT, 14, 34, 22);
+        poseStack.popPose();
+
+        // Pass 2: 100% opaque bright text with Font.DisplayMode.NORMAL and zero see-through
+        int nameColor = 0xFF000000 | (isActiveTurn ? 0xFFF3B0 : (isLocal ? 0xB8FFB8 : 0xF5EBD0));
+        int sepColor = 0xFFB8A070;
+        int statusColor = 0xFF000000 | (statusColorRgb & 0x00FFFFFF);
 
         poseStack.pushPose();
-        poseStack.translate(rx, 0.0035F, rz);
+        poseStack.translate(rx, 0.0034F, rz);
         poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
         poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
         poseStack.scale(scale, scale, scale);
-        font.drawInBatch(pureName, -textW * 0.5F, -4.0F, 0xFFF5E6C4, true,
-                poseStack.last().pose(), bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+
+        Matrix4f textMat = poseStack.last().pose();
+        float startX = -totalW * 0.5F;
+        float textY = -4.0F;
+        font.drawInBatch(pureName, startX, textY, nameColor, true,
+                textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        if (hasStatus) {
+            font.drawInBatch(sep, startX + nameW, textY, sepColor, false,
+                    textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+            font.drawInBatch(trimmedStatus, startX + nameW + sepW, textY, statusColor, true,
+                    textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        }
         poseStack.popPose();
     }
 }

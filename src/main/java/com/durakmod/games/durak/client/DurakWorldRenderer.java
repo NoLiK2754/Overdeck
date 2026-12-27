@@ -20,6 +20,7 @@ import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -43,8 +44,10 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     public void render(BlockPos tablePos, DurakWorldRenderState state, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
         if (state.phase() == DurakGamePhase.LOBBY) {
             DurakCardFlightAnimator.clear(tablePos);
+            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
             float shuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, System.nanoTime());
@@ -73,8 +76,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 && snap.phase().isInMatch() && snap.phase() != DurakGamePhase.FINISHED;
 
         // 1. Ghost bots on chairs, in-hand card fans for bots/humans, and 3D billboard nametags (unrotated world space)
-        if (state.phase().isInMatch()) {
-            renderParticipants(tablePos, state, viewerUuid, isActiveOpenTable, hideOwnFan, partialTick,
+        if (state.phase() != DurakGamePhase.LOBBY) {
+            renderParticipants(tablePos, state, viewerUuid, viewerAngle, isActiveOpenTable, hideOwnFan, partialTick,
                     poseStack, bufferSource, packedLight, packedOverlay);
         }
 
@@ -100,9 +103,38 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                  float x, float y, float z) {
     }
 
+    private void renderLobbyRimNameplates(BlockPos tablePos,
+                                          DurakWorldRenderState state,
+                                          float viewerAngle,
+                                          PoseStack poseStack,
+                                          MultiBufferSource bufferSource) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
+        if (level == null || state.seats().isEmpty()) {
+            return;
+        }
+        Player localPlayer = mc.player;
+        List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, tablePos);
+        for (DurakWorldRenderState.SeatVisual seat : state.seats()) {
+            if (seat.playerName() == null || seat.playerName().isBlank()) {
+                continue;
+            }
+            int slotIdx = seat.chairSlotIndex();
+            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < tableSlots.size())
+                    ? tableSlots.get(slotIdx)
+                    : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
+            boolean isLocal = localPlayer != null && localPlayer.getUUID().equals(seat.playerUuid());
+            String seatLabel = "#" + (slot.index() + 1);
+            TableParticipantRenderer.renderRimNameplate(
+                    poseStack, bufferSource, seat.playerName(), seatLabel, 0xFFD4C294,
+                    isLocal, false, slot, viewerAngle);
+        }
+    }
+
     private void renderParticipants(BlockPos tablePos,
                                     DurakWorldRenderState state,
                                     UUID viewerUuid,
+                                    float viewerAngle,
                                     boolean isActiveOpenTable,
                                     boolean hideOwnFan,
                                     float partialTick,
@@ -120,6 +152,14 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         double tableTopY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
         double tableCenterZ = tablePos.getZ() + 0.5D;
         List<QueuedNametag> nametags = new ArrayList<>();
+        List<TableChairSlots.Slot> allSlots = TableChairSlots.getSlotsForTable(level, tablePos);
+        java.util.Set<Integer> humanOccupiedSlots = new java.util.HashSet<>();
+        for (DurakWorldRenderState.SeatVisual sv : state.seats()) {
+            if (!BotIdentityRegistry.isBotUuid(sv.playerUuid()) && !sv.leftTable()
+                    && sv.chairSlotIndex() >= 0 && sv.chairSlotIndex() < allSlots.size()) {
+                humanOccupiedSlots.add(sv.chairSlotIndex());
+            }
+        }
 
         for (DurakWorldRenderState.SeatVisual seat : state.seats()) {
             boolean isBot = BotIdentityRegistry.isBotUuid(seat.playerUuid());
@@ -160,7 +200,42 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < tableSlots.size())
                     ? tableSlots.get(slotIdx)
                     : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
-            TableParticipantRenderer.renderRimNameplate(poseStack, bufferSource, name, slot);
+            if (isBot && humanOccupiedSlots.contains(slot.index())) {
+                // Hard safeguard: a bot model/fan/nametag is never drawn on a real player's chair.
+                continue;
+            }
+            String rimStatus;
+            int rimStatusColor;
+            boolean isActiveTurn = false;
+            if (seat.finished()) {
+                rimStatus = I18n.get("gui.durakmod.rim.finished");
+                rimStatusColor = 0x55CC88;
+            } else if (state.phase() == DurakGamePhase.DRAWING) {
+                rimStatus = I18n.get("gui.durakmod.rim.drawing");
+                rimStatusColor = 0x9EFFB8;
+            } else if (seat.defender() && state.phase() == DurakGamePhase.TAKING_THROW_IN) {
+                rimStatus = I18n.get("gui.durakmod.rim.taking");
+                rimStatusColor = 0xFF6666;
+                isActiveTurn = true;
+            } else if (seat.defender()) {
+                rimStatus = I18n.get("gui.durakmod.rim.defend");
+                rimStatusColor = 0x55FFFF;
+                isActiveTurn = true;
+            } else if (seat.mainAttacker()) {
+                rimStatus = I18n.get("gui.durakmod.rim.attack");
+                rimStatusColor = 0xFFBB33;
+                isActiveTurn = true;
+            } else if (seat.canThrowIn()) {
+                rimStatus = I18n.get("gui.durakmod.rim.throw_in");
+                rimStatusColor = 0x66FF77;
+                isActiveTurn = true;
+            } else {
+                rimStatus = I18n.get("gui.durakmod.rim.pass");
+                rimStatusColor = 0xB8B8B8;
+            }
+            TableParticipantRenderer.renderRimNameplate(
+                    poseStack, bufferSource, name, rimStatus, rimStatusColor,
+                    isLocal, isActiveTurn, slot, viewerAngle);
             Direction chairFacing = slot.facing();
             BlockState chairState = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
             if (chairState.getBlock() instanceof ChairBlock) {
@@ -170,7 +245,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
             if (isBot) {
                 TableParticipantRenderer.renderGhostBotAndChair(
-                        level, tablePos, slot.angleRad(), poseStack, bufferSource, packedLight, packedOverlay);
+                        level, tablePos, slot, poseStack, bufferSource, packedLight, packedOverlay);
                 float bx = slot.dx();
                 float bz = slot.dz();
 

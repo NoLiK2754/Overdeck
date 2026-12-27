@@ -14,6 +14,8 @@ import org.watermedia.api.player.MRL;
 import org.watermedia.api.player.MediaPlayer;
 import org.watermedia.api.player.PlayerAPI;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
@@ -37,6 +39,7 @@ public final class WaterMediaBridge {
     private static final AtomicBoolean PLATFORM_REGISTER_ATTEMPTED = new AtomicBoolean(false);
     private static volatile boolean audioPlatformRegistered = false;
     private static volatile boolean jsEngineFailed = false;
+    private static final Set<String> FAILED_MRL_URLS = ConcurrentHashMap.newKeySet();
 
     private static final ExecutorService CLEANUP_EXECUTOR =
             Executors.newFixedThreadPool(2, daemonFactory("durakmod-audio-cleanup"));
@@ -204,7 +207,12 @@ public final class WaterMediaBridge {
                 return;
             }
 
-            // Attempt 3: Resolve redirects / playlists off-thread via DirectStreamResolver
+            // Attempt 3: Native WATERMeDIA platform for YouTube URLs; DirectStreamResolver for non-YouTube URLs
+            if (YoutubeUrlValidator.isYouTubeUrl(originalUrl)) {
+                fetchMrlAndPlay(requestId, 3, originalUrl, originalUrl, callback, onFatalFallback);
+                return;
+            }
+
             NETWORK_EXECUTOR.execute(() -> {
                 if (requestIdCounter.get() != requestId) {
                     return;
@@ -247,7 +255,8 @@ public final class WaterMediaBridge {
                     throw new IllegalStateException("WATERMeDIA returned null MRL");
                 }
                 MRL.Status mrlStatus = mrl.status();
-                if (mrlStatus == MRL.Status.EXPIRED || mrlStatus == MRL.Status.ERROR || mrlStatus == MRL.Status.FORGOTTEN) {
+                boolean forceReload = FAILED_MRL_URLS.remove(mrlUrl);
+                if (forceReload || mrlStatus == MRL.Status.EXPIRED || mrlStatus == MRL.Status.ERROR || mrlStatus == MRL.Status.FORGOTTEN) {
                     mrl = mrl.reload();
                     if (mrl == null) {
                         throw new IllegalStateException("WATERMeDIA failed to reload MRL");
@@ -259,7 +268,7 @@ public final class WaterMediaBridge {
                         return;
                     }
                     scheduleOnClient(() -> finishLoadAfterMrl(
-                            requestId, attempt, originalUrl, resolved, attemptFinished, callback, onFatalFallback));
+                            requestId, attempt, originalUrl, mrlUrl, resolved, attemptFinished, callback, onFatalFallback));
                 });
             } catch (Throwable t) {
                 if (attemptFinished.compareAndSet(false, true)) {
@@ -272,6 +281,7 @@ public final class WaterMediaBridge {
         private synchronized void finishLoadAfterMrl(long requestId,
                                                      int attempt,
                                                      String originalUrl,
+                                                     String mrlUrl,
                                                      @Nullable MRL resolved,
                                                      AtomicBoolean attemptFinished,
                                                      StatusCallback callback,
@@ -350,6 +360,7 @@ public final class WaterMediaBridge {
                         }
                         case PLAYING -> {
                             playbackStarted.set(true);
+                            FAILED_MRL_URLS.remove(mrlUrl);
                             String title = readTitle(mp, originalUrl);
                             lastKnownTitle = title;
                             notifyStatus(requestId, callback, YoutubeMusicPlayer.Status.PLAYING, attempt, title,
@@ -418,6 +429,10 @@ public final class WaterMediaBridge {
                             }
                         });
                         case ERROR -> {
+                            if (FAILED_MRL_URLS.size() > 128) {
+                                FAILED_MRL_URLS.clear();
+                            }
+                            FAILED_MRL_URLS.add(mrlUrl);
                             Throwable ex = mp.exception();
                             String msg = (ex != null && ex.getMessage() != null)
                                     ? ex.getMessage()

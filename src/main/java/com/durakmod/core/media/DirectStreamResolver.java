@@ -79,8 +79,7 @@ public final class DirectStreamResolver {
                         .timeout(TIMEOUT)
                         .GET()
                         .header("User-Agent", BROWSER_USER_AGENT)
-                        .header("Accept", "*/*")
-                        .header("Connection", "keep-alive");
+                        .header("Accept", "*/*");
 
                 String origin = originOf(currentUri);
                 if (origin != null) {
@@ -139,6 +138,12 @@ public final class DirectStreamResolver {
                             return ResolutionResult.fail(status, "Playlist contains no playable HTTP stream",
                                     AudioErrorClassifier.ErrorKind.UNSUPPORTED_CODEC);
                         }
+                    }
+
+                    String lowerCt = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
+                    if (lowerCt.startsWith("text/html") || lowerCt.startsWith("application/xhtml")) {
+                        return ResolutionResult.fail(status, "Non multimedia content (" + contentType + ")",
+                                AudioErrorClassifier.ErrorKind.UNSUPPORTED_CODEC);
                     }
 
                     return ResolutionResult.ok(currentUri, status, contentType);

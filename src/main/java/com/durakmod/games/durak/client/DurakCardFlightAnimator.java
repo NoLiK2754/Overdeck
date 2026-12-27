@@ -675,10 +675,11 @@ final class DurakCardFlightAnimator {
         }
 
         int slotIdx = seat.chairSlotIndex();
-        TableChairSlots.Slot chairSlot = (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size())
-                ? TableChairSlots.SLOTS.get(slotIdx)
-                : TableChairSlots.findClosestSlotToAngle(seat.angleRad());
         Level level = Minecraft.getInstance().level;
+        java.util.List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, tablePos);
+        TableChairSlots.Slot chairSlot = (slotIdx >= 0 && slotIdx < tableSlots.size())
+                ? tableSlots.get(slotIdx)
+                : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
         Direction facing = chairSlot.facing();
         if (level != null) {
             BlockState cs = level.getBlockState(TableChairSlots.slotPos(tablePos, chairSlot));

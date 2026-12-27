@@ -2,11 +2,14 @@ package com.durakmod.core.table.blockentity;
 
 import com.durakmod.core.catalog.CardGameDescriptor;
 import com.durakmod.core.catalog.GameCatalogRegistry;
+import com.durakmod.core.game.TableAutoContinueController;
 import com.durakmod.core.game.TableGameEngine;
 import com.durakmod.core.game.TableGameEvent;
 import com.durakmod.core.game.TableGameSnapshot;
 import com.durakmod.core.game.TableWorldState;
+import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.lobby.SeatPlayerInfo;
+import com.durakmod.core.lobby.TableSeatRegistry;
 import com.durakmod.core.lobby.TableHandHoverTracker;
 import com.durakmod.core.media.YoutubeUrlValidator;
 import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
@@ -27,6 +30,7 @@ import com.durakmod.core.table.TableGameDefinition;
 import com.durakmod.core.table.TableGameRegistry;
 import com.durakmod.core.table.TableMusicState;
 import com.durakmod.core.table.block.ChairBlock;
+import com.durakmod.core.table.block.TableBlock;
 import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.table.entity.SeatEntity;
 import com.durakmod.core.table.menu.TableMenu;
@@ -80,11 +84,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private TableGameEngine engine;
     private final TableMusicState musicState = new TableMusicState();
     private final TableHandHoverTracker hoverTracker = new TableHandHoverTracker();
+    private final TableAutoContinueController autoContinue = new TableAutoContinueController();
     private final Map<UUID, Long> syncedMusicStampByPlayer = new HashMap<>();
     private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
     private final Map<UUID, Float> matchHumanSeatAngles = new HashMap<>();
     private final Map<Integer, UUID> reservedSlotToParticipant = new HashMap<>();
     private final Map<UUID, Integer> participantToReservedSlot = new HashMap<>();
+    private final TableSeatRegistry seatRegistry = new TableSeatRegistry();
+    private final List<SeatPlayerInfo> physicallySeated = new ArrayList<>();
     private int tickCounter = 0;
     private int botActionCooldown = 0;
     private int emptyTableMusicTicks = 0;
@@ -128,8 +135,131 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
     }
 
+    /**
+     * Legacy NORTH-only check. Do NOT use for seating decisions: on EAST/WEST tables the slot
+     * offsets are rotated and this returns {@code false} for real chairs of the table.
+     */
+    @Deprecated
     public static boolean isChairInRange(BlockPos tablePos, BlockPos chairPos) {
         return TableChairSlots.isValidSlotForTable(tablePos, chairPos);
+    }
+
+    /** Facing-aware check whether {@code chairPos} is one of this table's 6 seat slots. */
+    public static boolean isChairInRange(Level level, BlockPos tablePos, BlockPos chairPos) {
+        return TableChairSlots.isValidSlotForTable(level, tablePos, chairPos);
+    }
+
+    // ---- Unified seats[0..5] registry (single source of truth) ----
+
+    public TableSeatRegistry getSeatRegistry() {
+        return seatRegistry;
+    }
+
+    private boolean isMatchActiveForSeats() {
+        return engine.isInMatch() && !engine.isFinished();
+    }
+
+    private List<TableChairSlots.Slot> tableSlots() {
+        return TableChairSlots.getSlotsForTable(level, worldPosition);
+    }
+
+    /**
+     * Scans the 6 physical chairs of this table (for its actual facing) and makes sure every real
+     * player currently riding a {@link SeatEntity} here is recorded in exactly its seat index.
+     */
+    public void reconcileSeatedPlayers() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        physicallySeated.clear();
+        humanSeatAngles.clear();
+        Map<Integer, SeatPlayerInfo> bySlot = new HashMap<>();
+        for (TableChairSlots.Slot slot : tableSlots()) {
+            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
+            if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
+                continue;
+            }
+            for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
+                if (seat.getFirstPassenger() instanceof ServerPlayer sp && sp.isAlive() && !sp.hasDisconnected()) {
+                    SeatPlayerInfo info = new SeatPlayerInfo(sp.getUUID(), sp.getGameProfile().getName(), slot.index());
+                    bySlot.put(slot.index(), info);
+                    physicallySeated.add(info);
+                    humanSeatAngles.put(sp.getUUID(), slot.angleRad());
+                    break;
+                }
+            }
+        }
+        seatRegistry.reconcileSeatedPlayers(bySlot, isMatchActiveForSeats());
+    }
+
+    public TableSeatRegistry.RightClickDecision decideTableRightClick(UUID playerUuid, boolean physicallySeatedHere) {
+        return seatRegistry.decideTableRightClick(playerUuid, physicallySeatedHere, isMatchActiveForSeats());
+    }
+
+    public boolean isPlayerSeatedOrReserved(UUID playerUuid) {
+        return seatRegistry.isPlayerSeatedOrReserved(playerUuid);
+    }
+
+    /** Chair of the player's seat in {@code seats[0..5]} (falls back to the locked match reservation). */
+    @Nullable
+    public BlockPos getRegistryChairPos(UUID playerUuid) {
+        int idx = seatRegistry.findPlayerSeatIndex(playerUuid);
+        List<TableChairSlots.Slot> slots = tableSlots();
+        if (idx >= 0 && idx < slots.size()) {
+            return TableChairSlots.slotPos(worldPosition, slots.get(idx));
+        }
+        return getReservedChairPos(playerUuid);
+    }
+
+    /** {@code true} if the slot holds a bot or another (seated or reserved) player. */
+    public boolean isSlotOccupiedByOther(int seatIndex, UUID playerUuid) {
+        if (seatRegistry.isSlotOccupiedByOther(seatIndex, playerUuid)) {
+            return true;
+        }
+        if (hasLockedSeatAssignments()) {
+            UUID owner = reservedSlotToParticipant.get(seatIndex);
+            return owner != null && !owner.equals(playerUuid);
+        }
+        return false;
+    }
+
+    public boolean isChairPhysicallyEmpty(int seatIndex) {
+        if (level == null) {
+            return true;
+        }
+        List<TableChairSlots.Slot> slots = tableSlots();
+        if (seatIndex < 0 || seatIndex >= slots.size()) {
+            return false;
+        }
+        return !ChairBlock.isChairOccupied(level, TableChairSlots.slotPos(worldPosition, slots.get(seatIndex)));
+    }
+
+    /** Called together with {@code player.startRiding(seat)}: records the player in {@code seats[seatIndex]}. */
+    public void registerSeatedPlayer(int seatIndex, Player player) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        if (seatRegistry.hasBot(seatIndex) && !isMatchActiveForSeats()) {
+            // Physical seating always wins over a lobby bot: move the bot (reconcile relocates it).
+            reconcileSeatedPlayers();
+        }
+        seatRegistry.seatPlayer(seatIndex, player.getUUID(), player.getGameProfile().getName(), isMatchActiveForSeats());
+        setChanged();
+    }
+
+    /** Keeps lobby bots in {@code seats[0..5]} and the engine bot count in lock-step. */
+    private boolean syncLobbyBotsWithEngine(List<SeatPlayerInfo> humans) {
+        if (isMatchActiveForSeats()) {
+            return false;
+        }
+        boolean changed = false;
+        seatRegistry.syncBotsFromCount(engine.getLobbyBotCount(), this::isChairPhysicallyEmpty);
+        if (seatRegistry.getBotCount() != engine.getLobbyBotCount()) {
+            engine.setLobbyBotCount(seatRegistry.getBotCount());
+            engine.syncSeatedPlayers(humans);
+            changed = true;
+        }
+        return changed;
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, TableBlockEntity be) {
@@ -187,6 +317,23 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         } else {
             be.botActionCooldown = be.engine.getBotActionDelayTicks();
         }
+
+        TableAutoContinueController.TickOutcome acOutcome =
+                be.autoContinue.tick(be.engine, !be.humanSeatAngles.isEmpty());
+        if (acOutcome == TableAutoContinueController.TickOutcome.ALL_HUMANS_LEFT) {
+            be.resetTableToInitialLobby();
+            be.broadcastStateToViewers();
+        } else if (acOutcome == TableAutoContinueController.TickOutcome.TRIGGERED) {
+            be.syncMatchHumanSeatAngles();
+            be.botActionCooldown = be.engine.getBotActionDelayTicks();
+            be.flushEventsAndDirty();
+            be.flushVisualTriggers();
+            be.broadcastStateToViewers();
+        } else if (acOutcome == TableAutoContinueController.TickOutcome.STARTED
+                || acOutcome == TableAutoContinueController.TickOutcome.TICK_SYNC
+                || acOutcome == TableAutoContinueController.TickOutcome.CANCELLED) {
+            be.broadcastStateToViewers();
+        }
         be.flushVisualTriggers();
     }
 
@@ -208,6 +355,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         BlockPos tablePos = TableChairSlots.findTablePosForChair(level, origin);
         if (tablePos != null && level.getBlockEntity(tablePos) instanceof TableBlockEntity tableBe) {
             if (playerUuid != null) {
+                tableBe.seatRegistry.onPlayerStandUp(playerUuid, tableBe.isMatchActiveForSeats());
                 int seatIdx = tableBe.engine.getSeatIndexForPlayer(playerUuid);
                 if (seatIdx >= 0 && tableBe.hoverTracker.clearSeat(seatIdx)) {
                     tableBe.broadcastToNearbyPlayers(new TableHandHoverS2CPayload(tableBe.worldPosition, seatIdx, -1));
@@ -215,6 +363,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 tableBe.engine.notifyPlayerLeft(playerUuid);
             }
             tableBe.refreshSeatedPlayers();
+            if (tableBe.engine.isFinished() && tableBe.humanSeatAngles.isEmpty()) {
+                tableBe.autoContinue.cancel(tableBe.engine);
+                tableBe.resetTableToInitialLobby();
+            }
             if (tableBe.engine.consumePersistenceDirty()) {
                 tableBe.setChanged();
             }
@@ -227,32 +379,20 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return false;
         }
 
-        humanSeatAngles.clear();
-        List<SeatPlayerInfo> clockwise = new ArrayList<>();
-        int maxPlayers = engine.getMaxPlayers();
-
-        // Strictly ordered 1..6 clockwise relative to the table's facing.
-        for (TableChairSlots.Slot slot : TableChairSlots.getSlotsForTable(level, worldPosition)) {
-            if (clockwise.size() >= maxPlayers) {
-                break;
-            }
-            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
-            if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
-                continue;
-            }
-            for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
-                if (seat.getFirstPassenger() instanceof ServerPlayer sp && sp.isAlive() && !sp.hasDisconnected()) {
-                    humanSeatAngles.put(sp.getUUID(), slot.angleRad());
-                    clockwise.add(new SeatPlayerInfo(sp.getUUID(), sp.getGameProfile().getName(), slot.index()));
-                    break;
-                }
-            }
-        }
+        // seats[0..5] reconciled strictly 1..6 clockwise relative to the table's facing.
+        reconcileSeatedPlayers();
+        List<SeatPlayerInfo> clockwise = new ArrayList<>(physicallySeated);
         if (!humanSeatAngles.isEmpty()) {
             emptyTableMusicTicks = 0;
         }
 
         boolean changed = engine.syncSeatedPlayers(clockwise);
+        if (syncLobbyBotsWithEngine(clockwise)) {
+            changed = true;
+        }
+        if (changed) {
+            setChanged();
+        }
         syncMatchHumanSeatAngles();
         if (engine.consumePersistenceDirty()) {
             setChanged();
@@ -261,7 +401,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     private void syncMatchHumanSeatAngles() {
-        if (engine.isInMatch()) {
+        if (!engine.isLobby()) {
             matchHumanSeatAngles.putAll(humanSeatAngles);
             lockMatchSeatAssignments();
         } else {
@@ -350,7 +490,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     public boolean hasLockedSeatAssignments() {
-        return engine.isInMatch() && !reservedSlotToParticipant.isEmpty();
+        return !engine.isLobby() && !reservedSlotToParticipant.isEmpty();
     }
 
     @Nullable
@@ -397,7 +537,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     private Map<UUID, Float> effectiveHumanSeatAngles() {
-        if (!engine.isInMatch()) {
+        if (engine.isLobby()) {
             return humanSeatAngles;
         }
         if (!participantToReservedSlot.isEmpty()) {
@@ -430,14 +570,28 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (actorSeat >= 0 && hoverTracker.clearSeat(actorSeat)) {
             broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, actorSeat, -1));
         }
-        boolean wasInMatch = engine.isInMatch();
+        boolean wasNotLobby = !engine.isLobby();
         boolean changed = engine.handleAction(player.getUUID(), payload.action());
-        if (changed && wasInMatch && !engine.isInMatch()) {
+        if (changed) {
+            // +Bot / -Bot / phase change: re-sync seats[0..5] (bots only ever take fully free slots).
+            List<SeatPlayerInfo> humans = new ArrayList<>(physicallySeated);
+            syncLobbyBotsWithEngine(humans);
+            setChanged();
+        }
+        if (changed && wasNotLobby && engine.isLobby()) {
+            autoContinue.cancel(engine);
             resetTableToInitialLobby();
             broadcastStateToViewers();
             return;
         }
         syncMatchHumanSeatAngles();
+        TableAutoContinueController.TickOutcome acOutcome =
+                autoContinue.onStateChanged(engine, !humanSeatAngles.isEmpty());
+        if (acOutcome == TableAutoContinueController.TickOutcome.ALL_HUMANS_LEFT) {
+            resetTableToInitialLobby();
+            broadcastStateToViewers();
+            return;
+        }
         flushEventsAndDirty();
         flushVisualTriggers();
 
@@ -489,6 +643,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     private void resetTableToInitialLobby() {
+        this.autoContinue.cancel(this.engine);
         this.gameId = TableGameRegistry.DEFAULT_GAME_ID;
         this.definition = TableGameRegistry.getOrThrow(this.gameId);
         this.engine = this.definition.createEngine();
@@ -496,6 +651,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         this.matchHumanSeatAngles.clear();
         this.reservedSlotToParticipant.clear();
         this.participantToReservedSlot.clear();
+        this.seatRegistry.clearAll();
         this.hoverTracker.clearAll();
         this.botActionCooldown = 0;
         clearBotGhostedChairs();
@@ -518,7 +674,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
         refreshSeatedPlayers();
-        if (engine.isInMatch() || !engine.canControlTable(player.getUUID())) {
+        if (!engine.isLobby() || !engine.canControlTable(player.getUUID())) {
             syncToPlayer(player);
             return;
         }
@@ -704,13 +860,19 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         Set<Integer> ghostSlotIndices = new HashSet<>();
         List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
-        if (engine.isInMatch()) {
-            List<Float> botAngles = definition.getActiveBotSeatAngles(engine, effectiveHumanSeatAngles());
-            for (Float ang : botAngles) {
-                if (ang != null && Float.isFinite(ang)) {
-                    ghostSlotIndices.add(TableChairSlots.findClosestSlotToAngle(tableSlots, ang).index());
+        if (!engine.isLobby()) {
+            // Authoritative bot seat indices (same index space as seats[0..5]); never angle-guessing.
+            Map<UUID, Integer> participantSlots = definition.getParticipantSlots(engine);
+            Set<UUID> active = new HashSet<>(definition.getParticipantOrder(engine));
+            for (Map.Entry<UUID, Integer> entry : participantSlots.entrySet()) {
+                Integer idx = entry.getValue();
+                if (BotIdentityRegistry.isBotUuid(entry.getKey()) && active.contains(entry.getKey())
+                        && idx != null && idx >= 0 && idx < tableSlots.size()) {
+                    ghostSlotIndices.add(idx);
                 }
             }
+            // A chair with a real rider is never ghosted.
+            ghostSlotIndices.removeIf(idx -> !isChairPhysicallyEmpty(idx));
         }
         for (TableChairSlots.Slot slot : tableSlots) {
             BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
@@ -763,7 +925,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
     @SuppressWarnings("unchecked")
     private CompoundTag writeWorldViewTag() {
-        return definition.writeWorldState(engine, effectiveHumanSeatAngles());
+        return definition.writeWorldState(engine, effectiveHumanSeatAngles(), TableBlock.getFacing(getBlockState()));
     }
 
     @SuppressWarnings("unchecked")
@@ -776,6 +938,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         CompoundTag tag = super.getUpdateTag(registries);
         tag.putString("GameId", gameId.toString());
         tag.put("WorldView", writeWorldViewTag());
+        tag.put("SeatSlots", writeSeatSlotsTag());
         return tag;
     }
 
@@ -802,6 +965,40 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 reservedTag.add(st);
             }
             tag.put("ReservedSeats", reservedTag);
+        }
+        tag.put("SeatSlots", writeSeatSlotsTag());
+    }
+
+    private ListTag writeSeatSlotsTag() {
+        ListTag list = new ListTag();
+        for (TableSeatRegistry.SeatSlot slot : seatRegistry.getSlotsView()) {
+            CompoundTag st = new CompoundTag();
+            st.putInt("Slot", slot.getSeatIndex());
+            if (slot.hasPlayer()) {
+                st.putUUID("PlayerUuid", slot.getPlayerUuid());
+                st.putString("PlayerName", slot.getPlayerName() != null ? slot.getPlayerName() : "");
+            } else if (slot.hasBot()) {
+                st.putUUID("BotUuid", slot.getBot().uuid());
+                st.putString("BotName", slot.getBot().name());
+            }
+            list.add(st);
+        }
+        return list;
+    }
+
+    private void readSeatSlotsTag(ListTag list) {
+        seatRegistry.clearAll();
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag st = list.getCompound(i);
+            try {
+                seatRegistry.loadSlot(st.getInt("Slot"),
+                        st.hasUUID("PlayerUuid") ? st.getUUID("PlayerUuid") : null,
+                        st.getString("PlayerName"),
+                        st.hasUUID("BotUuid") ? st.getUUID("BotUuid") : null,
+                        st.getString("BotName"));
+            } catch (IllegalStateException ignored) {
+                // Corrupt/legacy entry: skip it, server reconcile rebuilds a valid state.
+            }
         }
     }
 
@@ -843,6 +1040,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                     participantToReservedSlot.put(pid, slotIdx);
                 }
             }
+        }
+
+        if (tag.contains("SeatSlots", Tag.TAG_LIST)) {
+            readSeatSlotsTag(tag.getList("SeatSlots", Tag.TAG_COMPOUND));
         }
 
         if (tag.contains("WorldView", Tag.TAG_COMPOUND)) {

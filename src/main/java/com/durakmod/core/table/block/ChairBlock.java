@@ -133,10 +133,20 @@ public class ChairBlock extends HorizontalDirectionalBlock {
         if (!(state.getBlock() instanceof ChairBlock)) {
             return false;
         }
+        // Repeat click on own chair: never re-seat / teleport.
+        if (player.getVehicle() instanceof SeatEntity currentSeat && pos.equals(currentSeat.getChairPos())) {
+            return true;
+        }
 
         BlockPos tablePos = TableChairSlots.findTablePosForChair(level, pos);
+        TableBlockEntity tableBe = tablePos != null && level.getBlockEntity(tablePos) instanceof TableBlockEntity be
+                ? be : null;
         BlockPos targetPos = pos;
+        int seatIndex = -1;
         if (tablePos != null) {
+            if (tableBe != null) {
+                tableBe.reconcileSeatedPlayers();
+            }
             BlockPos allowed = TableBlockEntity.resolveAllowedChairForPlayer(level, tablePos, pos, player);
             if (allowed == null) {
                 return false;
@@ -144,6 +154,18 @@ public class ChairBlock extends HorizontalDirectionalBlock {
             targetPos = allowed;
             state = level.getBlockState(targetPos);
             if (!(state.getBlock() instanceof ChairBlock)) {
+                return false;
+            }
+            if (player.getVehicle() instanceof SeatEntity currentSeat && targetPos.equals(currentSeat.getChairPos())) {
+                return true;
+            }
+            TableChairSlots.Slot slot = TableChairSlots.findSlotForTable(level, tablePos, targetPos);
+            if (slot == null) {
+                return false;
+            }
+            seatIndex = slot.index();
+            // Never sit on a slot owned by a bot or by another (seated or reserved) player.
+            if (tableBe != null && tableBe.isSlotOccupiedByOther(seatIndex, player.getUUID())) {
                 return false;
             }
         }
@@ -154,11 +176,8 @@ public class ChairBlock extends HorizontalDirectionalBlock {
                 if (seat.hasPassenger(player)) {
                     return true;
                 }
-                if (!targetPos.equals(pos)) {
-                    seat.ejectPassengers();
-                } else {
-                    return false;
-                }
+                // Never eject someone already sitting there.
+                return false;
             }
         }
         for (SeatEntity seat : existing) {
@@ -178,12 +197,15 @@ public class ChairBlock extends HorizontalDirectionalBlock {
                 yRot = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
             }
         }
-        SeatEntity seat = SeatEntity.create(level, targetPos, yRot);
+        SeatEntity seat = SeatEntity.create(level, targetPos, yRot, tablePos, seatIndex);
         level.addFreshEntity(seat);
         boolean mounted = player.startRiding(seat, true);
         if (!mounted) {
             seat.discard();
             return false;
+        }
+        if (tableBe != null && seatIndex >= 0) {
+            tableBe.registerSeatedPlayer(seatIndex, player);
         }
         TableBlockEntity.refreshNearbyTables(level, targetPos);
         return true;

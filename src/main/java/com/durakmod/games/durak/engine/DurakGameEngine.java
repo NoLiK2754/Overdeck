@@ -79,6 +79,7 @@ public final class DurakGameEngine implements TableGameEngine {
     private String statusArg2 = "";
     private boolean persistenceDirty = false;
     private boolean deckShufflePending = false;
+    private int autoContinueTicks = 0;
 
     public DurakGameEngine() {
         this(new Random());
@@ -163,6 +164,51 @@ public final class DurakGameEngine implements TableGameEngine {
     public int getMinPlayers() { return MIN_PLAYERS; }
     public int getMaxPlayers() { return MAX_PLAYERS; }
     public boolean isInMatch() { return phase.isInMatch(); }
+    @Override
+    public boolean isFinished() { return phase == DurakGamePhase.FINISHED; }
+    @Override
+    public boolean isLobby() { return phase == DurakGamePhase.LOBBY; }
+    @Override
+    public int getAutoContinueTicks() { return autoContinueTicks; }
+    @Override
+    public void setAutoContinueTicks(int ticks) { this.autoContinueTicks = Math.max(0, ticks); }
+    @Override
+    public boolean autoContinueNextRound() {
+        if (phase != DurakGamePhase.FINISHED) return false;
+        seating.rebuildEffectiveSeated();
+        if (seating.getHumanSeated().isEmpty() || seating.getCurrentlySeated().size() < MIN_PLAYERS) {
+            return false;
+        }
+        UUID host = getHostUuid();
+        if (host == null) return false;
+        autoContinueTicks = 0;
+        return startGameWithDeck(host, null);
+    }
+    @Override
+    public boolean forceReturnToLobby() {
+        phase = DurakGamePhase.LOBBY;
+        autoContinueTicks = 0;
+        deck.clear();
+        resetRoundState();
+        session.clear();
+        seating.setBotCount(0);
+        mode = DurakGameMode.PODKIDNOY;
+        bluffEnabled = true;
+        epoletsEnabled = true;
+        selectedCatalogIndex = 0;
+        discardCount = 0;
+        loserUuid = null;
+        draw = false;
+        bottomTrumpCard = null;
+        trumpSuit = null;
+        mainAttackerIndex = -1;
+        defenderIndex = -1;
+        setStatus("gui.durakmod.status.lobby_waiting", "", "");
+        seating.rebuildEffectiveSeated();
+        syncLobbyMatchPlayers();
+        persistenceDirty = true;
+        return true;
+    }
     public int getBotActionDelayTicks() { return phase == DurakGamePhase.DRAWING ? 8 : 18; }
     public boolean canControlTable(UUID actorUuid) { return seating.canControlTable(actorUuid, matchPlayers); }
     public boolean consumePersistenceDirty() {
@@ -515,6 +561,7 @@ public final class DurakGameEngine implements TableGameEngine {
         if (!seating.canControlTable(actorUuid, matchPlayers)) return false;
 
         phase = DurakGamePhase.LOBBY;
+        autoContinueTicks = 0;
         deck.clear();
         resetRoundState();
         session.clear();
@@ -554,6 +601,7 @@ public final class DurakGameEngine implements TableGameEngine {
         firstTurnProofCard = null;
         firstTurnProofPlayerUuid = null;
         firstTurnRevealTicks = 0;
+        autoContinueTicks = 0;
     }
 
     // ---- Core Gameplay Actions ----
@@ -904,7 +952,8 @@ public final class DurakGameEngine implements TableGameEngine {
                 pauseController, bluffManager,
                 session.isLastMatchEpoletsAwarded(), session.getLastMatchEpoletsLevel(),
                 bluffEnabled, epoletsEnabled, selectedCatalogIndex,
-                statusKey, statusArg1, statusArg2);
+                statusKey, statusArg1, statusArg2,
+                autoContinueTicks);
     }
 
     private void updateDrawingStatus() {

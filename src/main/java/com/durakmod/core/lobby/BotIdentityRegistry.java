@@ -71,7 +71,7 @@ public final class BotIdentityRegistry {
         if (!hasChairIndices) {
             List<SeatPlayerInfo> next = new ArrayList<>(humanSeated);
             for (int i = 0; i < effectiveBots; i++) {
-                next.add(getBotInfo(i));
+                next.add(getBotInfo(i, humanSeated.isEmpty() ? i : -1));
             }
             return next;
         }

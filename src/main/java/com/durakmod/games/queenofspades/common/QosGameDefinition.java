@@ -8,6 +8,7 @@ import com.durakmod.games.queenofspades.engine.QosEvent;
 import com.durakmod.games.queenofspades.engine.QosGameEngine;
 import com.durakmod.games.queenofspades.engine.QosPlayerSeatState;
 import com.durakmod.games.queenofspades.engine.QosWorldRenderState;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -59,8 +60,8 @@ public final class QosGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public CompoundTag writeWorldState(QosGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        return QosCodecs.writeWorldState(engine, humanSeatAngles);
+    public CompoundTag writeWorldState(QosGameEngine engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing) {
+        return QosCodecs.writeWorldState(engine, humanSeatAngles, tableFacing);
     }
 
     @Override

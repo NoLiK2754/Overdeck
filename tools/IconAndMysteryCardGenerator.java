@@ -17,7 +17,7 @@ import java.io.IOException;
 
 /**
  * Generates high-resolution pixel-crisp textures for DurakMod:
- * - mystery_card.png (128x192)
+ * - card_back.png (128x192, golden question-mark default card back)
  * - games/durak.png (128x128)
  * - games/queen_of_spades.png (128x128)
  * - games/chest.png (128x128)
@@ -37,7 +37,7 @@ public final class IconAndMysteryCardGenerator {
     public static void main(String[] args) throws IOException {
         new File(TEX_ROOT, "games").mkdirs();
 
-        save(generateMysteryCard(), TEX_ROOT + "/mystery_card.png");
+        save(generateMysteryCard(), TEX_ROOT + "/card_back.png");
         save(generateDurakIcon(), TEX_ROOT + "/games/durak.png");
         save(generateQueenOfSpadesIcon(), TEX_ROOT + "/games/queen_of_spades.png");
         save(generateChestIcon(), TEX_ROOT + "/games/chest.png");

@@ -1618,4 +1618,102 @@ class DurakGameEngineTest {
         // Bob cannot bluff defense with Diamonds 6 when bluffEnabled == false
         assertFalse(engine.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SIX), 0));
     }
+
+    @Test
+    void autoContinue_preservesFinalCards_triggersAfter100Ticks_andCancelsOnLobbyOrEmpty() {
+        com.durakmod.core.game.TableAutoContinueController controller =
+                new com.durakmod.core.game.TableAutoContinueController();
+        DurakGameEngine engine = new DurakGameEngine(new Random(55));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "Alice"),
+                new SeatPlayerInfo(P2, "Bob")
+        ));
+        assertTrue(engine.startGame(P1));
+        assertTrue(engine.consumeDeckShuffleTrigger());
+
+        int steps = 0;
+        while (engine.getPhase().isInMatch() && steps++ < 2000) {
+            UUID actor = engine.getPhase() == DurakGamePhase.DRAWING
+                    ? engine.getCurrentDrawerUuid()
+                    : (engine.getPhase() == DurakGamePhase.DEFENDING ? engine.getDefenderUuid() : engine.getMainAttackerUuid());
+            DurakBotAI.Decision d = DurakBotAI.decide(engine, actor);
+            if (d.type() == DurakBotAI.DecisionType.NONE) {
+                actor = actor.equals(P1) ? P2 : P1;
+                d = DurakBotAI.decide(engine, actor);
+            }
+            switch (d.type()) {
+                case ATTACK -> engine.playAttackCard(actor, d.card());
+                case DEFEND -> engine.playDefendCard(actor, d.card(), d.targetSlotIndex());
+                case TRANSFER -> engine.playTransferCard(actor, d.card());
+                case TAKE -> engine.declareTake(actor);
+                case PASS_OR_BITO -> engine.declareBitoOrPass(actor);
+                case DRAW -> engine.drawCardFromDeck(actor);
+                case INSPECT_BLUFF -> engine.inspectBluff(actor, d.targetSlotIndex());
+                case NONE -> fail("Unexpected NONE");
+            }
+        }
+        assertEquals(DurakGamePhase.FINISHED, engine.getPhase());
+        assertFalse(engine.getTableSlotsView().isEmpty(), "Final bout cards must stay on table after round end");
+        assertFalse(engine.consumeDeckShuffleTrigger(), "Deck must NOT shuffle immediately at round end");
+
+        // Starts 100-tick countdown (5 seconds)
+        assertEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.STARTED,
+                controller.onStateChanged(engine, true));
+        assertEquals(100, engine.getAutoContinueTicks());
+        assertEquals(100, engine.buildSnapshotFor(P1).autoContinueTicks());
+
+        // 99 ticks: still in FINISHED with final cards preserved
+        for (int i = 0; i < 99; i++) {
+            var outcome = controller.tick(engine, true);
+            assertNotEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.TRIGGERED, outcome);
+            assertEquals(DurakGamePhase.FINISHED, engine.getPhase());
+        }
+        assertEquals(1, engine.getAutoContinueTicks());
+
+        // 100th tick: auto-triggers CONTINUE -> starts next round + deck shuffle trigger
+        assertEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.TRIGGERED,
+                controller.tick(engine, true));
+        assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
+        assertEquals(2, engine.getRoundsPlayed());
+        assertEquals(0, engine.getAutoContinueTicks());
+        assertTrue(engine.consumeDeckShuffleTrigger(), "Deck shuffle must trigger when starting next round");
+
+        // Test RETURN_TO_LOBBY cancels countdown before 100 ticks
+        engine.forceReturnToLobby();
+        assertEquals(DurakGamePhase.LOBBY, engine.getPhase());
+        assertEquals(0, engine.getAutoContinueTicks());
+        assertFalse(controller.isActive());
+
+        // Test all-humans-left during countdown cancels and returns to LOBBY
+        DurakGameEngine engine2 = new DurakGameEngine(new Random(77));
+        engine2.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Alice"), new SeatPlayerInfo(P2, "Bob")));
+        assertTrue(engine2.startGame(P1));
+        while (engine2.getPhase().isInMatch()) {
+            UUID actor = engine2.getPhase() == DurakGamePhase.DRAWING
+                    ? engine2.getCurrentDrawerUuid()
+                    : (engine2.getPhase() == DurakGamePhase.DEFENDING ? engine2.getDefenderUuid() : engine2.getMainAttackerUuid());
+            DurakBotAI.Decision d = DurakBotAI.decide(engine2, actor);
+            if (d.type() == DurakBotAI.DecisionType.NONE) {
+                actor = actor.equals(P1) ? P2 : P1;
+                d = DurakBotAI.decide(engine2, actor);
+            }
+            switch (d.type()) {
+                case ATTACK -> engine2.playAttackCard(actor, d.card());
+                case DEFEND -> engine2.playDefendCard(actor, d.card(), d.targetSlotIndex());
+                case TRANSFER -> engine2.playTransferCard(actor, d.card());
+                case TAKE -> engine2.declareTake(actor);
+                case PASS_OR_BITO -> engine2.declareBitoOrPass(actor);
+                case DRAW -> engine2.drawCardFromDeck(actor);
+                case INSPECT_BLUFF -> engine2.inspectBluff(actor, d.targetSlotIndex());
+                case NONE -> fail("Unexpected NONE");
+            }
+        }
+        assertEquals(DurakGamePhase.FINISHED, engine2.getPhase());
+        controller.onStateChanged(engine2, true);
+        assertTrue(controller.isActive());
+        assertEquals(com.durakmod.core.game.TableAutoContinueController.TickOutcome.ALL_HUMANS_LEFT,
+                controller.tick(engine2, false));
+        assertEquals(DurakGamePhase.LOBBY, engine2.getPhase());
+        assertFalse(controller.isActive());
+    }
 }

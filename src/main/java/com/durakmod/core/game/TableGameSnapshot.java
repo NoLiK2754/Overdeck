@@ -23,4 +23,8 @@ public interface TableGameSnapshot {
     default boolean allowMusicControls() {
         return !spectator();
     }
+
+    default int autoContinueTicks() {
+        return 0;
+    }
 }

@@ -57,7 +57,8 @@ public record DurakClientSnapshot(
         int selectedCatalogIndex,
         String statusKey,
         String statusArg1,
-        String statusArg2
+        String statusArg2,
+        int autoContinueTicks
 ) implements TableGameSnapshot {
     @Override
     public boolean isLobby() {

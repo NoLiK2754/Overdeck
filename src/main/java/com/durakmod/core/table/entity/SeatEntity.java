@@ -6,6 +6,8 @@ import com.durakmod.core.table.blockentity.TableBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -17,10 +19,17 @@ import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public class SeatEntity extends Entity {
+    private static final EntityDataAccessor<Integer> DATA_SEAT_INDEX =
+            SynchedEntityData.defineId(SeatEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<BlockPos>> DATA_TABLE_POS =
+            SynchedEntityData.defineId(SeatEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+
     private BlockPos chairPos = BlockPos.ZERO;
     private UUID lastPassengerUuid;
     private int idleTicks = 0;
@@ -33,11 +42,18 @@ public class SeatEntity extends Entity {
     }
 
     public static SeatEntity create(Level level, BlockPos chairPos, float yRot) {
+        return create(level, chairPos, yRot, null, -1);
+    }
+
+    public static SeatEntity create(Level level, BlockPos chairPos, float yRot,
+                                    @Nullable BlockPos tablePos, int seatIndex) {
         SeatEntity seat = new SeatEntity(ModEntities.SEAT.get(), level);
         seat.chairPos = chairPos.immutable();
         seat.setPos(chairPos.getX() + 0.5, chairPos.getY() + 0.70, chairPos.getZ() + 0.5);
         seat.setYRot(yRot);
         seat.setXRot(0.0F);
+        seat.entityData.set(DATA_TABLE_POS, Optional.ofNullable(tablePos != null ? tablePos.immutable() : null));
+        seat.entityData.set(DATA_SEAT_INDEX, seatIndex);
         return seat;
     }
 
@@ -45,14 +61,38 @@ public class SeatEntity extends Entity {
         return chairPos.equals(BlockPos.ZERO) ? blockPosition() : chairPos;
     }
 
+    /** Canonical table seat index {@code 0..5} (clockwise from table facing), or {@code -1} if standalone. */
+    public int getSeatIndex() {
+        return this.entityData.get(DATA_SEAT_INDEX);
+    }
+
+    @Nullable
+    public BlockPos getTablePos() {
+        return this.entityData.get(DATA_TABLE_POS).orElse(null);
+    }
+
+    public boolean isBoundToTable(BlockPos tablePos) {
+        BlockPos bound = getTablePos();
+        return bound != null && bound.equals(tablePos);
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(DATA_SEAT_INDEX, -1);
+        builder.define(DATA_TABLE_POS, Optional.empty());
     }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         if (tag.contains("ChairX")) {
             this.chairPos = new BlockPos(tag.getInt("ChairX"), tag.getInt("ChairY"), tag.getInt("ChairZ"));
+        }
+        if (tag.contains("TableX")) {
+            this.entityData.set(DATA_TABLE_POS, Optional.of(
+                    new BlockPos(tag.getInt("TableX"), tag.getInt("TableY"), tag.getInt("TableZ"))));
+        }
+        if (tag.contains("SeatIndex")) {
+            this.entityData.set(DATA_SEAT_INDEX, tag.getInt("SeatIndex"));
         }
     }
 
@@ -62,6 +102,13 @@ public class SeatEntity extends Entity {
         tag.putInt("ChairX", pos.getX());
         tag.putInt("ChairY", pos.getY());
         tag.putInt("ChairZ", pos.getZ());
+        BlockPos tablePos = getTablePos();
+        if (tablePos != null) {
+            tag.putInt("TableX", tablePos.getX());
+            tag.putInt("TableY", tablePos.getY());
+            tag.putInt("TableZ", tablePos.getZ());
+        }
+        tag.putInt("SeatIndex", getSeatIndex());
     }
 
     @Override

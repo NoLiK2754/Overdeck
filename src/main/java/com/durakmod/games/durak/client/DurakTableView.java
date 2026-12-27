@@ -93,21 +93,21 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
         // Finished bar buttons
         this.continueButton = new TableButton(
-                geo.centerX - 134, layout.finY, 86, 19,
+                geo.centerX - 140, layout.finY, 108, 19,
                 Component.translatable("gui.durakmod.button.continue"),
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.CONTINUE_SESSION)),
                 TableButton.Style.EMERALD);
         context.addBaseWidget(this.continueButton);
 
         this.newGameButton = new TableButton(
-                geo.centerX - 43, layout.finY, 86, 19,
+                geo.centerX - 28, layout.finY, 82, 19,
                 Component.translatable("gui.durakmod.button.new_game"),
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.NEW_GAME)),
                 TableButton.Style.WOOD_GOLD);
         context.addBaseWidget(this.newGameButton);
 
         this.returnLobbyButton = new TableButton(
-                geo.centerX + 48, layout.finY, 86, 19,
+                geo.centerX + 58, layout.finY, 82, 19,
                 Component.translatable("gui.durakmod.button.to_lobby"),
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.RETURN_TO_LOBBY)),
                 TableButton.Style.WOOD_GOLD);
@@ -200,6 +200,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
         continueButton.visible = finished;
         continueButton.active = snap.canContinueSession();
+        if (finished && snap.autoContinueTicks() > 0) {
+            int secs = Math.max(1, (snap.autoContinueTicks() + 19) / 20);
+            continueButton.setMessage(Component.translatable("gui.durakmod.button.continue_countdown", secs));
+        } else {
+            continueButton.setMessage(Component.translatable("gui.durakmod.button.continue"));
+        }
 
         newGameButton.visible = finished;
         newGameButton.active = snap.canNewGame();

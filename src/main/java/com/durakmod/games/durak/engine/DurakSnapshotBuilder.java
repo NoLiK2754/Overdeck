@@ -52,7 +52,8 @@ final class DurakSnapshotBuilder {
                                       int selectedCatalogIndex,
                                       String statusKey,
                                       String statusArg1,
-                                      String statusArg2) {
+                                      String statusArg2,
+                                      int autoContinueTicks) {
         int viewerMatchIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, viewerUuid);
         boolean seatedNow = humanSeated.stream().anyMatch(p -> p.uuid().equals(viewerUuid));
         boolean spectator = phase.isInMatch()
@@ -188,7 +189,8 @@ final class DurakSnapshotBuilder {
                 selectedCatalogIndex,
                 statusKey,
                 statusArg1,
-                statusArg2
+                statusArg2,
+                autoContinueTicks
         );
     }
 }
