@@ -351,6 +351,14 @@ public final class QosGameEngine implements TableGameEngine {
         if (!canControlTable(actorUuid)) return false;
         phase = QosPhase.LOBBY;
         matchPlayers.clear();
+        sessionStats.clear();
+        roundsPlayed = 0;
+        setLobbyBotCount(0);
+        deckSize = QosDeckSize.DECK_36;
+        pairRule = QosPairRule.BY_COLOR;
+        autoDiscardPairs = true;
+        gameMode = QosGameMode.CLASSIC;
+        selectedCatalogIndex = 1;
         donorIndex = -1;
         drawerIndex = -1;
         lastDrawnCard = null;

@@ -44,6 +44,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @SuppressWarnings("rawtypes")
     @Nullable
     private TableGameView gameView;
+    private net.minecraft.resources.ResourceLocation activeViewGameId;
 
     private TableButton cameraButton;
     private TableVolumeSlider volumeSlider;
@@ -57,7 +58,8 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                         new TableMusicControlPayload(menu.getTablePos(), action, val)),
                 emoteController::closePicker
         );
-        this.gameView = ClientGameRegistry.createView(menu.getGameId());
+        this.activeViewGameId = menu.getGameId();
+        this.gameView = ClientGameRegistry.createView(this.activeViewGameId);
     }
 
     @Override
@@ -131,7 +133,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
 
         TableCameraManager.onTableScreenOpened(menu.getTablePos());
-        updateChromeAndViewStates(menu.getLatestSnapshot());
+        updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
         PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
         TableMusicManager.ensurePlaying();
     }
@@ -183,11 +185,14 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @SuppressWarnings("unchecked")
     public void onGameSync(net.minecraft.resources.ResourceLocation payloadGameId, TableGameSnapshot snapshot) {
-        if (payloadGameId != null && !payloadGameId.equals(menu.getGameId())) {
+        if (payloadGameId != null) {
+            menu.setLatestSnapshot(payloadGameId, snapshot);
+        }
+        if (payloadGameId != null && !payloadGameId.equals(this.activeViewGameId)) {
             if (this.gameView != null) {
                 this.gameView.onClosed();
             }
-            menu.setGameId(payloadGameId);
+            this.activeViewGameId = payloadGameId;
             this.gameView = ClientGameRegistry.createView(payloadGameId);
             this.rebuildWidgets();
         }
@@ -255,7 +260,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         boolean festive = FestiveSeason.isNewYearSeason();
 
-        TableGameSnapshot snap = menu.getLatestSnapshot();
+        TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         if (snap == null) {
             graphics.drawCenteredString(this.font, Component.translatable("gui.durakmod.status.loading"),
                     geometry.centerX, geometry.centerY - 4, 0xFFE8E0C8);
@@ -279,7 +284,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             volumeSlider.syncFromManager();
         }
         super.render(graphics, mouseX, mouseY, partialTick);
-        TableGameSnapshot snap = menu.getLatestSnapshot();
+        TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         graphics.flush();
 
         // Layer 1 (Z=220): Emote picker popup
@@ -320,7 +325,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @SuppressWarnings("unchecked")
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        TableGameSnapshot snap = menu.getLatestSnapshot();
+        TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         if (musicOverlay.mouseClickedModal(geometry, mouseX, mouseY, button, this::setFocused)) {
             return true;
         }
@@ -392,7 +397,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (musicOverlay.mouseReleased(geometry, mouseX, button)) {
             return true;
         }
-        if (gameView != null && gameView.mouseReleased(menu.getLatestSnapshot(), mouseX, mouseY, button)) {
+        if (gameView != null && gameView.mouseReleased(menu.getLatestSnapshotFor(this.activeViewGameId), mouseX, mouseY, button)) {
             return true;
         }
         if (this.getFocused() != null && this.getFocused().mouseReleased(mouseX, mouseY, button)) {
@@ -406,7 +411,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (!musicOverlay.isModalOpen() && gameView != null
                 && ((TableGameView<TableGameSnapshot>) gameView).mouseScrolled(
-                        menu.getLatestSnapshot(), mouseX, mouseY, scrollX, scrollY)) {
+                        menu.getLatestSnapshotFor(this.activeViewGameId), mouseX, mouseY, scrollX, scrollY)) {
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -426,7 +431,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             } else if (emoteController.isPickerOpen()) {
                 emoteController.closePicker();
             } else if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).keyPressed(
-                    menu.getLatestSnapshot(), keyCode, scanCode, modifiers)) {
+                    menu.getLatestSnapshotFor(this.activeViewGameId), keyCode, scanCode, modifiers)) {
                 return true;
             }
             return true;

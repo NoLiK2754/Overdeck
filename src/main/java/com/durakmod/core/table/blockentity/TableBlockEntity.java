@@ -416,7 +416,13 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
         refreshSeatedPlayers();
         syncMatchHumanSeatAngles();
+        boolean wasInMatch = engine.isInMatch();
         boolean changed = engine.handleAction(player.getUUID(), payload.action());
+        if (changed && wasInMatch && !engine.isInMatch()) {
+            resetTableToInitialLobby();
+            broadcastStateToViewers();
+            return;
+        }
         syncMatchHumanSeatAngles();
         flushEventsAndDirty();
 
@@ -426,6 +432,20 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         } else {
             syncToPlayer(player);
         }
+    }
+
+    private void resetTableToInitialLobby() {
+        this.gameId = TableGameRegistry.DEFAULT_GAME_ID;
+        this.definition = TableGameRegistry.getOrThrow(this.gameId);
+        this.engine = this.definition.createEngine();
+        this.clientRenderState = this.definition.emptyWorldState();
+        this.matchHumanSeatAngles.clear();
+        this.reservedSlotToParticipant.clear();
+        this.participantToReservedSlot.clear();
+        this.botActionCooldown = 0;
+        clearBotGhostedChairs();
+        refreshSeatedPlayers();
+        setChanged();
     }
 
     public void handleRequestSync(ServerPlayer player) {

@@ -21,6 +21,8 @@ public class TableMenu extends AbstractContainerMenu {
     private ResourceLocation gameId;
     private final Level level;
     @Nullable
+    private ResourceLocation snapshotGameId;
+    @Nullable
     private TableGameSnapshot latestSnapshot;
 
     // Client constructor (called by IMenuTypeExtension)
@@ -55,7 +57,23 @@ public class TableMenu extends AbstractContainerMenu {
         return latestSnapshot;
     }
 
+    @Nullable
+    public TableGameSnapshot getLatestSnapshotFor(ResourceLocation expectedGameId) {
+        if (expectedGameId == null || !expectedGameId.equals(snapshotGameId)) {
+            return null;
+        }
+        return latestSnapshot;
+    }
+
     public void setLatestSnapshot(TableGameSnapshot snapshot) {
+        this.latestSnapshot = snapshot;
+    }
+
+    public void setLatestSnapshot(ResourceLocation gameId, TableGameSnapshot snapshot) {
+        if (gameId != null) {
+            this.gameId = gameId;
+            this.snapshotGameId = gameId;
+        }
         this.latestSnapshot = snapshot;
     }
 

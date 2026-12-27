@@ -197,4 +197,27 @@ class QueenOfSpadesGameTest {
             }
         }
     }
+
+    @Test
+    void returnToLobby_resetsBotsStatsRoundsAndSettingsToDefaults() {
+        QosGameEngine engine = new QosGameEngine(new Random(42));
+        engine.syncSeatedPlayers(seats(1));
+        assertTrue(engine.addBot(P1));
+        assertTrue(engine.cycleDeckSize(P1));
+        assertTrue(engine.togglePairRule(P1));
+        assertTrue(engine.toggleAutoDiscard(P1));
+        assertTrue(engine.toggleMode(P1));
+        assertTrue(engine.startGame(P1));
+
+        assertTrue(engine.returnToLobby(P1));
+        assertEquals(QosPhase.LOBBY, engine.getPhase());
+        assertEquals(0, engine.getLobbyBotCount());
+        assertEquals(0, engine.getRoundsPlayed());
+        assertTrue(engine.getSessionStatsView().isEmpty());
+        assertEquals(QosDeckSize.DECK_36, engine.getDeckSize());
+        assertEquals(QosPairRule.BY_COLOR, engine.getPairRule());
+        assertTrue(engine.isAutoDiscardPairs());
+        assertEquals(QosGameMode.CLASSIC, engine.getGameMode());
+        assertEquals(1, engine.getSelectedCatalogIndex());
+    }
 }
