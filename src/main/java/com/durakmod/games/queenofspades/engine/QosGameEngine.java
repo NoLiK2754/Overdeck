@@ -457,7 +457,7 @@ public final class QosGameEngine implements TableGameEngine {
         } else if (phase == QosPhase.RESOLVE_PAIR) {
             QosPlayerSeatState drawer = getDrawerState();
             if (drawer != null && !drawer.isSafe() && QosPairFinder.hasAnyPair(drawer.getHand(), pairRule)) {
-                phaseTimerTicks = autoDiscardPairs ? RESOLVE_AUTO_DISCARD_TICKS : 0;
+                phaseTimerTicks = 0;
             } else {
                 advanceTurnClockwise();
             }
@@ -506,7 +506,7 @@ public final class QosGameEngine implements TableGameEngine {
 
         if (QosPairFinder.hasAnyPair(drawer.getHand(), pairRule)) {
             phase = QosPhase.RESOLVE_PAIR;
-            phaseTimerTicks = autoDiscardPairs ? RESOLVE_AUTO_DISCARD_TICKS : 0;
+            phaseTimerTicks = 0;
             setStatus("gui.durakmod.qos.status.resolve_pair", drawer.getName(), "");
         } else {
             advanceTurnClockwise();
@@ -656,24 +656,6 @@ public final class QosGameEngine implements TableGameEngine {
             }
         }
 
-        if (phase == QosPhase.RESOLVE_PAIR && autoDiscardPairs) {
-            if (phaseTimerTicks > 0) {
-                phaseTimerTicks--;
-                return false;
-            }
-            QosPlayerSeatState drawer = getDrawerState();
-            if (drawer != null && !drawer.isSafe()) {
-                Card[] pair = QosPairFinder.findFirstPair(drawer.getHand(), pairRule);
-                if (pair != null) {
-                    executeDiscardPair(drawer, pair);
-                    afterPairDiscarded();
-                    return true;
-                }
-            }
-            advanceTurnClockwise();
-            return true;
-        }
-
         return false;
     }
 
@@ -697,7 +679,7 @@ public final class QosGameEngine implements TableGameEngine {
             }
             return drawer != null && BotIdentityRegistry.isBotUuid(drawer.getUuid());
         }
-        if (phase == QosPhase.RESOLVE_PAIR && !autoDiscardPairs) {
+        if (phase == QosPhase.RESOLVE_PAIR) {
             QosPlayerSeatState drawer = getDrawerState();
             return drawer != null && BotIdentityRegistry.isBotUuid(drawer.getUuid());
         }
@@ -748,7 +730,7 @@ public final class QosGameEngine implements TableGameEngine {
             }
         }
 
-        if (phase == QosPhase.RESOLVE_PAIR && !autoDiscardPairs) {
+        if (phase == QosPhase.RESOLVE_PAIR) {
             QosPlayerSeatState drawer = getDrawerState();
             if (drawer != null && BotIdentityRegistry.isBotUuid(drawer.getUuid())) {
                 return discardPairAction(drawer.getUuid(), -1);

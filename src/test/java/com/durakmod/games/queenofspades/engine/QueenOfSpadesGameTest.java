@@ -177,6 +177,8 @@ class QueenOfSpadesGameTest {
                 if (engine.tickEngine()) continue;
                 if (engine.getPhase() == QosPhase.DRAWING) {
                     engine.drawFromDonor(engine.getDrawerUuid(), 0);
+                } else if (engine.getPhase() == QosPhase.RESOLVE_PAIR) {
+                    engine.discardPairAction(engine.getDrawerUuid(), -1);
                 }
             }
             assertEquals(QosPhase.ROUND_END, engine.getPhase());
@@ -219,5 +221,92 @@ class QueenOfSpadesGameTest {
         assertTrue(engine.isAutoDiscardPairs());
         assertEquals(QosGameMode.CLASSIC, engine.getGameMode());
         assertEquals(1, engine.getSelectedCatalogIndex());
+    }
+
+    @Test
+    void autoDiscardOnDealOnly_humanMustDiscardManuallyMidGameEvenWhenEnabled() {
+        QosGameEngine engine = new QosGameEngine(new Random(13));
+        engine.setAutoDiscardPairs(true);
+        engine.setPairRule(QosPairRule.BY_COLOR);
+        engine.syncSeatedPlayers(seats(2));
+
+        // P1 gets ♥9, ♦9 (auto-discarded), ♠A, ♣K; P2 gets ♣A, ♠Q, ♠K
+        List<Card> preset = List.of(
+                new Card(Suit.HEARTS, Rank.NINE),  // P1
+                new Card(Suit.CLUBS, Rank.ACE),    // P2
+                new Card(Suit.DIAMONDS, Rank.NINE),// P1
+                new Card(Suit.SPADES, Rank.QUEEN), // P2
+                new Card(Suit.SPADES, Rank.ACE),   // P1
+                new Card(Suit.SPADES, Rank.KING),  // P2
+                new Card(Suit.CLUBS, Rank.KING)    // P1
+        );
+        assertTrue(engine.startWithDeck(preset));
+        for (int i = 0; i <= QosGameEngine.DEAL_DURATION_TICKS; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(QosPhase.INITIAL_DISCARD, engine.getPhase());
+        // Wait for deal auto-discard to remove P1's ♥9+♦9 pair
+        for (int i = 0; i < 60 && engine.getPhase() == QosPhase.INITIAL_DISCARD; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+        assertEquals(P1, engine.getDonorUuid());
+        assertEquals(P2, engine.getDrawerUuid());
+
+        // P2 draws ♠A (index 0) from P1 -> forms pair ♣A+♠A while P1 still holds ♣K
+        assertTrue(engine.drawFromDonor(P2, 0));
+        assertEquals(QosPhase.RESOLVE_PAIR, engine.getPhase());
+
+        // Even with autoDiscardPairs=true, human mid-game pair MUST NOT auto-discard!
+        for (int i = 0; i < 100; i++) {
+            assertFalse(engine.tickEngine(), "Human mid-game pair must never auto-discard");
+        }
+        assertEquals(QosPhase.RESOLVE_PAIR, engine.getPhase());
+
+        // Manual discard resolves cleanly and advances back to DRAWING
+        assertTrue(engine.discardPairAction(P2, -1));
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+    }
+
+    @Test
+    void autoDiscardOnDealOnly_initialDiscardManualWhenOff_andBotStillAutoDiscardsMidGame() {
+        QosGameEngine engine = new QosGameEngine(new Random(17));
+        engine.setAutoDiscardPairs(false);
+        engine.setPairRule(QosPairRule.BY_COLOR);
+        engine.syncSeatedPlayers(seats(1));
+        assertTrue(engine.addBot(P1));
+
+        // 3-card-per-player deal: P1 gets ♥9, ♦9, ♠Q; Bot gets ♣A, ♠A, ♣K (so Bot stays active after discarding pair)
+        List<Card> preset = List.of(
+                new Card(Suit.HEARTS, Rank.NINE),  // P1
+                new Card(Suit.CLUBS, Rank.ACE),    // Bot
+                new Card(Suit.DIAMONDS, Rank.NINE),// P1
+                new Card(Suit.SPADES, Rank.ACE),   // Bot
+                new Card(Suit.SPADES, Rank.QUEEN), // P1
+                new Card(Suit.CLUBS, Rank.KING),   // Bot
+                new Card(Suit.SPADES, Rank.KING)   // P1
+        );
+        assertTrue(engine.startWithDeck(preset));
+        UUID botUuid = engine.getMatchPlayersView().get(1).getUuid();
+
+        for (int i = 0; i <= QosGameEngine.DEAL_DURATION_TICKS; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(QosPhase.INITIAL_DISCARD, engine.getPhase());
+        // With autoDiscardPairs=false, ticking does NOT discard human's starting pair
+        for (int i = 0; i < 40; i++) {
+            assertFalse(engine.tickEngine());
+        }
+        // Bot still auto-discards its starting pair via bot step
+        assertTrue(engine.hasPendingBotMove());
+        assertTrue(engine.tickBotStep());
+        assertEquals(1, engine.getMatchPlayersView().get(1).getHand().size());
+        assertEquals(QosPhase.INITIAL_DISCARD, engine.getPhase());
+
+        // Human's starting pair is still intact (4 cards: ♥9, ♦9, ♠Q, ♠K)
+        assertEquals(4, engine.getMatchPlayersView().get(0).getHand().size());
+        assertTrue(engine.discardPairAction(P1, -1));
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+        assertNotNull(botUuid);
     }
 }

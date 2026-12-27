@@ -1,5 +1,6 @@
 package com.durakmod.games.queenofspades.client;
 
+import com.durakmod.core.card.Card;
 import com.durakmod.core.catalog.CardGameDescriptor;
 import com.durakmod.core.catalog.GameCatalogRegistry;
 import com.durakmod.core.client.TableGameView;
@@ -14,6 +15,7 @@ import com.durakmod.games.queenofspades.engine.QosAction;
 import com.durakmod.games.queenofspades.engine.QosClientSnapshot;
 import com.durakmod.games.queenofspades.engine.QosEvent;
 import com.durakmod.games.queenofspades.engine.QosGameMode;
+import com.durakmod.games.queenofspades.engine.QosPairFinder;
 import com.durakmod.games.queenofspades.engine.QosPhase;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -47,8 +49,14 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     private TableButton abortPausedButton;
 
     private boolean chromeModalOpen = false;
+    private int selectedCardId = -1;
     @Nullable
     private QosClientSnapshot latestSnapshot;
+
+    private void setSelectedCardId(int cardId) {
+        this.selectedCardId = cardId;
+        QosTable3DInteraction.setSelectedCardId(cardId);
+    }
 
     @Override
     public void init(Context context, Font font) {
@@ -69,7 +77,14 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
 
         this.discardPairButton = new TableButton(btnX, btnY + 24, btnW, btnH,
                 Component.translatable("gui.durakmod.qos.button.discard_pair"),
-                b -> context.sendAction(QosAction.simple(QosAction.ActionType.DISCARD_PAIR)),
+                b -> {
+                    if (selectedCardId >= 0) {
+                        context.sendAction(QosAction.withValue(QosAction.ActionType.DISCARD_PAIR, selectedCardId));
+                    } else {
+                        context.sendAction(QosAction.simple(QosAction.ActionType.DISCARD_PAIR));
+                    }
+                    setSelectedCardId(-1);
+                },
                 TableButton.Style.EMERALD);
         context.addBaseWidget(this.discardPairButton);
 
@@ -113,6 +128,10 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     @Override
     public void onSnapshotUpdated(@Nullable QosClientSnapshot snapshot) {
         this.latestSnapshot = snapshot;
+        if (snapshot == null || !snapshot.canDiscardPair()
+                || (selectedCardId >= 0 && snapshot.myHand().stream().noneMatch(c -> c.getId() == selectedCardId))) {
+            setSelectedCardId(-1);
+        }
         QosTable3DInteraction.setLatestSnapshot(snapshot);
     }
 
@@ -338,7 +357,16 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         if (snap.canDiscardPair()) {
             int cardId = QosTable3DInteraction.getHoveredHandCardId();
             if (cardId >= 0) {
-                context.sendAction(QosAction.withValue(QosAction.ActionType.DISCARD_PAIR, cardId));
+                if (selectedCardId == cardId) {
+                    setSelectedCardId(-1);
+                } else if (selectedCardId >= 0 && QosPairFinder.isPair(Card.fromId(selectedCardId), Card.fromId(cardId), snap.pairRule())) {
+                    context.sendAction(QosAction.withValue(QosAction.ActionType.DISCARD_PAIR, selectedCardId));
+                    setSelectedCardId(-1);
+                } else {
+                    setSelectedCardId(cardId);
+                    Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.0F, 0.75F));
+                }
                 return true;
             }
         }

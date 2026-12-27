@@ -273,8 +273,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
 
     private void renderLocalHand(QosClientSnapshot snap, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         List<Card> hand = snap.myHand();
-        Set<Integer> pairable = snap.canDiscardPair()
-                ? QosPairFinder.getPairableCardIds(hand, snap.pairRule()) : Set.of();
+        int selectedId = QosTable3DInteraction.getSelectedCardId();
         int hoveredId = QosTable3DInteraction.getHoveredHandCardId();
         int hoveredIdx = -1;
         for (int i = 0; i < hand.size(); i++) {
@@ -283,29 +282,33 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 hoveredIdx = i;
                 continue;
             }
-            renderSingleHandCard(c, i, hand.size(), pairable, hoveredId, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(c, i, hand.size(), selectedId, hoveredId, poseStack, bufferSource, packedLight);
         }
         if (hoveredIdx >= 0) {
-            renderSingleHandCard(hand.get(hoveredIdx), hoveredIdx, hand.size(), pairable, hoveredId, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(hand.get(hoveredIdx), hoveredIdx, hand.size(), selectedId, hoveredId, poseStack, bufferSource, packedLight);
         }
     }
 
-    private void renderSingleHandCard(Card c, int index, int count, Set<Integer> pairable, int hoveredId,
+    private void renderSingleHandCard(Card c, int index, int count, int selectedId, int hoveredId,
                                       PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         QosTable3DInteraction.CardPose pose = QosTable3DInteraction.computeHandPose(index, count, c.getId());
         float w = QosTable3DInteraction.HAND_CARD_W * pose.scale();
         float h = QosTable3DInteraction.HAND_CARD_H * pose.scale();
+        boolean isSelected = (c.getId() == selectedId);
+        boolean isHovered = (c.getId() == hoveredId);
         poseStack.pushPose();
         poseStack.translate(pose.x(), pose.y(), pose.z());
         poseStack.mulPose(Axis.YP.rotationDegrees(pose.yawDeg()));
         poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
-        if (pairable.contains(c.getId()) || c.getId() == hoveredId) {
-            int r = c.getId() == hoveredId ? 255 : 100;
-            int g = c.getId() == hoveredId ? 226 : 240;
-            int b = c.getId() == hoveredId ? 120 : 140;
+        if (isSelected) {
             poseStack.translate(0.0F, -0.002F, 0.0F);
-            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.09F, h * 1.08F,
-                    LightTexture.FULL_BRIGHT, r, g, b, 210);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.11F, h * 1.10F,
+                    LightTexture.FULL_BRIGHT, 242, 230, 180, 225);
+            poseStack.translate(0.0F, 0.002F, 0.0F);
+        } else if (isHovered) {
+            poseStack.translate(0.0F, -0.002F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.08F, h * 1.07F,
+                    LightTexture.FULL_BRIGHT, 255, 248, 210, 150);
             poseStack.translate(0.0F, 0.002F, 0.0F);
         }
         TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.getCardTexture(c),

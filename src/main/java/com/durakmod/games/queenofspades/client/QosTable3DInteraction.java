@@ -51,6 +51,7 @@ final class QosTable3DInteraction {
     private static BlockPos activeTablePos;
     @Nullable
     private static QosClientSnapshot latestSnapshot;
+    private static int selectedCardId = -1;
     private static int hoveredHandCardId = -1;
     private static int hoveredDonorIndex = -1;
     private static boolean hoveredDiscard = false;
@@ -88,6 +89,7 @@ final class QosTable3DInteraction {
     static void clearState() {
         activeTablePos = null;
         latestSnapshot = null;
+        selectedCardId = -1;
         hoveredHandCardId = -1;
         hoveredDonorIndex = -1;
         hoveredDiscard = false;
@@ -115,6 +117,14 @@ final class QosTable3DInteraction {
     @Nullable
     static QosClientSnapshot getLatestSnapshot() {
         return latestSnapshot;
+    }
+
+    static void setSelectedCardId(int cardId) {
+        selectedCardId = cardId;
+    }
+
+    static int getSelectedCardId() {
+        return selectedCardId;
     }
 
     static int getHoveredHandCardId() {
@@ -229,10 +239,11 @@ final class QosTable3DInteraction {
         }
 
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
+            boolean isSelected = (i == selectedCardId);
             boolean isHovered = (i == hoveredHandCardId);
-            float tHand = isHovered ? 0.085F : 0.0F;
-            float tPop = isHovered ? 0.050F : 0.0F;
-            float tScale = isHovered ? 1.12F : 1.0F;
+            float tHand = isSelected ? 0.115F : (isHovered ? 0.085F : 0.0F);
+            float tPop = isSelected ? 0.055F : (isHovered ? 0.050F : 0.0F);
+            float tScale = isSelected ? 1.15F : (isHovered ? 1.12F : 1.0F);
             float tSpread = (handIndexByCardId[i] >= 0)
                     ? HandFanLayout.computeTargetSpread(handIndexByCardId[i], hoveredIndex, handSize, currentHandScale)
                     : 0.0F;
