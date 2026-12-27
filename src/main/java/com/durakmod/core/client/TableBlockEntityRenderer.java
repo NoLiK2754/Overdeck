@@ -5,16 +5,15 @@ import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.camera.TableRadioInteraction;
 import com.durakmod.core.client.render.CardRenderer;
 import com.durakmod.core.client.render.SnowGlobeRenderer;
+import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.client.render.TableRadioRenderer;
 import com.durakmod.core.game.TableWorldState;
 import com.durakmod.core.table.blockentity.TableBlockEntity;
-import com.durakmod.core.table.entity.SeatEntity;
 import com.durakmod.core.util.FestiveSeason;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -23,7 +22,6 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import org.joml.Matrix4f;
 
@@ -40,20 +38,7 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     }
 
     public static float getPersonalSurfaceYawRad(BlockPos tablePos) {
-        Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
-        if (player != null && player.getVehicle() instanceof SeatEntity seat) {
-            BlockPos chairPos = seat.getChairPos();
-            if (Math.abs(chairPos.getY() - tablePos.getY()) <= 1) {
-                double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
-                double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
-                double distSq = dx * dx + dz * dz;
-                if (distSq > 1e-4 && distSq <= 16.0) {
-                    return (float) Math.atan2(dx, dz);
-                }
-            }
-        }
-        return 0.0F;
+        return (float) Math.toRadians(TableClientTransform.getClientAngleDegrees(tablePos));
     }
 
     @Override
@@ -72,9 +57,9 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
             renderFestiveGarland(poseStack, bufferSource);
         }
 
-        float surfaceYawRad = getPersonalSurfaceYawRad(be.getBlockPos());
+        float clientAngle = TableClientTransform.getClientAngleDegrees(be.getBlockPos());
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotation(surfaceYawRad));
+        poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
         if (newYearSeason) {
             SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);

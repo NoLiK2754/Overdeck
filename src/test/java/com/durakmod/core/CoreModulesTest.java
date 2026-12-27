@@ -8,6 +8,7 @@ import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.media.DirectStreamResolver;
 import com.durakmod.core.media.RadioSlotTracker;
 import com.durakmod.core.media.YoutubeUrlValidator;
+import com.durakmod.core.util.TableTransformMath;
 import org.junit.jupiter.api.Test;
 
 import java.net.SocketTimeoutException;
@@ -181,5 +182,92 @@ class CoreModulesTest {
         tracker.clear();
         assertEquals(0, tracker.size());
         assertFalse(tracker.contains("radio-3"));
+    }
+
+    @Test
+    void tableTransformMath_snapsAllChairSlotsAndDiagonalTieBreakers() {
+        // Verify all 6 fixed TableChairSlots offsets
+        assertEquals(0.0F, TableTransformMath.snapAngleDegrees(0, 2, TableTransformMath.CardinalFacing.NORTH));
+        assertEquals(270.0F, TableTransformMath.snapAngleDegrees(-2, 1, TableTransformMath.CardinalFacing.EAST));
+        assertEquals(270.0F, TableTransformMath.snapAngleDegrees(-2, -1, TableTransformMath.CardinalFacing.EAST));
+        assertEquals(180.0F, TableTransformMath.snapAngleDegrees(0, -2, TableTransformMath.CardinalFacing.SOUTH));
+        assertEquals(90.0F, TableTransformMath.snapAngleDegrees(2, -1, TableTransformMath.CardinalFacing.WEST));
+        assertEquals(90.0F, TableTransformMath.snapAngleDegrees(2, 1, TableTransformMath.CardinalFacing.WEST));
+
+        // Diagonal tie-breaker (|abs(dx) - abs(dz)| < 0.05) uses chairFacing
+        assertEquals(0.0F, TableTransformMath.snapAngleDegrees(1.5, 1.5, TableTransformMath.CardinalFacing.NORTH));
+        assertEquals(90.0F, TableTransformMath.snapAngleDegrees(1.5, 1.5, TableTransformMath.CardinalFacing.WEST));
+        assertEquals(180.0F, TableTransformMath.snapAngleDegrees(-1.5, -1.5, TableTransformMath.CardinalFacing.SOUTH));
+        assertEquals(270.0F, TableTransformMath.snapAngleDegrees(-1.5, 1.5, TableTransformMath.CardinalFacing.EAST));
+
+        // Diagonal with chairFacing == null falls back to dz >= 0 ? 0 : 180
+        assertEquals(0.0F, TableTransformMath.snapAngleDegrees(1.5, 1.5, null));
+        assertEquals(180.0F, TableTransformMath.snapAngleDegrees(1.5, -1.5, null));
+    }
+
+    @Test
+    void tableTransformMath_rotateYExactCardinalsAndInverseRoundTrip() {
+        double vx = 0.72;
+        double vy = 0.13;
+        double vz = -0.58;
+
+        TableTransformMath.Vec3d r0 = TableTransformMath.rotateY(vx, vy, vz, 0.0F);
+        assertEquals(vx, r0.x(), 1e-9);
+        assertEquals(vy, r0.y(), 1e-9);
+        assertEquals(vz, r0.z(), 1e-9);
+
+        TableTransformMath.Vec3d r90 = TableTransformMath.rotateY(vx, vy, vz, 90.0F);
+        assertEquals(vz, r90.x(), 1e-9);
+        assertEquals(vy, r90.y(), 1e-9);
+        assertEquals(-vx, r90.z(), 1e-9);
+
+        TableTransformMath.Vec3d r180 = TableTransformMath.rotateY(vx, vy, vz, 180.0F);
+        assertEquals(-vx, r180.x(), 1e-9);
+        assertEquals(vy, r180.y(), 1e-9);
+        assertEquals(-vz, r180.z(), 1e-9);
+
+        TableTransformMath.Vec3d r270 = TableTransformMath.rotateY(vx, vy, vz, 270.0F);
+        assertEquals(-vz, r270.x(), 1e-9);
+        assertEquals(vy, r270.y(), 1e-9);
+        assertEquals(vx, r270.z(), 1e-9);
+
+        // Negative cardinal angles map identically to their positive equivalents
+        TableTransformMath.Vec3d rm90 = TableTransformMath.rotateY(vx, vy, vz, -90.0F);
+        assertEquals(r270.x(), rm90.x(), 1e-9);
+        assertEquals(r270.y(), rm90.y(), 1e-9);
+        assertEquals(r270.z(), rm90.z(), 1e-9);
+
+        TableTransformMath.Vec3d rm180 = TableTransformMath.rotateY(vx, vy, vz, -180.0F);
+        assertEquals(r180.x(), rm180.x(), 1e-9);
+        assertEquals(r180.y(), rm180.y(), 1e-9);
+        assertEquals(r180.z(), rm180.z(), 1e-9);
+
+        TableTransformMath.Vec3d rm270 = TableTransformMath.rotateY(vx, vy, vz, -270.0F);
+        assertEquals(r90.x(), rm270.x(), 1e-9);
+        assertEquals(r90.y(), rm270.y(), 1e-9);
+        assertEquals(r90.z(), rm270.z(), 1e-9);
+
+        // Forward + inverse round-trip for all cardinals and a non-cardinal angle
+        for (float angle : new float[]{0.0F, 90.0F, 180.0F, 270.0F, 37.5F}) {
+            TableTransformMath.Vec3d forward = TableTransformMath.rotateY(vx, vy, vz, angle);
+            TableTransformMath.Vec3d back = TableTransformMath.rotateY(forward.x(), forward.y(), forward.z(), -angle);
+            assertEquals(vx, back.x(), 1e-6, "X round-trip failed for " + angle);
+            assertEquals(vy, back.y(), 1e-6, "Y round-trip failed for " + angle);
+            assertEquals(vz, back.z(), 1e-6, "Z round-trip failed for " + angle);
+        }
+    }
+
+    @Test
+    void tableTransformMath_topDownCameraYawMatchesCardinals() {
+        assertEquals(-180.0F, TableTransformMath.topDownCameraYaw(0.0F));
+        assertEquals(90.0F, TableTransformMath.topDownCameraYaw(90.0F));
+        assertEquals(0.0F, TableTransformMath.topDownCameraYaw(180.0F));
+        assertEquals(-90.0F, TableTransformMath.topDownCameraYaw(270.0F));
+
+        // wrapDegrees boundary values
+        assertEquals(-180.0F, TableTransformMath.wrapDegrees(180.0F));
+        assertEquals(-180.0F, TableTransformMath.wrapDegrees(-180.0F));
+        assertEquals(-180.0F, TableTransformMath.wrapDegrees(540.0F));
+        assertEquals(90.0F, TableTransformMath.wrapDegrees(-270.0F));
     }
 }

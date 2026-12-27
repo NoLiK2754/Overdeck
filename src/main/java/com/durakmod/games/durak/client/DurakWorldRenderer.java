@@ -6,6 +6,7 @@ import com.durakmod.core.client.TableGameWorldRenderer;
 import com.durakmod.core.client.TableScreen;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.render.CardRenderer;
+import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.table.block.TableChairSlots;
@@ -37,10 +38,11 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     @Override
     public void render(BlockPos tablePos, DurakWorldRenderState state, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        float surfaceYawRad = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
         if (state.phase() == DurakGamePhase.LOBBY) {
+            DurakCardFlightAnimator.clear(tablePos);
             poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotation(surfaceYawRad));
+            poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
             TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, 8, 12.0F);
             poseStack.popPose();
             return;
@@ -67,13 +69,17 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     poseStack, bufferSource, packedLight, packedOverlay);
         }
 
-        // 2. Personal-rotated tabletop surface: deck/trump/discard, playfield, and interactive 3D player hand
+        // 2. World-space 3D card flights from real physical seat/hand to client-rotated playfield slots
         long nowNs = System.nanoTime();
+        DurakCardFlightAnimator.observe(tablePos, state, clientAngle, partialTick, snap, nowNs);
+        DurakCardFlightAnimator.renderFlyingCards(tablePos, clientAngle, nowNs, poseStack, bufferSource, packedLight);
+
+        // 3. Client-rotated tabletop surface (0/90/180/270 deg): deck/trump/discard, playfield, and local 3D hand
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotation(surfaceYawRad));
+        poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
         renderDeckAndDiscard(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
-        renderPlayfieldSlots(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
+        renderPlayfieldSlots(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         if (hideOwnFan && DurakTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
         }
@@ -290,7 +296,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         }
     }
 
-    private void renderPlayfieldSlots(DurakWorldRenderState state,
+    private void renderPlayfieldSlots(BlockPos tablePos,
+                                      DurakWorldRenderState state,
                                       DurakClientSnapshot snap,
                                       boolean isActiveOpenTable,
                                       PoseStack poseStack,
@@ -326,13 +333,15 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 poseStack.popPose();
             }
 
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(slot.attackCard()),
-                    sp.x(), sp.y(), sp.z(),
-                    DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
-                    sp.rotYDeg(), packedLight);
+            if (!DurakCardFlightAnimator.isCardInFlight(tablePos, i, false, nowNs)) {
+                TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
+                        CardRenderer.getCardTexture(slot.attackCard()),
+                        sp.x(), sp.y(), sp.z(),
+                        DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                        sp.rotYDeg(), packedLight);
+            }
 
-            if (slot.defenseCard() != null) {
+            if (slot.defenseCard() != null && !DurakCardFlightAnimator.isCardInFlight(tablePos, i, true, nowNs)) {
                 TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
                         CardRenderer.getCardTexture(slot.defenseCard()),
                         sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,

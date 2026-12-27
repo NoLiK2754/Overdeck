@@ -47,15 +47,8 @@ public final class TableRadioRenderer {
     }
 
     public static Vec3 getRadioCenterWorldPos(BlockPos tablePos) {
-        float yaw = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
-        double cos = Math.cos(yaw);
-        double sin = Math.sin(yaw);
-        double rx = RADIO_X * cos + RADIO_Z * sin;
-        double rz = -RADIO_X * sin + RADIO_Z * cos;
-        return new Vec3(
-                tablePos.getX() + 0.5 + rx,
-                tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y + 0.13,
-                tablePos.getZ() + 0.5 + rz);
+        float angle = TableClientTransform.getClientAngleDegrees(tablePos);
+        return TableClientTransform.localToWorld(tablePos, new Vec3(RADIO_X, 0.13, RADIO_Z), angle);
     }
 
     public static AABB getLocalAabb() {
@@ -65,32 +58,15 @@ public final class TableRadioRenderer {
     }
 
     public static Optional<Vec3> clipRay(BlockPos tablePos, Vec3 worldStart, Vec3 worldEnd) {
-        float yaw = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
-        double cx = tablePos.getX() + 0.5;
-        double cy = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
-        double cz = tablePos.getZ() + 0.5;
-        double cos = Math.cos(yaw);
-        double sin = Math.sin(yaw);
-
-        double sx = worldStart.x - cx;
-        double sy = worldStart.y - cy;
-        double sz = worldStart.z - cz;
-        Vec3 localStart = new Vec3(sx * cos - sz * sin, sy, sx * sin + sz * cos);
-
-        double ex = worldEnd.x - cx;
-        double ey = worldEnd.y - cy;
-        double ez = worldEnd.z - cz;
-        Vec3 localEnd = new Vec3(ex * cos - ez * sin, ey, ex * sin + ez * cos);
+        float angle = TableClientTransform.getClientAngleDegrees(tablePos);
+        Vec3 localStart = TableClientTransform.worldToLocal(tablePos, worldStart, angle);
+        Vec3 localEnd = TableClientTransform.worldToLocal(tablePos, worldEnd, angle);
 
         Optional<Vec3> localHit = getLocalAabb().clip(localStart, localEnd);
         if (localHit.isEmpty()) {
             return Optional.empty();
         }
-        Vec3 h = localHit.get();
-        double wx = cx + (h.x * cos + h.z * sin);
-        double wy = cy + h.y;
-        double wz = cz + (-h.x * sin + h.z * cos);
-        return Optional.of(new Vec3(wx, wy, wz));
+        return Optional.of(TableClientTransform.localToWorld(tablePos, localHit.get(), angle));
     }
 
     public static AABB getWorldAabb(BlockPos tablePos) {

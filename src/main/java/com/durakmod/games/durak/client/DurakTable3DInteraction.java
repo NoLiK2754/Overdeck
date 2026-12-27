@@ -1,9 +1,9 @@
 package com.durakmod.games.durak.client;
 
 import com.durakmod.core.card.Card;
-import com.durakmod.core.client.TableBlockEntityRenderer;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
+import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakGamePhase;
 import com.durakmod.games.durak.engine.DurakWorldRenderState;
@@ -71,8 +71,10 @@ final class DurakTable3DInteraction {
     private static final float[] handHoverLift = new float[Card.TOTAL_CARDS];
     private static final float[] handHoverScale = new float[Card.TOTAL_CARDS];
     private static float deckHoverLift = 0.0F;
+    private static float currentHandBaseX = 0.0F;
     private static float currentHandBaseY = HAND_SEATED_Y;
     private static float currentHandBaseZ = HAND_SEATED_Z;
+    private static float currentHandBaseYawDeg = 0.0F;
     private static float currentHandTiltDeg = HAND_SEATED_TILT_DEG;
     private static float currentHandScale = HAND_SEATED_SCALE;
     private static float currentHandHideOffsetY = 0.0F;
@@ -107,6 +109,8 @@ final class DurakTable3DInteraction {
             handHoverScale[i] = 1.0F;
         }
         deckHoverLift = 0.0F;
+        currentHandBaseX = 0.0F;
+        currentHandBaseYawDeg = 0.0F;
         currentHandHideOffsetY = 0.0F;
     }
 
@@ -175,6 +179,22 @@ final class DurakTable3DInteraction {
         return currentHandHideOffsetY;
     }
 
+    static float getCurrentHandBaseX() {
+        return currentHandBaseX;
+    }
+
+    static float getCurrentHandBaseY() {
+        return currentHandBaseY;
+    }
+
+    static float getCurrentHandBaseZ() {
+        return currentHandBaseZ;
+    }
+
+    static float getCurrentHandBaseYawDeg() {
+        return currentHandBaseYawDeg;
+    }
+
     static SlotPose computeSlotPose(int index, int count) {
         int cols = count <= 3 ? count : (count == 4 ? 2 : 3);
         int rows = (count + cols - 1) / cols;
@@ -191,14 +211,22 @@ final class DurakTable3DInteraction {
     static HandCardPose computeHandCardPose(int index, int count, int cardId) {
         float norm = count <= 1 ? 0.0F : ((float) index / (count - 1)) - 0.5F;
         float maxArcSpan = Math.min(1.56F, 0.24F * Math.max(1, count - 1)) * currentHandScale;
-        float lx = norm * maxArcSpan;
-        float lz = currentHandBaseZ + norm * norm * 0.14F - index * 0.004F;
+        float hx = norm * maxArcSpan;
+        float hz = norm * norm * 0.14F - index * 0.004F;
+        double rad = Math.toRadians(currentHandBaseYawDeg);
+        float cos = (float) Math.cos(rad);
+        float sin = (float) Math.sin(rad);
+        float rx = hx * cos + hz * sin;
+        float rz = -hx * sin + hz * cos;
+        float lx = currentHandBaseX + rx;
+        float lz = currentHandBaseZ + rz;
         float lift = (cardId >= 0 && cardId < Card.TOTAL_CARDS) ? handHoverLift[cardId] : 0.0F;
         float hoverScale = (cardId >= 0 && cardId < Card.TOTAL_CARDS) ? handHoverScale[cardId] : 1.0F;
         float scale = hoverScale * currentHandScale;
         float ly = currentHandBaseY + index * 0.003F + lift + currentHandHideOffsetY;
         float fanYawDeg = -norm * Math.min(26.0F, Math.max(0.0F, (count - 1) * 5.0F));
-        return new HandCardPose(lx, ly, lz, fanYawDeg, currentHandTiltDeg, scale);
+        float totalYawDeg = currentHandBaseYawDeg + fanYawDeg;
+        return new HandCardPose(lx, ly, lz, totalYawDeg, currentHandTiltDeg, scale);
     }
 
     static void advanceAnimations() {
@@ -208,12 +236,29 @@ final class DurakTable3DInteraction {
         float alpha = Mth.clamp(dt * 14.0F, 0.05F, 0.6F);
 
         boolean topDown = TableCameraManager.isTopDownActive();
+        float targetX = 0.0F;
         float targetY = topDown ? HAND_TOPDOWN_Y : HAND_SEATED_Y;
         float targetZ = topDown ? HAND_TOPDOWN_Z : HAND_SEATED_Z;
+        float targetBaseYawDeg = 0.0F;
+        if (!topDown && activeTablePos != null) {
+            float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
+            Vec3 chairLocal = TableClientTransform.getSeatedChairLocalOffset(activeTablePos, clientAngle);
+            if (chairLocal != null) {
+                double dist = Math.hypot(chairLocal.x, chairLocal.z);
+                if (dist > 0.75) {
+                    double t = Math.max(0.0, (dist - (2.0 - HAND_SEATED_Z)) / dist);
+                    targetX = (float) (chairLocal.x * t);
+                    targetZ = (float) (chairLocal.z * t);
+                    targetBaseYawDeg = (float) Math.toDegrees(Math.atan2(chairLocal.x, chairLocal.z));
+                }
+            }
+        }
         float targetTilt = topDown ? HAND_TOPDOWN_TILT_DEG : HAND_SEATED_TILT_DEG;
         float targetHandScale = topDown ? HAND_TOPDOWN_SCALE : HAND_SEATED_SCALE;
+        currentHandBaseX = Mth.lerp(alpha, currentHandBaseX, targetX);
         currentHandBaseY = Mth.lerp(alpha, currentHandBaseY, targetY);
         currentHandBaseZ = Mth.lerp(alpha, currentHandBaseZ, targetZ);
+        currentHandBaseYawDeg += Mth.wrapDegrees(targetBaseYawDeg - currentHandBaseYawDeg) * alpha;
         currentHandTiltDeg = Mth.lerp(alpha, currentHandTiltDeg, targetTilt);
         currentHandScale = Mth.lerp(alpha, currentHandScale, targetHandScale);
         float targetHideY = TableCameraManager.isFreeLookActive() ? HAND_HIDE_OFFSET_Y : 0.0F;
@@ -252,16 +297,12 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        float yawRad = TableBlockEntityRenderer.getPersonalSurfaceYawRad(tablePos);
-        double tableOriginX = tablePos.getX() + 0.5;
-        double tableOriginY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
-        double tableOriginZ = tablePos.getZ() + 0.5;
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        Vec3 localOrigin = TableClientTransform.worldToLocal(tablePos, ray.origin(), clientAngle);
+        Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
+        TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
 
-        Matrix4f baseMat = new Matrix4f()
-                .translate((float) tableOriginX, (float) tableOriginY, (float) tableOriginZ)
-                .rotateY(yawRad);
-
-        // 1. Test 3D hand cards (foreground priority; closest hit wins)
+        // 1. Test 3D hand cards in local tabletop coordinates (foreground priority; closest hit wins)
         List<Card> hand = snap.myHand();
         double bestHandT = Double.MAX_VALUE;
         int bestHandId = -1;
@@ -269,12 +310,12 @@ final class DurakTable3DInteraction {
             Card card = hand.get(i);
             int cardId = card.getId();
             HandCardPose pose = computeHandCardPose(i, hand.size(), cardId);
-            Matrix4f cardMat = new Matrix4f(baseMat)
+            Matrix4f cardMat = new Matrix4f()
                     .translate(pose.x, pose.y, pose.z)
                     .rotateY((float) Math.toRadians(pose.fanYawDeg))
                     .rotateX((float) Math.toRadians(pose.tiltXDeg));
 
-            double t = hitTestQuad(ray, cardMat, HAND_CARD_W * pose.scale * 0.5, HAND_CARD_H * pose.scale * 0.5);
+            double t = hitTestQuad(localRay, cardMat, HAND_CARD_W * pose.scale * 0.5, HAND_CARD_H * pose.scale * 0.5);
             if (t > 0.0 && t < bestHandT) {
                 bestHandT = t;
                 bestHandId = cardId;
@@ -285,33 +326,33 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        // 2. Test 3D deck when drawing (personal surface coordinates)
+        // 2. Test 3D deck when drawing (local tabletop coordinates)
         if (snap.canDrawFromDeck()) {
-            Matrix4f deckMat = new Matrix4f(baseMat)
+            Matrix4f deckMat = new Matrix4f()
                     .translate(DECK_X + 0.05F, 0.018F, DECK_Z);
-            double deckT = hitTestQuad(ray, deckMat, PLAY_CARD_W * 0.85, PLAY_CARD_H * 0.65);
+            double deckT = hitTestQuad(localRay, deckMat, PLAY_CARD_W * 0.85, PLAY_CARD_H * 0.65);
             if (deckT > 0.0) {
                 hoveredDeck = true;
                 return;
             }
         }
 
-        // 3. Test 3D table slots (attack + offset defense bounds)
+        // 3. Test 3D table slots (attack + offset defense bounds) in local tabletop coordinates
         List<DurakClientSnapshot.TableSlotView> slots = snap.tableSlots();
         double bestSlotT = Double.MAX_VALUE;
         int bestSlotIdx = -1;
         for (int i = 0; i < slots.size(); i++) {
             DurakClientSnapshot.TableSlotView slot = slots.get(i);
             SlotPose pose = computeSlotPose(i, slots.size());
-            Matrix4f atkMat = new Matrix4f(baseMat)
+            Matrix4f atkMat = new Matrix4f()
                     .translate(pose.x, pose.y, pose.z)
                     .rotateY((float) Math.toRadians(pose.rotYDeg));
-            double t = hitTestQuad(ray, atkMat, PLAY_CARD_W * 0.52, PLAY_CARD_H * 0.52);
+            double t = hitTestQuad(localRay, atkMat, PLAY_CARD_W * 0.52, PLAY_CARD_H * 0.52);
             if (slot.defenseCard() != null) {
-                Matrix4f defMat = new Matrix4f(baseMat)
+                Matrix4f defMat = new Matrix4f()
                         .translate(pose.x + DEFENSE_OFFSET_X, pose.y + 0.008F, pose.z + DEFENSE_OFFSET_Z)
                         .rotateY((float) Math.toRadians(pose.rotYDeg + DEFENSE_ROT_DEG));
-                double td = hitTestQuad(ray, defMat, PLAY_CARD_W * 0.52, PLAY_CARD_H * 0.52);
+                double td = hitTestQuad(localRay, defMat, PLAY_CARD_W * 0.52, PLAY_CARD_H * 0.52);
                 if (td > 0.0 && (t < 0.0 || td < t)) {
                     t = td;
                 }

@@ -1,6 +1,7 @@
 package com.durakmod.core.client.camera;
 
 import com.durakmod.core.client.TableScreen;
+import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.registry.ModBlocks;
 import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.table.entity.SeatEntity;
@@ -146,17 +147,11 @@ public final class TableCameraManager {
         double centerZ = tablePos.getZ() + 0.5;
         double tabletopY = tablePos.getY() + 1.0;
 
-        SeatEntity seat = (SeatEntity) mc.player.getVehicle();
-        BlockPos chairPos = seat.getChairPos();
-        double dx = centerX - (chairPos.getX() + 0.5);
-        double dz = centerZ - (chairPos.getZ() + 0.5);
-        double len = Math.hypot(dx, dz);
-
-        float yaw = len > 1e-4
-                ? (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0)
-                : seat.getYRot();
-        double camX = len > 1e-4 ? centerX - (dx / len) * TOP_DOWN_BACK_OFFSET : centerX;
-        double camZ = len > 1e-4 ? centerZ - (dz / len) * TOP_DOWN_BACK_OFFSET : centerZ;
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        float yaw = TableClientTransform.topDownCameraYaw(clientAngle);
+        Vec3 backOffset = TableClientTransform.rotateY(new Vec3(0.0, 0.0, TOP_DOWN_BACK_OFFSET), clientAngle);
+        double camX = centerX + backOffset.x;
+        double camZ = centerZ + backOffset.z;
         double camY = tabletopY + TOP_DOWN_HEIGHT;
 
         if (cameraEntity == null || cameraEntity.level() != mc.level) {

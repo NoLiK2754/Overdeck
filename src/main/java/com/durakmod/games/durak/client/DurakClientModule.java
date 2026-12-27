@@ -7,6 +7,9 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 /**
  * Client-only registration entrypoint for the Durak game module.
@@ -19,5 +22,11 @@ public final class DurakClientModule {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         ClientGameRegistry.register(DurakGameModule.GAME_ID, DurakTableView::new, new DurakWorldRenderer());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> DurakCardFlightAnimator.clearAll());
+        NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
+            if (e.getLevel().isClientSide()) {
+                DurakCardFlightAnimator.clearAll();
+            }
+        });
     }
 }

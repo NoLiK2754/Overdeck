@@ -1,7 +1,7 @@
 package com.durakmod.core.client.audio;
 
 import com.durakmod.core.client.TableScreen;
-import com.durakmod.core.client.render.TableRadioRenderer;
+import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.client.ui.RadioMusicScreen;
 import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.registry.ModBlocks;
@@ -276,7 +276,7 @@ public final class TableMusicManager {
         if (mc.player == null) {
             return 0.0F;
         }
-        Vec3 radioPos = TableRadioRenderer.getRadioCenterWorldPos(tablePos);
+        Vec3 radioPos = TableClientTransform.getTableCenterWorldPos(tablePos);
         Vec3 listenerPos = mc.gameRenderer.getMainCamera().isInitialized()
                 ? mc.gameRenderer.getMainCamera().getPosition()
                 : mc.player.getEyePosition();
@@ -339,8 +339,8 @@ public final class TableMusicManager {
                 Vec3 listenerPos = mc.gameRenderer.getMainCamera().isInitialized()
                         ? mc.gameRenderer.getMainCamera().getPosition()
                         : mc.player.getEyePosition();
-                double distNew = listenerPos.distanceToSqr(TableRadioRenderer.getRadioCenterWorldPos(tablePos));
-                double distActive = listenerPos.distanceToSqr(TableRadioRenderer.getRadioCenterWorldPos(activeTablePos));
+                double distNew = listenerPos.distanceToSqr(TableClientTransform.getTableCenterWorldPos(tablePos));
+                double distActive = listenerPos.distanceToSqr(TableClientTransform.getTableCenterWorldPos(activeTablePos));
                 if (distNew >= distActive) {
                     return;
                 }
