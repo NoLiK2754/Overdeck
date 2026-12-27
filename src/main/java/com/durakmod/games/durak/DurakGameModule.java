@@ -28,14 +28,17 @@ public final class DurakGameModule {
                 "gui.durakmod.game.durak.short_desc",
                 List.of(
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.about",
-                                "gui.durakmod.game.durak.rules.about"),
+                                "gui.durakmod.rules.section.goal",
+                                "gui.durakmod.game.durak.rules.goal"),
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.gameplay",
-                                "gui.durakmod.game.durak.rules.gameplay"),
+                                "gui.durakmod.rules.section.setup",
+                                "gui.durakmod.game.durak.rules.setup"),
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.win_loss",
-                                "gui.durakmod.game.durak.rules.win_loss"),
+                                "gui.durakmod.rules.section.turn_steps",
+                                "gui.durakmod.game.durak.rules.turn_steps"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.durakmod.rules.section.mechanics",
+                                "gui.durakmod.game.durak.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.durakmod.rules.section.settings",
                                 "gui.durakmod.game.durak.rules.settings")

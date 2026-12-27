@@ -27,14 +27,17 @@ public final class QueenOfSpadesGameModule {
                 "gui.durakmod.game.queen_of_spades.short_desc",
                 List.of(
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.about",
-                                "gui.durakmod.game.queen_of_spades.rules.about"),
+                                "gui.durakmod.rules.section.goal",
+                                "gui.durakmod.game.queen_of_spades.rules.goal"),
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.gameplay",
-                                "gui.durakmod.game.queen_of_spades.rules.gameplay"),
+                                "gui.durakmod.rules.section.setup",
+                                "gui.durakmod.game.queen_of_spades.rules.setup"),
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.win_loss",
-                                "gui.durakmod.game.queen_of_spades.rules.win_loss"),
+                                "gui.durakmod.rules.section.turn_steps",
+                                "gui.durakmod.game.queen_of_spades.rules.turn_steps"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.durakmod.rules.section.mechanics",
+                                "gui.durakmod.game.queen_of_spades.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.durakmod.rules.section.settings",
                                 "gui.durakmod.game.queen_of_spades.rules.settings")

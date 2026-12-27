@@ -161,8 +161,10 @@ public final class LobbyGameShowcasePanel {
         carouselOffset = Mth.clamp(carouselOffset, 0, maxOffset);
 
         // Panel backdrop & double ornate gold frame
-        graphics.fill(px + 2, py + 3, px + pw + 2, py + ph + 3, 0x66000000);
+        graphics.fill(px + 3, py + 4, px + pw + 3, py + ph + 4, 0x77000000);
         graphics.fill(px, py, px + pw, py + ph, BG_PANEL);
+        // Subtle recessed inner sheen along top of panel
+        graphics.fill(px + 3, py + 3, px + pw - 3, py + 12, 0x1AFFFFFF);
         drawOrnateFrame(graphics, px, py, pw, ph, GOLD, 0xFF7D5D24);
 
         // 1. Top Game Showcase Cards
@@ -187,16 +189,21 @@ public final class LobbyGameShowcasePanel {
             boolean hoverCard = !blockHover && !hoverInfo && isIn(mouseX, mouseY, cx, showcaseY, cardW, cardH);
 
             int bg = selected ? BG_CARD_SELECTED : (hoverCard ? BG_CARD_HOVER : BG_CARD);
+            graphics.fill(cx + 1, showcaseY + 2, cx + cardW + 1, showcaseY + cardH + 2, 0x44000000);
             graphics.fill(cx, showcaseY, cx + cardW, showcaseY + cardH, bg);
             if (selected) {
+                graphics.fill(cx + 3, showcaseY + 3, cx + cardW - 3, showcaseY + 14, 0x26F2D27A);
                 drawOrnateFrame(graphics, cx, showcaseY, cardW, cardH, GOLD_BRIGHT, GOLD);
             } else {
-                drawThinBorder(graphics, cx, showcaseY, cardW, cardH, hoverCard ? GOLD : GOLD_DIM);
+                drawThinBorder(graphics, cx, showcaseY, cardW, cardH, hoverCard ? GOLD_BRIGHT : GOLD_DIM);
+                if (hoverCard) {
+                    graphics.fill(cx + 1, showcaseY + 1, cx + cardW - 1, showcaseY + 2, 0x55F2D27A);
+                }
             }
 
             // Title at top
             String titleStr = clip(font, Component.translatable(game.titleKey()).getString(), cardW - 22);
-            int titleCol = selected ? 0xFFFFEB99 : (game.playable() ? 0xFFE5DFC5 : 0xFFBAC6B8);
+            int titleCol = selected ? 0xFFFFEC9E : (game.playable() ? 0xFFEFEBD6 : 0xFFC5D0C3);
             graphics.drawCenteredString(font, titleStr, cx + cardW / 2 - 4, showcaseY + 5, titleCol);
 
             // Pixel-art icon centered
@@ -218,7 +225,7 @@ public final class LobbyGameShowcasePanel {
             int by = showcaseY + cardH - 14;
             graphics.fill(bx, by, bx + bw, by + 10, 0xCC071A0F);
             drawThinBorder(graphics, bx, by, bw, 10, selected ? GOLD : GOLD_DIM);
-            graphics.drawCenteredString(font, rangeComp, cx + cardW / 2, by + 1, 0xFFD9E6D4);
+            graphics.drawCenteredString(font, rangeComp, cx + cardW / 2, by + 1, 0xFFDCEAD8);
 
             if (!game.playable()) {
                 Component soon = Component.translatable("gui.durakmod.lobby.soon");
@@ -231,26 +238,29 @@ public final class LobbyGameShowcasePanel {
             }
 
             // Top-right 'i' info button
-            graphics.fill(infoX, infoY, infoX + 10, infoY + 10, hoverInfo ? 0xFF7A5A20 : 0xCC123320);
+            graphics.fill(infoX, infoY, infoX + 10, infoY + 10, hoverInfo ? 0xFF8C6622 : 0xCC123320);
             drawThinBorder(graphics, infoX, infoY, 10, 10, hoverInfo ? GOLD_BRIGHT : GOLD);
             graphics.drawCenteredString(font, "i", infoX + 5, infoY + 1, hoverInfo ? 0xFFFFFFFF : 0xFFFFE8A0);
         }
 
-        // 2. Middle Short Description Strip
-        graphics.fill(px + 6, descY, px + pw - 6, descY + 1, 0x66CFA24A);
-        graphics.fill(px + 6, descY + descH - 1, px + pw - 6, descY + descH, 0x66CFA24A);
+        // 2. Middle Short Description Strip (recessed backplate)
+        graphics.fill(px + 6, descY, px + pw - 6, descY + descH, 0x7706180E);
+        drawThinBorder(graphics, px + 6, descY, pw - 12, descH, 0x55CFA24A);
         CardGameDescriptor selectedGame = games.get(selIdx);
         Component shortDesc = Component.translatable(selectedGame.shortDescriptionKey());
-        List<FormattedCharSequence> descLines = font.split(shortDesc, pw - 20);
+        List<FormattedCharSequence> descLines = font.split(shortDesc, pw - 22);
         int maxLines = Math.min(2, descLines.size());
         int descTextY = descY + (descH - maxLines * 9) / 2 + 1;
         for (int i = 0; i < maxLines; i++) {
-            graphics.drawCenteredString(font, descLines.get(i), geo.centerX, descTextY + i * 9, 0xFFE6EAD8);
+            graphics.drawCenteredString(font, descLines.get(i), geo.centerX, descTextY + i * 9, 0xFFF0F4E8);
         }
 
-        // 3. Bottom-Left: Settings column (scrollable)
+        // 3. Bottom-Left: Settings column (recessed backplate + scrollable)
+        graphics.fill(settingsX - 2, colsY - 1, settingsX + settingsW + 2, colsY + colsH + 1, 0x5506180E);
+        drawThinBorder(graphics, settingsX - 2, colsY - 1, settingsW + 4, colsH + 2, 0x44CFA24A);
+        graphics.fill(settingsX - 1, colsY, settingsX + settingsW + 1, colsY + 11, 0x660B2A19);
         graphics.drawCenteredString(font, Component.translatable("gui.durakmod.lobby.settings"),
-                settingsX + settingsW / 2, colsY + 2, 0xFFFFE599);
+                settingsX + settingsW / 2, colsY + 2, 0xFFFFEC9E);
         int contentH = settings.size() * (SETTING_ROW_H + SETTING_ROW_GAP) - SETTING_ROW_GAP;
         settingsMaxScrollY = Math.max(0, contentH - settingsListH);
         settingsScrollY = Mth.clamp(settingsScrollY, 0, settingsMaxScrollY);
@@ -276,13 +286,12 @@ public final class LobbyGameShowcasePanel {
             graphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, GOLD);
         }
 
-        // Vertical divider between Settings and Seats
-        int divX = settingsX + settingsW + 3;
-        graphics.fill(divX, colsY + 2, divX + 1, colsY + colsH - 2, 0x66CFA24A);
-
-        // 4. Bottom-Right: 2x3 numbered seat grid + bot buttons
+        // 4. Bottom-Right: 2x3 numbered seat grid + bot buttons (recessed backplate)
+        graphics.fill(seatsX - 2, colsY - 1, seatsX + seatsW + 2, colsY + colsH + 1, 0x5506180E);
+        drawThinBorder(graphics, seatsX - 2, colsY - 1, seatsW + 4, colsH + 2, 0x44CFA24A);
+        graphics.fill(seatsX - 1, colsY, seatsX + seatsW + 1, colsY + 11, 0x660B2A19);
         Component seatsHeader = Component.translatable("gui.durakmod.lobby.seats_header", occupiedCount, 6);
-        graphics.drawCenteredString(font, seatsHeader, seatsX + seatsW / 2, colsY + 2, 0xFFFFE599);
+        graphics.drawCenteredString(font, seatsHeader, seatsX + seatsW / 2, colsY + 2, 0xFFFFEC9E);
 
         for (int i = 0; i < 6; i++) {
             int col = i % 2;

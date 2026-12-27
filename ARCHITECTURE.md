@@ -14,7 +14,7 @@ com.durakmod
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, BotIdentityRegistry
 │   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState
 │   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier, RadioSlotTracker
-│   ├── util/                            # Чистая Java: FestiveSeason, TableTransformMath
+│   ├── util/                            # Чистая Java: ApproximateCardCount, FestiveSeason, TableTransformMath
 │   ├── radio/                           # Common MC: ActiveRadioManager, RadioSource, RadioState, RadioBlock, RadioBlockEntity
 │   ├── table/                           # Common MC: TableGameDefinition, TableGameRegistry, TableMusicState
 │   │   ├── block/                       # TableBlock, TablePartBlock, ChairBlock, ChairBlockItem, TableChairSlots
@@ -27,7 +27,7 @@ com.durakmod
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │       │                                #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, TableParticipantRenderer, SnowGlobeRenderer, TableClientTransform
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, HandFanLayout, TableParticipantRenderer, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen

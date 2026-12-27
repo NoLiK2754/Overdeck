@@ -48,8 +48,8 @@ public final class GameInfoModal {
     }
 
     private void computeBounds(TableGeometry geo) {
-        modalW = Mth.clamp(geo.screenW - 56, 220, 360);
-        modalH = Mth.clamp(geo.screenH - 44, 150, 236);
+        modalW = Mth.clamp(geo.screenW - 44, 240, 396);
+        modalH = Mth.clamp(geo.screenH - 36, 160, 256);
         modalX = geo.centerX - modalW / 2;
         modalY = geo.centerY - modalH / 2;
 
@@ -132,19 +132,47 @@ public final class GameInfoModal {
         LobbyGameShowcasePanel.drawThinBorder(graphics, bodyX, bodyY, bodyW, bodyH, 0x55CFA24A);
 
         graphics.enableScissor(bodyX + 2, bodyY + 2, bodyX + bodyW - 2, bodyY + bodyH - 2);
-        int curY = bodyY + 6 - scrollY;
+        int curY = bodyY + 5 - scrollY;
+        int sectionIdx = 0;
         for (CardGameDescriptor.RuleSection section : game.fullRulesSections()) {
-            Component heading = Component.translatable(section.headingKey());
-            graphics.drawString(font, heading, bodyX + 6, curY, 0xFFFFDC75, true);
-            curY += 12;
+            int secH = measureSectionHeight(font, section, textW);
+            int secX = bodyX + 4;
+            int secW = bodyW - 12;
+            graphics.fill(secX, curY, secX + secW, curY + secH, 0x77081C11);
+            int accent = (sectionIdx % 2 == 0) ? GOLD_BRIGHT : 0xFF56C97D;
+            graphics.fill(secX, curY, secX + 2, curY + secH, accent);
+            LobbyGameShowcasePanel.drawThinBorder(graphics, secX, curY, secW, secH, 0x33CFA24A);
 
-            Component body = Component.translatable(section.bodyKey());
-            List<FormattedCharSequence> lines = font.split(body, Math.max(40, textW - 4));
-            for (FormattedCharSequence line : lines) {
-                graphics.drawString(font, line, bodyX + 6, curY, 0xFFE3ECDF, false);
-                curY += 10;
+            Component heading = Component.translatable(section.headingKey());
+            graphics.drawString(font, heading, secX + 7, curY + 4, 0xFFFFE28A, true);
+
+            int lineY = curY + 17;
+            String rawBody = Component.translatable(section.bodyKey()).getString();
+            for (String para : rawBody.split("\\n")) {
+                if (para.isBlank()) {
+                    lineY += 4;
+                    continue;
+                }
+                boolean isBullet = para.startsWith("• ") || para.startsWith("- ");
+                if (isBullet) {
+                    String bulletText = para.substring(2);
+                    graphics.drawString(font, "•", secX + 7, lineY, GOLD_BRIGHT, false);
+                    List<FormattedCharSequence> lines = font.split(Component.literal(bulletText), Math.max(40, secW - 22));
+                    for (FormattedCharSequence line : lines) {
+                        graphics.drawString(font, line, secX + 15, lineY, 0xFFEDF4EA, false);
+                        lineY += 10;
+                    }
+                } else {
+                    List<FormattedCharSequence> lines = font.split(Component.literal(para), Math.max(40, secW - 14));
+                    for (FormattedCharSequence line : lines) {
+                        graphics.drawString(font, line, secX + 7, lineY, 0xFFEDF4EA, false);
+                        lineY += 10;
+                    }
+                }
+                lineY += 2;
             }
-            curY += 7;
+            curY += secH + 6;
+            sectionIdx++;
         }
         graphics.disableScissor();
 
@@ -165,14 +193,30 @@ public final class GameInfoModal {
                 Component.translatable("gui.durakmod.music.close"), true, hoverClose);
     }
 
-    private static int measureContentHeight(Font font, CardGameDescriptor game, int textW) {
-        int h = 6;
-        for (CardGameDescriptor.RuleSection section : game.fullRulesSections()) {
-            h += 12;
-            List<FormattedCharSequence> lines = font.split(Component.translatable(section.bodyKey()), Math.max(40, textW - 4));
-            h += lines.size() * 10 + 7;
+    private int measureSectionHeight(Font font, CardGameDescriptor.RuleSection section, int textW) {
+        int secW = bodyW - 12;
+        int h = 17;
+        String rawBody = Component.translatable(section.bodyKey()).getString();
+        for (String para : rawBody.split("\\n")) {
+            if (para.isBlank()) {
+                h += 4;
+                continue;
+            }
+            boolean isBullet = para.startsWith("• ") || para.startsWith("- ");
+            int wrapW = isBullet ? Math.max(40, secW - 22) : Math.max(40, secW - 14);
+            String txt = isBullet ? para.substring(2) : para;
+            List<FormattedCharSequence> lines = font.split(Component.literal(txt), wrapW);
+            h += lines.size() * 10 + 2;
         }
         return h + 4;
+    }
+
+    private int measureContentHeight(Font font, CardGameDescriptor game, int textW) {
+        int h = 5;
+        for (CardGameDescriptor.RuleSection section : game.fullRulesSections()) {
+            h += measureSectionHeight(font, section, textW) + 6;
+        }
+        return h + 2;
     }
 
     public boolean mouseClicked(TableGeometry geo, double mouseX, double mouseY, int button) {

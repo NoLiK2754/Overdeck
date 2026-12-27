@@ -75,14 +75,17 @@ public final class GameCatalogRegistry {
                 "gui.durakmod.game.chest.short_desc",
                 List.of(
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.about",
-                                "gui.durakmod.game.chest.rules.about"),
+                                "gui.durakmod.rules.section.goal",
+                                "gui.durakmod.game.chest.rules.goal"),
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.gameplay",
-                                "gui.durakmod.game.chest.rules.gameplay"),
+                                "gui.durakmod.rules.section.setup",
+                                "gui.durakmod.game.chest.rules.setup"),
                         new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.win_loss",
-                                "gui.durakmod.game.chest.rules.win_loss"),
+                                "gui.durakmod.rules.section.turn_steps",
+                                "gui.durakmod.game.chest.rules.turn_steps"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.durakmod.rules.section.mechanics",
+                                "gui.durakmod.game.chest.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.durakmod.rules.section.settings",
                                 "gui.durakmod.game.chest.rules.settings")
