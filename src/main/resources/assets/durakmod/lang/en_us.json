@@ -153,5 +153,52 @@
   "gui.durakmod.finished.draw": "Draw!",
   "gui.durakmod.finished.loser": "Durak: %s",
   "gui.durakmod.finished.epolets": "★ Epaulet promoted: %s",
-  "gui.durakmod.finished.seated": "Currently seated: %s"
+  "gui.durakmod.finished.seated": "Currently seated: %s",
+
+  "gui.durakmod.lobby.settings": "Settings",
+  "gui.durakmod.lobby.seats_header": "Table Seats (%s/%s)",
+  "gui.durakmod.lobby.empty_slot": "[Empty]",
+  "gui.durakmod.lobby.soon": "Soon",
+  "gui.durakmod.lobby.rules_tooltip": "View full rules",
+  "gui.durakmod.lobby.start_disabled_soon": "This game is coming soon",
+  "gui.durakmod.lobby.start_disabled_players": "At least 2 players are required",
+  "gui.durakmod.lobby.start_disabled_spectator": "Sit at the table to start",
+
+  "gui.durakmod.setting.bluff_on": "Bluff: On",
+  "gui.durakmod.setting.bluff_off": "Bluff: Off",
+  "gui.durakmod.setting.epolets_on": "Epaulets: On",
+  "gui.durakmod.setting.epolets_off": "Epaulets: Off",
+  "gui.durakmod.setting.deck_36": "Deck: 36",
+  "gui.durakmod.setting.queen_passing": "Pass: 3 cards",
+  "gui.durakmod.setting.chest_sets": "Sets: 4 cards",
+  "gui.durakmod.setting.in_dev": "In Development",
+
+  "gui.durakmod.rules.section.about": "About",
+  "gui.durakmod.rules.section.gameplay": "Core Rules",
+  "gui.durakmod.rules.section.win_loss": "Win & Loss",
+  "gui.durakmod.rules.section.settings": "Settings & Modes",
+
+  "gui.durakmod.game.durak.title": "Durak",
+  "gui.durakmod.game.durak.players": "2-6 pl.",
+  "gui.durakmod.game.durak.short_desc": "Durak — a classic card battle with throw-ins and transfers.",
+  "gui.durakmod.game.durak.rules.about": "Classic Russian card game played with a 36-card deck. The goal is to shed all cards from your hand before everyone else.",
+  "gui.durakmod.game.durak.rules.gameplay": "The attacker plays a card against the next player clockwise. The defender must beat each attack with a higher card of the same suit or a trump, or take all cards on the table. Only the defender's immediate neighbors may throw in matching ranks. After each bout, players draw back up to 6 cards (defender last).",
+  "gui.durakmod.game.durak.rules.win_loss": "When the deck is empty, players with no cards left exit safely. The last player holding cards becomes the Durak.",
+  "gui.durakmod.game.durak.rules.settings": "Podkidnoy — classic throw-in rules. Perevodnoy — the defender may transfer an undefended attack with a card of the same rank. Bluff — allows risking an invalid card; if caught, all illegal cards return to your hand. Epaulets — rank promotions awarded for losing to matching pairs.",
+
+  "gui.durakmod.game.queen_of_spades.title": "Queen of Spades",
+  "gui.durakmod.game.queen_of_spades.players": "2-6 pl.",
+  "gui.durakmod.game.queen_of_spades.short_desc": "Discard matching pairs and avoid ending up with the Queen of Spades.",
+  "gui.durakmod.game.queen_of_spades.rules.about": "A fast game of luck and bluffing. All Queens except the Queen of Spades are removed from the deck, making her the card everyone tries to avoid.",
+  "gui.durakmod.game.queen_of_spades.rules.gameplay": "Players start by discarding all pairs of matching ranks. On each turn, draw one hidden card from your neighbor and discard any newly formed pair.",
+  "gui.durakmod.game.queen_of_spades.rules.win_loss": "Players who empty their hands win and leave the round. The player left holding the Queen of Spades loses.",
+  "gui.durakmod.game.queen_of_spades.rules.settings": "Coming soon. Will support 36/52-card decks and configurable pair rules.",
+
+  "gui.durakmod.game.chest.title": "Chest",
+  "gui.durakmod.game.chest.players": "2-6 pl.",
+  "gui.durakmod.game.chest.short_desc": "Guess opponents' cards and collect complete sets of 4.",
+  "gui.durakmod.game.chest.rules.about": "A lively memory and deduction game. The objective is to assemble the most 'chests' — full sets of four cards of the same rank.",
+  "gui.durakmod.game.chest.rules.gameplay": "On your turn, ask any opponent for cards of a rank you already hold. If they have them, you take them and go again; otherwise draw from the deck.",
+  "gui.durakmod.game.chest.rules.win_loss": "When all chests are collected, the player with the highest number of sets wins.",
+  "gui.durakmod.game.chest.rules.settings": "Coming soon. Will feature a 36-card deck and optional suit-guessing rules."
 }

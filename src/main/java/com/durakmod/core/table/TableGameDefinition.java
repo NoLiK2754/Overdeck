@@ -48,6 +48,10 @@ public interface TableGameDefinition<
         return List.of();
     }
 
+    default Map<UUID, Integer> getParticipantSlots(E engine) {
+        return Map.of();
+    }
+
     void encodeAction(RegistryFriendlyByteBuf buf, A action);
 
     A decodeAction(RegistryFriendlyByteBuf buf);

@@ -1389,4 +1389,93 @@ class DurakGameEngineTest {
         // Now handleAction(ATTACK) succeeds
         assertTrue(engine.handleAction(P1, DurakAction.card(DurakAction.ActionType.ATTACK, new Card(Suit.CLUBS, Rank.SIX).getId())));
     }
+
+    @Test
+    void seatedWithChairSlots_botsInterleavedClockwise_turnOrderFollowsPhysicalChairs() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(42));
+        // Human at slot 0 (North, 12h) + Human at slot 3 (South, 6h) + 2 bots
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "North", 0),
+                new SeatPlayerInfo(P2, "South", 3)
+        ));
+        assertTrue(engine.addBot(P1));
+        assertTrue(engine.addBot(P1));
+
+        List<DurakPlayerSeatState> lobby = engine.getMatchPlayersView();
+        assertEquals(4, lobby.size());
+        for (int i = 1; i < lobby.size(); i++) {
+            assertTrue(lobby.get(i).getChairSlotIndex() > lobby.get(i - 1).getChairSlotIndex(),
+                    "Match players must be sorted strictly clockwise by chairSlotIndex");
+        }
+        assertEquals(P1, lobby.get(0).getUuid());
+        assertEquals(0, lobby.get(0).getChairSlotIndex());
+        assertTrue(DurakGameEngine.isBotUuid(lobby.get(1).getUuid()));
+        assertEquals(P2, lobby.get(2).getUuid());
+        assertEquals(3, lobby.get(2).getChairSlotIndex());
+        assertTrue(DurakGameEngine.isBotUuid(lobby.get(3).getUuid()));
+
+        // Start match and confirm defender is always the immediate clockwise seat after main attacker
+        assertTrue(engine.startGame(P1));
+        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
+        int atkIdx = -1;
+        int defIdx = -1;
+        for (int i = 0; i < players.size(); i++) {
+            if (players.get(i).getUuid().equals(engine.getMainAttackerUuid())) atkIdx = i;
+            if (players.get(i).getUuid().equals(engine.getDefenderUuid())) defIdx = i;
+        }
+        assertTrue(atkIdx >= 0 && defIdx >= 0);
+        assertEquals((atkIdx + 1) % players.size(), defIdx,
+                "Defender must be the immediate next seat clockwise from attacker");
+        // Verify neither P1 (North) nor P2 (South) directly attacks the other across the table
+        assertFalse((engine.getMainAttackerUuid().equals(P1) && engine.getDefenderUuid().equals(P2))
+                || (engine.getMainAttackerUuid().equals(P2) && engine.getDefenderUuid().equals(P1)));
+    }
+
+    @Test
+    void lobbySettings_bluffAndCatalogSelectionEnforcedServerSide() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(42));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "Alice", 0),
+                new SeatPlayerInfo(P2, "Bob", 1)
+        ));
+
+        assertTrue(engine.isBluffEnabled());
+        assertTrue(engine.isEpoletsEnabled());
+        assertEquals(0, engine.getSelectedCatalogIndex());
+
+        // Selecting a non-playable showcase game disables starting
+        assertTrue(engine.handleAction(P1, DurakAction.selectGame(1)));
+        assertEquals(1, engine.getSelectedCatalogIndex());
+        assertFalse(engine.buildSnapshotFor(P1).canStartGame());
+        assertFalse(engine.startGame(P1));
+
+        // Selecting Durak (index 0) re-enables starting
+        assertTrue(engine.handleAction(P1, DurakAction.selectGame(0)));
+        assertTrue(engine.buildSnapshotFor(P1).canStartGame());
+
+        // Disabling bluff prevents illegal attack/defense bluffs
+        assertTrue(engine.handleAction(P1, DurakAction.simple(DurakAction.ActionType.TOGGLE_BLUFF)));
+        assertFalse(engine.isBluffEnabled());
+        assertFalse(engine.buildSnapshotFor(P1).viewerCanBluff());
+
+        // Toggling epaulets updates snapshot state
+        assertTrue(engine.handleAction(P1, DurakAction.simple(DurakAction.ActionType.TOGGLE_EPOLETS)));
+        assertFalse(engine.isEpoletsEnabled());
+        assertFalse(engine.buildSnapshotFor(P1).epoletsEnabled());
+
+        List<Card> h1 = List.of(
+                new Card(Suit.HEARTS, Rank.ACE),
+                new Card(Suit.CLUBS, Rank.SIX), new Card(Suit.CLUBS, Rank.SEVEN),
+                new Card(Suit.CLUBS, Rank.EIGHT), new Card(Suit.CLUBS, Rank.NINE), new Card(Suit.CLUBS, Rank.TEN)
+        );
+        List<Card> h2 = List.of(
+                new Card(Suit.DIAMONDS, Rank.SIX), new Card(Suit.DIAMONDS, Rank.SEVEN),
+                new Card(Suit.SPADES, Rank.SIX), new Card(Suit.SPADES, Rank.SEVEN),
+                new Card(Suit.SPADES, Rank.EIGHT), new Card(Suit.SPADES, Rank.NINE)
+        );
+        assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, h2), new Card(Suit.HEARTS, Rank.SEVEN))));
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        // Bob cannot bluff defense with Diamonds 6 when bluffEnabled == false
+        assertFalse(engine.playDefendCard(P2, new Card(Suit.DIAMONDS, Rank.SIX), 0));
+    }
 }

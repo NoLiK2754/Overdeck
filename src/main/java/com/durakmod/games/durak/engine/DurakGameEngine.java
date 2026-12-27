@@ -47,6 +47,9 @@ public final class DurakGameEngine implements TableGameEngine {
 
     private DurakGamePhase phase = DurakGamePhase.LOBBY;
     private DurakGameMode mode = DurakGameMode.PODKIDNOY;
+    private boolean bluffEnabled = true;
+    private boolean epoletsEnabled = true;
+    private int selectedCatalogIndex = 0;
 
     private final List<DurakPlayerSeatState> matchPlayers = new ArrayList<>();
     private final List<Card> deck = new ArrayList<>();
@@ -96,6 +99,12 @@ public final class DurakGameEngine implements TableGameEngine {
 
     public DurakGameMode getMode() { return mode; }
     public void setMode(DurakGameMode mode) { if (mode != null) this.mode = mode; }
+    public boolean isBluffEnabled() { return bluffEnabled; }
+    public void setBluffEnabled(boolean bluffEnabled) { this.bluffEnabled = bluffEnabled; }
+    public boolean isEpoletsEnabled() { return epoletsEnabled; }
+    public void setEpoletsEnabled(boolean epoletsEnabled) { this.epoletsEnabled = epoletsEnabled; }
+    public int getSelectedCatalogIndex() { return selectedCatalogIndex; }
+    public void setSelectedCatalogIndex(int index) { this.selectedCatalogIndex = Math.max(0, index); }
     public UUID getLastLoserUuid() { return session.getLastLoserUuid(); }
     public void setLastLoserUuid(UUID lastLoserUuid) { session.setLastLoserUuid(lastLoserUuid); }
     public int getRoundsPlayed() { return session.getRoundsPlayed(); }
@@ -172,6 +181,9 @@ public final class DurakGameEngine implements TableGameEngine {
             }
         }
         DurakGameMode prevMode = mode;
+        boolean prevBluff = bluffEnabled;
+        boolean prevEpolets = epoletsEnabled;
+        int prevSelected = selectedCatalogIndex;
         UUID prevLoser = session.getLastLoserUuid();
         int prevBots = seating.getBotCount();
         int prevRounds = session.getRoundsPlayed();
@@ -180,6 +192,9 @@ public final class DurakGameEngine implements TableGameEngine {
         boolean changed = switch (durakAction.type()) {
             case START_GAME -> startGame(actorUuid);
             case TOGGLE_MODE -> toggleMode(actorUuid);
+            case TOGGLE_BLUFF -> toggleBluff(actorUuid);
+            case TOGGLE_EPOLETS -> toggleEpolets(actorUuid);
+            case SELECT_GAME -> selectCatalogGame(actorUuid, durakAction.cardId());
             case ADD_BOT -> addBot(actorUuid);
             case REMOVE_BOT -> removeBot(actorUuid);
             case ATTACK -> durakAction.cardId() >= 0 && durakAction.cardId() < Card.TOTAL_CARDS
@@ -200,6 +215,9 @@ public final class DurakGameEngine implements TableGameEngine {
         };
 
         if (prevMode != mode
+                || prevBluff != bluffEnabled
+                || prevEpolets != epoletsEnabled
+                || prevSelected != selectedCatalogIndex
                 || prevBots != seating.getBotCount()
                 || prevRounds != session.getRoundsPlayed()
                 || prevPhase != phase
@@ -353,6 +371,26 @@ public final class DurakGameEngine implements TableGameEngine {
         return true;
     }
 
+    public boolean toggleBluff(UUID actorUuid) {
+        if (phase != DurakGamePhase.LOBBY || !seating.canControlTable(actorUuid, matchPlayers)) return false;
+        bluffEnabled = !bluffEnabled;
+        return true;
+    }
+
+    public boolean toggleEpolets(UUID actorUuid) {
+        if (phase != DurakGamePhase.LOBBY || !seating.canControlTable(actorUuid, matchPlayers)) return false;
+        epoletsEnabled = !epoletsEnabled;
+        return true;
+    }
+
+    public boolean selectCatalogGame(UUID actorUuid, int index) {
+        if (phase != DurakGamePhase.LOBBY || !seating.canControlTable(actorUuid, matchPlayers)) return false;
+        int clamped = Math.max(0, index);
+        if (selectedCatalogIndex == clamped) return false;
+        selectedCatalogIndex = clamped;
+        return true;
+    }
+
     public boolean startGame(UUID actorUuid) { return startGameWithDeck(actorUuid, null); }
     public boolean startNewSession(UUID actorUuid) { return startNewSessionWithDeck(actorUuid, null); }
     public boolean continueSession(UUID actorUuid) { return startGameWithDeck(actorUuid, null); }
@@ -388,6 +426,9 @@ public final class DurakGameEngine implements TableGameEngine {
 
     public boolean startGameWithDeck(UUID actorUuid, List<Card> customDeck) {
         if ((phase != DurakGamePhase.LOBBY && phase != DurakGamePhase.FINISHED) || !seating.canControlTable(actorUuid, matchPlayers)) {
+            return false;
+        }
+        if (phase == DurakGamePhase.LOBBY && selectedCatalogIndex != 0) {
             return false;
         }
         seating.rebuildEffectiveSeated();
@@ -505,6 +546,7 @@ public final class DurakGameEngine implements TableGameEngine {
                     && DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx)
                     && tableSlots.size() < getMaxBoutCards()
                     && DurakMoveValidator.countUndefended(tableSlots) < matchPlayers.get(defenderIndex).getHand().size()
+                    && bluffEnabled
                     && bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid));
             if (!canTryAttackBluff) return false;
             isAttackBluff = true;
@@ -543,7 +585,7 @@ public final class DurakGameEngine implements TableGameEngine {
         boolean legal = DurakMoveValidator.canBeat(card, slot.getAttackCard(), trumpSuit);
         boolean isBluff = false;
         if (!legal) {
-            if (!bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid))) return false;
+            if (!bluffEnabled || !bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid))) return false;
             isBluff = true;
         }
 
@@ -741,7 +783,7 @@ public final class DurakGameEngine implements TableGameEngine {
             draw = false;
             loserUuid = loser.getUuid();
             session.recordMatchLoss(matchPlayers, loser, deck.isEmpty(),
-                    boutResolver.wasLastBoutDefenderTook(), boutResolver.getLastResolvedBoutSlots());
+                    boutResolver.wasLastBoutDefenderTook(), boutResolver.getLastResolvedBoutSlots(), epoletsEnabled);
             if (session.isLastMatchEpoletsAwarded()) {
                 setStatus("gui.durakmod.status.loser_epolets",
                         loser.getName(), DurakEpoletRank.fromLevel(session.getLastMatchEpoletsLevel()).getDisplayName());
@@ -821,6 +863,7 @@ public final class DurakGameEngine implements TableGameEngine {
                 loserUuid, draw, session.getRoundsPlayed(), session.getStatsMap(),
                 pauseController, bluffManager,
                 session.isLastMatchEpoletsAwarded(), session.getLastMatchEpoletsLevel(),
+                bluffEnabled, epoletsEnabled, selectedCatalogIndex,
                 statusKey, statusArg1, statusArg2);
     }
 

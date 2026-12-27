@@ -52,6 +52,9 @@ public record DurakClientSnapshot(
         boolean lastMatchEpoletsAwarded,
         int lastMatchEpoletsLevel,
         boolean viewerCanBluff,
+        boolean bluffEnabled,
+        boolean epoletsEnabled,
+        int selectedCatalogIndex,
         String statusKey,
         String statusArg1,
         String statusArg2
@@ -80,6 +83,7 @@ public record DurakClientSnapshot(
             UUID uuid,
             String name,
             int cardCount,
+            int chairSlotIndex,
             boolean host,
             boolean bot,
             boolean mainAttacker,

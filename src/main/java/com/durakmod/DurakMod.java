@@ -1,5 +1,6 @@
 package com.durakmod;
 
+import com.durakmod.core.catalog.GameCatalogRegistry;
 import com.durakmod.core.network.CoreNetworking;
 import com.durakmod.core.radio.ActiveRadioManager;
 import com.durakmod.core.registry.ModBlockEntities;
@@ -27,6 +28,7 @@ public class DurakMod {
     public DurakMod(IEventBus modEventBus) {
         // Register game modules before blocks/networking reference them
         DurakGameModule.register();
+        GameCatalogRegistry.registerUpcomingShowcaseGames();
 
         ModBlocks.BLOCKS.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);

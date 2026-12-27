@@ -61,6 +61,14 @@ public interface TableGameView<S extends TableGameSnapshot> {
 
     boolean mouseReleased(@Nullable S snapshot, double mouseX, double mouseY, int button);
 
+    default boolean mouseScrolled(@Nullable S snapshot, double mouseX, double mouseY, double scrollX, double scrollY) {
+        return false;
+    }
+
+    default boolean keyPressed(@Nullable S snapshot, int keyCode, int scanCode, int modifiers) {
+        return false;
+    }
+
     Map<UUID, float[]> getSeatPositions();
 
     default float[] getViewerEmoteAnchor(TableGeometry geo) {

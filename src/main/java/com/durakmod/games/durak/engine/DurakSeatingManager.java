@@ -139,7 +139,7 @@ final class DurakSeatingManager {
     void populateMatchPlayers(List<DurakPlayerSeatState> matchPlayers) {
         matchPlayers.clear();
         for (SeatPlayerInfo info : currentlySeated) {
-            matchPlayers.add(new DurakPlayerSeatState(info.uuid(), info.name()));
+            matchPlayers.add(new DurakPlayerSeatState(info.uuid(), info.name(), info.chairSlotIndex()));
         }
     }
 

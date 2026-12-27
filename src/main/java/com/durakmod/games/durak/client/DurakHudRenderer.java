@@ -56,12 +56,7 @@ final class DurakHudRenderer {
             graphics.drawString(font, specText, sx + 5, sy + 3, 0xFFFFD875, false);
         }
 
-        int barY;
-        if (snap.phase() == DurakGamePhase.LOBBY) {
-            barY = Math.max(22, Math.min(geo.centerY - geo.radiusY + 20, layout.panelTop - 16));
-        } else {
-            barY = 21;
-        }
+        int barY = 21;
 
         if (snap.phase() == DurakGamePhase.TAKING_THROW_IN) {
             String defName = findPlayerName(snap, snap.defenderUuid());

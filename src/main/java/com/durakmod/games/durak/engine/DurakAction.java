@@ -27,7 +27,10 @@ public record DurakAction(
         RETURN_TO_LOBBY,
         VOTE_REPLACE_BOT,
         ABORT_PAUSED,
-        INSPECT_BLUFF;
+        INSPECT_BLUFF,
+        TOGGLE_BLUFF,
+        TOGGLE_EPOLETS,
+        SELECT_GAME;
 
         public static ActionType fromOrdinal(int ordinal) {
             ActionType[] values = values();
@@ -52,5 +55,9 @@ public record DurakAction(
 
     public static DurakAction inspectBluff(int targetSlotIndex) {
         return new DurakAction(ActionType.INSPECT_BLUFF, -1, targetSlotIndex);
+    }
+
+    public static DurakAction selectGame(int catalogIndex) {
+        return new DurakAction(ActionType.SELECT_GAME, catalogIndex, -1);
     }
 }

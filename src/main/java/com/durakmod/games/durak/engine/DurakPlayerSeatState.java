@@ -8,17 +8,27 @@ import java.util.UUID;
 public final class DurakPlayerSeatState {
     private final UUID uuid;
     private String name;
+    private final int chairSlotIndex;
     private final List<Card> hand = new ArrayList<>();
     private boolean finished;
     private boolean leftTable;
 
     public DurakPlayerSeatState(UUID uuid, String name) {
+        this(uuid, name, -1);
+    }
+
+    public DurakPlayerSeatState(UUID uuid, String name, int chairSlotIndex) {
         this.uuid = uuid;
         this.name = name;
+        this.chairSlotIndex = chairSlotIndex;
     }
 
     public UUID getUuid() {
         return uuid;
+    }
+
+    public int getChairSlotIndex() {
+        return chairSlotIndex;
     }
 
     public String getName() {

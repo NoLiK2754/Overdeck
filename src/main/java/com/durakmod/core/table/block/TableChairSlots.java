@@ -17,15 +17,23 @@ public final class TableChairSlots {
     }
 
     public static final List<Slot> SLOTS = List.of(
-            new Slot(0, 0, 2, Direction.NORTH, (float) Math.atan2(2.0, 0.0)),
-            new Slot(1, -2, 1, Direction.EAST, (float) Math.atan2(1.0, -2.0)),
-            new Slot(2, -2, -1, Direction.EAST, (float) Math.atan2(-1.0, -2.0)),
-            new Slot(3, 0, -2, Direction.SOUTH, (float) Math.atan2(-2.0, 0.0)),
-            new Slot(4, 2, -1, Direction.WEST, (float) Math.atan2(-1.0, 2.0)),
-            new Slot(5, 2, 1, Direction.WEST, (float) Math.atan2(1.0, 2.0))
+            new Slot(0, 0, -2, Direction.SOUTH, (float) compassAzimuth(0.0, -2.0)),  // Seat 1: North (12h)
+            new Slot(1, 2, -1, Direction.WEST, (float) compassAzimuth(2.0, -1.0)),   // Seat 2: ENE (2h)
+            new Slot(2, 2, 1, Direction.WEST, (float) compassAzimuth(2.0, 1.0)),     // Seat 3: ESE (4h)
+            new Slot(3, 0, 2, Direction.NORTH, (float) compassAzimuth(0.0, 2.0)),    // Seat 4: South (6h)
+            new Slot(4, -2, 1, Direction.EAST, (float) compassAzimuth(-2.0, 1.0)),   // Seat 5: WSW (8h)
+            new Slot(5, -2, -1, Direction.EAST, (float) compassAzimuth(-2.0, -1.0))  // Seat 6: WNW (10h)
     );
 
     private TableChairSlots() {
+    }
+
+    /**
+     * Computes clockwise compass azimuth in [0, 2*PI) looking down from above:
+     * 0 = North (-Z, 12h), PI/2 = East (+X, 3h), PI = South (+Z, 6h), 3*PI/2 = West (-X, 9h).
+     */
+    public static double compassAzimuth(double dx, double dz) {
+        return (Math.atan2(dx, -dz) + 2.0 * Math.PI) % (2.0 * Math.PI);
     }
 
     public static BlockPos slotPos(BlockPos tablePos, Slot slot) {

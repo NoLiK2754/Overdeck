@@ -96,7 +96,8 @@ final class DurakSessionState {
                          DurakPlayerSeatState loser,
                          boolean deckEmpty,
                          boolean lastBoutDefenderTook,
-                         List<DurakTableSlot> lastBoutSlots) {
+                         List<DurakTableSlot> lastBoutSlots,
+                         boolean epoletsEnabled) {
         UUID loserId = loser.getUuid();
         lastLoserUuid = loserId;
         for (DurakPlayerSeatState ps : matchPlayers) {
@@ -106,11 +107,13 @@ final class DurakSessionState {
                 getOrCreateStats(ps.getUuid()).incrementWins();
             }
         }
-        int awarded = DurakMoveValidator.evaluateEpolets(
-                deckEmpty, lastBoutDefenderTook, lastBoutSlots, getOrCreateStats(loserId));
-        if (awarded > 0) {
-            lastMatchEpoletsLevel = awarded;
-            lastMatchEpoletsAwarded = true;
+        if (epoletsEnabled) {
+            int awarded = DurakMoveValidator.evaluateEpolets(
+                    deckEmpty, lastBoutDefenderTook, lastBoutSlots, getOrCreateStats(loserId));
+            if (awarded > 0) {
+                lastMatchEpoletsLevel = awarded;
+                lastMatchEpoletsAwarded = true;
+            }
         }
     }
 }

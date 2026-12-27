@@ -14,6 +14,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -93,6 +94,18 @@ public final class DurakGameDefinition implements TableGameDefinition<
             order.add(ps.getUuid());
         }
         return order;
+    }
+
+    @Override
+    public Map<UUID, Integer> getParticipantSlots(DurakGameEngine engine) {
+        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
+        Map<UUID, Integer> slots = new LinkedHashMap<>();
+        for (DurakPlayerSeatState ps : players) {
+            if (ps.getChairSlotIndex() >= 0) {
+                slots.put(ps.getUuid(), ps.getChairSlotIndex());
+            }
+        }
+        return slots;
     }
 
     @Override

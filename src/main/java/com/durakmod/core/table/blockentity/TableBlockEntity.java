@@ -213,46 +213,31 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
     }
 
-    private record SeatedCandidate(UUID uuid, String name, double angle, double distSq) {
-    }
-
     public boolean refreshSeatedPlayers() {
         if (level == null || level.isClientSide) {
             return false;
         }
 
-        double centerX = worldPosition.getX() + 0.5;
-        double centerZ = worldPosition.getZ() + 0.5;
-        List<SeatedCandidate> candidates = new ArrayList<>();
+        humanSeatAngles.clear();
+        List<SeatPlayerInfo> clockwise = new ArrayList<>();
+        int maxPlayers = engine.getMaxPlayers();
 
+        // TableChairSlots.SLOTS is strictly ordered clockwise from North (-Z) by compass azimuth.
         for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+            if (clockwise.size() >= maxPlayers) {
+                break;
+            }
             BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
             if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
                 continue;
             }
             for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
                 if (seat.getFirstPassenger() instanceof ServerPlayer sp && sp.isAlive() && !sp.hasDisconnected()) {
-                    double relX = (chairPos.getX() + 0.5) - centerX;
-                    double relZ = (chairPos.getZ() + 0.5) - centerZ;
-                    double angle = Math.atan2(relZ, relX);
-                    double distSq = relX * relX + relZ * relZ;
-                    candidates.add(new SeatedCandidate(sp.getUUID(), sp.getGameProfile().getName(), angle, distSq));
+                    humanSeatAngles.put(sp.getUUID(), slot.angleRad());
+                    clockwise.add(new SeatPlayerInfo(sp.getUUID(), sp.getGameProfile().getName(), slot.index()));
+                    break;
                 }
             }
-        }
-
-        int maxPlayers = engine.getMaxPlayers();
-        if (candidates.size() > maxPlayers) {
-            candidates.sort(Comparator.comparingDouble(SeatedCandidate::distSq));
-            candidates = new ArrayList<>(candidates.subList(0, maxPlayers));
-        }
-        candidates.sort(Comparator.comparingDouble(SeatedCandidate::angle));
-
-        humanSeatAngles.clear();
-        List<SeatPlayerInfo> clockwise = new ArrayList<>(candidates.size());
-        for (SeatedCandidate c : candidates) {
-            humanSeatAngles.put(c.uuid(), (float) c.angle());
-            clockwise.add(new SeatPlayerInfo(c.uuid(), c.name()));
         }
         if (!humanSeatAngles.isEmpty()) {
             emptyTableMusicTicks = 0;
@@ -284,8 +269,21 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
         if (reservedSlotToParticipant.isEmpty()) {
-            // Initial lock at match start: assign humans to their exact physical chair slot first
+            // Pass 0: honor authoritative chairSlotIndex assigned by the engine (humans & bots clockwise)
+            Map<UUID, Integer> engineSlots = definition.getParticipantSlots(engine);
             for (UUID pid : participants) {
+                Integer slotIdx = engineSlots.get(pid);
+                if (slotIdx != null && slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()
+                        && !reservedSlotToParticipant.containsKey(slotIdx)) {
+                    reservedSlotToParticipant.put(slotIdx, pid);
+                    participantToReservedSlot.put(pid, slotIdx);
+                }
+            }
+            // Pass 1: fallback to physical human seat angles if any participant had no slot index
+            for (UUID pid : participants) {
+                if (participantToReservedSlot.containsKey(pid)) {
+                    continue;
+                }
                 Float ang = humanSeatAngles.get(pid);
                 if (ang != null && Float.isFinite(ang)) {
                     int slotIdx = TableChairSlots.findClosestSlotToAngle(ang).index();
@@ -295,7 +293,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                     }
                 }
             }
-            // Assign remaining participants (bots or unanchored humans) to free slots deterministically
+            // Pass 2: assign any remaining participants to free slots deterministically
             for (UUID pid : participants) {
                 if (participantToReservedSlot.containsKey(pid)) {
                     continue;

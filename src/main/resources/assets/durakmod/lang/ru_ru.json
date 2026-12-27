@@ -153,5 +153,52 @@
   "gui.durakmod.finished.draw": "Ничья — При своих!",
   "gui.durakmod.finished.loser": "Дурак: %s",
   "gui.durakmod.finished.epolets": "★ Погоны повышены: %s",
-  "gui.durakmod.finished.seated": "За столом сейчас: %s"
+  "gui.durakmod.finished.seated": "За столом сейчас: %s",
+
+  "gui.durakmod.lobby.settings": "Настройки",
+  "gui.durakmod.lobby.seats_header": "Места за столом (%s/%s)",
+  "gui.durakmod.lobby.empty_slot": "[Пусто]",
+  "gui.durakmod.lobby.soon": "Скоро",
+  "gui.durakmod.lobby.rules_tooltip": "Подробнее о правилах",
+  "gui.durakmod.lobby.start_disabled_soon": "Эта игра скоро появится в обновлении",
+  "gui.durakmod.lobby.start_disabled_players": "Нужно минимум 2 игрока за столом",
+  "gui.durakmod.lobby.start_disabled_spectator": "Сядьте за стол, чтобы начать игру",
+
+  "gui.durakmod.setting.bluff_on": "Блеф: Вкл",
+  "gui.durakmod.setting.bluff_off": "Блеф: Выкл",
+  "gui.durakmod.setting.epolets_on": "Погоны: Вкл",
+  "gui.durakmod.setting.epolets_off": "Погоны: Выкл",
+  "gui.durakmod.setting.deck_36": "Колода: 36",
+  "gui.durakmod.setting.queen_passing": "Передача: 3 карты",
+  "gui.durakmod.setting.chest_sets": "Сбор: 4 карты",
+  "gui.durakmod.setting.in_dev": "В разработке",
+
+  "gui.durakmod.rules.section.about": "Об игре",
+  "gui.durakmod.rules.section.gameplay": "Основные правила",
+  "gui.durakmod.rules.section.win_loss": "Условие победы и проигрыша",
+  "gui.durakmod.rules.section.settings": "Настройки и режимы",
+
+  "gui.durakmod.game.durak.title": "Дурак",
+  "gui.durakmod.game.durak.players": "2–6 игр.",
+  "gui.durakmod.game.durak.short_desc": "Дурак — классическая карточная битва с подкидыванием и переводом.",
+  "gui.durakmod.game.durak.rules.about": "Классическая карточная игра на колоде из 36 карт. Задача каждого игрока — как можно быстрее избавиться от всех карт на руках.",
+  "gui.durakmod.game.durak.rules.gameplay": "Атакующий ходит любой картой под защищающегося по часовой стрелке. Защищающийся обязан побить каждую карту более старшей картой той же масти или козырем, иначе забирает все карты со стола. Подкидывать карты могут только непосредственные соседи защищающегося, и только достоинства, уже лежащие на столе. В конце кона игроки добирают до 6 карт (защищающийся — последним).",
+  "gui.durakmod.game.durak.rules.win_loss": "Игрок, оставшийся без карт после опустошения колоды, выходит победителем. Последний участник с картами на руках объявляется «Дураком».",
+  "gui.durakmod.game.durak.rules.settings": "Подкидной — классический режим. Переводной — защищающийся может перевести атаку картой того же ранга на следующего игрока по кругу. Блеф — разрешает рискнуть и подложить неподходящую карту; при разоблачении все нелегальные карты возвращаются в руку. Погоны — награда за проигрыш парой шестёрок/семерок и выше.",
+
+  "gui.durakmod.game.queen_of_spades.title": "Пиковая дама",
+  "gui.durakmod.game.queen_of_spades.players": "2–6 игр.",
+  "gui.durakmod.game.queen_of_spades.short_desc": "Избавьтесь от всех карт и не останьтесь с Пиковой дамой на руках.",
+  "gui.durakmod.game.queen_of_spades.rules.about": "Азартная игра на внимательность и блеф. Из колоды убираются все дамы, кроме Пиковой — именно она становится главной картой, которой все стараются избежать.",
+  "gui.durakmod.game.queen_of_spades.rules.gameplay": "В начале партии игроки сбрасывают все парные карты одного достоинства. Затем по кругу каждый участник вытягивает одну случайную закрытую карту у соседа и снова сбрасывает образовавшиеся пары.",
+  "gui.durakmod.game.queen_of_spades.rules.win_loss": "Игроки, сбросившие все карты, выходят из партии. Проигрывает тот, у кого в финале на руках остаётся Пиковая дама.",
+  "gui.durakmod.game.queen_of_spades.rules.settings": "Режим находится в разработке. Планируется поддержка колоды 36/52 карт и гибкой настройки стартового сброса пар.",
+
+  "gui.durakmod.game.chest.title": "Сундучок",
+  "gui.durakmod.game.chest.players": "2–6 игр.",
+  "gui.durakmod.game.chest.short_desc": "Угадывайте карты соперников и собирайте полные комплекты из 4 карт.",
+  "gui.durakmod.game.chest.rules.about": "Динамичная игра на память и дедукцию. Цель — собрать как можно больше «сундучков», то есть комплектов из четырёх карт одного достоинства.",
+  "gui.durakmod.game.chest.rules.gameplay": "В свой ход игрок спрашивает у любого соперника наличие карт нужного достоинства (которое уже есть у него на руках). Если угадал — забирает карты и ходит снова; если нет — тянет карту из колоды.",
+  "gui.durakmod.game.chest.rules.win_loss": "Партия завершается, когда все сундучки собраны. Побеждает игрок с наибольшим количеством собранных сундучков.",
+  "gui.durakmod.game.chest.rules.settings": "Режим находится в разработке. Будет доступен выбор колоды (36 карт) и настройка правил угадывания мастей."
 }

@@ -257,7 +257,7 @@ final class DurakMoveValidator {
         if (lastLoserUuid != null) {
             int loserIdx = findPlayerIndex(players, lastLoserUuid);
             if (loserIdx != -1) {
-                return new FirstTurnResult((loserIdx - 1 + n) % n, loserIdx, null);
+                return new FirstTurnResult(findPrevActiveIndex(players, loserIdx), loserIdx, null);
             }
         }
 

@@ -47,6 +47,9 @@ final class DurakSnapshotBuilder {
                                       DurakBluffManager bluffManager,
                                       boolean lastMatchEpoletsAwarded,
                                       int lastMatchEpoletsLevel,
+                                      boolean bluffEnabled,
+                                      boolean epoletsEnabled,
+                                      int selectedCatalogIndex,
                                       String statusKey,
                                       String statusArg1,
                                       String statusArg2) {
@@ -83,6 +86,7 @@ final class DurakSnapshotBuilder {
                     ps.getUuid(),
                     ps.getName(),
                     ps.getHand().size(),
+                    ps.getChairSlotIndex(),
                     false,
                     isBot,
                     isMainAttacker,
@@ -100,7 +104,7 @@ final class DurakSnapshotBuilder {
         boolean canControl = !DurakBotRegistry.isBotUuid(viewerUuid) && (seatedNow || inMatchSeat);
         boolean validPlayerCount = currentlySeated.size() >= DurakGameEngine.MIN_PLAYERS
                 && currentlySeated.size() <= DurakGameEngine.MAX_PLAYERS;
-        boolean canStartGame = phase == DurakGamePhase.LOBBY && canControl && validPlayerCount;
+        boolean canStartGame = phase == DurakGamePhase.LOBBY && canControl && validPlayerCount && selectedCatalogIndex == 0;
         boolean canToggleMode = phase == DurakGamePhase.LOBBY && canControl;
         int maxBotsAllowed = Math.min(DurakGameEngine.MAX_BOTS, Math.max(0, DurakGameEngine.MAX_PLAYERS - humanSeated.size()));
         boolean canAddBot = (phase == DurakGamePhase.LOBBY || phase == DurakGamePhase.FINISHED) && canControl && botCount < maxBotsAllowed;
@@ -136,7 +140,7 @@ final class DurakSnapshotBuilder {
             }
         }
 
-        boolean viewerCanBluff = bluffManager.canPlayerBluff(viewerUuid, sessionStats.get(viewerUuid));
+        boolean viewerCanBluff = bluffEnabled && bluffManager.canPlayerBluff(viewerUuid, sessionStats.get(viewerUuid));
 
         return new DurakClientSnapshot(
                 phase,
@@ -179,6 +183,9 @@ final class DurakSnapshotBuilder {
                 lastMatchEpoletsAwarded,
                 lastMatchEpoletsLevel,
                 viewerCanBluff,
+                bluffEnabled,
+                epoletsEnabled,
+                selectedCatalogIndex,
                 statusKey,
                 statusArg1,
                 statusArg2

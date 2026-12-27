@@ -270,4 +270,42 @@ class CoreModulesTest {
         assertEquals(-180.0F, TableTransformMath.wrapDegrees(540.0F));
         assertEquals(90.0F, TableTransformMath.wrapDegrees(-270.0F));
     }
+
+    @Test
+    void compassAzimuth_sixChairsOrderedStrictlyClockwiseFromNorth() {
+        int[][] coords = {
+                {0, -2},  // Seat 1: North (12h)
+                {2, -1},  // Seat 2: ENE (2h)
+                {2, 1},   // Seat 3: ESE (4h)
+                {0, 2},   // Seat 4: South (6h)
+                {-2, 1},  // Seat 5: WSW (8h)
+                {-2, -1}  // Seat 6: WNW (10h)
+        };
+        double prevAz = -1.0;
+        for (int[] c : coords) {
+            double az = (Math.atan2(c[0], -c[1]) + 2.0 * Math.PI) % (2.0 * Math.PI);
+            assertTrue(az > prevAz, "Slots must be strictly increasing clockwise azimuth from North");
+            prevAz = az;
+        }
+        assertEquals(0.0, (Math.atan2(0, 1) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
+        assertEquals(Math.PI * 0.5, (Math.atan2(1, 0) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
+        assertEquals(Math.PI, (Math.atan2(0, -1) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
+        assertEquals(Math.PI * 1.5, (Math.atan2(-1, 0) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
+    }
+
+    @Test
+    void botIdentityRegistry_interleavesBotsClockwiseByChairSlot() {
+        UUID h1 = UUID.fromString("00000000-0000-0000-0000-000000000011");
+        UUID h2 = UUID.fromString("00000000-0000-0000-0000-000000000012");
+        List<SeatPlayerInfo> seats = BotIdentityRegistry.buildEffectiveSeats(
+                List.of(new SeatPlayerInfo(h1, "H1", 1), new SeatPlayerInfo(h2, "H2", 4)),
+                2, 6);
+        assertEquals(4, seats.size());
+        for (int i = 1; i < seats.size(); i++) {
+            assertTrue(seats.get(i).chairSlotIndex() > seats.get(i - 1).chairSlotIndex(),
+                    "Effective seats must be strictly ascending by chairSlotIndex");
+        }
+        assertTrue(seats.stream().anyMatch(s -> s.uuid().equals(h1) && s.chairSlotIndex() == 1));
+        assertTrue(seats.stream().anyMatch(s -> s.uuid().equals(h2) && s.chairSlotIndex() == 4));
+    }
 }

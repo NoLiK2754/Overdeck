@@ -160,7 +160,7 @@ final class DurakPauseController {
             UUID botId = DurakBotRegistry.getSubBotUuid(subBotCounter);
             subBotCounter++;
             String botName = DurakBotRegistry.formatSubBotName(oldPlayer.getName());
-            DurakPlayerSeatState botReplacement = new DurakPlayerSeatState(botId, botName);
+            DurakPlayerSeatState botReplacement = new DurakPlayerSeatState(botId, botName, oldPlayer.getChairSlotIndex());
             botReplacement.getHand().addAll(oldPlayer.getHand());
             botReplacement.setFinished(oldPlayer.isFinished());
             botReplacement.setLeftTable(false);

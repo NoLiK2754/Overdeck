@@ -100,6 +100,7 @@ public final class DurakCodecs {
             buf.writeUUID(p.uuid());
             buf.writeUtf(p.name(), 64);
             buf.writeVarInt(p.cardCount());
+            buf.writeByte(p.chairSlotIndex());
             int pFlags = (p.host() ? 1 : 0)
                     | (p.bot() ? 2 : 0)
                     | (p.mainAttacker() ? 4 : 0)
@@ -134,8 +135,11 @@ public final class DurakCodecs {
                 | (s.canVoteReplaceBot() ? 1024 : 0)
                 | (s.canAbortPausedMatch() ? 2048 : 0)
                 | (s.lastMatchEpoletsAwarded() ? 4096 : 0)
-                | (s.viewerCanBluff() ? 8192 : 0);
+                | (s.viewerCanBluff() ? 8192 : 0)
+                | (s.bluffEnabled() ? 16384 : 0)
+                | (s.epoletsEnabled() ? 32768 : 0);
         buf.writeVarInt(actionFlags);
+        buf.writeVarInt(s.selectedCatalogIndex());
 
         buf.writeVarInt(s.roundsPlayed());
         buf.writeUtf(s.pausedLeaverName(), 128);
@@ -185,6 +189,7 @@ public final class DurakCodecs {
             UUID uuid = buf.readUUID();
             String name = buf.readUtf(64);
             int cardCount = buf.readVarInt();
+            int chairSlotIndex = buf.readByte();
             int pFlags = buf.readUnsignedByte();
             int wins = buf.readVarInt();
             int losses = buf.readVarInt();
@@ -193,6 +198,7 @@ public final class DurakCodecs {
                     uuid,
                     name,
                     cardCount,
+                    chairSlotIndex,
                     (pFlags & 1) != 0,
                     (pFlags & 2) != 0,
                     (pFlags & 4) != 0,
@@ -215,6 +221,7 @@ public final class DurakCodecs {
         boolean draw = buf.readBoolean();
 
         int actionFlags = buf.readVarInt();
+        int selectedCatalogIndex = buf.readVarInt();
         int roundsPlayed = buf.readVarInt();
         String pausedLeaverName = buf.readUtf(128);
         int replaceVotesHave = buf.readUnsignedByte();
@@ -249,12 +256,17 @@ public final class DurakCodecs {
                 (actionFlags & 4096) != 0,
                 lastMatchEpoletsLevel,
                 (actionFlags & 8192) != 0,
+                (actionFlags & 16384) != 0,
+                (actionFlags & 32768) != 0,
+                selectedCatalogIndex,
                 statusKey, statusArg1, statusArg2
         );
     }
 
     public static void saveNbt(DurakGameEngine engine, CompoundTag tag) {
         tag.putInt("DurakGameMode", engine.getMode().getId());
+        tag.putBoolean("BluffEnabled", engine.isBluffEnabled());
+        tag.putBoolean("EpoletsEnabled", engine.isEpoletsEnabled());
         tag.putInt("BotCount", engine.getBotCount());
         tag.putInt("RoundsPlayed", engine.getRoundsPlayed());
         if (engine.getLastLoserUuid() != null) {
@@ -278,6 +290,12 @@ public final class DurakCodecs {
     public static void loadNbt(DurakGameEngine engine, CompoundTag tag) {
         if (tag.contains("DurakGameMode")) {
             engine.setMode(DurakGameMode.fromId(tag.getInt("DurakGameMode")));
+        }
+        if (tag.contains("BluffEnabled")) {
+            engine.setBluffEnabled(tag.getBoolean("BluffEnabled"));
+        }
+        if (tag.contains("EpoletsEnabled")) {
+            engine.setEpoletsEnabled(tag.getBoolean("EpoletsEnabled"));
         }
         if (tag.contains("BotCount")) {
             engine.setBotCount(tag.getInt("BotCount"));
@@ -321,8 +339,23 @@ public final class DurakCodecs {
             }
         }
 
+        // Pass 0: honor authoritative chairSlotIndex stored directly on each participant
+        for (int i = 0; i < players.size(); i++) {
+            DurakPlayerSeatState ps = players.get(i);
+            int slotIdx = ps.getChairSlotIndex();
+            if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size() && !usedSlots[slotIdx]) {
+                TableChairSlots.Slot slot = TableChairSlots.SLOTS.get(slotIdx);
+                seatAngles[i] = slot.angleRad();
+                usedSlots[slotIdx] = true;
+                assigned[i] = true;
+            }
+        }
+
         // Pass 1: honor all locked chair assignments (both humans AND bots)
         for (int i = 0; i < players.size(); i++) {
+            if (assigned[i]) {
+                continue;
+            }
             DurakPlayerSeatState ps = players.get(i);
             Float lockedAng = humanSeatAngles != null ? humanSeatAngles.get(ps.getUuid()) : null;
             if (lockedAng != null && Float.isFinite(lockedAng)) {

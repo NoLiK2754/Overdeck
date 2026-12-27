@@ -40,8 +40,12 @@ public final class BotIdentityRegistry {
     }
 
     public static SeatPlayerInfo getBotInfo(int index) {
+        return getBotInfo(index, -1);
+    }
+
+    public static SeatPlayerInfo getBotInfo(int index, int chairSlotIndex) {
         int clamped = Math.floorMod(index, MAX_LOBBY_BOTS);
-        return new SeatPlayerInfo(BOT_UUIDS[clamped], BOT_NAMES[clamped]);
+        return new SeatPlayerInfo(BOT_UUIDS[clamped], BOT_NAMES[clamped], chairSlotIndex);
     }
 
     public static UUID getSubBotUuid(int index) {
@@ -55,11 +59,85 @@ public final class BotIdentityRegistry {
     public static List<SeatPlayerInfo> buildEffectiveSeats(List<SeatPlayerInfo> humanSeated,
                                                            int botCount,
                                                            int maxPlayers) {
-        List<SeatPlayerInfo> next = new ArrayList<>(humanSeated);
-        int effectiveBots = Math.min(Math.min(botCount, MAX_LOBBY_BOTS), Math.max(0, maxPlayers - next.size()));
-        for (int i = 0; i < effectiveBots; i++) {
-            next.add(getBotInfo(i));
+        boolean hasChairIndices = false;
+        for (SeatPlayerInfo h : humanSeated) {
+            if (h != null && h.chairSlotIndex() >= 0 && h.chairSlotIndex() < maxPlayers) {
+                hasChairIndices = true;
+                break;
+            }
         }
-        return next;
+
+        int effectiveBots = Math.min(Math.min(botCount, MAX_LOBBY_BOTS), Math.max(0, maxPlayers - humanSeated.size()));
+        if (!hasChairIndices) {
+            List<SeatPlayerInfo> next = new ArrayList<>(humanSeated);
+            for (int i = 0; i < effectiveBots; i++) {
+                next.add(getBotInfo(i));
+            }
+            return next;
+        }
+
+        SeatPlayerInfo[] ring = new SeatPlayerInfo[maxPlayers];
+        int firstHumanSlot = -1;
+        for (SeatPlayerInfo h : humanSeated) {
+            if (h == null) {
+                continue;
+            }
+            int idx = h.chairSlotIndex();
+            if (idx >= 0 && idx < maxPlayers && ring[idx] == null) {
+                ring[idx] = h;
+                if (firstHumanSlot == -1) {
+                    firstHumanSlot = idx;
+                }
+            }
+        }
+        // Fallback for any human lacking a valid slot index
+        for (SeatPlayerInfo h : humanSeated) {
+            if (h == null) {
+                continue;
+            }
+            boolean placed = false;
+            for (int i = 0; i < maxPlayers; i++) {
+                if (ring[i] != null && ring[i].uuid().equals(h.uuid())) {
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                for (int i = 0; i < maxPlayers; i++) {
+                    if (ring[i] == null) {
+                        ring[i] = new SeatPlayerInfo(h.uuid(), h.name(), i);
+                        if (firstHumanSlot == -1) {
+                            firstHumanSlot = i;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (effectiveBots > 0) {
+            int startSlot = firstHumanSlot >= 0 ? firstHumanSlot : 0;
+            List<Integer> freeSlots = new ArrayList<>();
+            for (int step = 1; step <= maxPlayers; step++) {
+                int s = (startSlot + step) % maxPlayers;
+                if (ring[s] == null) {
+                    freeSlots.add(s);
+                }
+            }
+            for (int k = 0; k < effectiveBots && !freeSlots.isEmpty(); k++) {
+                int pickIdx = (int) Math.floor((k + 0.5) * freeSlots.size() / effectiveBots);
+                pickIdx = Math.max(0, Math.min(freeSlots.size() - 1, pickIdx));
+                int slotIdx = freeSlots.get(pickIdx);
+                ring[slotIdx] = getBotInfo(k, slotIdx);
+            }
+        }
+
+        List<SeatPlayerInfo> ordered = new ArrayList<>(maxPlayers);
+        for (int i = 0; i < maxPlayers; i++) {
+            if (ring[i] != null) {
+                ordered.add(ring[i]);
+            }
+        }
+        return ordered;
     }
 }

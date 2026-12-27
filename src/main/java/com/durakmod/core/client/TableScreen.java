@@ -381,11 +381,23 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
+    @SuppressWarnings("unchecked")
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (!musicOverlay.isModalOpen() && gameView != null
+                && ((TableGameView<TableGameSnapshot>) gameView).mouseScrolled(
+                        menu.getLatestSnapshot(), mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
     @Override
     public boolean shouldCloseOnEsc() {
         return false;
     }
 
+    @SuppressWarnings("unchecked")
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
@@ -393,6 +405,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 musicOverlay.closeModal();
             } else if (emoteController.isPickerOpen()) {
                 emoteController.closePicker();
+            } else if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).keyPressed(
+                    menu.getLatestSnapshot(), keyCode, scanCode, modifiers)) {
+                return true;
             }
             return true;
         }
