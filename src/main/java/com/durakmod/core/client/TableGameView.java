@@ -73,6 +73,12 @@ public interface TableGameView<S extends TableGameSnapshot> {
         return false;
     }
 
+    default void onMenuReturnToLobby() {
+    }
+
+    default void onMenuNewGame() {
+    }
+
     Map<UUID, float[]> getSeatPositions();
 
     default float[] getViewerEmoteAnchor(TableGeometry geo) {

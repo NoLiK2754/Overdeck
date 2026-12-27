@@ -8,6 +8,7 @@ import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.media.DirectStreamResolver;
 import com.durakmod.core.media.RadioSlotTracker;
 import com.durakmod.core.media.YoutubeUrlValidator;
+import com.durakmod.core.util.ApproximateCardCount;
 import com.durakmod.core.util.TableTransformMath;
 import org.junit.jupiter.api.Test;
 
@@ -320,5 +321,28 @@ class CoreModulesTest {
         }
         assertTrue(seats.stream().anyMatch(s -> s.uuid().equals(h1) && s.chairSlotIndex() == 1));
         assertTrue(seats.stream().anyMatch(s -> s.uuid().equals(h2) && s.chairSlotIndex() == 4));
+    }
+
+    @Test
+    void approximateCardCount_formatsBucketsAndRoundsToFive() {
+        assertEquals(ApproximateCardCount.Bucket.EMPTY, ApproximateCardCount.estimate(-2).bucket());
+        assertEquals(ApproximateCardCount.Bucket.EMPTY, ApproximateCardCount.estimate(0).bucket());
+
+        assertEquals(ApproximateCardCount.Bucket.ONE_TO_TWO, ApproximateCardCount.estimate(1).bucket());
+        assertEquals(ApproximateCardCount.Bucket.ONE_TO_TWO, ApproximateCardCount.estimate(2).bucket());
+
+        assertEquals(ApproximateCardCount.Bucket.THREE_TO_FIVE, ApproximateCardCount.estimate(3).bucket());
+        assertEquals(ApproximateCardCount.Bucket.THREE_TO_FIVE, ApproximateCardCount.estimate(5).bucket());
+
+        int[][] expected = {
+                {6, 10}, {7, 10}, {8, 10}, {10, 10}, {12, 10},
+                {13, 15}, {15, 15}, {17, 15}, {18, 20}, {20, 20},
+                {24, 25}, {36, 35}
+        };
+        for (int[] pair : expected) {
+            ApproximateCardCount.Estimate est = ApproximateCardCount.estimate(pair[0]);
+            assertEquals(ApproximateCardCount.Bucket.APPROX_STEP_FIVE, est.bucket(), "count=" + pair[0]);
+            assertEquals(pair[1], est.approxValue(), "count=" + pair[0]);
+        }
     }
 }

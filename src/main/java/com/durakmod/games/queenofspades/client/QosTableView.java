@@ -9,6 +9,7 @@ import com.durakmod.core.client.ui.LobbyGameShowcasePanel;
 import com.durakmod.core.client.ui.TableButton;
 import com.durakmod.core.game.TableGameEvent;
 import com.durakmod.core.registry.ModSounds;
+import com.durakmod.core.util.ApproximateCardCount;
 import com.durakmod.games.queenofspades.engine.QosAction;
 import com.durakmod.games.queenofspades.engine.QosClientSnapshot;
 import com.durakmod.games.queenofspades.engine.QosEvent;
@@ -268,7 +269,26 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         if (gameInfoModal.isOpen() || chromeModalOpen || snap == null) return;
         if (snap.phase() == QosPhase.LOBBY) {
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
+            return;
         }
+        if (snap.phase().isInMatch() && snap.phase() != QosPhase.PAUSED && snap.phase() != QosPhase.ROUND_END
+                && QosTable3DInteraction.isHoveredDiscard()) {
+            ApproximateCardCount.Estimate est = ApproximateCardCount.estimate(snap.discardPileCount());
+            Component countComp = est.bucket() == ApproximateCardCount.Bucket.APPROX_STEP_FIVE
+                    ? Component.translatable(est.translationKey(), est.approxValue())
+                    : Component.translatable(est.translationKey());
+            graphics.renderTooltip(font, Component.translatable("gui.durakmod.pile.discard", countComp), mouseX, mouseY);
+        }
+    }
+
+    @Override
+    public void onMenuReturnToLobby() {
+        context.sendAction(QosAction.simple(QosAction.ActionType.RETURN_TO_LOBBY));
+    }
+
+    @Override
+    public void onMenuNewGame() {
+        context.sendAction(QosAction.simple(QosAction.ActionType.NEW_GAME));
     }
 
     @Override

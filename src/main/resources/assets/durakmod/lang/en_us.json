@@ -221,5 +221,12 @@
   "gui.durakmod.game.chest.rules.about": "A lively memory and deduction game. The objective is to assemble the most 'chests' — full sets of four cards of the same rank.",
   "gui.durakmod.game.chest.rules.gameplay": "On your turn, ask any opponent for cards of a rank you already hold. If they have them, you take them and go again; otherwise draw from the deck.",
   "gui.durakmod.game.chest.rules.win_loss": "When all chests are collected, the player with the highest number of sets wins.",
-  "gui.durakmod.game.chest.rules.settings": "Coming soon. Will feature a 36-card deck and optional suit-guessing rules."
+  "gui.durakmod.game.chest.rules.settings": "Coming soon. Will feature a 36-card deck and optional suit-guessing rules.",
+
+  "gui.durakmod.pile.deck": "Deck: %s",
+  "gui.durakmod.pile.discard": "Discard: %s",
+  "gui.durakmod.pile.empty": "Empty",
+  "gui.durakmod.pile.one_to_two": "1–2 cards",
+  "gui.durakmod.pile.three_to_five": "3–5 cards",
+  "gui.durakmod.pile.approx_cards": "~%s cards"
 }

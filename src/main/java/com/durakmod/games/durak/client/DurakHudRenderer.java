@@ -3,6 +3,7 @@ package com.durakmod.games.durak.client;
 import com.durakmod.core.card.Rank;
 import com.durakmod.core.client.render.CardRenderer;
 import com.durakmod.core.client.render.TableGeometry;
+import com.durakmod.core.util.ApproximateCardCount;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakEpoletRank;
 import com.durakmod.games.durak.engine.DurakGameMode;
@@ -467,6 +468,25 @@ final class DurakHudRenderer {
                 return;
             }
         }
+        if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED) {
+            if (DurakTable3DInteraction.isHoveredDeck()) {
+                graphics.renderTooltip(font,
+                        Component.translatable("gui.durakmod.pile.deck", formatApprox(snap.deckCount())),
+                        mouseX, mouseY);
+            } else if (DurakTable3DInteraction.isHoveredDiscard()) {
+                graphics.renderTooltip(font,
+                        Component.translatable("gui.durakmod.pile.discard", formatApprox(snap.discardCount())),
+                        mouseX, mouseY);
+            }
+        }
+    }
+
+    private static Component formatApprox(int count) {
+        ApproximateCardCount.Estimate est = ApproximateCardCount.estimate(count);
+        if (est.bucket() == ApproximateCardCount.Bucket.APPROX_STEP_FIVE) {
+            return Component.translatable(est.translationKey(), est.approxValue());
+        }
+        return Component.translatable(est.translationKey());
     }
 
     private static String getPassiveRoleLabel(DurakClientSnapshot.PlayerPublicInfo p) {

@@ -427,15 +427,15 @@ public final class DurakGameEngine implements TableGameEngine {
     }
 
     public boolean startNewSessionWithDeck(UUID actorUuid, List<Card> customDeck) {
-        boolean soloRestart = isSoloVsBots() && phase.isInMatch();
-        if (!soloRestart && (phase != DurakGamePhase.LOBBY && phase != DurakGamePhase.FINISHED)) {
+        boolean restartInMatch = phase.isInMatch();
+        if (!restartInMatch && phase != DurakGamePhase.LOBBY && phase != DurakGamePhase.FINISHED) {
             return false;
         }
         if (!seating.canControlTable(actorUuid, matchPlayers)) {
             return false;
         }
         session.clear();
-        if (soloRestart) {
+        if (restartInMatch) {
             phase = DurakGamePhase.LOBBY;
         }
         return startGameWithDeck(actorUuid, customDeck);
@@ -509,8 +509,7 @@ public final class DurakGameEngine implements TableGameEngine {
     }
 
     public boolean returnToLobby(UUID actorUuid) {
-        boolean soloReturn = isSoloVsBots() && phase.isInMatch();
-        if (phase != DurakGamePhase.FINISHED && !soloReturn) return false;
+        if (!phase.isInMatch() && phase != DurakGamePhase.FINISHED) return false;
         if (!seating.canControlTable(actorUuid, matchPlayers)) return false;
 
         phase = DurakGamePhase.LOBBY;

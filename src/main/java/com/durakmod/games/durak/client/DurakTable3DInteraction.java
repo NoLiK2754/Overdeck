@@ -67,6 +67,7 @@ final class DurakTable3DInteraction {
     private static int hoveredHandCardId = -1;
     private static int hoveredSlotIndex = -1;
     private static boolean hoveredDeck = false;
+    private static boolean hoveredDiscard = false;
     private static boolean interactionBlocked = false;
 
     private static final float[] handHoverLift = new float[Card.TOTAL_CARDS];
@@ -106,6 +107,7 @@ final class DurakTable3DInteraction {
         hoveredHandCardId = -1;
         hoveredSlotIndex = -1;
         hoveredDeck = false;
+        hoveredDiscard = false;
         interactionBlocked = false;
         bluffCaughtSlot = -1;
         bluffCaughtUntilNs = 0L;
@@ -156,6 +158,10 @@ final class DurakTable3DInteraction {
 
     static boolean isHoveredDeck() {
         return hoveredDeck;
+    }
+
+    static boolean isHoveredDiscard() {
+        return hoveredDiscard;
     }
 
     static void setBluffCaught(int slotIndex, long untilNs) {
@@ -323,10 +329,11 @@ final class DurakTable3DInteraction {
         hoveredHandCardId = -1;
         hoveredSlotIndex = -1;
         hoveredDeck = false;
+        hoveredDiscard = false;
 
         DurakClientSnapshot snap = latestSnapshot;
         BlockPos tablePos = activeTablePos;
-        if (blocked || snap == null || tablePos == null || snap.spectator()
+        if (blocked || snap == null || tablePos == null
                 || !snap.phase().isInMatch() || snap.phase() == DurakGamePhase.PAUSED) {
             return;
         }
@@ -342,32 +349,45 @@ final class DurakTable3DInteraction {
         TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
 
         // 1. Test 3D hand cards in strict reverse draw order (front-to-back) against base un-lifted bounds
-        List<Card> hand = snap.myHand();
-        for (int i = hand.size() - 1; i >= 0; i--) {
-            Card card = hand.get(i);
-            int cardId = card.getId();
-            HandCardPose pose = computeBaseHandCardPose(i, hand.size());
-            Matrix4f cardMat = new Matrix4f()
-                    .translate(pose.x, pose.y, pose.z)
-                    .rotateY((float) Math.toRadians(pose.fanYawDeg))
-                    .rotateX((float) Math.toRadians(pose.tiltXDeg));
+        if (!snap.spectator()) {
+            List<Card> hand = snap.myHand();
+            for (int i = hand.size() - 1; i >= 0; i--) {
+                Card card = hand.get(i);
+                int cardId = card.getId();
+                HandCardPose pose = computeBaseHandCardPose(i, hand.size());
+                Matrix4f cardMat = new Matrix4f()
+                        .translate(pose.x, pose.y, pose.z)
+                        .rotateY((float) Math.toRadians(pose.fanYawDeg))
+                        .rotateX((float) Math.toRadians(pose.tiltXDeg));
 
-            double t = hitTestQuad(localRay, cardMat, HAND_CARD_W * pose.scale * 0.5, HAND_CARD_H * pose.scale * 0.5);
-            if (t > 0.0) {
-                hoveredHandCardId = cardId;
-                return;
+                double t = hitTestQuad(localRay, cardMat, HAND_CARD_W * pose.scale * 0.5, HAND_CARD_H * pose.scale * 0.5);
+                if (t > 0.0) {
+                    hoveredHandCardId = cardId;
+                    return;
+                }
             }
         }
 
-        // 2. Test 3D deck when drawing (local tabletop coordinates)
-        if (snap.canDrawFromDeck()) {
-            Matrix4f deckMat = new Matrix4f()
-                    .translate(DECK_X + 0.05F, 0.018F, DECK_Z);
-            double deckT = hitTestQuad(localRay, deckMat, PLAY_CARD_W * 0.85, PLAY_CARD_H * 0.65);
-            if (deckT > 0.0) {
-                hoveredDeck = true;
-                return;
-            }
+        // 2. Test 3D deck pile (for drawing and approximate count tooltip)
+        Matrix4f deckMat = new Matrix4f()
+                .translate(DECK_X + 0.05F, 0.018F, DECK_Z);
+        double deckT = hitTestQuad(localRay, deckMat, PLAY_CARD_W * 0.85, PLAY_CARD_H * 0.65);
+        if (deckT > 0.0) {
+            hoveredDeck = true;
+            return;
+        }
+
+        // 3. Test 3D discard pile (for approximate count tooltip)
+        Matrix4f discardMat = new Matrix4f()
+                .translate(DISCARD_X, 0.018F, DISCARD_Z);
+        double discardT = hitTestQuad(localRay, discardMat, PLAY_CARD_W * 0.68, PLAY_CARD_H * 0.68);
+        if (discardT > 0.0) {
+            hoveredDiscard = true;
+            return;
+        }
+
+        if (snap.spectator()) {
+            return;
         }
 
         // 3. Test 3D table slots (attack + offset defense bounds) in local tabletop coordinates

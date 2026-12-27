@@ -48,11 +48,6 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     private TableButton returnLobbyButton;
     private TableButton voteReplaceBotButton;
     private TableButton abortPausedButton;
-    private TableButton soloMenuButton;
-    private TableButton soloLobbyButton;
-    private TableButton soloNewGameButton;
-    private TableButton soloStartButton;
-    private boolean soloMenuOpen = false;
 
     private int selectedCardId = -1;
     private boolean chromeModalOpen = false;
@@ -132,55 +127,6 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.ABORT_PAUSED)),
                 TableButton.Style.CRIMSON);
         context.addOverlayWidget(this.abortPausedButton);
-
-        // Compact solo-vs-bots dropdown menu (top-right beneath volume slider)
-        int smX = geo.sliderX;
-        int smY = geo.sliderY + geo.sliderH + 4;
-        int smW = geo.sliderW;
-        int smH = 15;
-        this.soloMenuButton = new TableButton(
-                smX, smY, smW, smH,
-                Component.translatable("gui.durakmod.button.solo_menu"),
-                b -> {
-                    soloMenuOpen = !soloMenuOpen;
-                    updateButtonStates(previousSnapshot, chromeModalOpen);
-                },
-                TableButton.Style.WOOD_GOLD);
-        context.addBaseWidget(this.soloMenuButton);
-
-        this.soloLobbyButton = new TableButton(
-                smX, smY + smH + 2, smW, smH,
-                Component.translatable("gui.durakmod.button.to_lobby"),
-                b -> {
-                    soloMenuOpen = false;
-                    context.sendAction(DurakAction.simple(DurakAction.ActionType.RETURN_TO_LOBBY));
-                },
-                TableButton.Style.WOOD_GOLD);
-        context.addBaseWidget(this.soloLobbyButton);
-
-        this.soloNewGameButton = new TableButton(
-                smX, smY + (smH + 2) * 2, smW, smH,
-                Component.translatable("gui.durakmod.button.new_game"),
-                b -> {
-                    soloMenuOpen = false;
-                    context.sendAction(DurakAction.simple(DurakAction.ActionType.NEW_GAME));
-                },
-                TableButton.Style.WOOD_GOLD);
-        context.addBaseWidget(this.soloNewGameButton);
-
-        this.soloStartButton = new TableButton(
-                smX, smY + (smH + 2) * 3, smW, smH,
-                Component.translatable("gui.durakmod.button.start_game"),
-                b -> {
-                    soloMenuOpen = false;
-                    if (previousSnapshot != null && previousSnapshot.phase() == DurakGamePhase.FINISHED) {
-                        context.sendAction(DurakAction.simple(DurakAction.ActionType.CONTINUE_SESSION));
-                    } else {
-                        context.sendAction(DurakAction.simple(DurakAction.ActionType.START_GAME));
-                    }
-                },
-                TableButton.Style.EMERALD);
-        context.addBaseWidget(this.soloStartButton);
     }
 
     @Override
@@ -266,29 +212,6 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
         abortPausedButton.visible = paused;
         abortPausedButton.active = snap.canAbortPausedMatch();
-
-        int humanCount = 0;
-        int botCount = 0;
-        for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
-            if (p.bot()) {
-                botCount++;
-            } else {
-                humanCount++;
-            }
-        }
-        boolean soloVsBots = humanCount == 1 && botCount >= 1 && !snap.spectator();
-        soloMenuButton.visible = soloVsBots;
-        soloMenuButton.active = soloVsBots;
-        if (!soloVsBots) {
-            soloMenuOpen = false;
-        }
-        boolean showItems = soloVsBots && soloMenuOpen;
-        soloLobbyButton.visible = showItems;
-        soloLobbyButton.active = showItems && (inMatch || finished);
-        soloNewGameButton.visible = showItems;
-        soloNewGameButton.active = showItems && (inMatch || finished || lobby);
-        soloStartButton.visible = showItems;
-        soloStartButton.active = showItems && (lobby ? snap.canStartGame() : (finished && snap.canContinueSession()));
     }
 
     private void setAllButtonsVisible(boolean visible) {
@@ -300,10 +223,16 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         returnLobbyButton.visible = visible;
         voteReplaceBotButton.visible = visible;
         abortPausedButton.visible = visible;
-        soloMenuButton.visible = visible;
-        soloLobbyButton.visible = visible;
-        soloNewGameButton.visible = visible;
-        soloStartButton.visible = visible;
+    }
+
+    @Override
+    public void onMenuReturnToLobby() {
+        context.sendAction(DurakAction.simple(DurakAction.ActionType.RETURN_TO_LOBBY));
+    }
+
+    @Override
+    public void onMenuNewGame() {
+        context.sendAction(DurakAction.simple(DurakAction.ActionType.NEW_GAME));
     }
 
     @Override

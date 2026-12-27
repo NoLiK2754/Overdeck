@@ -53,6 +53,7 @@ final class QosTable3DInteraction {
     private static QosClientSnapshot latestSnapshot;
     private static int hoveredHandCardId = -1;
     private static int hoveredDonorIndex = -1;
+    private static boolean hoveredDiscard = false;
     private static long shuffleAnimUntilNs = 0L;
     private static int lastObservedShuffleCount = -1;
 
@@ -89,6 +90,7 @@ final class QosTable3DInteraction {
         latestSnapshot = null;
         hoveredHandCardId = -1;
         hoveredDonorIndex = -1;
+        hoveredDiscard = false;
         lastObservedShuffleCount = -1;
         shuffleAnimUntilNs = 0L;
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
@@ -121,6 +123,10 @@ final class QosTable3DInteraction {
 
     static int getHoveredDonorIndex() {
         return hoveredDonorIndex;
+    }
+
+    static boolean isHoveredDiscard() {
+        return hoveredDiscard;
     }
 
     static float getShuffleJiggle(int index, long nowNs) {
@@ -242,11 +248,12 @@ final class QosTable3DInteraction {
     static void updateHover(double mouseX, double mouseY, boolean blocked) {
         hoveredHandCardId = -1;
         hoveredDonorIndex = -1;
+        hoveredDiscard = false;
         if (blocked || activeTablePos == null || latestSnapshot == null) {
             return;
         }
         QosClientSnapshot snap = latestSnapshot;
-        if (snap.spectator() || snap.phase() == QosPhase.LOBBY || snap.phase() == QosPhase.PAUSED || snap.phase() == QosPhase.ROUND_END) {
+        if (snap.phase() == QosPhase.LOBBY || snap.phase() == QosPhase.PAUSED || snap.phase() == QosPhase.ROUND_END) {
             return;
         }
 
@@ -259,29 +266,37 @@ final class QosTable3DInteraction {
         Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
         long nowNs = System.nanoTime();
 
-        // 1. Check interactive donor fan if viewer is the drawer (reverse draw order, un-lifted bounds)
-        if (snap.canDrawFromDonor() && snap.donorCardCount() > 0) {
-            int n = snap.donorCardCount();
-            for (int i = n - 1; i >= 0; i--) {
-                CardPose pose = computeBaseDonorCardPose(i, n, nowNs);
-                float hit = raycastCardQuad(localOrigin, localDir, pose, DONOR_CARD_W, DONOR_CARD_H);
+        if (!snap.spectator()) {
+            // 1. Check interactive donor fan if viewer is the drawer (reverse draw order, un-lifted bounds)
+            if (snap.canDrawFromDonor() && snap.donorCardCount() > 0) {
+                int n = snap.donorCardCount();
+                for (int i = n - 1; i >= 0; i--) {
+                    CardPose pose = computeBaseDonorCardPose(i, n, nowNs);
+                    float hit = raycastCardQuad(localOrigin, localDir, pose, DONOR_CARD_W, DONOR_CARD_H);
+                    if (hit >= 0.0F) {
+                        hoveredDonorIndex = i;
+                        return;
+                    }
+                }
+            }
+
+            // 2. Check local hand (strict reverse draw order, un-lifted base bounds)
+            List<Card> hand = snap.myHand();
+            for (int i = hand.size() - 1; i >= 0; i--) {
+                int cid = hand.get(i).getId();
+                CardPose pose = computeBaseHandPose(i, hand.size());
+                float hit = raycastCardQuad(localOrigin, localDir, pose, HAND_CARD_W * pose.scale(), HAND_CARD_H * pose.scale());
                 if (hit >= 0.0F) {
-                    hoveredDonorIndex = i;
+                    hoveredHandCardId = cid;
                     return;
                 }
             }
         }
 
-        // 2. Check local hand (strict reverse draw order, un-lifted base bounds)
-        List<Card> hand = snap.myHand();
-        for (int i = hand.size() - 1; i >= 0; i--) {
-            int cid = hand.get(i).getId();
-            CardPose pose = computeBaseHandPose(i, hand.size());
-            float hit = raycastCardQuad(localOrigin, localDir, pose, HAND_CARD_W * pose.scale(), HAND_CARD_H * pose.scale());
-            if (hit >= 0.0F) {
-                hoveredHandCardId = cid;
-                break;
-            }
+        // 3. Check discard pile for approximate count tooltip
+        CardPose discardPose = new CardPose(DISCARD_X, 0.025F, DISCARD_Z, 0.0F, 0.0F, 1.0F);
+        if (raycastCardQuad(localOrigin, localDir, discardPose, PLAY_CARD_W * 1.9F, PLAY_CARD_H * 1.45F) >= 0.0F) {
+            hoveredDiscard = true;
         }
     }
 

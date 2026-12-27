@@ -49,6 +49,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private TableButton cameraButton;
     private TableVolumeSlider volumeSlider;
     private TableButton emoteButton;
+    private TableButton menuButton;
+    private TableButton menuToLobbyButton;
+    private TableButton menuNewGameButton;
+    private boolean topMenuOpen = false;
     private boolean wasFinished = false;
 
     public TableScreen(TableMenu menu, Inventory playerInventory, Component title) {
@@ -83,6 +87,46 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         this.volumeSlider = new TableVolumeSlider(
                 menu.getTablePos(), geometry.sliderX, geometry.sliderY, geometry.sliderW, geometry.sliderH);
         this.addRenderableWidget(this.volumeSlider);
+
+        int smX = geometry.sliderX;
+        int smY = geometry.sliderY + geometry.sliderH + 4;
+        int smW = geometry.sliderW;
+        int smH = 15;
+        this.menuButton = new TableButton(
+                smX, smY, smW, smH,
+                Component.translatable("gui.durakmod.button.solo_menu"),
+                b -> {
+                    topMenuOpen = !topMenuOpen;
+                    updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
+                },
+                TableButton.Style.WOOD_GOLD);
+        this.addWidget(this.menuButton);
+
+        this.menuToLobbyButton = new TableButton(
+                smX, smY + smH + 2, smW, smH,
+                Component.translatable("gui.durakmod.button.to_lobby"),
+                b -> {
+                    topMenuOpen = false;
+                    if (gameView != null) {
+                        gameView.onMenuReturnToLobby();
+                    }
+                    updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
+                },
+                TableButton.Style.WOOD_GOLD);
+        this.addWidget(this.menuToLobbyButton);
+
+        this.menuNewGameButton = new TableButton(
+                smX, smY + (smH + 2) * 2, smW, smH,
+                Component.translatable("gui.durakmod.button.new_game"),
+                b -> {
+                    topMenuOpen = false;
+                    if (gameView != null) {
+                        gameView.onMenuNewGame();
+                    }
+                    updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
+                },
+                TableButton.Style.WOOD_GOLD);
+        this.addWidget(this.menuNewGameButton);
 
         this.emoteButton = new TableButton(
                 geometry.emoteBtnX, geometry.emoteBtnY, geometry.emoteBtnW, geometry.emoteBtnH,
@@ -244,6 +288,23 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         wasFinished = finished;
 
         updateCameraButtonState(snap);
+        boolean showMenu = snap != null && !snap.isLobby() && !modalOpen;
+        if (menuButton != null) {
+            menuButton.visible = showMenu;
+            menuButton.active = showMenu;
+        }
+        if (!showMenu) {
+            topMenuOpen = false;
+        }
+        boolean showMenuItems = showMenu && topMenuOpen;
+        if (menuToLobbyButton != null) {
+            menuToLobbyButton.visible = showMenuItems;
+            menuToLobbyButton.active = showMenuItems;
+        }
+        if (menuNewGameButton != null) {
+            menuNewGameButton.visible = showMenuItems;
+            menuNewGameButton.active = showMenuItems;
+        }
         musicOverlay.updateState(allowMusic);
         if (emoteButton != null) {
             emoteButton.visible = allowEmotes;
@@ -351,6 +412,21 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             graphics.pose().popPose();
         }
 
+        // Layer 2.5 (Z=380): Always-on top-right Menu button and dropdown above game overlays
+        if (!musicOverlay.isModalOpen() && menuButton != null && menuButton.visible) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 380.0F);
+            menuButton.render(graphics, mouseX, mouseY, partialTick);
+            if (menuToLobbyButton != null && menuToLobbyButton.visible) {
+                menuToLobbyButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            if (menuNewGameButton != null && menuNewGameButton.visible) {
+                menuNewGameButton.render(graphics, mouseX, mouseY, partialTick);
+            }
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+
         // Layer 3 (Z=450): Music modal
         if (musicOverlay.isModalOpen()) {
             graphics.pose().pushPose();
@@ -374,6 +450,22 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         if (musicOverlay.mouseClickedModal(geometry, mouseX, mouseY, button, this::setFocused)) {
             return true;
+        }
+        if (menuButton != null && menuButton.visible && menuButton.mouseClicked(mouseX, mouseY, button)) {
+            this.setFocused(menuButton);
+            return true;
+        }
+        if (menuToLobbyButton != null && menuToLobbyButton.visible && menuToLobbyButton.mouseClicked(mouseX, mouseY, button)) {
+            this.setFocused(menuToLobbyButton);
+            return true;
+        }
+        if (menuNewGameButton != null && menuNewGameButton.visible && menuNewGameButton.mouseClicked(mouseX, mouseY, button)) {
+            this.setFocused(menuNewGameButton);
+            return true;
+        }
+        if (topMenuOpen) {
+            topMenuOpen = false;
+            updateChromeAndViewStates(snap);
         }
         if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).mouseClickedModal(snap, mouseX, mouseY, button, this::setFocused)) {
             return true;
@@ -482,6 +574,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (musicOverlay.isModalOpen()) {
                 musicOverlay.closeModal();
+            } else if (topMenuOpen) {
+                topMenuOpen = false;
+                updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
             } else if (emoteController.isPickerOpen()) {
                 emoteController.closePicker();
             } else if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).keyPressed(
