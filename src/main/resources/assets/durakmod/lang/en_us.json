@@ -228,5 +228,7 @@
   "gui.durakmod.pile.empty": "Empty",
   "gui.durakmod.pile.one_to_two": "1–2 cards",
   "gui.durakmod.pile.three_to_five": "3–5 cards",
-  "gui.durakmod.pile.approx_cards": "~%s cards"
+  "gui.durakmod.pile.approx_cards": "~%s cards",
+  "gui.durakmod.hint.epolets_hang": "Epaulets: hang 2–4 cards of rank %s (on table: %d/4)",
+  "gui.durakmod.finished.epolets_count": "Epaulets: %s (%d cards)"
 }

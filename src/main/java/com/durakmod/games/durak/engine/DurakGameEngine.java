@@ -717,10 +717,20 @@ public final class DurakGameEngine implements TableGameEngine {
         return drew;
     }
 
+    public Rank getDefenderNextEpoletRank() {
+        if (!epoletsEnabled || !deck.isEmpty() || defenderIndex < 0 || defenderIndex >= matchPlayers.size()) {
+            return null;
+        }
+        DurakPlayerSeatState defender = matchPlayers.get(defenderIndex);
+        DurakPlayerSessionStats stats = session.getStats(defender.getUuid());
+        int level = stats != null ? stats.getEpoletLevel() : 0;
+        return DurakEpoletRank.fromLevel(level).getNextTargetRank();
+    }
+
     public boolean canCardAttack(int playerIdx, Card card) {
         return DurakMoveValidator.canCardAttack(
                 phase, matchPlayers, mainAttackerIndex, defenderIndex,
-                tableSlots, passedPlayers, getMaxBoutCards(), playerIdx, card);
+                tableSlots, passedPlayers, getMaxBoutCards(), playerIdx, card, getDefenderNextEpoletRank());
     }
 
     public boolean canCardTransfer(int playerIdx, Card card) {
@@ -732,7 +742,8 @@ public final class DurakGameEngine implements TableGameEngine {
 
     private boolean checkAutoFinishBout() {
         DurakBoutResolver.AutoFinishOutcome outcome = boutResolver.checkAutoFinish(
-                phase, matchPlayers, mainAttackerIndex, defenderIndex, tableSlots, passedPlayers, getMaxBoutCards());
+                phase, matchPlayers, mainAttackerIndex, defenderIndex, tableSlots, passedPlayers,
+                getMaxBoutCards(), getDefenderNextEpoletRank());
         if (outcome == DurakBoutResolver.AutoFinishOutcome.BITO) {
             finishBout(false);
             return true;
@@ -909,6 +920,10 @@ public final class DurakGameEngine implements TableGameEngine {
 
     private void applyStatus(DurakBoutResolver.StatusLine line) {
         if (line != null) setStatus(line.key(), line.arg1(), line.arg2());
+    }
+
+    List<Card> getDeckFieldForTest() {
+        return deck;
     }
 
     private void setStatus(String key, String arg1, String arg2) {

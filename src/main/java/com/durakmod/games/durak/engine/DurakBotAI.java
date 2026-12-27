@@ -85,7 +85,7 @@ public final class DurakBotAI {
             if (!isMainAttacker || bot.getHand().isEmpty()) {
                 return Decision.NONE;
             }
-            Card bestLead = chooseOpeningAttack(bot.getHand(), trump, engine.getDeckCount());
+            Card bestLead = chooseOpeningAttack(bot.getHand(), trump, engine.getDeckCount(), engine.getDefenderNextEpoletRank());
             return bestLead != null ? Decision.attack(bestLead) : Decision.NONE;
         }
 
@@ -118,9 +118,23 @@ public final class DurakBotAI {
         return Decision.NONE;
     }
 
-    private static Card chooseOpeningAttack(List<Card> hand, Suit trump, int deckCount) {
+    private static Card chooseOpeningAttack(List<Card> hand, Suit trump, int deckCount, Rank defenderEpoletRank) {
         if (hand.isEmpty()) {
             return null;
+        }
+        // Endgame: if we hold 2..4 cards of the defender's next epaulet rank, prefer leading one to hang epaulets
+        if (deckCount == 0 && defenderEpoletRank != null) {
+            List<Card> epoletCards = new ArrayList<>();
+            for (Card c : hand) {
+                if (c.rank() == defenderEpoletRank) {
+                    epoletCards.add(c);
+                }
+            }
+            if (epoletCards.size() >= DurakMoveValidator.MIN_EPOLET_CARDS) {
+                return epoletCards.stream()
+                        .min(Comparator.comparingInt(c -> c.suit() == trump ? 1 : 0))
+                        .orElse(epoletCards.get(0));
+            }
         }
         // Count rank frequencies among non-trumps to prefer leading low pairs
         Map<Rank, Integer> nonTrumpFreq = new HashMap<>();
@@ -247,6 +261,21 @@ public final class DurakBotAI {
             boolean defenderIsTaking
     ) {
         int deckCount = engine.getDeckCount();
+        Rank defenderEpoletRank = engine.getDefenderNextEpoletRank();
+        if (defenderEpoletRank != null && DurakMoveValidator.isEpoletHangTable(engine.getTableSlotsView(), defenderEpoletRank)) {
+            Card epoletThrow = null;
+            for (Card c : hand) {
+                if (c.rank() == defenderEpoletRank && engine.canCardAttack(botIdx, c)) {
+                    if (epoletThrow == null || (epoletThrow.suit() == trump && c.suit() != trump)) {
+                        epoletThrow = c;
+                    }
+                }
+            }
+            if (epoletThrow != null) {
+                return epoletThrow;
+            }
+        }
+
         Card best = null;
         int bestCost = Integer.MAX_VALUE;
 

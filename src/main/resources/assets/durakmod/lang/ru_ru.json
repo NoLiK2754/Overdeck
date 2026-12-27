@@ -228,5 +228,7 @@
   "gui.durakmod.pile.empty": "Пусто",
   "gui.durakmod.pile.one_to_two": "1–2 карты",
   "gui.durakmod.pile.three_to_five": "3–5 карт",
-  "gui.durakmod.pile.approx_cards": "~%s карт"
+  "gui.durakmod.pile.approx_cards": "~%s карт",
+  "gui.durakmod.hint.epolets_hang": "Погоны: повесьте 2–4 карты номинала %s (на столе: %d/4)",
+  "gui.durakmod.finished.epolets_count": "Погоны: %s (%d карт.)"
 }

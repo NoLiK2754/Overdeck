@@ -1,5 +1,7 @@
 package com.durakmod.games.durak.engine;
 
+import com.durakmod.core.card.Rank;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -45,7 +47,8 @@ final class DurakBoutResolver {
                                       int defenderIndex,
                                       List<DurakTableSlot> tableSlots,
                                       Set<UUID> passedPlayers,
-                                      int maxBoutCards) {
+                                      int maxBoutCards,
+                                      Rank defenderEpoletTargetRank) {
         if (tableSlots.isEmpty()) {
             return AutoFinishOutcome.NONE;
         }
@@ -62,8 +65,12 @@ final class DurakBoutResolver {
             }
         } else if (phase == DurakGamePhase.TAKING_THROW_IN) {
             boolean attackBluffedOnTable = DurakMoveValidator.hasAttackBluffedSlot(tableSlots);
+            boolean allowMoreEpolets = DurakMoveValidator.canAnyAttackerHangMoreEpoletCards(
+                    matchPlayers, defenderIndex, tableSlots, passedPlayers, defenderEpoletTargetRank);
             boolean limitHit = !attackBluffedOnTable && tableSlots.size() >= maxBoutCards;
-            boolean defenderHandLimitHit = !attackBluffedOnTable && DurakMoveValidator.countUndefended(tableSlots) >= defender.getHand().size();
+            boolean defenderHandLimitHit = !attackBluffedOnTable
+                    && !allowMoreEpolets
+                    && DurakMoveValidator.countUndefended(tableSlots) >= defender.getHand().size();
             boolean allAttackersDone = DurakMoveValidator.allActiveNonDefendersDone(
                     matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
             if (limitHit || defenderHandLimitHit || allAttackersDone) {

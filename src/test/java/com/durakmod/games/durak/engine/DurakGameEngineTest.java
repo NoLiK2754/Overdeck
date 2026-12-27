@@ -930,6 +930,144 @@ class DurakGameEngineTest {
     }
 
     @Test
+    void epolets_awardsForTwoThreeAndFourCards_andRejectsOneOrMixed() {
+        DurakPlayerSessionStats stats = new DurakPlayerSessionStats();
+        assertEquals(0, DurakMoveValidator.evaluateEpolets(
+                true, true, List.of(new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1)), stats));
+
+        assertEquals(0, DurakMoveValidator.evaluateEpolets(
+                true, true, List.of(
+                        new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1),
+                        new DurakTableSlot(new Card(Suit.CLUBS, Rank.SEVEN), P1)
+                ), stats));
+
+        // 2 cards -> level 1 (target SIX)
+        assertEquals(1, DurakMoveValidator.evaluateEpolets(
+                true, true, List.of(
+                        new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1),
+                        new DurakTableSlot(new Card(Suit.SPADES, Rank.SIX), P1)
+                ), stats));
+
+        // 3 cards -> level 2 (target SEVEN)
+        assertEquals(2, DurakMoveValidator.evaluateEpolets(
+                true, true, List.of(
+                        new DurakTableSlot(new Card(Suit.CLUBS, Rank.SEVEN), P1),
+                        new DurakTableSlot(new Card(Suit.SPADES, Rank.SEVEN), P1),
+                        new DurakTableSlot(new Card(Suit.DIAMONDS, Rank.SEVEN), P1)
+                ), stats));
+
+        // 4 cards -> level 3 (target EIGHT)
+        assertEquals(3, DurakMoveValidator.evaluateEpolets(
+                true, true, List.of(
+                        new DurakTableSlot(new Card(Suit.CLUBS, Rank.EIGHT), P1),
+                        new DurakTableSlot(new Card(Suit.SPADES, Rank.EIGHT), P1),
+                        new DurakTableSlot(new Card(Suit.DIAMONDS, Rank.EIGHT), P1),
+                        new DurakTableSlot(new Card(Suit.HEARTS, Rank.EIGHT), P1)
+                ), stats));
+    }
+
+    @Test
+    void epolets_allowsHangingFourCardsEvenWhenDefenderHasFewerCards() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(7));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "P1"),
+                new SeatPlayerInfo(P2, "P2")
+        ));
+        engine.setLastLoserUuid(P2);
+
+        // Start a deterministic deck, then drain deck & set up endgame hands directly
+        List<Card> deck = new ArrayList<>();
+        for (Suit s : Suit.values()) {
+            for (Rank r : Rank.values()) {
+                if (r.getValue() >= 6) deck.add(new Card(s, r));
+            }
+        }
+        assertTrue(engine.startGameWithDeck(P1, deck));
+        assertTrue(engine.getDeckFieldForTest().size() > 0);
+        engine.getDeckFieldForTest().clear();
+
+        DurakPlayerSeatState p1 = engine.getMatchPlayersView().get(0);
+        DurakPlayerSeatState p2 = engine.getMatchPlayersView().get(1);
+        p1.getHand().clear();
+        p2.getHand().clear();
+
+        // P1 attacks with four 6s; P2 (next epaulet rank SIX) has only 1 card and takes
+        p1.getHand().addAll(List.of(
+                new Card(Suit.CLUBS, Rank.SIX),
+                new Card(Suit.DIAMONDS, Rank.SIX),
+                new Card(Suit.SPADES, Rank.SIX),
+                new Card(Suit.HEARTS, Rank.SIX)
+        ));
+        p2.getHand().add(new Card(Suit.CLUBS, Rank.ACE));
+
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        assertTrue(engine.declareTake(P2));
+        assertEquals(DurakGamePhase.TAKING_THROW_IN, engine.getPhase());
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.DIAMONDS, Rank.SIX)));
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.SPADES, Rank.SIX)));
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.HEARTS, Rank.SIX)));
+
+        assertEquals(DurakGamePhase.FINISHED, engine.getPhase());
+        assertEquals(4, engine.getTableSlotsView().size());
+        assertTrue(engine.buildSnapshotFor(P1).lastMatchEpoletsAwarded());
+        assertEquals(1, engine.buildSnapshotFor(P1).lastMatchEpoletsLevel());
+    }
+
+    @Test
+    void epolets_botHangsAllThreeMatchingCardsWhenAvailable() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(9));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P2, "P2")
+        ));
+        assertTrue(engine.addBot(P2));
+        engine.setLastLoserUuid(P2);
+
+        List<Card> deck = new ArrayList<>();
+        for (Suit s : Suit.values()) {
+            for (Rank r : Rank.values()) {
+                if (r.getValue() >= 6) deck.add(new Card(s, r));
+            }
+        }
+        assertTrue(engine.startGameWithDeck(P2, deck));
+        engine.getDeckFieldForTest().clear();
+
+        DurakPlayerSeatState botSeat = engine.getMatchPlayersView().stream()
+                .filter(ps -> !ps.getUuid().equals(P2)).findFirst().orElseThrow();
+        UUID bot = botSeat.getUuid();
+        DurakPlayerSeatState p2Seat = engine.getMatchPlayersView().stream()
+                .filter(ps -> ps.getUuid().equals(P2)).findFirst().orElseThrow();
+        botSeat.getHand().clear();
+        p2Seat.getHand().clear();
+
+        // Give bot three 6s so it leads and hangs all 3 onto P2 (emptying its hand -> FINISHED with epaulets)
+        List<Card> botSixes = new ArrayList<>();
+        for (Suit s : Suit.values()) {
+            if (botSixes.size() < 3) {
+                botSixes.add(new Card(s, Rank.SIX));
+            }
+        }
+        botSeat.getHand().addAll(botSixes);
+        p2Seat.getHand().add(new Card(Suit.CLUBS, Rank.ACE));
+
+        DurakBotAI.Decision d1 = DurakBotAI.decide(engine, bot);
+        assertEquals(DurakBotAI.DecisionType.ATTACK, d1.type());
+        assertEquals(Rank.SIX, d1.card().rank());
+        assertTrue(engine.playAttackCard(bot, d1.card()));
+
+        assertTrue(engine.declareTake(P2));
+        for (int i = 0; i < 2; i++) {
+            DurakBotAI.Decision dn = DurakBotAI.decide(engine, bot);
+            assertEquals(DurakBotAI.DecisionType.ATTACK, dn.type());
+            assertEquals(Rank.SIX, dn.card().rank());
+            assertTrue(engine.playAttackCard(bot, dn.card()));
+        }
+
+        assertEquals(DurakGamePhase.FINISHED, engine.getPhase());
+        assertEquals(3, engine.getTableSlotsView().size());
+        assertTrue(engine.buildSnapshotFor(P2).lastMatchEpoletsAwarded());
+    }
+
+    @Test
     void boutLimit_firstBoutFive_becomesSixEvenWhenDefenderTakes() {
         DurakGameEngine engine = new DurakGameEngine(new Random(1));
         engine.syncSeatedPlayers(List.of(

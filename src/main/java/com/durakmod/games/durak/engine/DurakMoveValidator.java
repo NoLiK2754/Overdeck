@@ -13,6 +13,8 @@ import java.util.UUID;
  * Pure static rule validation, seat lookup, first-turn resolution, and epaulet evaluation helpers.
  */
 final class DurakMoveValidator {
+    static final int MIN_EPOLET_CARDS = 2;
+    static final int MAX_EPOLET_CARDS = 4;
 
     private DurakMoveValidator() {
     }
@@ -38,6 +40,20 @@ final class DurakMoveValidator {
                                  int maxBoutCards,
                                  int playerIdx,
                                  Card card) {
+        return canCardAttack(phase, players, mainAttackerIndex, defenderIndex,
+                tableSlots, passedPlayers, maxBoutCards, playerIdx, card, null);
+    }
+
+    static boolean canCardAttack(DurakGamePhase phase,
+                                 List<DurakPlayerSeatState> players,
+                                 int mainAttackerIndex,
+                                 int defenderIndex,
+                                 List<DurakTableSlot> tableSlots,
+                                 Set<UUID> passedPlayers,
+                                 int maxBoutCards,
+                                 int playerIdx,
+                                 Card card,
+                                 Rank defenderEpoletTargetRank) {
         if (playerIdx < 0 || playerIdx >= players.size() || playerIdx == defenderIndex) {
             return false;
         }
@@ -64,10 +80,53 @@ final class DurakMoveValidator {
             return false;
         }
         if (countUndefended(tableSlots) >= defender.getHand().size()) {
-            return false;
+            boolean allowEpoletHang = phase == DurakGamePhase.TAKING_THROW_IN
+                    && defenderEpoletTargetRank != null
+                    && card.rank() == defenderEpoletTargetRank
+                    && isEpoletHangTable(tableSlots, defenderEpoletTargetRank);
+            if (!allowEpoletHang) {
+                return false;
+            }
         }
 
         return isRankOnTable(tableSlots, card.rank());
+    }
+
+    static boolean isEpoletHangTable(List<DurakTableSlot> tableSlots, Rank targetRank) {
+        if (targetRank == null || tableSlots.isEmpty() || tableSlots.size() >= MAX_EPOLET_CARDS) {
+            return false;
+        }
+        for (DurakTableSlot slot : tableSlots) {
+            if (slot.isDefended() || slot.getAttackCard().rank() != targetRank) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean canAnyAttackerHangMoreEpoletCards(List<DurakPlayerSeatState> players,
+                                                      int defenderIndex,
+                                                      List<DurakTableSlot> tableSlots,
+                                                      Set<UUID> passedPlayers,
+                                                      Rank targetRank) {
+        if (!isEpoletHangTable(tableSlots, targetRank)) {
+            return false;
+        }
+        for (int i = 0; i < players.size(); i++) {
+            if (!isThrowInEligible(players, defenderIndex, i)) {
+                continue;
+            }
+            DurakPlayerSeatState ps = players.get(i);
+            if (passedPlayers.contains(ps.getUuid())) {
+                continue;
+            }
+            for (Card c : ps.getHand()) {
+                if (c.rank() == targetRank) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     static boolean canCardTransfer(DurakGameMode mode,
@@ -307,7 +366,7 @@ final class DurakMoveValidator {
                 undefendedRanks.add(slot.getAttackCard().rank());
             }
         }
-        if (undefendedRanks.size() < 2) {
+        if (undefendedRanks.size() < MIN_EPOLET_CARDS || undefendedRanks.size() > MAX_EPOLET_CARDS) {
             return 0;
         }
         for (Rank r : undefendedRanks) {

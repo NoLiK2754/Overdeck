@@ -393,6 +393,46 @@ final class DurakHudRenderer {
                 graphics.drawCenteredString(font, text, geo.centerX, pillY + 3, fg);
             }
         }
+
+        if (snap.epoletsEnabled() && snap.deckCount() == 0 && !isMeDefender
+                && snap.phase().isInMatch() && snap.phase() != DurakGamePhase.DRAWING && snap.phase() != DurakGamePhase.PAUSED) {
+            DurakClientSnapshot.PlayerPublicInfo defInfo = null;
+            for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+                if (Objects.equals(p.uuid(), snap.defenderUuid())) {
+                    defInfo = p;
+                    break;
+                }
+            }
+            if (defInfo != null) {
+                Rank targetRank = DurakEpoletRank.fromLevel(defInfo.epoletLevel()).getNextTargetRank();
+                if (targetRank != null) {
+                    int inHand = 0;
+                    for (var c : snap.myHand()) {
+                        if (c.rank() == targetRank) {
+                            inHand++;
+                        }
+                    }
+                    boolean allUndefendedTarget = true;
+                    for (DurakClientSnapshot.TableSlotView slot : snap.tableSlots()) {
+                        if (slot.isDefended() || slot.attackCard().rank() != targetRank) {
+                            allUndefendedTarget = false;
+                            break;
+                        }
+                    }
+                    int onTable = allUndefendedTarget ? snap.tableSlots().size() : 0;
+                    if (allUndefendedTarget && inHand > 0 && (inHand + onTable) >= 2 && onTable < 4) {
+                        String hint = Component.translatable("gui.durakmod.hint.epolets_hang",
+                                targetRank.getShortLabel(), onTable).getString();
+                        int hy = geo.screenH - 63;
+                        int hw = font.width(hint) + 14;
+                        int hx = geo.centerX - hw / 2;
+                        graphics.fill(hx, hy, hx + hw, hy + 14, 0xDD3B2A0C);
+                        CardRenderer.drawBorder(graphics, hx, hy, hw, 14, 1, TableGeometry.GOLD_TRIM);
+                        graphics.drawCenteredString(font, hint, geo.centerX, hy + 3, 0xFFFFE599);
+                    }
+                }
+            }
+        }
     }
 
     static void drawPausedOverlay(GuiGraphics graphics, Font font, DurakTableLayout layout, DurakClientSnapshot snap) {
@@ -434,8 +474,17 @@ final class DurakHudRenderer {
 
         if (snap.lastMatchEpoletsAwarded()) {
             DurakEpoletRank awarded = DurakEpoletRank.fromLevel(snap.lastMatchEpoletsLevel());
-            Component epLine = Component.translatable("gui.durakmod.finished.epolets",
-                    Component.translatable(awarded.getTranslationKey()));
+            int undefCount = 0;
+            for (DurakClientSnapshot.TableSlotView slot : snap.tableSlots()) {
+                if (!slot.isDefended()) {
+                    undefCount++;
+                }
+            }
+            Component epLine = (undefCount >= 2 && undefCount <= 4)
+                    ? Component.translatable("gui.durakmod.finished.epolets_count",
+                            Component.translatable(awarded.getTranslationKey()), undefCount)
+                    : Component.translatable("gui.durakmod.finished.epolets",
+                            Component.translatable(awarded.getTranslationKey()));
             graphics.drawCenteredString(font, epLine, geo.centerX, py + 18, 0xFFFFE599);
         }
     }

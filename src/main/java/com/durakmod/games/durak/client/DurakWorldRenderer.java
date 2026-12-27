@@ -326,9 +326,24 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         boolean bluffFlash = isActiveOpenTable && DurakTable3DInteraction.isBluffFlashActive(nowNs);
         int bluffSlot = DurakTable3DInteraction.getBluffCaughtSlot();
 
+        boolean epoletFormation = isEpoletFinishFormation(state.phase(), slots);
+
         for (int i = 0; i < count; i++) {
-            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, count);
+            DurakTable3DInteraction.SlotPose sp = epoletFormation
+                    ? computeEpoletSlotPose(i, count)
+                    : DurakTable3DInteraction.computeSlotPose(i, count);
             DurakClientSnapshot.TableSlotView slot = slots.get(i);
+
+            if (epoletFormation) {
+                poseStack.pushPose();
+                poseStack.translate(sp.x(), sp.y() - 0.0018F, sp.z());
+                poseStack.mulPose(Axis.YP.rotationDegrees(sp.rotYDeg()));
+                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                        DurakTable3DInteraction.PLAY_CARD_W * 1.12F,
+                        DurakTable3DInteraction.PLAY_CARD_H * 1.10F,
+                        LightTexture.FULL_BRIGHT, 224, 180, 74, 145);
+                poseStack.popPose();
+            }
 
             if (holdingToDefend && !slot.isDefended() && hoveredSlot == i) {
                 poseStack.pushPose();
@@ -372,6 +387,40 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 poseStack.popPose();
             }
         }
+    }
+
+    private static boolean isEpoletFinishFormation(DurakGamePhase phase, List<DurakClientSnapshot.TableSlotView> slots) {
+        if (phase != DurakGamePhase.FINISHED || slots.size() < 2 || slots.size() > 4) {
+            return false;
+        }
+        var rank = slots.get(0).attackCard().rank();
+        for (DurakClientSnapshot.TableSlotView s : slots) {
+            if (s.isDefended() || s.attackCard().rank() != rank) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static DurakTable3DInteraction.SlotPose computeEpoletSlotPose(int index, int count) {
+        if (count == 2) {
+            return index == 0
+                    ? new DurakTable3DInteraction.SlotPose(-0.34F, 0.005F, 0.0F, -8.0F)
+                    : new DurakTable3DInteraction.SlotPose(0.34F, 0.005F, 0.0F, 8.0F);
+        }
+        if (count == 3) {
+            return switch (index) {
+                case 0 -> new DurakTable3DInteraction.SlotPose(-0.40F, 0.005F, 0.02F, -13.0F);
+                case 1 -> new DurakTable3DInteraction.SlotPose(-0.26F, 0.011F, -0.02F, -4.0F);
+                default -> new DurakTable3DInteraction.SlotPose(0.34F, 0.005F, 0.0F, 8.0F);
+            };
+        }
+        return switch (index) {
+            case 0 -> new DurakTable3DInteraction.SlotPose(-0.42F, 0.005F, 0.02F, -13.0F);
+            case 1 -> new DurakTable3DInteraction.SlotPose(-0.26F, 0.011F, -0.02F, -4.0F);
+            case 2 -> new DurakTable3DInteraction.SlotPose(0.26F, 0.005F, -0.02F, 4.0F);
+            default -> new DurakTable3DInteraction.SlotPose(0.42F, 0.011F, 0.02F, 13.0F);
+        };
     }
 
     private void renderLocalPlayerHand(DurakClientSnapshot snap,
