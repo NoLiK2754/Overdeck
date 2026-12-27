@@ -7,11 +7,15 @@ import com.durakmod.core.game.TableGameEvent;
 import com.durakmod.core.game.TableGameSnapshot;
 import com.durakmod.core.game.TableWorldState;
 import com.durakmod.core.lobby.SeatPlayerInfo;
+import com.durakmod.core.lobby.TableHandHoverTracker;
 import com.durakmod.core.media.YoutubeUrlValidator;
 import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
 import com.durakmod.core.network.payload.TableActionPayload;
+import com.durakmod.core.network.payload.TableDeckShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
+import com.durakmod.core.network.payload.TableHandHoverS2CPayload;
+import com.durakmod.core.network.payload.TableHandShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableMusicControlPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableSetMusicPayload;
@@ -34,6 +38,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
@@ -74,6 +79,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private TableGameDefinition definition;
     private TableGameEngine engine;
     private final TableMusicState musicState = new TableMusicState();
+    private final TableHandHoverTracker hoverTracker = new TableHandHoverTracker();
     private final Map<UUID, Long> syncedMusicStampByPlayer = new HashMap<>();
     private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
     private final Map<UUID, Float> matchHumanSeatAngles = new HashMap<>();
@@ -181,6 +187,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         } else {
             be.botActionCooldown = be.engine.getBotActionDelayTicks();
         }
+        be.flushVisualTriggers();
     }
 
     public static void refreshNearbyTables(Level level, BlockPos origin) {
@@ -201,6 +208,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         BlockPos tablePos = TableChairSlots.findTablePosForChair(level, origin);
         if (tablePos != null && level.getBlockEntity(tablePos) instanceof TableBlockEntity tableBe) {
             if (playerUuid != null) {
+                int seatIdx = tableBe.engine.getSeatIndexForPlayer(playerUuid);
+                if (seatIdx >= 0 && tableBe.hoverTracker.clearSeat(seatIdx)) {
+                    tableBe.broadcastToNearbyPlayers(new TableHandHoverS2CPayload(tableBe.worldPosition, seatIdx, -1));
+                }
                 tableBe.engine.notifyPlayerLeft(playerUuid);
             }
             tableBe.refreshSeatedPlayers();
@@ -415,6 +426,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
         refreshSeatedPlayers();
         syncMatchHumanSeatAngles();
+        int actorSeat = engine.getSeatIndexForPlayer(player.getUUID());
+        if (actorSeat >= 0 && hoverTracker.clearSeat(actorSeat)) {
+            broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, actorSeat, -1));
+        }
         boolean wasInMatch = engine.isInMatch();
         boolean changed = engine.handleAction(player.getUUID(), payload.action());
         if (changed && wasInMatch && !engine.isInMatch()) {
@@ -424,12 +439,52 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         syncMatchHumanSeatAngles();
         flushEventsAndDirty();
+        flushVisualTriggers();
 
         if (changed) {
             botActionCooldown = engine.getBotActionDelayTicks();
             broadcastStateToViewers();
         } else {
             syncToPlayer(player);
+        }
+    }
+
+    public void handleHandHover(ServerPlayer player, int cardIndex) {
+        if (level == null || level.isClientSide || !isPlayerInInteractRange(player) || !engine.isInMatch()) {
+            return;
+        }
+        int seatIdx = engine.getSeatIndexForPlayer(player.getUUID());
+        if (seatIdx < 0) {
+            return;
+        }
+        int handSize = engine.getHandSizeForPlayer(player.getUUID());
+        if (hoverTracker.setHoveredIndex(seatIdx, cardIndex, handSize)) {
+            broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, seatIdx, hoverTracker.getHoveredIndex(seatIdx)));
+        }
+    }
+
+    private void flushVisualTriggers() {
+        int shuffledSeat = engine.consumeLastShuffledSeatIndex();
+        if (shuffledSeat >= 0) {
+            hoverTracker.clearSeat(shuffledSeat);
+            broadcastToNearbyPlayers(new TableHandShuffleS2CPayload(worldPosition, shuffledSeat));
+        }
+        if (engine.consumeDeckShuffleTrigger()) {
+            hoverTracker.clearAll();
+            broadcastToNearbyPlayers(new TableDeckShuffleS2CPayload(worldPosition));
+        }
+    }
+
+    private void broadcastToNearbyPlayers(CustomPacketPayload payload) {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (ServerPlayer sp : serverLevel.players()) {
+            double distSq = sp.distanceToSqr(worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5);
+            if (distSq <= 576.0
+                    || (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition))) {
+                PacketDistributor.sendToPlayer(sp, payload);
+            }
         }
     }
 
@@ -441,9 +496,11 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         this.matchHumanSeatAngles.clear();
         this.reservedSlotToParticipant.clear();
         this.participantToReservedSlot.clear();
+        this.hoverTracker.clearAll();
         this.botActionCooldown = 0;
         clearBotGhostedChairs();
         refreshSeatedPlayers();
+        broadcastToNearbyPlayers(new TableDeckShuffleS2CPayload(worldPosition));
         setChanged();
     }
 

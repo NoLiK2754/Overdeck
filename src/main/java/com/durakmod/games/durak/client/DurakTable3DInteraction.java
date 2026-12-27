@@ -5,6 +5,7 @@ import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
 import com.durakmod.core.client.render.HandFanLayout;
 import com.durakmod.core.client.render.TableClientTransform;
+import com.durakmod.core.client.render.TableVisualSyncState;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakGamePhase;
 import com.durakmod.games.durak.engine.DurakWorldRenderState;
@@ -100,6 +101,9 @@ final class DurakTable3DInteraction {
     }
 
     static void clearState() {
+        if (activeTablePos != null) {
+            TableVisualSyncState.reportLocalHover(activeTablePos, -1);
+        }
         activeTablePos = null;
         latestSnapshot = null;
         lastWorldState = null;
@@ -307,6 +311,8 @@ final class DurakTable3DInteraction {
                 }
             }
         }
+
+        TableVisualSyncState.reportLocalHover(activeTablePos, hoveredIndex);
 
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
             boolean isSelected = (i == selectedCardId);

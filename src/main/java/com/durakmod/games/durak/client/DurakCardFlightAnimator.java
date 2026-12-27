@@ -480,19 +480,45 @@ final class DurakCardFlightAnimator {
             float deltaYaw = Mth.wrapDegrees(targetYaw - fc.startYawDeg);
             float yaw = fc.startYawDeg + deltaYaw * ease;
 
-            ResourceLocation tex = (fc.faceDown || fc.card == null)
-                    ? CardRenderer.CARD_BACK
-                    : CardRenderer.getCardTexture(fc.card);
+            ResourceLocation tex;
+            float flipRollDeg = 0.0F;
+            if (fc.faceDown || fc.card == null) {
+                tex = CardRenderer.MYSTERY_CARD;
+            } else if (fc.slotIndex >= 0 && ease < 0.45F) {
+                tex = CardRenderer.MYSTERY_CARD;
+                flipRollDeg = (ease / 0.45F) * 90.0F;
+            } else if (fc.slotIndex >= 0) {
+                tex = CardRenderer.getCardTexture(fc.card);
+                flipRollDeg = (1.0F - (ease - 0.45F) / 0.55F) * -90.0F;
+            } else {
+                tex = CardRenderer.getCardTexture(fc.card);
+            }
 
-            TableBlockEntityRenderer.renderFlatQuad(
-                    poseStack,
-                    bufferSource,
-                    tex,
-                    x, y, z,
-                    DurakTable3DInteraction.PLAY_CARD_W,
-                    DurakTable3DInteraction.PLAY_CARD_H,
-                    yaw,
-                    packedLight);
+            if (Math.abs(flipRollDeg) > 0.5F) {
+                poseStack.pushPose();
+                poseStack.translate(x, y, z);
+                poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
+                poseStack.mulPose(Axis.ZP.rotationDegrees(flipRollDeg));
+                TableBlockEntityRenderer.renderQuad3D(
+                        poseStack,
+                        bufferSource,
+                        tex,
+                        DurakTable3DInteraction.PLAY_CARD_W,
+                        DurakTable3DInteraction.PLAY_CARD_H,
+                        packedLight,
+                        255, 255, 255, 255);
+                poseStack.popPose();
+            } else {
+                TableBlockEntityRenderer.renderFlatQuad(
+                        poseStack,
+                        bufferSource,
+                        tex,
+                        x, y, z,
+                        DurakTable3DInteraction.PLAY_CARD_W,
+                        DurakTable3DInteraction.PLAY_CARD_H,
+                        yaw,
+                        packedLight);
+            }
         }
 
         // First-round trump proof card showcase

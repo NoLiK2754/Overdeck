@@ -1,6 +1,7 @@
 package com.durakmod.games.queenofspades.engine;
 
 import com.durakmod.core.card.Card;
+import com.durakmod.core.card.HandShuffler;
 import com.durakmod.core.game.TableGameAction;
 import com.durakmod.core.game.TableGameEngine;
 import com.durakmod.core.game.TableGameEvent;
@@ -70,6 +71,8 @@ public final class QosGameEngine implements TableGameEngine {
     private String statusArg2 = "";
     private final List<TableGameEvent> pendingEvents = new ArrayList<>();
     private boolean persistenceDirty = false;
+    private int lastShuffledSeatIndex = -1;
+    private boolean deckShufflePending = false;
 
     public QosGameEngine() {
         this(new Random());
@@ -389,12 +392,16 @@ public final class QosGameEngine implements TableGameEngine {
             Collections.shuffle(deck, random);
         }
 
-        // Deal entire deck clockwise
+        // Deal entire deck clockwise and sort each hand once (so subsequent manual shuffles preserve real order)
         int idx = 0;
         for (Card c : deck) {
             matchPlayers.get(idx % matchPlayers.size()).getHand().add(c);
             idx++;
         }
+        for (QosPlayerSeatState ps : matchPlayers) {
+            ps.getHand().sort(Card.handDisplayComparator());
+        }
+        deckShufflePending = true;
 
         donorIndex = -1;
         drawerIndex = -1;
@@ -468,9 +475,12 @@ public final class QosGameEngine implements TableGameEngine {
         if (phase != QosPhase.DRAWING) return false;
         QosPlayerSeatState donor = getDonorState();
         if (donor == null || !donor.getUuid().equals(actorUuid) || donor.getHand().size() <= 1) return false;
-        Collections.shuffle(donor.getHand(), random);
+        if (!HandShuffler.shuffleGuaranteedChange(donor.getHand(), random)) {
+            return false;
+        }
         donor.incrementShuffleCount();
         botHoverDonorIndex = -1;
+        lastShuffledSeatIndex = donor.getChairSlotIndex();
         pendingEvents.add(new QosEvent(QosEvent.EventType.HAND_SHUFFLED, donor.getUuid(), -1, -1));
         return true;
     }
@@ -556,6 +566,7 @@ public final class QosGameEngine implements TableGameEngine {
 
     private void finishRound() {
         phase = QosPhase.ROUND_END;
+        deckShufflePending = true;
         donorIndex = -1;
         drawerIndex = -1;
         botHoverDonorIndex = -1;
@@ -868,9 +879,7 @@ public final class QosGameEngine implements TableGameEngine {
 
         List<Card> myHand = List.of();
         if (viewerState != null) {
-            List<Card> sorted = new ArrayList<>(viewerState.getHand());
-            sorted.sort(Card.handDisplayComparator());
-            myHand = Collections.unmodifiableList(sorted);
+            myHand = Collections.unmodifiableList(new ArrayList<>(viewerState.getHand()));
         }
 
         List<QosClientSnapshot.PlayerPublicInfo> publicPlayers = new ArrayList<>();
@@ -949,6 +958,32 @@ public final class QosGameEngine implements TableGameEngine {
                 phase == QosPhase.PAUSED && canControl,
                 phase == QosPhase.PAUSED && canControl
         );
+    }
+
+    @Override
+    public int getSeatIndexForPlayer(UUID playerUuid) {
+        QosPlayerSeatState ps = findPlayer(playerUuid);
+        return ps != null ? ps.getChairSlotIndex() : -1;
+    }
+
+    @Override
+    public int getHandSizeForPlayer(UUID playerUuid) {
+        QosPlayerSeatState ps = findPlayer(playerUuid);
+        return ps != null ? ps.getHand().size() : 0;
+    }
+
+    @Override
+    public int consumeLastShuffledSeatIndex() {
+        int s = lastShuffledSeatIndex;
+        lastShuffledSeatIndex = -1;
+        return s;
+    }
+
+    @Override
+    public boolean consumeDeckShuffleTrigger() {
+        boolean pending = deckShufflePending;
+        deckShufflePending = false;
+        return pending;
     }
 
     private void setStatus(String key, String arg1, String arg2) {

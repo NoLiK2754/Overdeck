@@ -10,8 +10,8 @@
 com.durakmod
 ├── DurakMod.java                        # Entrypoint: регистрирует игры (DurakGameModule) и core-реестры
 ├── core/                                # Переиспользуемое ядро (НЕ знает о games.*)
-│   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck
-│   ├── lobby/                           # Чистая Java: SeatPlayerInfo, BotIdentityRegistry
+│   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler
+│   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, BotIdentityRegistry, TableHandHoverTracker
 │   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState
 │   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier, RadioSlotTracker
 │   ├── util/                            # Чистая Java: ApproximateCardCount, FestiveSeason, TableTransformMath
@@ -27,7 +27,7 @@ com.durakmod
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │       │                                #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, HandFanLayout, TableParticipantRenderer, SnowGlobeRenderer, TableClientTransform
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, HandFanLayout, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen

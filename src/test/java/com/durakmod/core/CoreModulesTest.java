@@ -2,9 +2,11 @@ package com.durakmod.core;
 
 import com.durakmod.core.card.Card;
 import com.durakmod.core.card.Deck;
+import com.durakmod.core.card.HandShuffler;
 import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.lobby.SeatPlayerInfo;
 import com.durakmod.core.lobby.SeatRing;
+import com.durakmod.core.lobby.TableHandHoverTracker;
 import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.media.DirectStreamResolver;
 import com.durakmod.core.media.RadioSlotTracker;
@@ -386,5 +388,53 @@ class CoreModulesTest {
         List<SeatPlayerInfo> removedOne = BotIdentityRegistry.buildEffectiveSeats(humans, 2, 6);
         assertEquals(3, removedOne.size());
         assertTrue(removedOne.stream().noneMatch(s -> s.chairSlotIndex() == 3));
+    }
+
+    @Test
+    void handShuffler_preservesExactCardsAndChangesOrderForTwoOrMore() {
+        List<Card> single = new java.util.ArrayList<>(List.of(new Card(com.durakmod.core.card.Suit.SPADES, com.durakmod.core.card.Rank.ACE)));
+        assertFalse(HandShuffler.shuffleGuaranteedChange(single, new Random(1)));
+
+        List<Card> hand = new java.util.ArrayList<>(List.of(
+                new Card(com.durakmod.core.card.Suit.SPADES, com.durakmod.core.card.Rank.SIX),
+                new Card(com.durakmod.core.card.Suit.HEARTS, com.durakmod.core.card.Rank.SEVEN),
+                new Card(com.durakmod.core.card.Suit.DIAMONDS, com.durakmod.core.card.Rank.EIGHT),
+                new Card(com.durakmod.core.card.Suit.CLUBS, com.durakmod.core.card.Rank.NINE)
+        ));
+        List<Card> before = new java.util.ArrayList<>(hand);
+        assertTrue(HandShuffler.shuffleGuaranteedChange(hand, new Random(42)));
+        assertNotEquals(before, hand);
+        assertEquals(new java.util.HashSet<>(before), new java.util.HashSet<>(hand));
+        assertEquals(before.size(), hand.size());
+    }
+
+    @Test
+    void tableHandHoverTracker_validatesBoundsAndResetsOnClear() {
+        TableHandHoverTracker tracker = new TableHandHoverTracker();
+        assertEquals(-1, tracker.getHoveredIndex(0));
+
+        assertTrue(tracker.setHoveredIndex(2, 3, 5));
+        assertEquals(3, tracker.getHoveredIndex(2));
+        assertFalse(tracker.setHoveredIndex(2, 3, 5)); // unchanged
+
+        // Out-of-bounds card index resets to -1
+        assertTrue(tracker.setHoveredIndex(2, 99, 5));
+        assertEquals(-1, tracker.getHoveredIndex(2));
+
+        // Out-of-bounds seat ignored
+        assertFalse(tracker.setHoveredIndex(-1, 0, 5));
+        assertFalse(tracker.setHoveredIndex(6, 0, 5));
+
+        tracker.setHoveredIndex(0, 1, 4);
+        assertTrue(tracker.clearSeat(0));
+        assertEquals(-1, tracker.getHoveredIndex(0));
+        assertFalse(tracker.clearSeat(0));
+
+        tracker.setHoveredIndex(1, 0, 4);
+        tracker.setHoveredIndex(4, 2, 4);
+        tracker.clearAll();
+        for (int s = 0; s < SeatRing.SEAT_COUNT; s++) {
+            assertEquals(-1, tracker.getHoveredIndex(s));
+        }
     }
 }

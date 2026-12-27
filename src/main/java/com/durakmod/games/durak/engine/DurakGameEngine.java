@@ -78,6 +78,7 @@ public final class DurakGameEngine implements TableGameEngine {
     private String statusArg1 = "";
     private String statusArg2 = "";
     private boolean persistenceDirty = false;
+    private boolean deckShufflePending = false;
 
     public DurakGameEngine() {
         this(new Random());
@@ -504,6 +505,7 @@ public final class DurakGameEngine implements TableGameEngine {
             firstTurnRevealTicks = 0;
         }
         phase = DurakGamePhase.ATTACKING;
+        deckShufflePending = true;
         updateTurnStatus();
         return true;
     }
@@ -924,6 +926,25 @@ public final class DurakGameEngine implements TableGameEngine {
 
     List<Card> getDeckFieldForTest() {
         return deck;
+    }
+
+    @Override
+    public int getSeatIndexForPlayer(UUID playerUuid) {
+        DurakPlayerSeatState ps = DurakMoveValidator.findPlayer(matchPlayers, playerUuid);
+        return ps != null ? ps.getChairSlotIndex() : -1;
+    }
+
+    @Override
+    public int getHandSizeForPlayer(UUID playerUuid) {
+        DurakPlayerSeatState ps = DurakMoveValidator.findPlayer(matchPlayers, playerUuid);
+        return ps != null ? ps.getHand().size() : 0;
+    }
+
+    @Override
+    public boolean consumeDeckShuffleTrigger() {
+        boolean pending = deckShufflePending;
+        deckShufflePending = false;
+        return pending;
     }
 
     private void setStatus(String key, String arg1, String arg2) {

@@ -50,4 +50,20 @@ public interface TableGameEngine {
     default boolean selectPreviewCatalogIndex(UUID actorUuid, int index) {
         return false;
     }
+
+    default int getSeatIndexForPlayer(UUID playerUuid) {
+        return -1;
+    }
+
+    default int getHandSizeForPlayer(UUID playerUuid) {
+        return 0;
+    }
+
+    default int consumeLastShuffledSeatIndex() {
+        return -1;
+    }
+
+    default boolean consumeDeckShuffleTrigger() {
+        return false;
+    }
 }

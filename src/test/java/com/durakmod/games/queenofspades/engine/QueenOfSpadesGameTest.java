@@ -309,4 +309,35 @@ class QueenOfSpadesGameTest {
         assertEquals(QosPhase.DRAWING, engine.getPhase());
         assertNotNull(botUuid);
     }
+
+    @Test
+    void shuffleDonorHand_preservesCardsChangesOrderAndRecordsShuffledSeat() {
+        QosGameEngine engine = new QosGameEngine(new Random(23));
+        engine.setAutoDiscardPairs(true);
+        engine.setPairRule(QosPairRule.BY_COLOR);
+        engine.syncSeatedPlayers(seats(2));
+
+        List<Card> preset = List.of(
+                new Card(Suit.SPADES, Rank.QUEEN), // P1
+                new Card(Suit.HEARTS, Rank.SIX),   // P2
+                new Card(Suit.SPADES, Rank.ACE),   // P1
+                new Card(Suit.DIAMONDS, Rank.SEVEN),// P2
+                new Card(Suit.CLUBS, Rank.KING)    // P1
+        );
+        assertTrue(engine.startWithDeck(preset));
+        for (int i = 0; i <= QosGameEngine.DEAL_DURATION_TICKS + 2; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+        UUID donor = engine.getDonorUuid();
+        List<Card> before = new ArrayList<>(engine.buildSnapshotFor(donor).myHand());
+        assertTrue(before.size() >= 2);
+
+        assertTrue(engine.shuffleDonorHand(donor));
+        List<Card> after = new ArrayList<>(engine.buildSnapshotFor(donor).myHand());
+        assertNotEquals(before, after, "Donor hand order must actually change on shuffle");
+        assertEquals(new java.util.HashSet<>(before), new java.util.HashSet<>(after));
+        assertEquals(engine.getSeatIndexForPlayer(donor), engine.consumeLastShuffledSeatIndex());
+        assertEquals(-1, engine.consumeLastShuffledSeatIndex());
+    }
 }

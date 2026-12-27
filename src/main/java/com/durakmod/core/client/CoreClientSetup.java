@@ -6,6 +6,7 @@ import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
 import com.durakmod.core.client.camera.TableRadioInteraction;
 import com.durakmod.core.client.radio.StandaloneRadioManager;
+import com.durakmod.core.client.render.TableVisualSyncState;
 import com.durakmod.core.client.ui.RadioMusicScreen;
 import com.durakmod.core.network.ClientPacketRouter;
 import com.durakmod.core.network.payload.TableReopenPayload;
@@ -81,6 +82,7 @@ public final class CoreClientSetup {
             TableCameraManager.onLoggingOut();
             TableCameraRaycaster.reset();
             TableRadioInteraction.clear();
+            TableVisualSyncState.clearAll();
         });
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel().isClientSide()) {

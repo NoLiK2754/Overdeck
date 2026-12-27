@@ -262,27 +262,74 @@ public final class TableParticipantRenderer {
                                             MultiBufferSource bufferSource,
                                             int packedLight,
                                             int cardCount) {
-        int visible = Math.min(10, cardCount);
-        if (visible <= 0) {
+        renderHandFanInHands(null, -1, poseStack, bufferSource, packedLight, cardCount, 0L);
+    }
+
+    public static void renderHandFanInHands(@Nullable BlockPos tablePos,
+                                            int seatIndex,
+                                            PoseStack poseStack,
+                                            MultiBufferSource bufferSource,
+                                            int packedLight,
+                                            int cardCount,
+                                            long nowNs) {
+        if (cardCount <= 0) {
             return;
         }
         float miniW = 0.16F;
         float miniH = 0.23F;
-        float spread = Math.min(0.068F, 0.42F / Math.max(1, visible));
+        float baseScale = 0.64F;
+        float shuffleP = (tablePos != null && seatIndex >= 0 && nowNs > 0L)
+                ? TableVisualSyncState.getHandShuffleProgress(tablePos, seatIndex, nowNs)
+                : -1.0F;
+        int remoteHovered = (tablePos != null && seatIndex >= 0 && shuffleP < 0.0F)
+                ? TableVisualSyncState.getRemoteHoveredIndex(tablePos, seatIndex)
+                : -1;
 
-        for (int c = 0; c < visible; c++) {
-            float norm = visible == 1 ? 0.0F : ((float) c / (visible - 1)) - 0.5F;
-            float cx = norm * spread * (visible - 1);
-            float cy = -norm * norm * 0.035F;
-            float cz = -c * 0.0025F;
-            float fanRollDeg = -norm * Math.min(28.0F, (visible - 1) * 5.0F);
+        for (int c = 0; c < cardCount; c++) {
+            float lift = 0.0F;
+            float frontPop = 0.0F;
+            float spread = 0.0F;
+            float hoverScale = 1.0F;
+            float extraYaw = 0.0F;
+            if (shuffleP >= 0.0F) {
+                float splitEnv = (float) Math.sin(shuffleP * Math.PI);
+                float riffle = (float) Math.sin(shuffleP * Math.PI * 6.0F);
+                float side = (c % 2 == 0) ? -1.0F : 1.0F;
+                spread = side * 0.12F * splitEnv * (0.45F + 0.55F * Math.abs(riffle));
+                lift = Math.abs(riffle) * 0.045F * splitEnv;
+                extraYaw = side * 12.0F * splitEnv;
+            } else if (tablePos != null && seatIndex >= 0 && nowNs > 0L) {
+                lift = TableVisualSyncState.getSmoothHoverLift(tablePos, seatIndex, c, cardCount, nowNs);
+                spread = TableVisualSyncState.getSmoothHoverSpread(tablePos, seatIndex, c);
+                if (c == remoteHovered) {
+                    frontPop = 0.032F;
+                    hoverScale = 1.12F;
+                }
+            }
+
+            HandFanLayout.CardPose pose = HandFanLayout.computeCardPose(
+                    c, cardCount, miniH,
+                    0.0F, 0.0F, 0.0F,
+                    0.0F, -76.0F, baseScale,
+                    0.0F, lift, frontPop, spread, hoverScale);
 
             poseStack.pushPose();
-            poseStack.translate(cx, cy, cz);
-            poseStack.mulPose(Axis.ZP.rotationDegrees(fanRollDeg));
-            poseStack.mulPose(Axis.XP.rotationDegrees(-76.0F));
-            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.CARD_BACK,
-                    miniW, miniH, packedLight, 255, 255, 255, 255);
+            poseStack.translate(pose.x() * 0.55F, pose.y() * 0.55F, pose.z() * 0.55F);
+            poseStack.mulPose(Axis.ZP.rotationDegrees(pose.yawDeg() + extraYaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
+
+            float cw = miniW * (pose.scale() / baseScale);
+            float ch = miniH * (pose.scale() / baseScale);
+            boolean isHovered = (c == remoteHovered);
+            if (isHovered) {
+                poseStack.pushPose();
+                poseStack.translate(0.0F, -0.0018F, 0.0F);
+                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                        cw + 0.016F, ch + 0.016F, LightTexture.FULL_BRIGHT, 245, 212, 118, 175);
+                poseStack.popPose();
+            }
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.MYSTERY_CARD,
+                    cw, ch, isHovered ? LightTexture.FULL_BRIGHT : packedLight, 255, 255, 255, 255);
             poseStack.popPose();
         }
     }

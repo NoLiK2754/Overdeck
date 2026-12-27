@@ -3,8 +3,11 @@ package com.durakmod.core.network;
 import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
 import com.durakmod.core.network.payload.RadioOpenScreenPayload;
 import com.durakmod.core.network.payload.RadioSyncPayload;
+import com.durakmod.core.network.payload.TableDeckShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
+import com.durakmod.core.network.payload.TableHandHoverS2CPayload;
+import com.durakmod.core.network.payload.TableHandShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
 import org.jetbrains.annotations.Nullable;
@@ -28,6 +31,15 @@ public final class ClientPacketRouter {
         void onRadioSync(RadioSyncPayload payload);
 
         void onRadioOpenScreen(RadioOpenScreenPayload payload);
+
+        default void onHandHover(TableHandHoverS2CPayload payload) {
+        }
+
+        default void onHandShuffle(TableHandShuffleS2CPayload payload) {
+        }
+
+        default void onDeckShuffle(TableDeckShuffleS2CPayload payload) {
+        }
     }
 
     @Nullable
@@ -86,6 +98,27 @@ public final class ClientPacketRouter {
         Handler h = handler;
         if (h != null) {
             h.onRadioOpenScreen(payload);
+        }
+    }
+
+    static void dispatchHandHover(TableHandHoverS2CPayload payload) {
+        Handler h = handler;
+        if (h != null) {
+            h.onHandHover(payload);
+        }
+    }
+
+    static void dispatchHandShuffle(TableHandShuffleS2CPayload payload) {
+        Handler h = handler;
+        if (h != null) {
+            h.onHandShuffle(payload);
+        }
+    }
+
+    static void dispatchDeckShuffle(TableDeckShuffleS2CPayload payload) {
+        Handler h = handler;
+        if (h != null) {
+            h.onDeckShuffle(payload);
         }
     }
 }

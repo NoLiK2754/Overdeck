@@ -8,6 +8,7 @@ import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.render.CardRenderer;
 import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.client.render.TableParticipantRenderer;
+import com.durakmod.core.client.render.TableVisualSyncState;
 import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.table.block.ChairBlock;
 import com.durakmod.core.table.block.TableChairSlots;
@@ -46,7 +47,12 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             DurakCardFlightAnimator.clear(tablePos);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
-            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, 8, 12.0F);
+            float shuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, System.nanoTime());
+            if (shuffleP >= 0.0F) {
+                TableVisualSyncState.renderDeckShuffleAnimation(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, shuffleP);
+            } else {
+                TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, 8, 12.0F);
+            }
             poseStack.popPose();
             return;
         }
@@ -81,7 +87,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
-        renderDeckAndDiscard(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
+        renderDeckAndDiscard(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         renderPlayfieldSlots(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         if (hideOwnFan && DurakTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
@@ -173,7 +179,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     poseStack.translate(bx, 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y, bz);
                     poseStack.mulPose(Axis.YP.rotation(chairYawRad));
                     poseStack.translate(0.0F, 0.0F, -0.40F);
-                    TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
+                    TableParticipantRenderer.renderHandFanInHands(
+                            tablePos, slot.index(), poseStack, bufferSource, packedLight, seat.cardCount(), System.nanoTime());
                     poseStack.popPose();
                 }
 
@@ -216,7 +223,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                         poseStack.translate(px, handY, pz);
                         poseStack.mulPose(Axis.YP.rotation(chairYawRad));
                         poseStack.translate(0.0F, 0.0F, -0.38F);
-                        TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
+                        TableParticipantRenderer.renderHandFanInHands(
+                                tablePos, slot.index(), poseStack, bufferSource, packedLight, seat.cardCount(), System.nanoTime());
                         poseStack.popPose();
                     }
                 }
@@ -243,7 +251,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         }
     }
 
-    private void renderDeckAndDiscard(DurakWorldRenderState state,
+    private void renderDeckAndDiscard(BlockPos tablePos,
+                                      DurakWorldRenderState state,
                                       DurakClientSnapshot snap,
                                       boolean isActiveOpenTable,
                                       PoseStack poseStack,
@@ -252,6 +261,11 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                       long nowNs) {
         float deckX = DurakTable3DInteraction.DECK_X;
         float deckZ = DurakTable3DInteraction.DECK_Z;
+        float deckShuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, nowNs);
+        if (deckShuffleP >= 0.0F && state.deckCount() > 0) {
+            TableVisualSyncState.renderDeckShuffleAnimation(poseStack, bufferSource, packedLight, deckX, 0.004F, deckZ, deckShuffleP);
+            return;
+        }
         boolean canDraw = isActiveOpenTable && snap != null && snap.canDrawFromDeck();
         float deckLift = canDraw ? DurakTable3DInteraction.getDeckHoverLift() : 0.0F;
 

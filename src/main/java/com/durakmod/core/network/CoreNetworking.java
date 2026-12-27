@@ -7,8 +7,12 @@ import com.durakmod.core.network.payload.RadioRequestSyncPayload;
 import com.durakmod.core.network.payload.RadioSetMusicPayload;
 import com.durakmod.core.network.payload.RadioSyncPayload;
 import com.durakmod.core.network.payload.TableActionPayload;
+import com.durakmod.core.network.payload.TableDeckShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
+import com.durakmod.core.network.payload.TableHandHoverC2SPayload;
+import com.durakmod.core.network.payload.TableHandHoverS2CPayload;
+import com.durakmod.core.network.payload.TableHandShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableMusicControlPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableReopenPayload;
@@ -87,6 +91,11 @@ public final class CoreNetworking {
                 RadioRequestSyncPayload.STREAM_CODEC,
                 CoreNetworking::handleRadioRequestSyncOnServer
         );
+        registrar.playToServer(
+                TableHandHoverC2SPayload.TYPE,
+                TableHandHoverC2SPayload.STREAM_CODEC,
+                CoreNetworking::handleHandHoverOnServer
+        );
 
         registrar.playToClient(
                 TableStateSyncPayload.TYPE,
@@ -102,6 +111,21 @@ public final class CoreNetworking {
                 TableEmotePayload.TYPE,
                 TableEmotePayload.STREAM_CODEC,
                 CoreNetworking::handleEmoteOnClient
+        );
+        registrar.playToClient(
+                TableHandHoverS2CPayload.TYPE,
+                TableHandHoverS2CPayload.STREAM_CODEC,
+                CoreNetworking::handleHandHoverOnClient
+        );
+        registrar.playToClient(
+                TableHandShuffleS2CPayload.TYPE,
+                TableHandShuffleS2CPayload.STREAM_CODEC,
+                CoreNetworking::handleHandShuffleOnClient
+        );
+        registrar.playToClient(
+                TableDeckShuffleS2CPayload.TYPE,
+                TableDeckShuffleS2CPayload.STREAM_CODEC,
+                CoreNetworking::handleDeckShuffleOnClient
         );
         registrar.playToClient(
                 TableMusicSyncPayload.TYPE,
@@ -244,5 +268,26 @@ public final class CoreNetworking {
 
     private static void handleRadioOpenScreenOnClient(RadioOpenScreenPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ClientPacketRouter.dispatchRadioOpenScreen(payload));
+    }
+
+    private static void handleHandHoverOnServer(TableHandHoverC2SPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleHandHover(sp, payload.cardIndex());
+            }
+        });
+    }
+
+    private static void handleHandHoverOnClient(TableHandHoverS2CPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchHandHover(payload));
+    }
+
+    private static void handleHandShuffleOnClient(TableHandShuffleS2CPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchHandShuffle(payload));
+    }
+
+    private static void handleDeckShuffleOnClient(TableDeckShuffleS2CPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchDeckShuffle(payload));
     }
 }

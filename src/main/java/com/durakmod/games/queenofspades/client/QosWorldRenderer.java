@@ -8,6 +8,7 @@ import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.render.CardRenderer;
 import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.client.render.TableParticipantRenderer;
+import com.durakmod.core.client.render.TableVisualSyncState;
 import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.table.block.ChairBlock;
 import com.durakmod.core.table.block.TableChairSlots;
@@ -44,7 +45,12 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         if (state.phase() == QosPhase.LOBBY) {
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
-            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, 8, 12.0F);
+            float shuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, System.nanoTime());
+            if (shuffleP >= 0.0F) {
+                TableVisualSyncState.renderDeckShuffleAnimation(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, shuffleP);
+            } else {
+                TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, 8, 12.0F);
+            }
             poseStack.popPose();
             return;
         }
@@ -77,7 +83,14 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         renderDiscardPile(state, poseStack, bufferSource, packedLight);
 
         if (state.phase() == QosPhase.DRAWING && state.donorCardCount() > 0 && (snap != null && snap.canDrawFromDonor() || state.botHoverDonorIndex() >= 0)) {
-            renderDonorFan(state, snap, isActiveOpen, poseStack, bufferSource, packedLight, nowNs);
+            int donorSlot = -1;
+            for (QosWorldRenderState.SeatVisual sv : state.seats()) {
+                if (sv.donor()) {
+                    donorSlot = sv.chairSlotIndex();
+                    break;
+                }
+            }
+            renderDonorFan(tablePos, donorSlot, state, snap, isActiveOpen, poseStack, bufferSource, packedLight, nowNs);
         }
 
         if (state.phase() == QosPhase.ROUND_END && state.revealedQueenCard() != null) {
@@ -157,7 +170,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                     poseStack.translate(slot.dx(), 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
                     poseStack.mulPose(Axis.YP.rotation(yawRad));
                     poseStack.translate(0.0F, 0.0F, -0.40F);
-                    TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
+                    TableParticipantRenderer.renderHandFanInHands(
+                            tablePos, slot.index(), poseStack, bufferSource, packedLight, seat.cardCount(), System.nanoTime());
                     poseStack.popPose();
                 }
                 float headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
@@ -190,7 +204,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                         poseStack.translate(px, handY, pz);
                         poseStack.mulPose(Axis.YP.rotation(yawRad));
                         poseStack.translate(0.0F, 0.0F, -0.38F);
-                        TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
+                        TableParticipantRenderer.renderHandFanInHands(
+                                tablePos, slot.index(), poseStack, bufferSource, packedLight, seat.cardCount(), System.nanoTime());
                         poseStack.popPose();
                     }
                 }
@@ -234,15 +249,25 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         }
     }
 
-    private void renderDonorFan(QosWorldRenderState state, QosClientSnapshot snap, boolean isActiveOpen,
+    private void renderDonorFan(BlockPos tablePos, int donorSlotIndex, QosWorldRenderState state, QosClientSnapshot snap, boolean isActiveOpen,
                                 PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, long nowNs) {
         int count = state.donorCardCount();
         int hoveredIdx = (isActiveOpen && snap != null && snap.canDrawFromDonor())
                 ? QosTable3DInteraction.getHoveredDonorIndex() : state.botHoverDonorIndex();
+        float shuffleP = TableVisualSyncState.getHandShuffleProgress(tablePos, donorSlotIndex, nowNs);
         for (int i = 0; i < count; i++) {
             QosTable3DInteraction.CardPose pose = QosTable3DInteraction.computeDonorCardPose(i, count, nowNs);
+            float shufX = 0.0F;
+            float shufY = 0.0F;
+            if (shuffleP >= 0.0F) {
+                float splitEnv = (float) Math.sin(shuffleP * Math.PI);
+                float riffle = (float) Math.sin(shuffleP * Math.PI * 6.0F);
+                float side = (i % 2 == 0) ? -1.0F : 1.0F;
+                shufX = side * 0.18F * splitEnv * (0.4F + 0.6F * Math.abs(riffle));
+                shufY = Math.abs(riffle) * 0.06F * splitEnv;
+            }
             poseStack.pushPose();
-            poseStack.translate(pose.x(), pose.y(), pose.z());
+            poseStack.translate(pose.x() + shufX, pose.y() + shufY, pose.z());
             poseStack.mulPose(Axis.YP.rotationDegrees(pose.yawDeg()));
             poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
             if (i == hoveredIdx) {
@@ -252,7 +277,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                         LightTexture.FULL_BRIGHT, 255, 220, 105, 220);
                 poseStack.translate(0.0F, 0.002F, 0.0F);
             }
-            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.CARD_BACK,
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.MYSTERY_CARD,
                     QosTable3DInteraction.DONOR_CARD_W, QosTable3DInteraction.DONOR_CARD_H, packedLight, 255, 255, 255, 255);
             poseStack.popPose();
         }

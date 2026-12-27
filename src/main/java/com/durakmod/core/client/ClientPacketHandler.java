@@ -4,12 +4,16 @@ import com.durakmod.core.client.audio.TableMusicManager;
 import com.durakmod.core.client.radio.StandaloneRadioManager;
 import com.durakmod.core.client.radio.StandaloneRadioScreen;
 import com.durakmod.core.client.render.TableParticipantRenderer;
+import com.durakmod.core.client.render.TableVisualSyncState;
 import com.durakmod.core.network.ClientPacketRouter;
 import com.durakmod.core.network.payload.RadioLimitRejectedPayload;
 import com.durakmod.core.network.payload.RadioOpenScreenPayload;
 import com.durakmod.core.network.payload.RadioSyncPayload;
+import com.durakmod.core.network.payload.TableDeckShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableEmotePayload;
 import com.durakmod.core.network.payload.TableEventPayload;
+import com.durakmod.core.network.payload.TableHandHoverS2CPayload;
+import com.durakmod.core.network.payload.TableHandShuffleS2CPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
 import com.durakmod.core.registry.ModBlocks;
@@ -90,5 +94,20 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
     @Override
     public void onRadioOpenScreen(RadioOpenScreenPayload payload) {
         Minecraft.getInstance().setScreen(new StandaloneRadioScreen(payload.radioPos()));
+    }
+
+    @Override
+    public void onHandHover(TableHandHoverS2CPayload payload) {
+        TableVisualSyncState.onRemoteHover(payload.tablePos(), payload.seatIndex(), payload.cardIndex());
+    }
+
+    @Override
+    public void onHandShuffle(TableHandShuffleS2CPayload payload) {
+        TableVisualSyncState.onRemoteHandShuffle(payload.tablePos(), payload.seatIndex());
+    }
+
+    @Override
+    public void onDeckShuffle(TableDeckShuffleS2CPayload payload) {
+        TableVisualSyncState.onDeckShuffle(payload.tablePos());
     }
 }
