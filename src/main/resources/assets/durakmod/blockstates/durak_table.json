@@ -1,7 +1,8 @@
 {
   "variants": {
-    "": {
-      "model": "durakmod:block/durak_table"
-    }
+    "facing=north": { "model": "durakmod:block/durak_table" },
+    "facing=east":  { "model": "durakmod:block/durak_table", "y": 90 },
+    "facing=south": { "model": "durakmod:block/durak_table", "y": 180 },
+    "facing=west":  { "model": "durakmod:block/durak_table", "y": 270 }
   }
 }

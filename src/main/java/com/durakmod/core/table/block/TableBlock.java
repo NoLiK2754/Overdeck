@@ -6,6 +6,7 @@ import com.durakmod.core.table.blockentity.TableBlockEntity;
 import com.durakmod.core.table.entity.SeatEntity;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,6 +23,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -30,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class TableBlock extends BaseEntityBlock {
     public static final MapCodec<TableBlock> CODEC = simpleCodec(TableBlock::new);
+    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
     private static final VoxelShape SHAPE = Shapes.or(
             Block.box(0, 11, 0, 16, 15, 16),  // Center tabletop
@@ -39,6 +44,16 @@ public class TableBlock extends BaseEntityBlock {
 
     public TableBlock(Properties properties) {
         super(properties);
+        this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    public static Direction getFacing(BlockState state) {
+        return state.hasProperty(FACING) ? state.getValue(FACING) : Direction.NORTH;
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(FACING);
     }
 
     @Override
@@ -72,7 +87,7 @@ public class TableBlock extends BaseEntityBlock {
                 }
             }
         }
-        return this.defaultBlockState();
+        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
 
     @Override
@@ -193,7 +208,7 @@ public class TableBlock extends BaseEntityBlock {
     private static BlockPos findNearestFreeChair(Level level, BlockPos tablePos, Player player, TableBlockEntity tableBe) {
         BlockPos best = null;
         double bestDistSq = Double.MAX_VALUE;
-        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+        for (TableChairSlots.Slot slot : TableChairSlots.getSlotsForTable(level, tablePos)) {
             BlockPos candidate = TableChairSlots.slotPos(tablePos, slot);
             if (!(level.getBlockState(candidate).getBlock() instanceof ChairBlock)) {
                 continue;

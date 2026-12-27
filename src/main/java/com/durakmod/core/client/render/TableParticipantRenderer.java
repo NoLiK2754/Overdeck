@@ -150,7 +150,7 @@ public final class TableParticipantRenderer {
                                              int packedLight,
                                              int packedOverlay) {
         float floorY = -TableBlockEntityRenderer.TABLE_TOP_Y;
-        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+        for (TableChairSlots.Slot slot : TableChairSlots.getSlotsForTable(level, tablePos)) {
             BlockPos chairPos = TableChairSlots.slotPos(tablePos, slot);
             if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
                 renderGhostChair(poseStack, bufferSource,
@@ -168,7 +168,8 @@ public final class TableParticipantRenderer {
                                               MultiBufferSource bufferSource,
                                               int packedLight,
                                               int packedOverlay) {
-        TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(angleRad);
+        TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(
+                TableChairSlots.getSlotsForTable(level, tablePos), angleRad);
         float bx = slot.dx();
         float bz = slot.dz();
         float yawRad = TableChairSlots.yawRadForFacing(slot.facing());
@@ -358,6 +359,42 @@ public final class TableParticipantRenderer {
             font.drawInBatch(line2, -w2 * 0.5F, 1.0F, opaqueBottom, true,
                     textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         }
+        poseStack.popPose();
+    }
+
+    /**
+     * Renders ONLY the participant's pure name flat on the table rim opposite their chair.
+     * No role tags, card counts, seat numbers, or bot labels are ever shown here.
+     */
+    public static void renderRimNameplate(PoseStack poseStack,
+                                          MultiBufferSource bufferSource,
+                                          @Nullable String pureName,
+                                          TableChairSlots.Slot slot) {
+        if (pureName == null || pureName.isBlank() || slot == null) {
+            return;
+        }
+        double dist = Math.hypot(slot.dx(), slot.dz());
+        if (dist < 1e-4) {
+            return;
+        }
+        float ux = (float) (slot.dx() / dist);
+        float uz = (float) (slot.dz() / dist);
+        float rimRadius = 1.24F;
+        float rx = ux * rimRadius;
+        float rz = uz * rimRadius;
+        float yawDeg = (float) Math.toDegrees(Math.atan2(ux, uz));
+
+        Font font = Minecraft.getInstance().font;
+        int textW = Math.max(1, font.width(pureName));
+        float scale = Math.min(0.0115F, 0.72F / textW);
+
+        poseStack.pushPose();
+        poseStack.translate(rx, 0.0035F, rz);
+        poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
+        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+        poseStack.scale(scale, scale, scale);
+        font.drawInBatch(pureName, -textW * 0.5F, -4.0F, 0xFFF5E6C4, true,
+                poseStack.last().pose(), bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         poseStack.popPose();
     }
 }

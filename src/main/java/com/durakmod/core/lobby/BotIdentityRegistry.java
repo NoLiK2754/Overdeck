@@ -116,19 +116,13 @@ public final class BotIdentityRegistry {
         }
 
         if (effectiveBots > 0) {
-            int startSlot = firstHumanSlot >= 0 ? firstHumanSlot : 0;
-            List<Integer> freeSlots = new ArrayList<>();
-            for (int step = 1; step <= maxPlayers; step++) {
-                int s = (startSlot + step) % maxPlayers;
-                if (ring[s] == null) {
-                    freeSlots.add(s);
+            for (int k = 0; k < effectiveBots; k++) {
+                for (int s = 0; s < maxPlayers; s++) {
+                    if (ring[s] == null) {
+                        ring[s] = getBotInfo(k, s);
+                        break;
+                    }
                 }
-            }
-            for (int k = 0; k < effectiveBots && !freeSlots.isEmpty(); k++) {
-                int pickIdx = (int) Math.floor((k + 0.5) * freeSlots.size() / effectiveBots);
-                pickIdx = Math.max(0, Math.min(freeSlots.size() - 1, pickIdx));
-                int slotIdx = freeSlots.get(pickIdx);
-                ring[slotIdx] = getBotInfo(k, slotIdx);
             }
         }
 

@@ -149,10 +149,12 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 bottomColor = 0xFFAAAAAA;
             }
 
+            List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, tablePos);
             int slotIdx = seat.chairSlotIndex();
-            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size())
-                    ? TableChairSlots.SLOTS.get(slotIdx)
-                    : TableChairSlots.findClosestSlotToAngle(seat.angleRad());
+            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < tableSlots.size())
+                    ? tableSlots.get(slotIdx)
+                    : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
+            TableParticipantRenderer.renderRimNameplate(poseStack, bufferSource, name, slot);
             Direction chairFacing = slot.facing();
             BlockState chairState = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
             if (chairState.getBlock() instanceof ChairBlock) {

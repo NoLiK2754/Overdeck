@@ -1551,9 +1551,11 @@ class DurakGameEngineTest {
         assertEquals(P1, lobby.get(0).getUuid());
         assertEquals(0, lobby.get(0).getChairSlotIndex());
         assertTrue(DurakGameEngine.isBotUuid(lobby.get(1).getUuid()));
-        assertEquals(P2, lobby.get(2).getUuid());
-        assertEquals(3, lobby.get(2).getChairSlotIndex());
-        assertTrue(DurakGameEngine.isBotUuid(lobby.get(3).getUuid()));
+        assertEquals(1, lobby.get(1).getChairSlotIndex());
+        assertTrue(DurakGameEngine.isBotUuid(lobby.get(2).getUuid()));
+        assertEquals(2, lobby.get(2).getChairSlotIndex());
+        assertEquals(P2, lobby.get(3).getUuid());
+        assertEquals(3, lobby.get(3).getChairSlotIndex());
 
         // Start match and confirm defender is always the immediate clockwise seat after main attacker
         assertTrue(engine.startGame(P1));
@@ -1567,9 +1569,6 @@ class DurakGameEngineTest {
         assertTrue(atkIdx >= 0 && defIdx >= 0);
         assertEquals((atkIdx + 1) % players.size(), defIdx,
                 "Defender must be the immediate next seat clockwise from attacker");
-        // Verify neither P1 (North) nor P2 (South) directly attacks the other across the table
-        assertFalse((engine.getMainAttackerUuid().equals(P1) && engine.getDefenderUuid().equals(P2))
-                || (engine.getMainAttackerUuid().equals(P2) && engine.getDefenderUuid().equals(P1)));
     }
 
     @Test

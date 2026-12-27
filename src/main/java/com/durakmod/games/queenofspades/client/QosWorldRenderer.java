@@ -137,10 +137,12 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 bottomColor = 0xFFAAAAAA;
             }
 
+            List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, tablePos);
             int slotIdx = seat.chairSlotIndex();
-            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size())
-                    ? TableChairSlots.SLOTS.get(slotIdx)
-                    : TableChairSlots.findClosestSlotToAngle(seat.angleRad());
+            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < tableSlots.size())
+                    ? tableSlots.get(slotIdx)
+                    : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
+            TableParticipantRenderer.renderRimNameplate(poseStack, bufferSource, name, slot);
             Direction facing = slot.facing();
             BlockState cs = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
             if (cs.getBlock() instanceof ChairBlock) {

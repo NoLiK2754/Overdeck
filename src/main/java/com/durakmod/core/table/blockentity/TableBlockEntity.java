@@ -187,12 +187,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level.isClientSide) {
             return;
         }
-        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
-            BlockPos p = origin.offset(-slot.dx(), 0, -slot.dz());
-            if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe) {
-                tableBe.refreshSeatedPlayers();
-                tableBe.broadcastStateToViewers();
-            }
+        BlockPos tablePos = TableChairSlots.findTablePosForChair(level, origin);
+        if (tablePos != null && level.getBlockEntity(tablePos) instanceof TableBlockEntity tableBe) {
+            tableBe.refreshSeatedPlayers();
+            tableBe.broadcastStateToViewers();
         }
     }
 
@@ -200,18 +198,16 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level.isClientSide) {
             return;
         }
-        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
-            BlockPos p = origin.offset(-slot.dx(), 0, -slot.dz());
-            if (level.getBlockEntity(p) instanceof TableBlockEntity tableBe) {
-                if (playerUuid != null) {
-                    tableBe.engine.notifyPlayerLeft(playerUuid);
-                }
-                tableBe.refreshSeatedPlayers();
-                if (tableBe.engine.consumePersistenceDirty()) {
-                    tableBe.setChanged();
-                }
-                tableBe.broadcastStateToViewers();
+        BlockPos tablePos = TableChairSlots.findTablePosForChair(level, origin);
+        if (tablePos != null && level.getBlockEntity(tablePos) instanceof TableBlockEntity tableBe) {
+            if (playerUuid != null) {
+                tableBe.engine.notifyPlayerLeft(playerUuid);
             }
+            tableBe.refreshSeatedPlayers();
+            if (tableBe.engine.consumePersistenceDirty()) {
+                tableBe.setChanged();
+            }
+            tableBe.broadcastStateToViewers();
         }
     }
 
@@ -224,8 +220,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         List<SeatPlayerInfo> clockwise = new ArrayList<>();
         int maxPlayers = engine.getMaxPlayers();
 
-        // TableChairSlots.SLOTS is strictly ordered clockwise from North (-Z) by compass azimuth.
-        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+        // Strictly ordered 1..6 clockwise relative to the table's facing.
+        for (TableChairSlots.Slot slot : TableChairSlots.getSlotsForTable(level, worldPosition)) {
             if (clockwise.size() >= maxPlayers) {
                 break;
             }
@@ -270,12 +266,13 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (participants.isEmpty()) {
             return;
         }
+        List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
         if (reservedSlotToParticipant.isEmpty()) {
             // Pass 0: honor authoritative chairSlotIndex assigned by the engine (humans & bots clockwise)
             Map<UUID, Integer> engineSlots = definition.getParticipantSlots(engine);
             for (UUID pid : participants) {
                 Integer slotIdx = engineSlots.get(pid);
-                if (slotIdx != null && slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()
+                if (slotIdx != null && slotIdx >= 0 && slotIdx < tableSlots.size()
                         && !reservedSlotToParticipant.containsKey(slotIdx)) {
                     reservedSlotToParticipant.put(slotIdx, pid);
                     participantToReservedSlot.put(pid, slotIdx);
@@ -288,7 +285,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 }
                 Float ang = humanSeatAngles.get(pid);
                 if (ang != null && Float.isFinite(ang)) {
-                    int slotIdx = TableChairSlots.findClosestSlotToAngle(ang).index();
+                    int slotIdx = TableChairSlots.findClosestSlotToAngle(tableSlots, ang).index();
                     if (!reservedSlotToParticipant.containsKey(slotIdx)) {
                         reservedSlotToParticipant.put(slotIdx, pid);
                         participantToReservedSlot.put(pid, slotIdx);
@@ -300,7 +297,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 if (participantToReservedSlot.containsKey(pid)) {
                     continue;
                 }
-                for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+                for (TableChairSlots.Slot slot : tableSlots) {
                     if (!reservedSlotToParticipant.containsKey(slot.index())) {
                         reservedSlotToParticipant.put(slot.index(), pid);
                         participantToReservedSlot.put(pid, slot.index());
@@ -351,17 +348,18 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return null;
         }
         Integer slotIdx = participantToReservedSlot.get(participantUuid);
-        if (slotIdx == null || slotIdx < 0 || slotIdx >= TableChairSlots.SLOTS.size()) {
+        List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
+        if (slotIdx == null || slotIdx < 0 || slotIdx >= tableSlots.size()) {
             return null;
         }
-        return TableChairSlots.slotPos(worldPosition, TableChairSlots.SLOTS.get(slotIdx));
+        return TableChairSlots.slotPos(worldPosition, tableSlots.get(slotIdx));
     }
 
     public boolean isSlotReservedByOther(BlockPos chairPos, UUID playerUuid) {
         if (!hasLockedSeatAssignments()) {
             return false;
         }
-        TableChairSlots.Slot slot = TableChairSlots.findSlotForTable(worldPosition, chairPos);
+        TableChairSlots.Slot slot = TableChairSlots.findSlotForTable(level, worldPosition, chairPos);
         if (slot == null) {
             return false;
         }
@@ -392,11 +390,12 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return humanSeatAngles;
         }
         if (!participantToReservedSlot.isEmpty()) {
+            List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
             Map<UUID, Float> locked = new HashMap<>(participantToReservedSlot.size());
             for (Map.Entry<UUID, Integer> entry : participantToReservedSlot.entrySet()) {
                 int slotIdx = entry.getValue();
-                if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
-                    locked.put(entry.getKey(), TableChairSlots.SLOTS.get(slotIdx).angleRad());
+                if (slotIdx >= 0 && slotIdx < tableSlots.size()) {
+                    locked.put(entry.getKey(), tableSlots.get(slotIdx).angleRad());
                 }
             }
             return locked;
@@ -647,15 +646,16 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
         Set<Integer> ghostSlotIndices = new HashSet<>();
+        List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
         if (engine.isInMatch()) {
             List<Float> botAngles = definition.getActiveBotSeatAngles(engine, effectiveHumanSeatAngles());
             for (Float ang : botAngles) {
                 if (ang != null && Float.isFinite(ang)) {
-                    ghostSlotIndices.add(TableChairSlots.findClosestSlotToAngle(ang).index());
+                    ghostSlotIndices.add(TableChairSlots.findClosestSlotToAngle(tableSlots, ang).index());
                 }
             }
         }
-        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+        for (TableChairSlots.Slot slot : tableSlots) {
             BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
             BlockState cs = level.getBlockState(chairPos);
             if (cs.getBlock() instanceof ChairBlock) {
@@ -671,7 +671,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level == null || level.isClientSide) {
             return;
         }
-        for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+        for (TableChairSlots.Slot slot : TableChairSlots.getSlotsForTable(level, worldPosition)) {
             BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
             BlockState cs = level.getBlockState(chairPos);
             if (cs.getBlock() instanceof ChairBlock && cs.getValue(ChairBlock.GHOST_OCCUPIED)) {

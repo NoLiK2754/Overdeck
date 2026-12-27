@@ -4,6 +4,7 @@ import com.durakmod.core.card.Card;
 import com.durakmod.core.card.Deck;
 import com.durakmod.core.lobby.BotIdentityRegistry;
 import com.durakmod.core.lobby.SeatPlayerInfo;
+import com.durakmod.core.lobby.SeatRing;
 import com.durakmod.core.media.AudioErrorClassifier;
 import com.durakmod.core.media.DirectStreamResolver;
 import com.durakmod.core.media.RadioSlotTracker;
@@ -344,5 +345,46 @@ class CoreModulesTest {
             assertEquals(ApproximateCardCount.Bucket.APPROX_STEP_FIVE, est.bucket(), "count=" + pair[0]);
             assertEquals(pair[1], est.approxValue(), "count=" + pair[0]);
         }
+    }
+
+    @Test
+    void seatRing_allFourTableFacings_strictClockwiseOrderAndRoundTrip() {
+        for (SeatRing.TableFacing facing : SeatRing.TableFacing.values()) {
+            List<SeatRing.LocalSeat> seats = SeatRing.orderedSeats(facing);
+            assertEquals(6, seats.size(), "facing=" + facing);
+            double firstAz = seats.get(0).angleRad();
+            double prevRel = -1.0;
+            for (int i = 0; i < seats.size(); i++) {
+                SeatRing.LocalSeat s = seats.get(i);
+                assertEquals(i, s.index());
+                assertEquals(i, SeatRing.seatIndexForWorldOffset(s.worldDx(), s.worldDz(), facing),
+                        "round-trip mismatch for facing=" + facing + " seat=" + i);
+                double rel = (s.angleRad() - firstAz + 2.0 * Math.PI) % (2.0 * Math.PI);
+                assertTrue(rel > prevRel, "Seats must be strictly clockwise for facing=" + facing);
+                prevRel = rel;
+            }
+            assertEquals(-1, SeatRing.seatIndexForWorldOffset(0, 0, facing));
+        }
+    }
+
+    @Test
+    void botIdentityRegistry_fillsSeatsSequentially1To6_andRemovesHighest() {
+        UUID h1 = UUID.fromString("00000000-0000-0000-0000-000000000021");
+        List<SeatPlayerInfo> humans = List.of(new SeatPlayerInfo(h1, "Host", 2)); // occupies Seat 3 (index 2)
+
+        List<SeatPlayerInfo> withTwoBots = BotIdentityRegistry.buildEffectiveSeats(humans, 2, 6);
+        assertEquals(3, withTwoBots.size());
+        assertEquals(0, withTwoBots.get(0).chairSlotIndex()); // Bot 1 -> Seat 1
+        assertEquals(1, withTwoBots.get(1).chairSlotIndex()); // Bot 2 -> Seat 2
+        assertEquals(2, withTwoBots.get(2).chairSlotIndex()); // Human -> Seat 3
+        assertEquals(h1, withTwoBots.get(2).uuid());
+
+        List<SeatPlayerInfo> withThreeBots = BotIdentityRegistry.buildEffectiveSeats(humans, 3, 6);
+        assertEquals(4, withThreeBots.size());
+        assertEquals(3, withThreeBots.get(3).chairSlotIndex()); // Bot 3 -> Seat 4 (skips occupied Seat 3)
+
+        List<SeatPlayerInfo> removedOne = BotIdentityRegistry.buildEffectiveSeats(humans, 2, 6);
+        assertEquals(3, removedOne.size());
+        assertTrue(removedOne.stream().noneMatch(s -> s.chairSlotIndex() == 3));
     }
 }

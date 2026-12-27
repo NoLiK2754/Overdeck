@@ -1,39 +1,77 @@
 package com.durakmod.core.table.block;
 
+import com.durakmod.core.lobby.SeatRing;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Defines the 6 fixed symmetric chair slots around a 3x3 game table and provides
- * snapping/lookup helpers shared between placement, server bot sync, and client hints.
+ * Defines the 6 fixed symmetric chair slots around a 3x3 game table, rotated into
+ * world coordinates according to the table's {@link TableBlock#FACING}.
  */
 public final class TableChairSlots {
     public record Slot(int index, int dx, int dz, Direction facing, float angleRad) {
     }
 
-    public static final List<Slot> SLOTS = List.of(
-            new Slot(0, 0, -2, Direction.SOUTH, (float) compassAzimuth(0.0, -2.0)),  // Seat 1: North (12h)
-            new Slot(1, 2, -1, Direction.WEST, (float) compassAzimuth(2.0, -1.0)),   // Seat 2: ENE (2h)
-            new Slot(2, 2, 1, Direction.WEST, (float) compassAzimuth(2.0, 1.0)),     // Seat 3: ESE (4h)
-            new Slot(3, 0, 2, Direction.NORTH, (float) compassAzimuth(0.0, 2.0)),    // Seat 4: South (6h)
-            new Slot(4, -2, 1, Direction.EAST, (float) compassAzimuth(-2.0, 1.0)),   // Seat 5: WSW (8h)
-            new Slot(5, -2, -1, Direction.EAST, (float) compassAzimuth(-2.0, -1.0))  // Seat 6: WNW (10h)
-    );
+    private static final Map<Direction, List<Slot>> SLOTS_BY_FACING = new EnumMap<>(Direction.class);
+
+    static {
+        for (Direction dir : new Direction[]{Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST}) {
+            SeatRing.TableFacing tf = toTableFacing(dir);
+            List<Slot> list = new ArrayList<>(SeatRing.SEAT_COUNT);
+            for (SeatRing.LocalSeat ls : SeatRing.orderedSeats(tf)) {
+                list.add(new Slot(ls.index(), ls.worldDx(), ls.worldDz(), toDirection(ls.chairFacing()), ls.angleRad()));
+            }
+            SLOTS_BY_FACING.put(dir, Collections.unmodifiableList(list));
+        }
+    }
+
+    public static final List<Slot> SLOTS = SLOTS_BY_FACING.get(Direction.NORTH);
 
     private TableChairSlots() {
     }
 
-    /**
-     * Computes clockwise compass azimuth in [0, 2*PI) looking down from above:
-     * 0 = North (-Z, 12h), PI/2 = East (+X, 3h), PI = South (+Z, 6h), 3*PI/2 = West (-X, 9h).
-     */
+    private static SeatRing.TableFacing toTableFacing(Direction dir) {
+        return switch (dir) {
+            case EAST -> SeatRing.TableFacing.EAST;
+            case SOUTH -> SeatRing.TableFacing.SOUTH;
+            case WEST -> SeatRing.TableFacing.WEST;
+            default -> SeatRing.TableFacing.NORTH;
+        };
+    }
+
+    private static Direction toDirection(SeatRing.TableFacing tf) {
+        return switch (tf) {
+            case EAST -> Direction.EAST;
+            case SOUTH -> Direction.SOUTH;
+            case WEST -> Direction.WEST;
+            default -> Direction.NORTH;
+        };
+    }
+
+    public static List<Slot> getSlotsForFacing(Direction facing) {
+        return SLOTS_BY_FACING.getOrDefault(facing, SLOTS);
+    }
+
+    public static List<Slot> getSlotsForTable(Level level, BlockPos tablePos) {
+        if (level == null || tablePos == null) {
+            return SLOTS;
+        }
+        BlockState state = level.getBlockState(tablePos);
+        return getSlotsForFacing(TableBlock.getFacing(state));
+    }
+
     public static double compassAzimuth(double dx, double dz) {
-        return (Math.atan2(dx, -dz) + 2.0 * Math.PI) % (2.0 * Math.PI);
+        return SeatRing.compassAzimuth(dx, dz);
     }
 
     public static BlockPos slotPos(BlockPos tablePos, Slot slot) {
@@ -42,12 +80,22 @@ public final class TableChairSlots {
 
     @Nullable
     public static Slot findSlotForTable(BlockPos tablePos, BlockPos chairPos) {
+        return findSlotInList(SLOTS, tablePos, chairPos);
+    }
+
+    @Nullable
+    public static Slot findSlotForTable(Level level, BlockPos tablePos, BlockPos chairPos) {
+        return findSlotInList(getSlotsForTable(level, tablePos), tablePos, chairPos);
+    }
+
+    @Nullable
+    private static Slot findSlotInList(List<Slot> slots, BlockPos tablePos, BlockPos chairPos) {
         if (chairPos.getY() != tablePos.getY()) {
             return null;
         }
         int dx = chairPos.getX() - tablePos.getX();
         int dz = chairPos.getZ() - tablePos.getZ();
-        for (Slot slot : SLOTS) {
+        for (Slot slot : slots) {
             if (slot.dx() == dx && slot.dz() == dz) {
                 return slot;
             }
@@ -59,12 +107,22 @@ public final class TableChairSlots {
         return findSlotForTable(tablePos, chairPos) != null;
     }
 
+    public static boolean isValidSlotForTable(Level level, BlockPos tablePos, BlockPos chairPos) {
+        return findSlotForTable(level, tablePos, chairPos) != null;
+    }
+
     @Nullable
     public static BlockPos findTablePosForChair(Level level, BlockPos chairPos) {
-        for (Slot slot : SLOTS) {
-            BlockPos tablePos = chairPos.offset(-slot.dx(), 0, -slot.dz());
-            if (level.getBlockState(tablePos).getBlock() instanceof TableBlock) {
-                return tablePos.immutable();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (dx == 0 && dz == 0) {
+                    continue;
+                }
+                BlockPos candidate = chairPos.offset(dx, 0, dz);
+                if (level.getBlockState(candidate).getBlock() instanceof TableBlock
+                        && findSlotForTable(level, candidate, chairPos) != null) {
+                    return candidate.immutable();
+                }
             }
         }
         return null;
@@ -95,7 +153,7 @@ public final class TableChairSlots {
     public static Slot findNearestFreeSlot(Level level, BlockPos tablePos, Vec3 clickPos) {
         Slot best = null;
         double bestDistSq = Double.MAX_VALUE;
-        for (Slot slot : SLOTS) {
+        for (Slot slot : getSlotsForTable(level, tablePos)) {
             BlockPos pos = slotPos(tablePos, slot);
             var state = level.getBlockState(pos);
             if (state.getBlock() instanceof ChairBlock) {
@@ -118,19 +176,18 @@ public final class TableChairSlots {
 
     @Nullable
     public static Slot findSlotAt(Level level, BlockPos chairPos) {
-        for (Slot slot : SLOTS) {
-            BlockPos tablePos = chairPos.offset(-slot.dx(), 0, -slot.dz());
-            if (level.getBlockState(tablePos).getBlock() instanceof TableBlock) {
-                return slot;
-            }
-        }
-        return null;
+        BlockPos tablePos = findTablePosForChair(level, chairPos);
+        return tablePos != null ? findSlotForTable(level, tablePos, chairPos) : null;
     }
 
     public static Slot findClosestSlotToAngle(float angleRad) {
-        Slot best = SLOTS.get(0);
+        return findClosestSlotToAngle(SLOTS, angleRad);
+    }
+
+    public static Slot findClosestSlotToAngle(List<Slot> slots, float angleRad) {
+        Slot best = slots.get(0);
         double bestDiff = Double.MAX_VALUE;
-        for (Slot slot : SLOTS) {
+        for (Slot slot : slots) {
             double diff = angularDistance(angleRad, slot.angleRad());
             if (diff < bestDiff) {
                 bestDiff = diff;
