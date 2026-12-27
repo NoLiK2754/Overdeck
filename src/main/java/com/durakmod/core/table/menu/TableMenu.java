@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class TableMenu extends AbstractContainerMenu {
     private final BlockPos tablePos;
-    private final ResourceLocation gameId;
+    private ResourceLocation gameId;
     private final Level level;
     @Nullable
     private TableGameSnapshot latestSnapshot;
@@ -42,6 +42,12 @@ public class TableMenu extends AbstractContainerMenu {
 
     public ResourceLocation getGameId() {
         return gameId;
+    }
+
+    public void setGameId(ResourceLocation gameId) {
+        if (gameId != null) {
+            this.gameId = gameId;
+        }
     }
 
     @Nullable

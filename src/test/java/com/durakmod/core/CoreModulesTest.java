@@ -24,17 +24,30 @@ class CoreModulesTest {
     @Test
     void deckStandard36_drawsAllUniqueCards() {
         Deck deck = Deck.standard36();
-        assertEquals(Card.TOTAL_CARDS, deck.size());
+        assertEquals(36, deck.size());
         deck.shuffle(new Random(12345));
         Card bottom = deck.peekBottom();
         assertNotNull(bottom);
         Card first = deck.draw();
         assertNotNull(first);
-        assertEquals(Card.TOTAL_CARDS - 1, deck.size());
+        assertEquals(35, deck.size());
         while (!deck.isEmpty()) {
             assertNotNull(deck.draw());
         }
         assertNull(deck.draw());
+    }
+
+    @Test
+    void deckStandard52And24_andCardIdRoundTrip() {
+        assertEquals(52, Card.TOTAL_CARDS);
+        Deck deck52 = Deck.standard52();
+        assertEquals(52, deck52.size());
+        for (Card c : deck52.asList()) {
+            assertEquals(c, Card.fromId(c.getId()));
+        }
+        Deck deck24 = Deck.standard24();
+        assertEquals(24, deck24.size());
+        assertTrue(deck24.asList().stream().allMatch(c -> c.rank().getValue() >= 9));
     }
 
     @Test

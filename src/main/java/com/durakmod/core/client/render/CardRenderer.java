@@ -15,8 +15,8 @@ import java.util.Map;
  * Neutral playing-card, card-back, suit-icon, emote-sticker, and border renderer shared across games.
  */
 public final class CardRenderer {
-    public static final int TEX_WIDTH = 44;
-    public static final int TEX_HEIGHT = 64;
+    public static final int TEX_WIDTH = 128;
+    public static final int TEX_HEIGHT = 192;
     public static final int EMOTE_COUNT = 16;
     public static final int EMOTE_TEX_SIZE = 128;
 

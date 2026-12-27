@@ -9,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -26,6 +27,9 @@ public interface TableGameView<S extends TableGameSnapshot> {
         BlockPos tablePos();
 
         void sendAction(TableGameAction action);
+
+        default void selectGame(ResourceLocation gameId) {
+        }
 
         TableGeometry geometry();
 

@@ -32,13 +32,18 @@ com.durakmod
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen
 ├── games/                               # Изолированные модули конкретных игр (знают только core.*)
-│   └── durak/
-│       ├── DurakGameModule.java         # Common-регистрация игры (durakmod:durak) в TableGameRegistry
-│       ├── engine/                      # Чистая Java: DurakGameEngine, DurakSeatAngleLayout и 10+ подсистем правил/ИИ
-│       ├── common/                      # Common MC: DurakGameDefinition, DurakCodecs (NBT, WorldTag, StreamCodec)
-│       └── client/                      # Dist.CLIENT: DurakClientModule, DurakTableView, DurakWorldRenderer,
-│                                        #   DurakTable3DInteraction, DurakCardFlightAnimator, DurakTableLayout,
-│                                        #   DurakHudRenderer, DurakAnimationController, DurakIcons
+│   ├── durak/
+│   │   ├── DurakGameModule.java         # Common-регистрация игры (durakmod:durak) в TableGameRegistry
+│   │   ├── engine/                      # Чистая Java: DurakGameEngine, DurakSeatAngleLayout и 10+ подсистем правил/ИИ
+│   │   ├── common/                      # Common MC: DurakGameDefinition, DurakCodecs (NBT, WorldTag, StreamCodec)
+│   │   └── client/                      # Dist.CLIENT: DurakClientModule, DurakTableView, DurakWorldRenderer,
+│   │                                    #   DurakTable3DInteraction, DurakCardFlightAnimator, DurakTableLayout,
+│   │                                    #   DurakHudRenderer, DurakAnimationController, DurakIcons
+│   └── queenofspades/                   # «Пиковая дама» (Old Maid, 24/36/52, По цвету / Любая масть, Классика / Реверс)
+│       ├── QueenOfSpadesGameModule.java # Common-регистрация игры (durakmod:queen_of_spades)
+│       ├── engine/                      # Чистая Java: QosGameEngine, QosPairFinder, enums, snapshot/action/event/world state
+│       ├── common/                      # Common MC: QosGameDefinition, QosCodecs
+│       └── client/                      # Dist.CLIENT: QosClientModule, QosTableView, QosWorldRenderer, QosTable3DInteraction
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge, DurakAudioPlatform (единственный пакет с org.watermedia.*)

@@ -57,7 +57,7 @@ public enum DurakEpoletRank {
      * Returns null if already Generalissimo (max rank).
      */
     public Rank getNextTargetRank() {
-        return level < MAX_LEVEL ? Rank.fromOrdinal(level) : null;
+        return level >= 0 && level < MAX_LEVEL ? values()[level + 1].rank : null;
     }
 
     public static DurakEpoletRank fromLevel(int level) {

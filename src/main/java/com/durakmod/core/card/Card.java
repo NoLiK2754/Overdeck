@@ -3,19 +3,24 @@ package com.durakmod.core.card;
 import java.util.Comparator;
 
 public record Card(Suit suit, Rank rank) {
-    public static final int TOTAL_CARDS = 36;
+    public static final int RANKS_PER_SUIT = Rank.values().length;
+    public static final int TOTAL_CARDS = Suit.values().length * RANKS_PER_SUIT;
 
     public int getId() {
-        return suit.ordinal() * 9 + rank.ordinal();
+        return suit.ordinal() * RANKS_PER_SUIT + rank.ordinal();
     }
 
     public static Card fromId(int id) {
         if (id < 0 || id >= TOTAL_CARDS) {
             throw new IllegalArgumentException("Invalid card id: " + id);
         }
-        Suit suit = Suit.fromId(id / 9);
-        Rank rank = Rank.fromOrdinal(id % 9);
+        Suit suit = Suit.fromId(id / RANKS_PER_SUIT);
+        Rank rank = Rank.fromOrdinal(id % RANKS_PER_SUIT);
         return new Card(suit, rank);
+    }
+
+    public boolean isSameColor(Card other) {
+        return this.suit.isRed() == other.suit.isRed();
     }
 
     public String getTextureName() {

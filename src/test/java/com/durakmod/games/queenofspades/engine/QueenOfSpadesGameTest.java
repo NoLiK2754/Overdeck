@@ -1,0 +1,200 @@
+package com.durakmod.games.queenofspades.engine;
+
+import com.durakmod.core.card.Card;
+import com.durakmod.core.card.Rank;
+import com.durakmod.core.card.Suit;
+import com.durakmod.core.lobby.SeatPlayerInfo;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class QueenOfSpadesGameTest {
+    private static final UUID P1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID P2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID P3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
+    private static final UUID P4 = UUID.fromString("00000000-0000-0000-0000-000000000004");
+    private static final UUID P5 = UUID.fromString("00000000-0000-0000-0000-000000000005");
+    private static final UUID P6 = UUID.fromString("00000000-0000-0000-0000-000000000006");
+
+    private static List<SeatPlayerInfo> seats(int count) {
+        UUID[] ids = {P1, P2, P3, P4, P5, P6};
+        List<SeatPlayerInfo> list = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            list.add(new SeatPlayerInfo(ids[i], "P" + (i + 1), i));
+        }
+        return list;
+    }
+
+    @Test
+    void deckSizesAndUniqueUnpairedQueenOfSpades_allSixCombinations() {
+        for (QosDeckSize size : QosDeckSize.values()) {
+            for (QosPairRule rule : QosPairRule.values()) {
+                List<Card> deck = QosPairFinder.buildDeck(size, rule);
+                int expected = rule == QosPairRule.BY_COLOR
+                        ? size.getCardCount() - 1
+                        : size.getCardCount() - 3;
+                assertEquals(expected, deck.size(), "Deck size mismatch for " + size + " / " + rule);
+                assertTrue(deck.contains(QosPairFinder.QUEEN_OF_SPADES));
+                assertFalse(deck.contains(QosPairFinder.QUEEN_OF_CLUBS));
+                if (rule == QosPairRule.ANY_SUIT) {
+                    assertFalse(deck.contains(QosPairFinder.QUEEN_OF_HEARTS));
+                    assertFalse(deck.contains(QosPairFinder.QUEEN_OF_DIAMONDS));
+                }
+
+                // Repeatedly remove pairs: the sole remaining card MUST be ♠Q!
+                List<Card> copy = new ArrayList<>(deck);
+                Card[] pair;
+                while ((pair = QosPairFinder.findFirstPair(copy, rule)) != null) {
+                    copy.remove(pair[0]);
+                    copy.remove(pair[1]);
+                }
+                assertEquals(1, copy.size(), "Expected exactly 1 unpaired card for " + size + " / " + rule);
+                assertEquals(QosPairFinder.QUEEN_OF_SPADES, copy.get(0));
+            }
+        }
+    }
+
+    @Test
+    void threeOfSameRank_anySuit_discardsStrictlyTwoCards() {
+        List<Card> hand = new ArrayList<>(List.of(
+                new Card(Suit.HEARTS, Rank.KING),
+                new Card(Suit.DIAMONDS, Rank.KING),
+                new Card(Suit.SPADES, Rank.KING)
+        ));
+        Card[] pair = QosPairFinder.findFirstPair(hand, QosPairRule.ANY_SUIT);
+        assertNotNull(pair);
+        hand.remove(pair[0]);
+        hand.remove(pair[1]);
+        assertEquals(1, hand.size());
+        assertEquals(Rank.KING, hand.get(0).rank());
+        assertNull(QosPairFinder.findFirstPair(hand, QosPairRule.ANY_SUIT));
+    }
+
+    @Test
+    void safeExit_afterInitialDiscard_afterDonorGivesLastCard_andAfterDrawerDiscardsPair() {
+        QosGameEngine engine = new QosGameEngine(new Random(7));
+        engine.setAutoDiscardPairs(false);
+        engine.setPairRule(QosPairRule.BY_COLOR);
+        engine.syncSeatedPlayers(seats(3));
+
+        // P1 gets ♥9, ♦9 (exits immediately after INITIAL_DISCARD)
+        // P2 gets ♠Q, ♠A
+        // P3 gets ♣A
+        List<Card> preset = List.of(
+                new Card(Suit.HEARTS, Rank.NINE),  // P1
+                new Card(Suit.SPADES, Rank.QUEEN), // P2
+                new Card(Suit.CLUBS, Rank.ACE),    // P3
+                new Card(Suit.DIAMONDS, Rank.NINE),// P1
+                new Card(Suit.SPADES, Rank.ACE)    // P2
+        );
+        assertTrue(engine.startWithDeck(preset));
+        for (int i = 0; i <= QosGameEngine.DEAL_DURATION_TICKS; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(QosPhase.INITIAL_DISCARD, engine.getPhase());
+
+        // P1 discards ♥9+♦9 -> exits immediately (SAFE)
+        assertTrue(engine.discardPairAction(P1, -1));
+        assertTrue(engine.getMatchPlayersView().get(0).isSafe());
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+
+        // Active players: P2 (donor: ♠Q, ♠A) and P3 (drawer: ♣A)
+        assertEquals(P2, engine.getDonorUuid());
+        assertEquals(P3, engine.getDrawerUuid());
+
+        // P3 draws ♠A (index 1) from P2 -> forms pair ♠A+♣A
+        assertTrue(engine.drawFromDonor(P3, 1));
+        assertEquals(QosPhase.RESOLVE_PAIR, engine.getPhase());
+        // P3 discards pair -> P3 exits SAFE, P2 is left with ♠Q -> ROUND_END!
+        assertTrue(engine.discardPairAction(P3, -1));
+        assertEquals(QosPhase.ROUND_END, engine.getPhase());
+        assertTrue(engine.getMatchPlayersView().get(2).isSafe());
+        assertEquals(P2, engine.getFinalHolderUuid());
+        assertEquals(QosPairFinder.QUEEN_OF_SPADES, engine.getRevealedQueenCard());
+    }
+
+    @Test
+    void fullAutoSimulations_2_4_6_players_completeWithOnlyQueenOfSpades() {
+        for (int playerCount : new int[]{2, 4, 6}) {
+            for (QosPairRule rule : QosPairRule.values()) {
+                for (boolean autoDiscard : new boolean[]{true, false}) {
+                    QosGameEngine engine = new QosGameEngine(new Random(playerCount * 100L + rule.ordinal() * 10L + (autoDiscard ? 1 : 0)));
+                    engine.setDeckSize(QosDeckSize.DECK_36);
+                    engine.setPairRule(rule);
+                    engine.setAutoDiscardPairs(autoDiscard);
+                    engine.syncSeatedPlayers(seats(1));
+                    for (int b = 1; b < playerCount; b++) {
+                        assertTrue(engine.addBot(P1));
+                    }
+                    assertTrue(engine.startGame(P1));
+
+                    int steps = 0;
+                    while (engine.getPhase() != QosPhase.ROUND_END && steps++ < 5000) {
+                        if (engine.tickEngine()) continue;
+                        if (engine.hasPendingBotMove() && engine.tickBotStep()) continue;
+                        if (engine.getPhase() == QosPhase.INITIAL_DISCARD) {
+                            engine.discardPairAction(P1, -1);
+                        } else if (engine.getPhase() == QosPhase.DRAWING && P1.equals(engine.getDrawerUuid())) {
+                            engine.drawFromDonor(P1, 0);
+                        } else if (engine.getPhase() == QosPhase.RESOLVE_PAIR && P1.equals(engine.getDrawerUuid())) {
+                            engine.discardPairAction(P1, -1);
+                        }
+                    }
+
+                    assertEquals(QosPhase.ROUND_END, engine.getPhase(),
+                            "Simulation stalled for players=" + playerCount + " rule=" + rule + " auto=" + autoDiscard);
+                    assertEquals(QosPairFinder.QUEEN_OF_SPADES, engine.getRevealedQueenCard());
+                    QosPlayerSeatState holder = engine.getMatchPlayersView().stream()
+                            .filter(p -> p.getUuid().equals(engine.getFinalHolderUuid()))
+                            .findFirst().orElseThrow();
+                    assertEquals(1, holder.getHand().size());
+                    assertEquals(QosPairFinder.QUEEN_OF_SPADES, holder.getHand().get(0));
+                }
+            }
+        }
+    }
+
+    @Test
+    void classicVsReverseMode_statsRecordedCorrectly() {
+        for (QosGameMode mode : QosGameMode.values()) {
+            QosGameEngine engine = new QosGameEngine(new Random(99));
+            engine.setGameMode(mode);
+            engine.setAutoDiscardPairs(true);
+            engine.syncSeatedPlayers(seats(2));
+            List<Card> preset = List.of(
+                    new Card(Suit.SPADES, Rank.QUEEN), // P1 holds ♠Q
+                    new Card(Suit.SPADES, Rank.ACE),   // P2
+                    new Card(Suit.CLUBS, Rank.ACE)     // P1
+            );
+            assertTrue(engine.startWithDeck(preset));
+            int guard = 0;
+            while (engine.getPhase() != QosPhase.ROUND_END && guard++ < 500) {
+                if (engine.tickEngine()) continue;
+                if (engine.getPhase() == QosPhase.DRAWING) {
+                    engine.drawFromDonor(engine.getDrawerUuid(), 0);
+                }
+            }
+            assertEquals(QosPhase.ROUND_END, engine.getPhase());
+            UUID holder = engine.getFinalHolderUuid();
+            UUID other = holder.equals(P1) ? P2 : P1;
+            QosPlayerSessionStats holderStats = engine.getSessionStatsView().get(holder);
+            QosPlayerSessionStats otherStats = engine.getSessionStatsView().get(other);
+            if (mode == QosGameMode.CLASSIC) {
+                assertEquals(0, holderStats.wins());
+                assertEquals(1, holderStats.losses());
+                assertEquals(1, otherStats.wins());
+                assertEquals(0, otherStats.losses());
+            } else {
+                assertEquals(1, holderStats.wins());
+                assertEquals(0, holderStats.losses());
+                assertEquals(0, otherStats.wins());
+                assertEquals(1, otherStats.losses());
+            }
+        }
+    }
+}

@@ -633,7 +633,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         return new LobbyGameShowcasePanel.Callbacks() {
             @Override
             public void onSelectGame(int catalogIndex) {
-                context.sendAction(DurakAction.selectGame(catalogIndex));
+                CardGameDescriptor g = GameCatalogRegistry.getByIndex(catalogIndex);
+                if (g != null) {
+                    context.selectGame(g.id());
+                } else {
+                    context.sendAction(DurakAction.selectGame(catalogIndex));
+                }
             }
 
             @Override

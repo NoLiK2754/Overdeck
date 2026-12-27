@@ -82,6 +82,12 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         poseStack.popPose();
     }
 
+    public static int boostCardLight(int packedLight) {
+        int block = Math.max(13, LightTexture.block(packedLight));
+        int sky = Math.max(13, LightTexture.sky(packedLight));
+        return LightTexture.pack(block, sky);
+    }
+
     public static void renderCardStack(PoseStack poseStack, MultiBufferSource bufferSource, int light,
                                        float x, float baseY, float z, int layers, float baseRotDeg) {
         for (int i = 0; i < layers; i++) {
@@ -89,12 +95,13 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
             float jx = x + ((i % 2 == 0) ? -0.004F : 0.004F);
             float jz = z + ((i % 3 == 0) ? 0.003F : -0.003F);
             renderFlatQuad(poseStack, bufferSource, CardRenderer.CARD_BACK,
-                    jx, baseY + i * 0.004F, jz, CARD_W, CARD_H, jitterRot, light);
+                    jx, baseY + i * 0.005F, jz, CARD_W, CARD_H, jitterRot, light);
         }
     }
 
     public static void renderFlatQuad(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,
                                       float x, float y, float z, float w, float h, float rotYDeg, int packedLight) {
+        int cardLight = boostCardLight(packedLight);
         poseStack.pushPose();
         poseStack.translate(x, y, z);
         if (rotYDeg != 0.0F) {
@@ -107,32 +114,33 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         float hh = h * 0.5F;
 
         vc.addVertex(mat, -hw, 0.0F, -hh).setColor(255, 255, 255, 255).setUv(0.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
         vc.addVertex(mat, -hw, 0.0F, hh).setColor(255, 255, 255, 255).setUv(0.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
         vc.addVertex(mat, hw, 0.0F, hh).setColor(255, 255, 255, 255).setUv(1.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
         vc.addVertex(mat, hw, 0.0F, -hh).setColor(255, 255, 255, 255).setUv(1.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
 
         poseStack.popPose();
     }
 
     public static void renderQuad3D(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,
                                     float w, float h, int packedLight, int r, int g, int b, int a) {
+        int cardLight = boostCardLight(packedLight);
         Matrix4f mat = poseStack.last().pose();
         VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(texture));
         float hw = w * 0.5F;
         float hh = h * 0.5F;
 
         vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, a).setUv(0.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
         vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, a).setUv(0.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
         vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, a).setUv(1.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
         vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, a).setUv(1.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
     }
 
     private static final ResourceLocation WHITE_TEX =

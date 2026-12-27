@@ -118,6 +118,23 @@ public final class DurakGameEngine implements TableGameEngine {
     public BluffCheckResult pollLastBluffCaught() { return bluffManager.pollLastBluffCaught(); }
     public int getBotCount() { return seating.getBotCount(); }
 
+    @Override
+    public int getLobbyBotCount() { return seating.getBotCount(); }
+
+    @Override
+    public void setLobbyBotCount(int count) { seating.setBotCount(count); }
+
+    @Override
+    public boolean selectPreviewCatalogIndex(UUID actorUuid, int index) {
+        if (phase != DurakGamePhase.LOBBY && phase != DurakGamePhase.FINISHED) return false;
+        if (!seating.canControlTable(actorUuid, matchPlayers)) return false;
+        int clamped = Math.max(0, index);
+        if (this.selectedCatalogIndex == clamped) return false;
+        this.selectedCatalogIndex = clamped;
+        this.persistenceDirty = true;
+        return true;
+    }
+
     public void setBotCount(int count) {
         seating.setBotCount(count);
         if (phase == DurakGamePhase.LOBBY) {
@@ -438,13 +455,15 @@ public final class DurakGameEngine implements TableGameEngine {
         seating.populateMatchPlayers(matchPlayers);
         deck.clear();
         if (customDeck != null) {
-            if (customDeck.size() != Card.TOTAL_CARDS) {
+            if (customDeck.size() != 36) {
                 throw new IllegalArgumentException("Custom deck must contain exactly 36 cards");
             }
             deck.addAll(customDeck);
         } else {
             for (Suit s : Suit.values()) {
-                for (Rank r : Rank.values()) deck.add(new Card(s, r));
+                for (Rank r : Rank.values()) {
+                    if (r.getValue() >= 6) deck.add(new Card(s, r));
+                }
             }
             Collections.shuffle(deck, random);
         }

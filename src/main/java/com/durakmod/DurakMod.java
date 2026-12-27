@@ -11,6 +11,7 @@ import com.durakmod.core.registry.ModItems;
 import com.durakmod.core.registry.ModMenus;
 import com.durakmod.core.registry.ModSounds;
 import com.durakmod.games.durak.DurakGameModule;
+import com.durakmod.games.queenofspades.QueenOfSpadesGameModule;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -28,6 +29,7 @@ public class DurakMod {
     public DurakMod(IEventBus modEventBus) {
         // Register game modules before blocks/networking reference them
         DurakGameModule.register();
+        QueenOfSpadesGameModule.register();
         GameCatalogRegistry.registerUpcomingShowcaseGames();
 
         ModBlocks.BLOCKS.register(modEventBus);

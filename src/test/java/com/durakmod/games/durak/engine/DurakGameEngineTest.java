@@ -44,6 +44,7 @@ class DurakGameEngineTest {
 
         for (Suit s : Suit.values()) {
             for (Rank rk : Rank.values()) {
+                if (rk.getValue() < 6) continue;
                 Card c = new Card(s, rk);
                 if (!used.contains(c)) {
                     deck.add(c);
@@ -186,7 +187,9 @@ class DurakGameEngineTest {
         List<Card> all36 = new ArrayList<>();
         for (Suit s : Suit.values()) {
             for (Rank r : Rank.values()) {
-                all36.add(new Card(s, r));
+                if (r.getValue() >= 6) {
+                    all36.add(new Card(s, r));
+                }
             }
         }
         Card lastCard = all36.get(35);

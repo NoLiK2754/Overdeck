@@ -13,6 +13,7 @@ import com.durakmod.core.network.payload.TableMusicControlPayload;
 import com.durakmod.core.network.payload.TableMusicSyncPayload;
 import com.durakmod.core.network.payload.TableReopenPayload;
 import com.durakmod.core.network.payload.TableRequestSyncPayload;
+import com.durakmod.core.network.payload.TableSelectGamePayload;
 import com.durakmod.core.network.payload.TableSendEmotePayload;
 import com.durakmod.core.network.payload.TableSetMusicPayload;
 import com.durakmod.core.network.payload.TableStateSyncPayload;
@@ -45,6 +46,11 @@ public final class CoreNetworking {
                 TableRequestSyncPayload.TYPE,
                 TableRequestSyncPayload.STREAM_CODEC,
                 CoreNetworking::handleRequestSyncOnServer
+        );
+        registrar.playToServer(
+                TableSelectGamePayload.TYPE,
+                TableSelectGamePayload.STREAM_CODEC,
+                CoreNetworking::handleSelectGameOnServer
         );
         registrar.playToServer(
                 TableReopenPayload.TYPE,
@@ -133,6 +139,15 @@ public final class CoreNetworking {
             if (context.player() instanceof ServerPlayer sp
                     && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
                 tableBe.handleRequestSync(sp);
+            }
+        });
+    }
+
+    private static void handleSelectGameOnServer(TableSelectGamePayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleSelectGame(sp, payload.gameId());
             }
         });
     }

@@ -1,5 +1,7 @@
 package com.durakmod.core.table.blockentity;
 
+import com.durakmod.core.catalog.CardGameDescriptor;
+import com.durakmod.core.catalog.GameCatalogRegistry;
 import com.durakmod.core.game.TableGameEngine;
 import com.durakmod.core.game.TableGameEvent;
 import com.durakmod.core.game.TableGameSnapshot;
@@ -433,6 +435,52 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         refreshSeatedPlayers();
         syncToPlayer(player);
         sendMusicSyncToPlayer(player);
+    }
+
+    public void handleSelectGame(ServerPlayer player, ResourceLocation targetGameId) {
+        if (level == null || level.isClientSide || !isPlayerInInteractRange(player) || targetGameId == null) {
+            return;
+        }
+        refreshSeatedPlayers();
+        if (engine.isInMatch() || !engine.canControlTable(player.getUUID())) {
+            syncToPlayer(player);
+            return;
+        }
+        CardGameDescriptor desc = GameCatalogRegistry.get(targetGameId);
+        int catalogIdx = GameCatalogRegistry.indexOf(targetGameId);
+        if (desc == null || catalogIdx < 0) {
+            syncToPlayer(player);
+            return;
+        }
+        if (desc.playable() && TableGameRegistry.get(targetGameId) != null) {
+            boolean switched = !targetGameId.equals(this.gameId);
+            if (switched) {
+                int preservedBots = engine.getLobbyBotCount();
+                this.gameId = targetGameId;
+                this.definition = TableGameRegistry.getOrThrow(targetGameId);
+                this.engine = this.definition.createEngine();
+                this.clientRenderState = this.definition.emptyWorldState();
+                this.engine.setLobbyBotCount(preservedBots);
+                this.reservedSlotToParticipant.clear();
+                this.participantToReservedSlot.clear();
+                this.matchHumanSeatAngles.clear();
+                refreshSeatedPlayers();
+            }
+            boolean previewChanged = this.engine.selectPreviewCatalogIndex(player.getUUID(), catalogIdx);
+            if (switched || previewChanged) {
+                setChanged();
+                broadcastStateToViewers();
+            } else {
+                syncToPlayer(player);
+            }
+        } else {
+            if (this.engine.selectPreviewCatalogIndex(player.getUUID(), catalogIdx)) {
+                setChanged();
+                broadcastStateToViewers();
+            } else {
+                syncToPlayer(player);
+            }
+        }
     }
 
     public void handleSendEmote(ServerPlayer player, int emoteId) {

@@ -39,4 +39,15 @@ public interface TableGameEngine {
     boolean consumePersistenceDirty();
 
     TableGameSnapshot buildSnapshotFor(UUID viewerUuid);
+
+    default int getLobbyBotCount() {
+        return 0;
+    }
+
+    default void setLobbyBotCount(int count) {
+    }
+
+    default boolean selectPreviewCatalogIndex(UUID actorUuid, int index) {
+        return false;
+    }
 }

@@ -69,36 +69,6 @@ public final class GameCatalogRegistry {
 
     public static void registerUpcomingShowcaseGames() {
         register(new CardGameDescriptor(
-                QUEEN_OF_SPADES_ID,
-                "gui.durakmod.game.queen_of_spades.title",
-                "gui.durakmod.game.queen_of_spades.players",
-                "gui.durakmod.game.queen_of_spades.short_desc",
-                List.of(
-                        new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.about",
-                                "gui.durakmod.game.queen_of_spades.rules.about"),
-                        new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.gameplay",
-                                "gui.durakmod.game.queen_of_spades.rules.gameplay"),
-                        new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.win_loss",
-                                "gui.durakmod.game.queen_of_spades.rules.win_loss"),
-                        new CardGameDescriptor.RuleSection(
-                                "gui.durakmod.rules.section.settings",
-                                "gui.durakmod.game.queen_of_spades.rules.settings")
-                ),
-                ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "textures/gui/games/queen_of_spades.png"),
-                false,
-                2,
-                6,
-                List.of(
-                        new CardGameDescriptor.GameSettingEntry("deck_36", "gui.durakmod.setting.deck_36", false),
-                        new CardGameDescriptor.GameSettingEntry("passing", "gui.durakmod.setting.queen_passing", false),
-                        new CardGameDescriptor.GameSettingEntry("coming_soon", "gui.durakmod.setting.in_dev", false)
-                )
-        ));
-
-        register(new CardGameDescriptor(
                 CHEST_ID,
                 "gui.durakmod.game.chest.title",
                 "gui.durakmod.game.chest.players",

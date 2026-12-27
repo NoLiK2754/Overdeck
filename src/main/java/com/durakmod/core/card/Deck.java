@@ -15,11 +15,25 @@ public final class Deck {
         this.cards = cards;
     }
 
+    public static Deck standard24() {
+        return withMinRankValue(9, 24);
+    }
+
     public static Deck standard36() {
-        List<Card> list = new ArrayList<>(Card.TOTAL_CARDS);
+        return withMinRankValue(6, 36);
+    }
+
+    public static Deck standard52() {
+        return withMinRankValue(2, 52);
+    }
+
+    private static Deck withMinRankValue(int minRankValue, int expectedCapacity) {
+        List<Card> list = new ArrayList<>(expectedCapacity);
         for (Suit s : Suit.values()) {
             for (Rank r : Rank.values()) {
-                list.add(new Card(s, r));
+                if (r.getValue() >= minRankValue) {
+                    list.add(new Card(s, r));
+                }
             }
         }
         return new Deck(list);

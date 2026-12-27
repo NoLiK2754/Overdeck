@@ -15,6 +15,7 @@ import com.durakmod.core.game.TableGameSnapshot;
 import com.durakmod.core.network.payload.TableActionPayload;
 import com.durakmod.core.network.payload.TableMusicControlPayload;
 import com.durakmod.core.network.payload.TableRequestSyncPayload;
+import com.durakmod.core.network.payload.TableSelectGamePayload;
 import com.durakmod.core.network.payload.TableSendEmotePayload;
 import com.durakmod.core.network.payload.TableSetMusicPayload;
 import com.durakmod.core.table.menu.TableMenu;
@@ -42,7 +43,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private final TableMusicOverlay musicOverlay;
     @SuppressWarnings("rawtypes")
     @Nullable
-    private final TableGameView gameView;
+    private TableGameView gameView;
 
     private TableButton cameraButton;
     private TableVolumeSlider volumeSlider;
@@ -103,6 +104,12 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 public void sendAction(TableGameAction action) {
                     PacketDistributor.sendToServer(new TableActionPayload(
                             menu.getTablePos(), menu.getGameId(), action));
+                }
+
+                @Override
+                public void selectGame(net.minecraft.resources.ResourceLocation gameId) {
+                    PacketDistributor.sendToServer(new TableSelectGamePayload(
+                            menu.getTablePos(), gameId));
                 }
 
                 @Override
@@ -172,6 +179,19 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         TableCameraManager.resetCamera();
         super.removed();
+    }
+
+    @SuppressWarnings("unchecked")
+    public void onGameSync(net.minecraft.resources.ResourceLocation payloadGameId, TableGameSnapshot snapshot) {
+        if (payloadGameId != null && !payloadGameId.equals(menu.getGameId())) {
+            if (this.gameView != null) {
+                this.gameView.onClosed();
+            }
+            menu.setGameId(payloadGameId);
+            this.gameView = ClientGameRegistry.createView(payloadGameId);
+            this.rebuildWidgets();
+        }
+        onSnapshotUpdated(snapshot);
     }
 
     @SuppressWarnings("unchecked")

@@ -27,12 +27,13 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.player.containerMenu instanceof TableMenu menu) {
             if (menu.getTablePos().equals(payload.tablePos())) {
+                menu.setGameId(payload.gameId());
                 menu.setLatestSnapshot(payload.snapshot());
             }
         }
         if (mc.screen instanceof TableScreen screen
                 && screen.getMenu().getTablePos().equals(payload.tablePos())) {
-            screen.onSnapshotUpdated(payload.snapshot());
+            screen.onGameSync(payload.gameId(), payload.snapshot());
         }
     }
 

@@ -1,0 +1,302 @@
+package com.durakmod.games.queenofspades.client;
+
+import com.durakmod.core.card.Card;
+import com.durakmod.core.client.TableBlockEntityRenderer;
+import com.durakmod.core.client.TableGameWorldRenderer;
+import com.durakmod.core.client.TableScreen;
+import com.durakmod.core.client.camera.TableCameraManager;
+import com.durakmod.core.client.render.CardRenderer;
+import com.durakmod.core.client.render.TableClientTransform;
+import com.durakmod.core.client.render.TableParticipantRenderer;
+import com.durakmod.core.lobby.BotIdentityRegistry;
+import com.durakmod.core.table.block.ChairBlock;
+import com.durakmod.core.table.block.TableChairSlots;
+import com.durakmod.games.queenofspades.engine.QosClientSnapshot;
+import com.durakmod.games.queenofspades.engine.QosPairFinder;
+import com.durakmod.games.queenofspades.engine.QosPhase;
+import com.durakmod.games.queenofspades.engine.QosWorldRenderState;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 3D tabletop renderer for Queen of Spades hosted inside {@link TableBlockEntityRenderer}.
+ */
+public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRenderState> {
+
+    @Override
+    public void render(BlockPos tablePos, QosWorldRenderState state, float partialTick, PoseStack poseStack,
+                       MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        if (state.phase() == QosPhase.LOBBY) {
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
+            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, 0.0F, 0.0F, 0.0F, 8, 12.0F);
+            poseStack.popPose();
+            return;
+        }
+
+        boolean isActiveOpen = QosTable3DInteraction.isActiveTable(tablePos);
+        if (isActiveOpen && !TableCameraManager.isFreeLookActive()
+                && !(Minecraft.getInstance().screen instanceof TableScreen)) {
+            QosTable3DInteraction.clearState();
+            isActiveOpen = false;
+        }
+        if (isActiveOpen) {
+            QosTable3DInteraction.advanceAnimations();
+        }
+        QosClientSnapshot snap = isActiveOpen ? QosTable3DInteraction.getLatestSnapshot() : null;
+        UUID viewerUuid = snap != null ? snap.viewerUuid() : null;
+        boolean hideOwnFan = isActiveOpen && snap != null && !snap.spectator()
+                && snap.phase().isInMatch() && snap.phase() != QosPhase.ROUND_END;
+
+        // 1. Unrotated world-space participants, chair ghost bots, card fans, and 3D role nametags
+        if (state.phase().isInMatch()) {
+            renderParticipants(tablePos, state, viewerUuid, isActiveOpen, hideOwnFan, partialTick,
+                    poseStack, bufferSource, packedLight, packedOverlay);
+        }
+
+        // 2. Client-rotated tabletop surface
+        poseStack.pushPose();
+        poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
+
+        long nowNs = System.nanoTime();
+        renderDiscardPile(state, poseStack, bufferSource, packedLight);
+
+        if (state.phase() == QosPhase.DRAWING && state.donorCardCount() > 0 && (snap != null && snap.canDrawFromDonor() || state.botHoverDonorIndex() >= 0)) {
+            renderDonorFan(state, snap, isActiveOpen, poseStack, bufferSource, packedLight, nowNs);
+        }
+
+        if (state.phase() == QosPhase.ROUND_END && state.revealedQueenCard() != null) {
+            renderRevealedQueen(state.revealedQueenCard(), poseStack, bufferSource, nowNs);
+        }
+
+        if (hideOwnFan) {
+            renderLocalHand(snap, poseStack, bufferSource, packedLight);
+        }
+
+        poseStack.popPose();
+    }
+
+    private record QueuedTag(String top, int topColor, String bottom, int bottomColor, float x, float y, float z) {
+    }
+
+    private void renderParticipants(BlockPos tablePos, QosWorldRenderState state, UUID viewerUuid,
+                                    boolean isActiveOpen, boolean hideOwnFan, float partialTick,
+                                    PoseStack poseStack, MultiBufferSource bufferSource,
+                                    int packedLight, int packedOverlay) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
+        if (level == null) return;
+        Player localPlayer = mc.player;
+        double cx = tablePos.getX() + 0.5D;
+        double topY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
+        double cz = tablePos.getZ() + 0.5D;
+        List<QueuedTag> tags = new ArrayList<>();
+
+        for (QosWorldRenderState.SeatVisual seat : state.seats()) {
+            boolean isBot = BotIdentityRegistry.isBotUuid(seat.playerUuid());
+            boolean isLocal = localPlayer != null && localPlayer.getUUID().equals(seat.playerUuid());
+            String name = seat.playerName() != null ? seat.playerName() : "";
+
+            int topColor;
+            String bottom;
+            int bottomColor;
+            if (seat.safe()) {
+                topColor = 0xFF55CC88;
+                bottom = "✔ ВЫШЕЛ";
+                bottomColor = 0xFF55CC88;
+            } else if (seat.drawer() && state.phase() == QosPhase.RESOLVE_PAIR) {
+                topColor = 0xFFFFDD55;
+                bottom = "✦ СБРОС ПАРЫ";
+                bottomColor = 0xFFFFDD55;
+            } else if (seat.drawer()) {
+                topColor = 0xFF55FF55;
+                bottom = "➜ ТЯНЕТ";
+                bottomColor = 0xFF55FF55;
+            } else if (seat.donor()) {
+                topColor = 0xFFFFAA00;
+                bottom = "◈ ОТДАЁТ";
+                bottomColor = 0xFFFFAA00;
+            } else {
+                topColor = 0xFFDDDDDD;
+                bottom = state.phase() == QosPhase.INITIAL_DISCARD ? "✦ СБРОС ПАР" : "● В ИГРЕ";
+                bottomColor = 0xFFAAAAAA;
+            }
+
+            int slotIdx = seat.chairSlotIndex();
+            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size())
+                    ? TableChairSlots.SLOTS.get(slotIdx)
+                    : TableChairSlots.findClosestSlotToAngle(seat.angleRad());
+            Direction facing = slot.facing();
+            BlockState cs = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
+            if (cs.getBlock() instanceof ChairBlock) {
+                facing = cs.getValue(ChairBlock.FACING);
+            }
+            float yawRad = TableChairSlots.yawRadForFacing(facing);
+
+            if (isBot) {
+                TableParticipantRenderer.renderGhostBotAndChair(level, tablePos, slot.angleRad(), poseStack, bufferSource, packedLight, packedOverlay);
+                if (seat.cardCount() > 0) {
+                    poseStack.pushPose();
+                    poseStack.translate(slot.dx(), 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
+                    poseStack.mulPose(Axis.YP.rotation(yawRad));
+                    poseStack.translate(0.0F, 0.0F, -0.40F);
+                    TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
+                    poseStack.popPose();
+                }
+                float headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
+                TableParticipantRenderer.renderFloatingEmoteIfActive(tablePos, seat.playerUuid(), poseStack, bufferSource, slot.dx(), headY + 0.42F, slot.dz());
+                tags.add(new QueuedTag(name, topColor, bottom, bottomColor, slot.dx(), headY, slot.dz()));
+            } else {
+                Player remote = level.getPlayerByUUID(seat.playerUuid());
+                float px, pz, handY, headY;
+                if (remote != null && !seat.leftTable()) {
+                    px = (float) (Mth.lerp(partialTick, remote.xo, remote.getX()) - cx);
+                    pz = (float) (Mth.lerp(partialTick, remote.zo, remote.getZ()) - cz);
+                    handY = Math.max(0.06F, (float) (Mth.lerp(partialTick, remote.yo, remote.getY()) + 0.92D - topY));
+                    headY = (float) (Mth.lerp(partialTick, remote.yo, remote.getY()) + remote.getBbHeight() + 0.55D - topY);
+                } else {
+                    px = slot.dx();
+                    pz = slot.dz();
+                    handY = 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y;
+                    headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
+                }
+                boolean cardsOnArmrest = seat.leftTable() || (isLocal && (TableCameraManager.isFreeLookActive() || !isActiveOpen));
+                if (seat.cardCount() > 0) {
+                    if (cardsOnArmrest) {
+                        poseStack.pushPose();
+                        poseStack.translate(slot.dx(), 0.926F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
+                        poseStack.mulPose(Axis.YP.rotation(yawRad));
+                        TableParticipantRenderer.renderArmrestCards(poseStack, bufferSource, packedLight, seat.cardCount());
+                        poseStack.popPose();
+                    } else if (!(hideOwnFan && viewerUuid != null && viewerUuid.equals(seat.playerUuid()))) {
+                        poseStack.pushPose();
+                        poseStack.translate(px, handY, pz);
+                        poseStack.mulPose(Axis.YP.rotation(yawRad));
+                        poseStack.translate(0.0F, 0.0F, -0.38F);
+                        TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
+                        poseStack.popPose();
+                    }
+                }
+                TableParticipantRenderer.renderFloatingEmoteIfActive(tablePos, seat.playerUuid(), poseStack, bufferSource, px, headY + 0.42F, pz);
+                if (!(isLocal && !TableCameraManager.isTopDownActive())) {
+                    tags.add(new QueuedTag(name, topColor, bottom, bottomColor, px, headY, pz));
+                }
+            }
+        }
+
+        if (!tags.isEmpty()) {
+            if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
+                bs.endBatch();
+            }
+            for (QueuedTag t : tags) {
+                TableParticipantRenderer.renderTwoLineBillboardNametag(poseStack, bufferSource,
+                        t.top(), t.topColor(), t.bottom(), t.bottomColor(), t.x(), t.y(), t.z());
+            }
+        }
+    }
+
+    private void renderDiscardPile(QosWorldRenderState state, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        if (state.discardPileCount() <= 0) return;
+        int layers = Math.min(8, Math.max(1, state.discardPileCount() / 4));
+        float topY = 0.004F;
+        for (int i = 0; i < layers; i++) {
+            float rot = -10.0F + ((i % 3) - 1) * 3.5F;
+            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.CARD_BACK,
+                    QosTable3DInteraction.DISCARD_X, topY, QosTable3DInteraction.DISCARD_Z,
+                    QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, rot, packedLight);
+            topY += 0.005F;
+        }
+        List<Card> pair = state.lastDiscardedPair();
+        if (pair.size() == 2) {
+            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.getCardTexture(pair.get(0)),
+                    QosTable3DInteraction.DISCARD_X - 0.14F, topY + 0.005F, QosTable3DInteraction.DISCARD_Z,
+                    QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, -12.0F, packedLight);
+            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.getCardTexture(pair.get(1)),
+                    QosTable3DInteraction.DISCARD_X + 0.14F, topY + 0.011F, QosTable3DInteraction.DISCARD_Z + 0.02F,
+                    QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, 10.0F, packedLight);
+        }
+    }
+
+    private void renderDonorFan(QosWorldRenderState state, QosClientSnapshot snap, boolean isActiveOpen,
+                                PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, long nowNs) {
+        int count = state.donorCardCount();
+        int hoveredIdx = (isActiveOpen && snap != null && snap.canDrawFromDonor())
+                ? QosTable3DInteraction.getHoveredDonorIndex() : state.botHoverDonorIndex();
+        for (int i = 0; i < count; i++) {
+            QosTable3DInteraction.CardPose pose = QosTable3DInteraction.computeDonorCardPose(i, count, nowNs);
+            poseStack.pushPose();
+            poseStack.translate(pose.x(), pose.y(), pose.z());
+            poseStack.mulPose(Axis.YP.rotationDegrees(pose.yawDeg()));
+            poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
+            if (i == hoveredIdx) {
+                poseStack.translate(0.0F, -0.002F, 0.0F);
+                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                        QosTable3DInteraction.DONOR_CARD_W * 1.12F, QosTable3DInteraction.DONOR_CARD_H * 1.10F,
+                        LightTexture.FULL_BRIGHT, 255, 220, 105, 220);
+                poseStack.translate(0.0F, 0.002F, 0.0F);
+            }
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.CARD_BACK,
+                    QosTable3DInteraction.DONOR_CARD_W, QosTable3DInteraction.DONOR_CARD_H, packedLight, 255, 255, 255, 255);
+            poseStack.popPose();
+        }
+    }
+
+    private void renderRevealedQueen(Card queen, PoseStack poseStack, MultiBufferSource bufferSource, long nowNs) {
+        float pulse = 0.65F + 0.35F * (float) Math.sin(nowNs / 220_000_000.0);
+        poseStack.pushPose();
+        poseStack.translate(0.0F, 0.16F + (float) Math.sin(nowNs / 320_000_000.0) * 0.02F, 0.12F);
+        poseStack.mulPose(Axis.XP.rotationDegrees(18.0F));
+        TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                QosTable3DInteraction.PLAY_CARD_W * 1.55F, QosTable3DInteraction.PLAY_CARD_H * 1.48F,
+                LightTexture.FULL_BRIGHT, 165, 92, 235, Math.round(110 + 90 * pulse));
+        poseStack.translate(0.0F, 0.004F, 0.0F);
+        TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.getCardTexture(queen),
+                QosTable3DInteraction.PLAY_CARD_W * 1.38F, QosTable3DInteraction.PLAY_CARD_H * 1.38F,
+                LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
+        poseStack.popPose();
+    }
+
+    private void renderLocalHand(QosClientSnapshot snap, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        List<Card> hand = snap.myHand();
+        Set<Integer> pairable = snap.canDiscardPair()
+                ? QosPairFinder.getPairableCardIds(hand, snap.pairRule()) : Set.of();
+        int hoveredId = QosTable3DInteraction.getHoveredHandCardId();
+        for (int i = 0; i < hand.size(); i++) {
+            Card c = hand.get(i);
+            QosTable3DInteraction.CardPose pose = QosTable3DInteraction.computeHandPose(i, hand.size(), c.getId());
+            float w = QosTable3DInteraction.HAND_CARD_W * pose.scale();
+            float h = QosTable3DInteraction.HAND_CARD_H * pose.scale();
+            poseStack.pushPose();
+            poseStack.translate(pose.x(), pose.y(), pose.z());
+            poseStack.mulPose(Axis.YP.rotationDegrees(pose.yawDeg()));
+            poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
+            if (pairable.contains(c.getId()) || c.getId() == hoveredId) {
+                int r = c.getId() == hoveredId ? 255 : 100;
+                int g = c.getId() == hoveredId ? 226 : 240;
+                int b = c.getId() == hoveredId ? 120 : 140;
+                poseStack.translate(0.0F, -0.002F, 0.0F);
+                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.09F, h * 1.08F,
+                        LightTexture.FULL_BRIGHT, r, g, b, 210);
+                poseStack.translate(0.0F, 0.002F, 0.0F);
+            }
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.getCardTexture(c),
+                    w, h, packedLight, 255, 255, 255, 255);
+            poseStack.popPose();
+        }
+    }
+}
