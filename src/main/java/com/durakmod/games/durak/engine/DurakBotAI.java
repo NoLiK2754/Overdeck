@@ -94,9 +94,9 @@ public final class DurakBotAI {
             return decideDefenseOrTransfer(engine, botIdx, bot, trump, slots);
         }
 
-        // 3. Attacking / throwing in (non-defender)
+        // 3. Attacking / throwing in (strictly immediate neighbors of defender)
         if (!isDefender && (phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.TAKING_THROW_IN)) {
-            if (engine.hasPassedThisBout(botUuid)) {
+            if (!engine.canPlayerThrowIn(botIdx) || engine.hasPassedThisBout(botUuid)) {
                 return Decision.NONE;
             }
             if (bot.getHand().isEmpty()) {

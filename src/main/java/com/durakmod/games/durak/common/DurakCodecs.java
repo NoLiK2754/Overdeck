@@ -321,15 +321,12 @@ public final class DurakCodecs {
             }
         }
 
-        // Pass 1: anchored human players in the match
+        // Pass 1: honor all locked chair assignments (both humans AND bots)
         for (int i = 0; i < players.size(); i++) {
             DurakPlayerSeatState ps = players.get(i);
-            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
-                continue;
-            }
-            Float humanAng = humanSeatAngles != null ? humanSeatAngles.get(ps.getUuid()) : null;
-            if (humanAng != null && Float.isFinite(humanAng)) {
-                TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(humanAng);
+            Float lockedAng = humanSeatAngles != null ? humanSeatAngles.get(ps.getUuid()) : null;
+            if (lockedAng != null && Float.isFinite(lockedAng)) {
+                TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(lockedAng);
                 seatAngles[i] = slot.angleRad();
                 usedSlots[slot.index()] = true;
                 assigned[i] = true;
@@ -398,44 +395,28 @@ public final class DurakCodecs {
         ListTag seatsTag = new ListTag();
         UUID mainAtk = engine.getMainAttackerUuid();
         UUID def = engine.getDefenderUuid();
-        List<DurakPlayerSeatState> activeInMatch = new ArrayList<>();
-        for (DurakPlayerSeatState ps : activePlayers) {
-            if (ps.isActive()) {
-                activeInMatch.add(ps);
-            }
-        }
-        int defActiveIdx = -1;
-        for (int i = 0; i < activeInMatch.size(); i++) {
-            if (Objects.equals(activeInMatch.get(i).getUuid(), def)) {
-                defActiveIdx = i;
-                break;
-            }
-        }
         DurakGamePhase phase = engine.getPhase();
-        boolean throwInOpen = (phase == DurakGamePhase.ATTACKING
+        boolean throwInPhase = phase == DurakGamePhase.ATTACKING
                 || phase == DurakGamePhase.DEFENDING
-                || phase == DurakGamePhase.TAKING_THROW_IN)
-                && !engine.getTableSlotsView().isEmpty()
-                && engine.getTableSlotsView().size() < engine.getMaxBoutCards();
+                || phase == DurakGamePhase.TAKING_THROW_IN;
 
         for (int i = 0; i < activePlayers.size(); i++) {
             DurakPlayerSeatState ps = activePlayers.get(i);
             boolean passed = engine.hasPassedThisBout(ps.getUuid());
             boolean finished = ps.isFinished();
-            boolean isNeighborOfDefender = false;
-            if (throwInOpen && ps.isActive() && !ps.getHand().isEmpty()
+            boolean isNeighborOfDefender = throwInPhase && ps.isActive()
                     && !Objects.equals(ps.getUuid(), mainAtk)
                     && !Objects.equals(ps.getUuid(), def)
-                    && !passed && defActiveIdx >= 0 && activeInMatch.size() > 2) {
-                int myActiveIdx = activeInMatch.indexOf(ps);
-                int leftIdx = (defActiveIdx - 1 + activeInMatch.size()) % activeInMatch.size();
-                int rightIdx = (defActiveIdx + 1) % activeInMatch.size();
-                isNeighborOfDefender = (myActiveIdx == leftIdx || myActiveIdx == rightIdx);
-            }
+                    && !passed
+                    && engine.canPlayerThrowIn(i);
+            int slotIdx = Float.isFinite(seatAngles[i])
+                    ? TableChairSlots.findClosestSlotToAngle(seatAngles[i]).index()
+                    : Math.min(i, TableChairSlots.SLOTS.size() - 1);
             CompoundTag pt = new CompoundTag();
             pt.putUUID("Id", ps.getUuid());
             pt.putString("Nm", ps.getName());
             pt.putFloat("Ang", seatAngles[i]);
+            pt.putByte("Sl", (byte) slotIdx);
             pt.putInt("Cnt", ps.getHand().size());
             pt.putBoolean("Atk", Objects.equals(ps.getUuid(), mainAtk));
             pt.putBoolean("Def", Objects.equals(ps.getUuid(), def));
@@ -446,6 +427,12 @@ public final class DurakCodecs {
             seatsTag.add(pt);
         }
         view.put("Seats", seatsTag);
+        Card proofCard = engine.getFirstTurnProofCard();
+        UUID proofPlayer = engine.getFirstTurnProofPlayerUuid();
+        view.putByte("PrfC", (byte) (proofCard != null ? proofCard.getId() : -1));
+        if (proofPlayer != null) {
+            view.putUUID("PrfP", proofPlayer);
+        }
         return view;
     }
 
@@ -474,10 +461,15 @@ public final class DurakCodecs {
             CompoundTag pt = seatsTag.getCompound(i);
             UUID id = pt.hasUUID("Id") ? pt.getUUID("Id") : new UUID(0L, i);
             String name = pt.contains("Nm", Tag.TAG_STRING) ? pt.getString("Nm") : "";
+            float ang = pt.getFloat("Ang");
+            int slotIdx = pt.contains("Sl", Tag.TAG_BYTE)
+                    ? (pt.getByte("Sl") & 0xFF)
+                    : (Float.isFinite(ang) ? TableChairSlots.findClosestSlotToAngle(ang).index() : Math.min(i, TableChairSlots.SLOTS.size() - 1));
             seats.add(new DurakWorldRenderState.SeatVisual(
                     id,
                     name,
-                    pt.getFloat("Ang"),
+                    ang,
+                    slotIdx,
                     pt.getInt("Cnt"),
                     pt.getBoolean("Atk"),
                     pt.getBoolean("Def"),
@@ -488,6 +480,10 @@ public final class DurakCodecs {
             ));
         }
 
-        return new DurakWorldRenderState(phase, trump, bottom, deckCount, discardCount, slots, seats);
+        int proofCardId = view.contains("PrfC", Tag.TAG_BYTE) ? view.getByte("PrfC") : -1;
+        Card proofCard = proofCardId >= 0 ? Card.fromId(proofCardId) : null;
+        UUID proofPlayer = view.hasUUID("PrfP") ? view.getUUID("PrfP") : null;
+
+        return new DurakWorldRenderState(phase, trump, bottom, deckCount, discardCount, slots, seats, proofCard, proofPlayer);
     }
 }

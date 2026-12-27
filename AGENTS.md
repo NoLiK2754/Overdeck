@@ -8,9 +8,8 @@
 - **Tests:** JUnit 5 (`src/test/java/com/durakmod/core/CoreModulesTest.java` and per-game tests under `src/test/java/com/durakmod/games/<game>/engine/`)
 
 ## Verification Commands (Windows PowerShell)
-- **Game logic / AI / core changes:** `.\gradlew.bat test`
-- **Fast compilation check (per step, client + server + compat):** `.\gradlew.bat compileJava --console=plain -q`
-- **Full build (once at task completion or packaging):** `.\gradlew.bat build`
+- **Per-stage verification (after every stage):** `.\gradlew.bat test` (do NOT run `build` after intermediate stages; use `.\gradlew.bat compileJava --console=plain -q` if fast compilation check is needed).
+- **Full build (only once at the very end of the task / packaging):** `.\gradlew.bat build`
 - **Strict bans:** NEVER run `gradlew clean` (preserves release `.jar` artifacts in `build/libs/`). Do NOT launch `runClient` or `runServer` unless explicitly requested.
 
 ## Architecture & Boundaries (see `ARCHITECTURE.md` & `.agent/rules/architecture.md`)
@@ -45,11 +44,6 @@
 - **Windows tools:** If `git` is not in PATH, use `C:\Program Files\Git\cmd\git.exe`. Invoke GitHub CLI via `& "C:\Users\V\.gemini\config\plugins\github\skills\github\scripts\gh.cmd"` (account `NoLiK2754`). Never run `gh auth setup-git` and never chain `gh` and `git` in one command.
 - **Safe branching policy:**
   - Major refactors, architectural changes, MultiLoader migrations, and new game modules MUST be developed on a dedicated branch (`refactor/*` or `feat/*`), never directly on `main`.
-  - Commit verified intermediate milestones locally on the active branch (`test` / `compileJava` must pass first).
+  - **Step confirmation & commit policy:** After completing every stage/milestone, run `.\gradlew.bat test` (do NOT run `build` until the very end of the task), output a list of applied changes, and ask the user whether they confirm them. Only upon user confirmation, commit the changes locally on the active branch and proceed to the next stage.
   - **NEVER merge into `main` or push to `origin main` automatically** after refactors, migrations, or new game additions — wait for explicit user approval after in-game testing. Routine small bugfixes on `main` may be committed and pushed only if explicitly requested or already on `main` for a minor fix.
 - **Release & changelog policy:** Maintain `CHANGELOG.md` for every release version — when bumping `mod_version` in `gradle.properties`, prepend a new section in `CHANGELOG.md`, sync `README.md` version, keep previous `.jar` files in `build/libs/`, and use the `CHANGELOG.md` section as GitHub Release notes.
-
-## Subagent Workflow
-- **Code writing (`code-writer`):** Delegate code implementation and refactoring tasks to the `code-writer` subagent using `invoke_subagent` with `TypeName: "code-writer"` and `Model: "Gemini Neon (Medium)"`.
-- **Code review (`code-reviewer`):** Delegate code reviews to the `code-reviewer` subagent using `invoke_subagent` with `TypeName: "code-reviewer"` and `Model: "Gemini Helium (Medium)"`.
-- Subagent definitions live in `.agents/plugins/durakmod-subagents/agents/` (`code-writer.md`, `code-reviewer.md`). If they are not yet registered in the active session, define them from those files via `define_subagent` before invoking with the models above.

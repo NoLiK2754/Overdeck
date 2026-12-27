@@ -44,6 +44,10 @@ public interface TableGameDefinition<
         return List.of();
     }
 
+    default List<UUID> getParticipantOrder(E engine) {
+        return List.of();
+    }
+
     void encodeAction(RegistryFriendlyByteBuf buf, A action);
 
     A decodeAction(RegistryFriendlyByteBuf buf);

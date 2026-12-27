@@ -90,6 +90,8 @@ final class DurakTable3DInteraction {
         activeTablePos = tablePos != null ? tablePos.immutable() : null;
         if (activeTablePos == null) {
             clearState();
+        } else {
+            currentHandHideOffsetY = 0.0F;
         }
     }
 

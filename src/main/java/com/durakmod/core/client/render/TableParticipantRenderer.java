@@ -54,7 +54,7 @@ public final class TableParticipantRenderer {
             Math.round(GHOST_R * 255.0F),
             Math.round(GHOST_G * 255.0F),
             Math.round(GHOST_B * 255.0F));
-    public static final float CHAIR_HEIGHT_OFFSET = 0.04F;
+    public static final float CHAIR_HEIGHT_OFFSET = 0.08F;
 
     private static final long EMOTE_DURATION_NS = 2_800_000_000L;
     private static final ResourceLocation VILLAGER_TEXTURE =

@@ -121,7 +121,7 @@ final class DurakSnapshotBuilder {
             if (viewer.isActive()) {
                 if ((phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.TAKING_THROW_IN)
                         && !tableSlots.isEmpty()
-                        && viewerMatchIdx != defenderIndex
+                        && DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, viewerMatchIdx)
                         && !passedPlayers.contains(viewerUuid)) {
                     canBitoOrPass = true;
                 }

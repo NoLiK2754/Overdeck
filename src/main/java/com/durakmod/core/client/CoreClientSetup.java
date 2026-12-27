@@ -12,11 +12,19 @@ import com.durakmod.core.network.payload.TableReopenPayload;
 import com.durakmod.core.registry.ModBlockEntities;
 import com.durakmod.core.registry.ModEntities;
 import com.durakmod.core.registry.ModMenus;
+import com.durakmod.core.table.block.TableChairSlots;
+import com.durakmod.core.table.entity.SeatEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
@@ -28,18 +36,39 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
 
 /**
  * Core client-only setup. Strictly free of {@code games.*} imports.
  */
 @EventBusSubscriber(modid = DurakMod.MOD_ID, value = Dist.CLIENT)
 public final class CoreClientSetup {
+    @Nullable
+    private static Player hiddenHandPlayer;
+    private static int hiddenHandSlot = -1;
+    private static ItemStack savedMainHand = ItemStack.EMPTY;
+    private static ItemStack savedOffHand = ItemStack.EMPTY;
+
     private CoreClientSetup() {
+    }
+
+    public static boolean isPlayerSeatedAtTable(@Nullable Player player) {
+        if (player == null || player.level() == null) {
+            return false;
+        }
+        if (player.getVehicle() instanceof SeatEntity seat) {
+            return TableChairSlots.findTablePosForChair(player.level(), seat.getChairPos()) != null;
+        }
+        return false;
     }
 
     @SubscribeEvent
@@ -82,10 +111,55 @@ public final class CoreClientSetup {
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderHandEvent e) -> {
-            if (Minecraft.getInstance().screen instanceof TableScreen || TableCameraManager.isTopDownActive()) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen instanceof TableScreen || TableCameraManager.isTopDownActive() || isPlayerSeatedAtTable(mc.player)) {
                 e.setCanceled(true);
             }
         });
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (RenderPlayerEvent.Pre e) -> {
+            if (e.isCanceled()) {
+                return;
+            }
+            Player target = e.getEntity();
+            if (!isPlayerSeatedAtTable(target)) {
+                return;
+            }
+            Inventory inv = target.getInventory();
+            int slot = inv.selected;
+            if (slot >= 0 && slot < inv.items.size()) {
+                hiddenHandPlayer = target;
+                hiddenHandSlot = slot;
+                savedMainHand = inv.items.get(slot);
+                savedOffHand = inv.offhand.get(0);
+                inv.items.set(slot, ItemStack.EMPTY);
+                inv.offhand.set(0, ItemStack.EMPTY);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (RenderPlayerEvent.Post e) -> {
+            Player target = e.getEntity();
+            if (hiddenHandPlayer == target) {
+                Inventory inv = target.getInventory();
+                if (hiddenHandSlot >= 0 && hiddenHandSlot < inv.items.size()) {
+                    inv.items.set(hiddenHandSlot, savedMainHand);
+                }
+                inv.offhand.set(0, savedOffHand);
+                hiddenHandPlayer = null;
+                hiddenHandSlot = -1;
+                savedMainHand = ItemStack.EMPTY;
+                savedOffHand = ItemStack.EMPTY;
+            }
+        });
+        if (ModList.get().isLoaded("ftblibrary")) {
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ScreenEvent.Init.Post e) -> {
+                if (e.getScreen() instanceof TableScreen || isPlayerSeatedAtTable(Minecraft.getInstance().player)) {
+                    for (GuiEventListener listener : List.copyOf(e.getListenersList())) {
+                        if (listener.getClass().getName().startsWith("dev.ftb.mods.")) {
+                            e.removeListener(listener);
+                        }
+                    }
+                }
+            });
+        }
         NeoForge.EVENT_BUS.addListener((ViewportEvent.ComputeFov e) -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.screen instanceof TableScreen || TableCameraManager.isTopDownActive()) {

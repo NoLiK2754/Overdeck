@@ -264,6 +264,10 @@ public final class StandaloneRadioManager {
         entry.lastAppliedVolume = effective;
 
         if (nextUrl.isEmpty()) {
+            entry.pendingSeekTargetMs = -1L;
+            entry.pendingSeekUntilMs = 0L;
+            entry.limitRejected = false;
+            entry.lastAppliedVolume = 0.0F;
             entry.player.stop();
             return;
         }

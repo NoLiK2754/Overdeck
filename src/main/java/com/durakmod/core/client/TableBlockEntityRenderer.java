@@ -32,7 +32,7 @@ import org.joml.Matrix4f;
 public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockEntity> {
     public static final float CARD_W = 0.23F;
     public static final float CARD_H = 0.33F;
-    public static final float TABLE_TOP_Y = 1.004F;
+    public static final float TABLE_TOP_Y = 0.9415F;
 
     public TableBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }

@@ -1,5 +1,6 @@
 package com.durakmod.core.client.camera;
 
+import com.durakmod.core.client.TableBlockEntityRenderer;
 import com.durakmod.core.client.TableScreen;
 import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.registry.ModBlocks;
@@ -66,7 +67,7 @@ public final class TableCameraManager {
         }
         Vec3 eye = mc.player.getEyePosition();
         double dx = (tablePos.getX() + 0.5) - eye.x;
-        double dy = (tablePos.getY() + 1.0) - eye.y;
+        double dy = (tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y) - eye.y;
         double dz = (tablePos.getZ() + 0.5) - eye.z;
         double horiz = Math.hypot(dx, dz);
         if (horiz > 1e-4) {
@@ -145,7 +146,7 @@ public final class TableCameraManager {
 
         double centerX = tablePos.getX() + 0.5;
         double centerZ = tablePos.getZ() + 0.5;
-        double tabletopY = tablePos.getY() + 1.0;
+        double tabletopY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
 
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
         float yaw = TableClientTransform.topDownCameraYaw(clientAngle);

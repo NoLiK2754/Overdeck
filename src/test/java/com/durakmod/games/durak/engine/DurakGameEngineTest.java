@@ -525,6 +525,10 @@ class DurakGameEngineTest {
                 int steps = 0;
                 while (engine.getPhase().isInMatch() && steps < 3000) {
                     steps++;
+                    if (engine.isFirstTurnRevealActive()) {
+                        engine.tickEngine();
+                        continue;
+                    }
                     if (engine.hasPendingBotMove()) {
                         assertTrue(engine.tickBotStep(), "Bot move failed at step " + steps);
                     } else {
@@ -775,22 +779,20 @@ class DurakGameEngineTest {
         assertEquals(3, engine.getTableSlotsView().size());
         assertTrue(engine.getTableSlotsView().get(2).isAttackBluffed());
 
-        // Defender P2 inspects slot 1 -> CAUGHT! Slot removed, Diamonds King returned to P1, P1 now locked!
+        // Defender P2 inspects slot 1 -> CAUGHT! ALL bluffed cards by P1 (Diamonds King AND Diamonds Queen)
+        // are removed and returned to P1's hand; P1 is now locked!
         DurakGameEngine.BluffCheckResult attackCaught = engine.inspectBluff(P2, 1);
         assertTrue(attackCaught.caught());
         assertEquals(1, attackCaught.slotIndex());
         assertEquals(P1, attackCaught.blufferUuid());
-        assertEquals(2, engine.getTableSlotsView().size());
+        assertEquals(1, engine.getTableSlotsView().size());
         assertTrue(engine.getMatchPlayersView().get(0).getHand().contains(new Card(Suit.DIAMONDS, Rank.KING)));
+        assertTrue(engine.getMatchPlayersView().get(0).getHand().contains(new Card(Suit.DIAMONDS, Rank.QUEEN)));
         assertTrue(engine.getOrCreateStats(P1).isBluffLockedForRound());
         assertFalse(engine.buildSnapshotFor(P1).viewerCanBluff());
 
         // P1 can no longer bluff after being caught
         assertFalse(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.NINE)));
-
-        // Defender P2 also catches slot 1 (which is now Diamonds Queen) -> phase becomes ATTACKING
-        assertTrue(engine.inspectBluff(P2, 1).caught());
-        assertEquals(1, engine.getTableSlotsView().size());
         assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
 
         // Throw-in player P3 bluffs with Spades Queen (rank QUEEN is NOT on table)
@@ -1240,5 +1242,151 @@ class DurakGameEngineTest {
         // True rate is 20% (0.20). With 4 independent per-bot rolls it would be 1 - 0.8^4 = 59.04%!
         assertTrue(rate > 0.16 && rate < 0.24,
                 "Expected combined 4-bot detection rate ~0.20, but got " + rate + " (" + caughtCount + "/" + trials + ")");
+    }
+
+    @Test
+    void throwIn_strictlyNeighborsOfDefender_passDoesNotTransferRight() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(7));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "P1"),
+                new SeatPlayerInfo(P2, "P2"),
+                new SeatPlayerInfo(P3, "P3"),
+                new SeatPlayerInfo(P4, "P4")
+        ));
+
+        // P1 has highest trump (Hearts Ace) so P1 attacks, P2 defends, neighbors of P2 are P1 and P3. P4 is NOT a neighbor!
+        List<Card> h1 = List.of(
+                new Card(Suit.HEARTS, Rank.ACE),
+                new Card(Suit.CLUBS, Rank.SIX), new Card(Suit.CLUBS, Rank.SEVEN),
+                new Card(Suit.CLUBS, Rank.EIGHT), new Card(Suit.CLUBS, Rank.NINE), new Card(Suit.CLUBS, Rank.TEN)
+        );
+        List<Card> h2 = List.of(
+                new Card(Suit.CLUBS, Rank.KING), new Card(Suit.CLUBS, Rank.QUEEN),
+                new Card(Suit.DIAMONDS, Rank.SEVEN), new Card(Suit.DIAMONDS, Rank.EIGHT),
+                new Card(Suit.DIAMONDS, Rank.NINE), new Card(Suit.DIAMONDS, Rank.TEN)
+        );
+        List<Card> h3 = List.of(
+                new Card(Suit.DIAMONDS, Rank.SIX), new Card(Suit.SPADES, Rank.SEVEN),
+                new Card(Suit.SPADES, Rank.EIGHT), new Card(Suit.SPADES, Rank.NINE),
+                new Card(Suit.SPADES, Rank.TEN), new Card(Suit.SPADES, Rank.JACK)
+        );
+        List<Card> h4 = List.of(
+                new Card(Suit.SPADES, Rank.SIX), new Card(Suit.HEARTS, Rank.EIGHT),
+                new Card(Suit.HEARTS, Rank.NINE), new Card(Suit.HEARTS, Rank.TEN),
+                new Card(Suit.HEARTS, Rank.JACK), new Card(Suit.HEARTS, Rank.QUEEN)
+        );
+
+        assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, h2, h3, h4), new Card(Suit.HEARTS, Rank.SEVEN))));
+        assertEquals(P1, engine.getMainAttackerUuid());
+        assertEquals(P2, engine.getDefenderUuid());
+
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.CLUBS, Rank.KING), 0));
+        assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
+
+        // Non-neighbor P4 cannot throw in a matching SIX nor pass
+        assertFalse(engine.playAttackCard(P4, new Card(Suit.SPADES, Rank.SIX)));
+        assertFalse(engine.declareBitoOrPass(P4));
+
+        // Even after neighbor P1 passes, throw-in right does NOT transfer to P4
+        assertTrue(engine.declareBitoOrPass(P1));
+        assertFalse(engine.playAttackCard(P4, new Card(Suit.SPADES, Rank.SIX)));
+
+        // Neighbor P3 can still throw in their matching SIX
+        assertTrue(engine.playAttackCard(P3, new Card(Suit.DIAMONDS, Rank.SIX)));
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.CLUBS, Rank.QUEEN), 1));
+        // Both neighbors (P1 and P3) pass -> bout finishes automatically (P4 does NOT block)
+        assertTrue(engine.declareBitoOrPass(P1));
+        assertTrue(engine.declareBitoOrPass(P3));
+        assertNotEquals(DurakGamePhase.ATTACKING, engine.getPhase());
+    }
+
+    @Test
+    void bluffCaught_returnsAllInvalidCardsOfBlufferToHand() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(9));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "P1"),
+                new SeatPlayerInfo(P2, "P2"),
+                new SeatPlayerInfo(P3, "P3")
+        ));
+
+        // P1 attacks with Clubs 6; P2 defends with Clubs 8.
+        // P3 (neighbor of P2) bluffs with Spades Jack (invalid rank) and then plays Diamonds Jack (depends on illegal Jack rank).
+        List<Card> h1 = List.of(
+                new Card(Suit.HEARTS, Rank.ACE),
+                new Card(Suit.CLUBS, Rank.SIX), new Card(Suit.CLUBS, Rank.SEVEN),
+                new Card(Suit.CLUBS, Rank.NINE), new Card(Suit.CLUBS, Rank.TEN), new Card(Suit.CLUBS, Rank.JACK)
+        );
+        List<Card> h2 = List.of(
+                new Card(Suit.CLUBS, Rank.EIGHT), new Card(Suit.SPADES, Rank.QUEEN),
+                new Card(Suit.DIAMONDS, Rank.SEVEN), new Card(Suit.DIAMONDS, Rank.EIGHT),
+                new Card(Suit.DIAMONDS, Rank.NINE), new Card(Suit.DIAMONDS, Rank.TEN)
+        );
+        List<Card> h3 = List.of(
+                new Card(Suit.SPADES, Rank.JACK), new Card(Suit.DIAMONDS, Rank.JACK),
+                new Card(Suit.SPADES, Rank.SEVEN), new Card(Suit.SPADES, Rank.EIGHT),
+                new Card(Suit.SPADES, Rank.NINE), new Card(Suit.SPADES, Rank.TEN)
+        );
+
+        assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, h2, h3), new Card(Suit.HEARTS, Rank.SEVEN))));
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.CLUBS, Rank.EIGHT), 0));
+
+        // P3 throws illegal Spades Jack (bluff) and then Diamonds Jack (valid only because of illegal Spades Jack)
+        assertTrue(engine.playAttackCard(P3, new Card(Suit.SPADES, Rank.JACK)));
+        assertTrue(engine.playAttackCard(P3, new Card(Suit.DIAMONDS, Rank.JACK)));
+        assertEquals(3, engine.getTableSlotsView().size());
+        assertEquals(4, engine.getMatchPlayersView().get(2).getHand().size());
+
+        // P2 catches P3's bluff on slot 1 -> BOTH Spades Jack AND Diamonds Jack must return to P3's hand!
+        DurakGameEngine.BluffCheckResult caught = engine.inspectBluff(P2, 1);
+        assertTrue(caught.caught());
+        assertEquals(P3, caught.blufferUuid());
+        assertEquals(1, engine.getTableSlotsView().size());
+        assertEquals(6, engine.getMatchPlayersView().get(2).getHand().size());
+        assertTrue(engine.getMatchPlayersView().get(2).getHand().contains(new Card(Suit.SPADES, Rank.JACK)));
+        assertTrue(engine.getMatchPlayersView().get(2).getHand().contains(new Card(Suit.DIAMONDS, Rank.JACK)));
+    }
+
+    @Test
+    void firstRound_trumpProofReveal_blocksActionsUntilTimerExpires() {
+        DurakGameEngine engine = new DurakGameEngine(new Random(42));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(P1, "Alice"),
+                new SeatPlayerInfo(P2, "Bob")
+        ));
+
+        List<Card> h1 = List.of(
+                new Card(Suit.HEARTS, Rank.ACE),
+                new Card(Suit.CLUBS, Rank.SIX), new Card(Suit.CLUBS, Rank.SEVEN),
+                new Card(Suit.CLUBS, Rank.EIGHT), new Card(Suit.CLUBS, Rank.NINE), new Card(Suit.CLUBS, Rank.TEN)
+        );
+        List<Card> h2 = List.of(
+                new Card(Suit.HEARTS, Rank.NINE),
+                new Card(Suit.SPADES, Rank.SIX), new Card(Suit.SPADES, Rank.SEVEN),
+                new Card(Suit.SPADES, Rank.EIGHT), new Card(Suit.SPADES, Rank.NINE), new Card(Suit.SPADES, Rank.TEN)
+        );
+
+        assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, h2), new Card(Suit.HEARTS, Rank.SEVEN))));
+        assertTrue(engine.isFirstTurnRevealActive());
+        assertEquals(new Card(Suit.HEARTS, Rank.ACE), engine.getFirstTurnProofCard());
+        assertEquals(P1, engine.getFirstTurnProofPlayerUuid());
+
+        // handleAction must reject ATTACK while the trump proof card is being demonstrated
+        assertFalse(engine.handleAction(P1, DurakAction.card(DurakAction.ActionType.ATTACK, new Card(Suit.CLUBS, Rank.SIX).getId())));
+
+        // Tick until reveal finishes
+        boolean cleared = false;
+        for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS; i++) {
+            if (engine.tickEngine()) {
+                cleared = true;
+            }
+        }
+        assertTrue(cleared);
+        assertFalse(engine.isFirstTurnRevealActive());
+        assertNull(engine.getFirstTurnProofCard());
+
+        // Now handleAction(ATTACK) succeeds
+        assertTrue(engine.handleAction(P1, DurakAction.card(DurakAction.ActionType.ATTACK, new Card(Suit.CLUBS, Rank.SIX).getId())));
     }
 }

@@ -57,6 +57,9 @@ final class DurakMoveValidator {
         if (passedPlayers.contains(player.getUuid())) {
             return false;
         }
+        if (!isThrowInEligible(players, defenderIndex, playerIdx)) {
+            return false;
+        }
         if (tableSlots.size() >= maxBoutCards) {
             return false;
         }
@@ -161,7 +164,7 @@ final class DurakMoveValidator {
                                              Set<UUID> passedPlayers) {
         boolean defenseBluffedOnTable = hasDefenseBluffedSlot(tableSlots);
         for (int i = 0; i < players.size(); i++) {
-            if (i == defenderIndex) {
+            if (!isThrowInEligible(players, defenderIndex, i)) {
                 continue;
             }
             DurakPlayerSeatState ps = players.get(i);
@@ -173,6 +176,21 @@ final class DurakMoveValidator {
             }
         }
         return true;
+    }
+
+    static boolean isThrowInEligible(List<DurakPlayerSeatState> players, int defenderIndex, int playerIdx) {
+        if (defenderIndex < 0 || defenderIndex >= players.size()
+                || playerIdx < 0 || playerIdx >= players.size()
+                || playerIdx == defenderIndex) {
+            return false;
+        }
+        DurakPlayerSeatState player = players.get(playerIdx);
+        if (!player.isActive()) {
+            return false;
+        }
+        int leftNeighbor = findPrevActiveIndex(players, defenderIndex);
+        int rightNeighbor = findNextActiveIndex(players, defenderIndex);
+        return playerIdx == leftNeighbor || playerIdx == rightNeighbor;
     }
 
     static DurakPlayerSeatState findPlayer(List<DurakPlayerSeatState> players, UUID uuid) {
@@ -213,22 +231,40 @@ final class DurakMoveValidator {
         return -1;
     }
 
-    static int[] determineFirstTurn(List<DurakPlayerSeatState> players,
-                                    Suit trumpSuit,
-                                    Card trumpReferenceCard,
-                                    UUID lastLoserUuid,
-                                    Random random) {
+    static int findPrevActiveIndex(List<DurakPlayerSeatState> players, int fromIndex) {
+        int n = players.size();
+        if (n == 0) {
+            return -1;
+        }
+        for (int step = 1; step <= n; step++) {
+            int idx = (fromIndex - step + n) % n;
+            if (players.get(idx).isActive()) {
+                return idx;
+            }
+        }
+        return -1;
+    }
+
+    record FirstTurnResult(int attackerIndex, int defenderIndex, Card proofTrumpCard) {
+    }
+
+    static FirstTurnResult determineFirstTurn(List<DurakPlayerSeatState> players,
+                                              Suit trumpSuit,
+                                              Card trumpReferenceCard,
+                                              UUID lastLoserUuid,
+                                              Random random) {
         int n = players.size();
         if (lastLoserUuid != null) {
             int loserIdx = findPlayerIndex(players, lastLoserUuid);
             if (loserIdx != -1) {
-                return new int[]{(loserIdx - 1 + n) % n, loserIdx};
+                return new FirstTurnResult((loserIdx - 1 + n) % n, loserIdx, null);
             }
         }
 
         boolean pickHighest = isSixToTen(trumpReferenceCard.rank());
         int chosenIdx = -1;
         int bestRankValue = pickHighest ? Integer.MIN_VALUE : Integer.MAX_VALUE;
+        Card proofCard = null;
 
         for (int i = 0; i < n; i++) {
             for (Card c : players.get(i).getHand()) {
@@ -237,6 +273,7 @@ final class DurakMoveValidator {
                     if ((pickHighest && val > bestRankValue) || (!pickHighest && val < bestRankValue)) {
                         bestRankValue = val;
                         chosenIdx = i;
+                        proofCard = c;
                     }
                 }
             }
@@ -244,9 +281,10 @@ final class DurakMoveValidator {
 
         if (chosenIdx == -1) {
             chosenIdx = random.nextInt(n);
+            proofCard = null;
         }
 
-        return new int[]{chosenIdx, findNextActiveIndex(players, chosenIdx)};
+        return new FirstTurnResult(chosenIdx, findNextActiveIndex(players, chosenIdx), proofCard);
     }
 
     static int evaluateEpolets(boolean deckEmpty,

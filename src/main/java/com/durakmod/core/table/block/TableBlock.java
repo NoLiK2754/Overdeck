@@ -32,8 +32,8 @@ public class TableBlock extends BaseEntityBlock {
     public static final MapCodec<TableBlock> CODEC = simpleCodec(TableBlock::new);
 
     private static final VoxelShape SHAPE = Shapes.or(
-            Block.box(0, 12, 0, 16, 16, 16),  // Center tabletop
-            Block.box(4, 2, 4, 12, 12, 12),   // Central oak pedestal column
+            Block.box(0, 11, 0, 16, 15, 16),  // Center tabletop
+            Block.box(4, 2, 4, 12, 11, 12),   // Central oak pedestal column
             Block.box(1, 0, 1, 15, 2, 15)     // Pedestal base plinth
     );
 
@@ -151,10 +151,17 @@ public class TableBlock extends BaseEntityBlock {
             return InteractionResult.PASS;
         }
 
-        if (!serverPlayer.isShiftKeyDown() && !isSeatedAtThisTable(serverPlayer, centerPos)) {
-            BlockPos freeChair = findNearestFreeChair(level, centerPos, serverPlayer);
-            if (freeChair != null) {
-                ChairBlock.sitPlayerOnChair(level, freeChair, serverPlayer);
+        if (!serverPlayer.isShiftKeyDown()) {
+            BlockPos reservedChair = tableBe.getReservedChairPos(serverPlayer.getUUID());
+            if (reservedChair != null) {
+                if (!isSeatedOnChair(serverPlayer, reservedChair)) {
+                    ChairBlock.sitPlayerOnChair(level, reservedChair, serverPlayer);
+                }
+            } else if (!isSeatedAtThisTable(serverPlayer, centerPos)) {
+                BlockPos freeChair = findNearestFreeChair(level, centerPos, serverPlayer, tableBe);
+                if (freeChair != null) {
+                    ChairBlock.sitPlayerOnChair(level, freeChair, serverPlayer);
+                }
             }
         }
 
@@ -175,13 +182,23 @@ public class TableBlock extends BaseEntityBlock {
         return false;
     }
 
+    private static boolean isSeatedOnChair(Player player, BlockPos chairPos) {
+        if (player.getVehicle() instanceof SeatEntity seat) {
+            return chairPos.equals(seat.getChairPos());
+        }
+        return false;
+    }
+
     @Nullable
-    private static BlockPos findNearestFreeChair(Level level, BlockPos tablePos, Player player) {
+    private static BlockPos findNearestFreeChair(Level level, BlockPos tablePos, Player player, TableBlockEntity tableBe) {
         BlockPos best = null;
         double bestDistSq = Double.MAX_VALUE;
         for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
             BlockPos candidate = TableChairSlots.slotPos(tablePos, slot);
             if (!(level.getBlockState(candidate).getBlock() instanceof ChairBlock)) {
+                continue;
+            }
+            if (tableBe.isSlotReservedByOther(candidate, player.getUUID())) {
                 continue;
             }
             if (ChairBlock.isChairOccupied(level, candidate)) {

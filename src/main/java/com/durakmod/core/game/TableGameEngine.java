@@ -26,6 +26,10 @@ public interface TableGameEngine {
 
     boolean tickBotStep();
 
+    default boolean tickEngine() {
+        return false;
+    }
+
     int getBotActionDelayTicks();
 
     boolean handleAction(UUID actorUuid, TableGameAction action);

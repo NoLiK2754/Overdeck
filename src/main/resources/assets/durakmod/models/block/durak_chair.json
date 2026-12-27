@@ -10,102 +10,102 @@
   "elements": [
     {
       "name": "leg_nw",
-      "from": [1.5, 0, 1.5],
-      "to": [3.5, 7, 3.5],
+      "from": [1.0, 0, 1.0],
+      "to": [3.25, 7.5, 3.25],
       "faces": {
-        "north": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "south": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "down":  { "uv": [0, 0, 2, 2], "texture": "#leg" }
+        "north": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 2.25, 2.25], "texture": "#leg" }
       }
     },
     {
       "name": "leg_ne",
-      "from": [12.5, 0, 1.5],
-      "to": [14.5, 7, 3.5],
+      "from": [12.75, 0, 1.0],
+      "to": [15.0, 7.5, 3.25],
       "faces": {
-        "north": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "south": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "down":  { "uv": [0, 0, 2, 2], "texture": "#leg" }
+        "north": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 2.25, 2.25], "texture": "#leg" }
       }
     },
     {
       "name": "leg_sw",
-      "from": [1.5, 0, 12.5],
-      "to": [3.5, 7, 14.5],
+      "from": [1.0, 0, 12.75],
+      "to": [3.25, 7.5, 15.0],
       "faces": {
-        "north": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "south": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "down":  { "uv": [0, 0, 2, 2], "texture": "#leg" }
+        "north": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 2.25, 2.25], "texture": "#leg" }
       }
     },
     {
       "name": "leg_se",
-      "from": [12.5, 0, 12.5],
-      "to": [14.5, 7, 14.5],
+      "from": [12.75, 0, 12.75],
+      "to": [15.0, 7.5, 15.0],
       "faces": {
-        "north": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "south": { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 2, 7], "texture": "#leg" },
-        "down":  { "uv": [0, 0, 2, 2], "texture": "#leg" }
+        "north": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2.25, 7.5], "texture": "#leg" },
+        "down":  { "uv": [0, 0, 2.25, 2.25], "texture": "#leg" }
       }
     },
     {
       "name": "stretcher_left",
-      "from": [2, 2.5, 3.5],
-      "to": [3, 3.75, 12.5],
+      "from": [1.625, 2.5, 3.25],
+      "to": [2.625, 3.75, 12.75],
       "faces": {
-        "west": { "uv": [3.5, 2, 12.5, 3.25], "texture": "#leg" },
-        "east": { "uv": [3.5, 2, 12.5, 3.25], "texture": "#leg" },
-        "up":   { "uv": [3.5, 2, 12.5, 3],    "texture": "#leg" },
-        "down": { "uv": [3.5, 2, 12.5, 3],    "texture": "#leg" }
+        "west": { "uv": [3.25, 2, 12.75, 3.25], "texture": "#leg" },
+        "east": { "uv": [3.25, 2, 12.75, 3.25], "texture": "#leg" },
+        "up":   { "uv": [3.25, 2, 12.75, 3],    "texture": "#leg" },
+        "down": { "uv": [3.25, 2, 12.75, 3],    "texture": "#leg" }
       }
     },
     {
       "name": "stretcher_right",
-      "from": [13, 2.5, 3.5],
-      "to": [14, 3.75, 12.5],
+      "from": [13.375, 2.5, 3.25],
+      "to": [14.375, 3.75, 12.75],
       "faces": {
-        "west": { "uv": [3.5, 2, 12.5, 3.25], "texture": "#leg" },
-        "east": { "uv": [3.5, 2, 12.5, 3.25], "texture": "#leg" },
-        "up":   { "uv": [3.5, 2, 12.5, 3],    "texture": "#leg" },
-        "down": { "uv": [3.5, 2, 12.5, 3],    "texture": "#leg" }
+        "west": { "uv": [3.25, 2, 12.75, 3.25], "texture": "#leg" },
+        "east": { "uv": [3.25, 2, 12.75, 3.25], "texture": "#leg" },
+        "up":   { "uv": [3.25, 2, 12.75, 3],    "texture": "#leg" },
+        "down": { "uv": [3.25, 2, 12.75, 3],    "texture": "#leg" }
       }
     },
     {
       "name": "stretcher_back",
-      "from": [3.5, 2.5, 13],
-      "to": [12.5, 3.75, 14],
+      "from": [3.25, 2.5, 13.375],
+      "to": [12.75, 3.75, 14.375],
       "faces": {
-        "north": { "uv": [3.5, 2, 12.5, 3.25], "texture": "#leg" },
-        "south": { "uv": [3.5, 2, 12.5, 3.25], "texture": "#leg" },
-        "up":    { "uv": [3.5, 2, 12.5, 3],    "texture": "#leg" },
-        "down":  { "uv": [3.5, 2, 12.5, 3],    "texture": "#leg" }
+        "north": { "uv": [3.25, 2, 12.75, 3.25], "texture": "#leg" },
+        "south": { "uv": [3.25, 2, 12.75, 3.25], "texture": "#leg" },
+        "up":    { "uv": [3.25, 2, 12.75, 3],    "texture": "#leg" },
+        "down":  { "uv": [3.25, 2, 12.75, 3],    "texture": "#leg" }
       }
     },
     {
       "name": "seat_frame",
-      "from": [1.25, 7, 1.25],
-      "to": [14.75, 9.25, 14.75],
+      "from": [0.75, 7.5, 0.75],
+      "to": [15.25, 9.75, 15.25],
       "faces": {
-        "up":    { "uv": [1.25, 1.25, 14.75, 14.75], "texture": "#wood" },
-        "down":  { "uv": [1.25, 1.25, 14.75, 14.75], "texture": "#wood" },
-        "north": { "uv": [1.25, 6, 14.75, 8.25],     "texture": "#wood" },
-        "south": { "uv": [1.25, 6, 14.75, 8.25],     "texture": "#wood" },
-        "west":  { "uv": [1.25, 6, 14.75, 8.25],     "texture": "#wood" },
-        "east":  { "uv": [1.25, 6, 14.75, 8.25],     "texture": "#wood" }
+        "up":    { "uv": [0.75, 0.75, 15.25, 15.25], "texture": "#wood" },
+        "down":  { "uv": [0.75, 0.75, 15.25, 15.25], "texture": "#wood" },
+        "north": { "uv": [0.75, 6, 15.25, 8.25],     "texture": "#wood" },
+        "south": { "uv": [0.75, 6, 15.25, 8.25],     "texture": "#wood" },
+        "west":  { "uv": [0.75, 6, 15.25, 8.25],     "texture": "#wood" },
+        "east":  { "uv": [0.75, 6, 15.25, 8.25],     "texture": "#wood" }
       }
     },
     {
       "name": "seat_cushion",
-      "from": [3, 9.25, 2],
-      "to": [13, 10.5, 12.75],
+      "from": [2.5, 9.75, 1.5],
+      "to": [13.5, 11.25, 13.0],
       "faces": {
         "up":    { "uv": [0, 0, 16, 16],  "texture": "#cushion" },
         "north": { "uv": [0, 13, 16, 16], "texture": "#cushion" },
@@ -116,107 +116,107 @@
     },
     {
       "name": "armrest_left_post",
-      "from": [1.5, 9.25, 2],
-      "to": [3, 12.5, 3.5],
+      "from": [1.0, 9.75, 1.75],
+      "to": [2.5, 13.25, 3.25],
       "faces": {
-        "north": { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" },
-        "south": { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" }
+        "north": { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" },
+        "south": { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" }
       }
     },
     {
       "name": "armrest_left_rail",
-      "from": [1.25, 12.5, 1.5],
-      "to": [3.25, 14, 12.75],
+      "from": [0.75, 13.25, 1.25],
+      "to": [2.75, 14.75, 13.0],
       "faces": {
-        "up":    { "uv": [1, 1.5, 3, 12.75],  "texture": "#wood" },
-        "down":  { "uv": [1, 1.5, 3, 12.75],  "texture": "#wood" },
-        "north": { "uv": [1, 0, 3, 1.5],      "texture": "#wood" },
-        "south": { "uv": [1, 0, 3, 1.5],      "texture": "#wood" },
-        "west":  { "uv": [1.5, 0, 12.75, 1.5], "texture": "#wood" },
-        "east":  { "uv": [1.5, 0, 12.75, 1.5], "texture": "#wood" }
+        "up":    { "uv": [1, 1.25, 3, 13],  "texture": "#wood" },
+        "down":  { "uv": [1, 1.25, 3, 13],  "texture": "#wood" },
+        "north": { "uv": [1, 0, 3, 1.5],    "texture": "#wood" },
+        "south": { "uv": [1, 0, 3, 1.5],    "texture": "#wood" },
+        "west":  { "uv": [1.25, 0, 13, 1.5], "texture": "#wood" },
+        "east":  { "uv": [1.25, 0, 13, 1.5], "texture": "#wood" }
       }
     },
     {
       "name": "armrest_right_post",
-      "from": [13, 9.25, 2],
-      "to": [14.5, 12.5, 3.5],
+      "from": [13.5, 9.75, 1.75],
+      "to": [15.0, 13.25, 3.25],
       "faces": {
-        "north": { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" },
-        "south": { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 1.5, 3.25], "texture": "#leg" }
+        "north": { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" },
+        "south": { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 1.5, 3.5], "texture": "#leg" }
       }
     },
     {
       "name": "armrest_right_rail",
-      "from": [12.75, 12.5, 1.5],
-      "to": [14.75, 14, 12.75],
+      "from": [13.25, 13.25, 1.25],
+      "to": [15.25, 14.75, 13.0],
       "faces": {
-        "up":    { "uv": [1, 1.5, 3, 12.75],  "texture": "#wood" },
-        "down":  { "uv": [1, 1.5, 3, 12.75],  "texture": "#wood" },
-        "north": { "uv": [1, 0, 3, 1.5],      "texture": "#wood" },
-        "south": { "uv": [1, 0, 3, 1.5],      "texture": "#wood" },
-        "west":  { "uv": [1.5, 0, 12.75, 1.5], "texture": "#wood" },
-        "east":  { "uv": [1.5, 0, 12.75, 1.5], "texture": "#wood" }
+        "up":    { "uv": [1, 1.25, 3, 13],  "texture": "#wood" },
+        "down":  { "uv": [1, 1.25, 3, 13],  "texture": "#wood" },
+        "north": { "uv": [1, 0, 3, 1.5],    "texture": "#wood" },
+        "south": { "uv": [1, 0, 3, 1.5],    "texture": "#wood" },
+        "west":  { "uv": [1.25, 0, 13, 1.5], "texture": "#wood" },
+        "east":  { "uv": [1.25, 0, 13, 1.5], "texture": "#wood" }
       }
     },
     {
       "name": "backrest_left_pillar",
-      "from": [1.25, 9.25, 12.75],
-      "to": [3.25, 20.5, 14.75],
+      "from": [0.75, 9.75, 13.0],
+      "to": [2.75, 21.5, 15.25],
       "faces": {
-        "north": { "uv": [0, 0, 2, 11.25], "texture": "#leg" },
-        "south": { "uv": [0, 0, 2, 11.25], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 2, 11.25], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 2, 11.25], "texture": "#leg" }
+        "north": { "uv": [0, 0, 2, 11.75], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2, 11.75], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2.25, 11.75], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2.25, 11.75], "texture": "#leg" }
       }
     },
     {
       "name": "backrest_right_pillar",
-      "from": [12.75, 9.25, 12.75],
-      "to": [14.75, 20.5, 14.75],
+      "from": [13.25, 9.75, 13.0],
+      "to": [15.25, 21.5, 15.25],
       "faces": {
-        "north": { "uv": [0, 0, 2, 11.25], "texture": "#leg" },
-        "south": { "uv": [0, 0, 2, 11.25], "texture": "#leg" },
-        "west":  { "uv": [0, 0, 2, 11.25], "texture": "#leg" },
-        "east":  { "uv": [0, 0, 2, 11.25], "texture": "#leg" }
+        "north": { "uv": [0, 0, 2, 11.75], "texture": "#leg" },
+        "south": { "uv": [0, 0, 2, 11.75], "texture": "#leg" },
+        "west":  { "uv": [0, 0, 2.25, 11.75], "texture": "#leg" },
+        "east":  { "uv": [0, 0, 2.25, 11.75], "texture": "#leg" }
       }
     },
     {
       "name": "backrest_cushion",
-      "from": [3.25, 10.5, 13],
-      "to": [12.75, 20.5, 14.5],
+      "from": [2.75, 11.25, 13.25],
+      "to": [13.25, 21.5, 15.0],
       "faces": {
         "north": { "uv": [0, 0, 16, 16],    "texture": "#cushion" },
-        "south": { "uv": [3.25, 0, 12.75, 10], "texture": "#wood" },
+        "south": { "uv": [2.75, 0, 13.25, 10.25], "texture": "#wood" },
         "down":  { "uv": [0, 14, 16, 16],   "texture": "#cushion" }
       }
     },
     {
       "name": "backrest_crown_beam",
-      "from": [1.25, 20.5, 12.75],
-      "to": [14.75, 22, 14.75],
+      "from": [0.75, 21.5, 13.0],
+      "to": [15.25, 23.0, 15.25],
       "faces": {
-        "north": { "uv": [1.25, 0, 14.75, 1.5], "texture": "#wood" },
-        "south": { "uv": [1.25, 0, 14.75, 1.5], "texture": "#wood" },
-        "west":  { "uv": [0, 0, 2, 1.5],        "texture": "#wood" },
-        "east":  { "uv": [0, 0, 2, 1.5],        "texture": "#wood" },
-        "up":    { "uv": [1.25, 0, 14.75, 2],   "texture": "#wood" },
-        "down":  { "uv": [1.25, 0, 14.75, 2],   "texture": "#wood" }
+        "north": { "uv": [0.75, 0, 15.25, 1.5], "texture": "#wood" },
+        "south": { "uv": [0.75, 0, 15.25, 1.5], "texture": "#wood" },
+        "west":  { "uv": [0, 0, 2.25, 1.5],     "texture": "#wood" },
+        "east":  { "uv": [0, 0, 2.25, 1.5],     "texture": "#wood" },
+        "up":    { "uv": [0.75, 0, 15.25, 2.25], "texture": "#wood" },
+        "down":  { "uv": [0.75, 0, 15.25, 2.25], "texture": "#wood" }
       }
     },
     {
       "name": "backrest_crest",
-      "from": [4.5, 22, 13],
-      "to": [11.5, 23.25, 14.5],
+      "from": [4.25, 23.0, 13.25],
+      "to": [11.75, 24.25, 15.0],
       "faces": {
-        "north": { "uv": [4.5, 0, 11.5, 1.25], "texture": "#wood" },
-        "south": { "uv": [4.5, 0, 11.5, 1.25], "texture": "#wood" },
-        "west":  { "uv": [0, 0, 1.5, 1.25],    "texture": "#wood" },
-        "east":  { "uv": [0, 0, 1.5, 1.25],    "texture": "#wood" },
-        "up":    { "uv": [4.5, 0, 11.5, 1.5],  "texture": "#wood" }
+        "north": { "uv": [4.25, 0, 11.75, 1.25], "texture": "#wood" },
+        "south": { "uv": [4.25, 0, 11.75, 1.25], "texture": "#wood" },
+        "west":  { "uv": [0, 0, 1.75, 1.25],     "texture": "#wood" },
+        "east":  { "uv": [0, 0, 1.75, 1.25],     "texture": "#wood" },
+        "up":    { "uv": [4.25, 0, 11.75, 1.75], "texture": "#wood" }
       }
     }
   ]

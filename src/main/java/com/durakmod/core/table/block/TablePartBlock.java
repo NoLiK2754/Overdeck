@@ -31,30 +31,30 @@ public class TablePartBlock extends Block {
     public static final IntegerProperty OFFSET_X = IntegerProperty.create("ox", 0, 2);
     public static final IntegerProperty OFFSET_Z = IntegerProperty.create("oz", 0, 2);
 
-    private static final VoxelShape EDGE_SLAB = Block.box(0, 12, 0, 16, 16, 16);
+    private static final VoxelShape EDGE_SLAB = Block.box(0, 11, 0, 16, 15, 16);
     private static final VoxelShape CORNER_NW = Shapes.or(
-            Block.box(6, 12, 0, 16, 16, 16),
-            Block.box(3, 12, 2, 16, 16, 16),
-            Block.box(1, 12, 4, 16, 16, 16),
-            Block.box(0, 12, 6, 16, 16, 16)
+            Block.box(6, 11, 0, 16, 15, 16),
+            Block.box(3, 11, 2, 16, 15, 16),
+            Block.box(1, 11, 4, 16, 15, 16),
+            Block.box(0, 11, 6, 16, 15, 16)
     );
     private static final VoxelShape CORNER_NE = Shapes.or(
-            Block.box(0, 12, 0, 10, 16, 16),
-            Block.box(0, 12, 2, 13, 16, 16),
-            Block.box(0, 12, 4, 15, 16, 16),
-            Block.box(0, 12, 6, 16, 16, 16)
+            Block.box(0, 11, 0, 10, 15, 16),
+            Block.box(0, 11, 2, 13, 15, 16),
+            Block.box(0, 11, 4, 15, 15, 16),
+            Block.box(0, 11, 6, 16, 15, 16)
     );
     private static final VoxelShape CORNER_SW = Shapes.or(
-            Block.box(6, 12, 0, 16, 16, 16),
-            Block.box(3, 12, 0, 16, 16, 14),
-            Block.box(1, 12, 0, 16, 16, 12),
-            Block.box(0, 12, 0, 16, 16, 10)
+            Block.box(6, 11, 0, 16, 15, 16),
+            Block.box(3, 11, 0, 16, 15, 14),
+            Block.box(1, 11, 0, 16, 15, 12),
+            Block.box(0, 11, 0, 16, 15, 10)
     );
     private static final VoxelShape CORNER_SE = Shapes.or(
-            Block.box(0, 12, 0, 10, 16, 16),
-            Block.box(0, 12, 0, 13, 16, 14),
-            Block.box(0, 12, 0, 15, 16, 12),
-            Block.box(0, 12, 0, 16, 16, 10)
+            Block.box(0, 11, 0, 10, 15, 16),
+            Block.box(0, 11, 0, 13, 15, 14),
+            Block.box(0, 11, 0, 15, 15, 12),
+            Block.box(0, 11, 0, 16, 15, 10)
     );
 
     public TablePartBlock(Properties properties) {

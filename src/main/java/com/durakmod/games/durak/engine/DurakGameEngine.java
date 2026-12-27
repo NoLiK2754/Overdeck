@@ -63,8 +63,13 @@ public final class DurakGameEngine implements TableGameEngine {
     private final LinkedHashSet<UUID> boutAttackerOrder = new LinkedHashSet<>();
     private final Set<UUID> passedPlayers = new HashSet<>();
 
+    public static final int FIRST_TURN_REVEAL_TICKS = 36;
+
     private UUID loserUuid;
     private boolean draw;
+    private Card firstTurnProofCard;
+    private UUID firstTurnProofPlayerUuid;
+    private int firstTurnRevealTicks = 0;
 
     private String statusKey = "gui.durakmod.status.lobby_waiting";
     private String statusArg1 = "";
@@ -121,6 +126,10 @@ public final class DurakGameEngine implements TableGameEngine {
     public int getMaxBoutCards() { return firstBitoHappened ? STANDARD_BOUT_LIMIT : INITIAL_BOUT_LIMIT; }
     public UUID getLoserUuid() { return loserUuid; }
     public boolean isDraw() { return draw; }
+    public Card getFirstTurnProofCard() { return firstTurnRevealTicks > 0 ? firstTurnProofCard : null; }
+    public UUID getFirstTurnProofPlayerUuid() { return firstTurnRevealTicks > 0 ? firstTurnProofPlayerUuid : null; }
+    public boolean isFirstTurnRevealActive() { return firstTurnRevealTicks > 0; }
+    public boolean canPlayerThrowIn(int playerIdx) { return DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx); }
     public boolean hasPassedThisBout(UUID uuid) { return passedPlayers.contains(uuid); }
     public UUID getCurrentDrawerUuid() { return phase == DurakGamePhase.DRAWING ? drawManager.getCurrentDrawerUuid() : null; }
     public UUID getHostUuid() { return seating.getHostUuid(matchPlayers); }
@@ -136,9 +145,31 @@ public final class DurakGameEngine implements TableGameEngine {
     }
 
     @Override
+    public boolean tickEngine() {
+        if (firstTurnRevealTicks > 0) {
+            firstTurnRevealTicks--;
+            if (firstTurnRevealTicks == 0) {
+                firstTurnProofCard = null;
+                firstTurnProofPlayerUuid = null;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     public boolean handleAction(UUID actorUuid, TableGameAction action) {
         if (!(action instanceof DurakAction durakAction)) {
             return false;
+        }
+        if (firstTurnRevealTicks > 0) {
+            switch (durakAction.type()) {
+                case ATTACK, DEFEND, TRANSFER, TAKE, PASS_OR_BITO -> {
+                    return false;
+                }
+                default -> {
+                }
+            }
         }
         DurakGameMode prevMode = mode;
         UUID prevLoser = session.getLastLoserUuid();
@@ -215,6 +246,9 @@ public final class DurakGameEngine implements TableGameEngine {
     }
 
     public boolean hasPendingBotMove() {
+        if (firstTurnRevealTicks > 0) {
+            return false;
+        }
         return DurakBotRegistry.findNextBotDecision(
                 this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex, getCurrentDrawerUuid()) != null;
     }
@@ -397,9 +431,18 @@ public final class DurakGameEngine implements TableGameEngine {
             trumpReferenceCard = lastDealtCard;
         }
 
-        int[] turn = DurakMoveValidator.determineFirstTurn(matchPlayers, trumpSuit, trumpReferenceCard, session.getLastLoserUuid(), random);
-        mainAttackerIndex = turn[0];
-        defenderIndex = turn[1];
+        DurakMoveValidator.FirstTurnResult turn = DurakMoveValidator.determineFirstTurn(matchPlayers, trumpSuit, trumpReferenceCard, session.getLastLoserUuid(), random);
+        mainAttackerIndex = turn.attackerIndex();
+        defenderIndex = turn.defenderIndex();
+        if (turn.proofTrumpCard() != null && mainAttackerIndex >= 0 && mainAttackerIndex < matchPlayers.size()) {
+            firstTurnProofCard = turn.proofTrumpCard();
+            firstTurnProofPlayerUuid = matchPlayers.get(mainAttackerIndex).getUuid();
+            firstTurnRevealTicks = FIRST_TURN_REVEAL_TICKS;
+        } else {
+            firstTurnProofCard = null;
+            firstTurnProofPlayerUuid = null;
+            firstTurnRevealTicks = 0;
+        }
         phase = DurakGamePhase.ATTACKING;
         updateTurnStatus();
         return true;
@@ -438,6 +481,9 @@ public final class DurakGameEngine implements TableGameEngine {
         roundTurnIndex = 1;
         loserUuid = null;
         draw = false;
+        firstTurnProofCard = null;
+        firstTurnProofPlayerUuid = null;
+        firstTurnRevealTicks = 0;
     }
 
     // ---- Core Gameplay Actions ----
@@ -456,11 +502,18 @@ public final class DurakGameEngine implements TableGameEngine {
                     && defenderIndex >= 0 && defenderIndex < matchPlayers.size()
                     && (phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.DEFENDING || phase == DurakGamePhase.TAKING_THROW_IN)
                     && !passedPlayers.contains(playerUuid)
+                    && DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx)
                     && tableSlots.size() < getMaxBoutCards()
                     && DurakMoveValidator.countUndefended(tableSlots) < matchPlayers.get(defenderIndex).getHand().size()
                     && bluffManager.canPlayerBluff(playerUuid, session.getStats(playerUuid));
             if (!canTryAttackBluff) return false;
             isAttackBluff = true;
+        }
+
+        if (firstTurnRevealTicks > 0) {
+            firstTurnRevealTicks = 0;
+            firstTurnProofCard = null;
+            firstTurnProofPlayerUuid = null;
         }
 
         boolean botDetected = isAttackBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
@@ -510,7 +563,7 @@ public final class DurakGameEngine implements TableGameEngine {
     public BluffCheckResult inspectBluff(UUID inspectorUuid, int slotIndex) {
         if (defenderIndex < 0 || defenderIndex >= matchPlayers.size()) return BluffCheckResult.MISS;
         BluffCheckResult result = bluffManager.inspectBluff(
-                phase, matchPlayers, defenderIndex, tableSlots, inspectorUuid, slotIndex);
+                phase, matchPlayers, defenderIndex, tableSlots, trumpSuit, inspectorUuid, slotIndex);
         if (result.caught()) {
             session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
             DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
@@ -575,7 +628,7 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean declareBitoOrPass(UUID playerUuid) {
         if ((phase != DurakGamePhase.ATTACKING && phase != DurakGamePhase.TAKING_THROW_IN) || tableSlots.isEmpty()) return false;
         int playerIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, playerUuid);
-        if (playerIdx == -1 || playerIdx == defenderIndex) return false;
+        if (playerIdx == -1 || !DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx)) return false;
         DurakPlayerSeatState player = matchPlayers.get(playerIdx);
         if (!player.isActive() || passedPlayers.contains(playerUuid)) return false;
         passedPlayers.add(playerUuid);

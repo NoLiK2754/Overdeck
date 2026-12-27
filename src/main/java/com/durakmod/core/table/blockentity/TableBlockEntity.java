@@ -28,6 +28,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -74,6 +75,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private final Map<UUID, Long> syncedMusicStampByPlayer = new HashMap<>();
     private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
     private final Map<UUID, Float> matchHumanSeatAngles = new HashMap<>();
+    private final Map<Integer, UUID> reservedSlotToParticipant = new HashMap<>();
+    private final Map<UUID, Integer> participantToReservedSlot = new HashMap<>();
     private int tickCounter = 0;
     private int botActionCooldown = 0;
     private int emptyTableMusicTicks = 0;
@@ -157,6 +160,11 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             }
         } else {
             be.emptyTableMusicTicks = 0;
+        }
+
+        if (be.engine.isInMatch() && be.engine.tickEngine()) {
+            be.flushEventsAndDirty();
+            be.broadcastStateToViewers();
         }
 
         if (be.engine.isInMatch() && be.engine.hasPendingBotMove()) {
@@ -261,14 +269,137 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private void syncMatchHumanSeatAngles() {
         if (engine.isInMatch()) {
             matchHumanSeatAngles.putAll(humanSeatAngles);
+            lockMatchSeatAssignments();
         } else {
             matchHumanSeatAngles.clear();
+            reservedSlotToParticipant.clear();
+            participantToReservedSlot.clear();
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void lockMatchSeatAssignments() {
+        List<UUID> participants = definition.getParticipantOrder(engine);
+        if (participants.isEmpty()) {
+            return;
+        }
+        if (reservedSlotToParticipant.isEmpty()) {
+            // Initial lock at match start: assign humans to their exact physical chair slot first
+            for (UUID pid : participants) {
+                Float ang = humanSeatAngles.get(pid);
+                if (ang != null && Float.isFinite(ang)) {
+                    int slotIdx = TableChairSlots.findClosestSlotToAngle(ang).index();
+                    if (!reservedSlotToParticipant.containsKey(slotIdx)) {
+                        reservedSlotToParticipant.put(slotIdx, pid);
+                        participantToReservedSlot.put(pid, slotIdx);
+                    }
+                }
+            }
+            // Assign remaining participants (bots or unanchored humans) to free slots deterministically
+            for (UUID pid : participants) {
+                if (participantToReservedSlot.containsKey(pid)) {
+                    continue;
+                }
+                for (TableChairSlots.Slot slot : TableChairSlots.SLOTS) {
+                    if (!reservedSlotToParticipant.containsKey(slot.index())) {
+                        reservedSlotToParticipant.put(slot.index(), pid);
+                        participantToReservedSlot.put(pid, slot.index());
+                        break;
+                    }
+                }
+            }
+            setChanged();
+            return;
+        }
+
+        // Preserve existing bindings; if a participant UUID was replaced (e.g. pause bot substitution),
+        // remap the exact same slot index to the new UUID.
+        Set<UUID> currentSet = new HashSet<>(participants);
+        List<Integer> orphanedSlots = new ArrayList<>();
+        for (Map.Entry<Integer, UUID> entry : reservedSlotToParticipant.entrySet()) {
+            if (!currentSet.contains(entry.getValue())) {
+                orphanedSlots.add(entry.getKey());
+            }
+        }
+        List<UUID> newParticipants = new ArrayList<>();
+        for (UUID pid : participants) {
+            if (!participantToReservedSlot.containsKey(pid)) {
+                newParticipants.add(pid);
+            }
+        }
+        if (!orphanedSlots.isEmpty() && !newParticipants.isEmpty()) {
+            int count = Math.min(orphanedSlots.size(), newParticipants.size());
+            for (int i = 0; i < count; i++) {
+                int slotIdx = orphanedSlots.get(i);
+                UUID oldId = reservedSlotToParticipant.put(slotIdx, newParticipants.get(i));
+                if (oldId != null) {
+                    participantToReservedSlot.remove(oldId);
+                }
+                participantToReservedSlot.put(newParticipants.get(i), slotIdx);
+            }
+            setChanged();
+        }
+    }
+
+    public boolean hasLockedSeatAssignments() {
+        return engine.isInMatch() && !reservedSlotToParticipant.isEmpty();
+    }
+
+    @Nullable
+    public BlockPos getReservedChairPos(UUID participantUuid) {
+        if (!hasLockedSeatAssignments() || participantUuid == null) {
+            return null;
+        }
+        Integer slotIdx = participantToReservedSlot.get(participantUuid);
+        if (slotIdx == null || slotIdx < 0 || slotIdx >= TableChairSlots.SLOTS.size()) {
+            return null;
+        }
+        return TableChairSlots.slotPos(worldPosition, TableChairSlots.SLOTS.get(slotIdx));
+    }
+
+    public boolean isSlotReservedByOther(BlockPos chairPos, UUID playerUuid) {
+        if (!hasLockedSeatAssignments()) {
+            return false;
+        }
+        TableChairSlots.Slot slot = TableChairSlots.findSlotForTable(worldPosition, chairPos);
+        if (slot == null) {
+            return false;
+        }
+        UUID owner = reservedSlotToParticipant.get(slot.index());
+        return owner != null && !owner.equals(playerUuid);
+    }
+
+    @Nullable
+    public static BlockPos resolveAllowedChairForPlayer(Level level, BlockPos tablePos, BlockPos requestedChairPos, Player player) {
+        if (!(level.getBlockEntity(tablePos) instanceof TableBlockEntity tableBe)) {
+            return requestedChairPos;
+        }
+        if (!tableBe.hasLockedSeatAssignments()) {
+            return requestedChairPos;
+        }
+        BlockPos reserved = tableBe.getReservedChairPos(player.getUUID());
+        if (reserved != null) {
+            return reserved;
+        }
+        if (tableBe.isSlotReservedByOther(requestedChairPos, player.getUUID())) {
+            return null;
+        }
+        return requestedChairPos;
     }
 
     private Map<UUID, Float> effectiveHumanSeatAngles() {
         if (!engine.isInMatch()) {
             return humanSeatAngles;
+        }
+        if (!participantToReservedSlot.isEmpty()) {
+            Map<UUID, Float> locked = new HashMap<>(participantToReservedSlot.size());
+            for (Map.Entry<UUID, Integer> entry : participantToReservedSlot.entrySet()) {
+                int slotIdx = entry.getValue();
+                if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
+                    locked.put(entry.getKey(), TableChairSlots.SLOTS.get(slotIdx).angleRad());
+                }
+            }
+            return locked;
         }
         Map<UUID, Float> combined = new HashMap<>(matchHumanSeatAngles);
         combined.putAll(humanSeatAngles);
@@ -539,6 +670,16 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         CompoundTag gameData = new CompoundTag();
         definition.saveNbt(engine, gameData);
         tag.put("GameData", gameData);
+        if (!reservedSlotToParticipant.isEmpty()) {
+            ListTag reservedTag = new ListTag();
+            for (Map.Entry<Integer, UUID> entry : reservedSlotToParticipant.entrySet()) {
+                CompoundTag st = new CompoundTag();
+                st.putInt("Slot", entry.getKey());
+                st.putUUID("Id", entry.getValue());
+                reservedTag.add(st);
+            }
+            tag.put("ReservedSeats", reservedTag);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -564,6 +705,21 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         } else {
             // Backwards compatibility for pre-refactor saved Durak tables storing keys at NBT root
             definition.loadNbt(engine, tag);
+        }
+
+        reservedSlotToParticipant.clear();
+        participantToReservedSlot.clear();
+        if (tag.contains("ReservedSeats", Tag.TAG_LIST)) {
+            ListTag reservedTag = tag.getList("ReservedSeats", Tag.TAG_COMPOUND);
+            for (int i = 0; i < reservedTag.size(); i++) {
+                CompoundTag st = reservedTag.getCompound(i);
+                int slotIdx = st.getInt("Slot");
+                if (st.hasUUID("Id") && slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
+                    UUID pid = st.getUUID("Id");
+                    reservedSlotToParticipant.put(slotIdx, pid);
+                    participantToReservedSlot.put(pid, slotIdx);
+                }
+            }
         }
 
         if (tag.contains("WorldView", Tag.TAG_COMPOUND)) {

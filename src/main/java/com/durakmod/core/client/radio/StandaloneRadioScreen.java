@@ -205,7 +205,7 @@ public class StandaloneRadioScreen extends Screen {
         togglePauseButton.active = ytAvailable && hasTrack && !loading && !isError;
         togglePauseButton.setMessage(Component.translatable(
                 paused ? "gui.durakmod.music.resume_btn" : "gui.durakmod.music.pause_btn"));
-        stopButton.active = hasTrack && (!paused || loading || ready);
+        stopButton.active = hasTrack || loading || ready;
         forwardButton.active = canSeek;
     }
 

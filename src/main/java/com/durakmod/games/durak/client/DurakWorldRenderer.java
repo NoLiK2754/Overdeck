@@ -9,6 +9,7 @@ import com.durakmod.core.client.render.CardRenderer;
 import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.core.client.render.TableParticipantRenderer;
 import com.durakmod.core.lobby.BotIdentityRegistry;
+import com.durakmod.core.table.block.ChairBlock;
 import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakGamePhase;
@@ -19,9 +20,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +68,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
         // 1. Ghost bots on chairs, in-hand card fans for bots/humans, and 3D billboard nametags (unrotated world space)
         if (state.phase().isInMatch()) {
-            renderParticipants(tablePos, state, viewerUuid, hideOwnFan, partialTick,
+            renderParticipants(tablePos, state, viewerUuid, isActiveOpenTable, hideOwnFan, partialTick,
                     poseStack, bufferSource, packedLight, packedOverlay);
         }
 
@@ -94,6 +97,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     private void renderParticipants(BlockPos tablePos,
                                     DurakWorldRenderState state,
                                     UUID viewerUuid,
+                                    boolean isActiveOpenTable,
                                     boolean hideOwnFan,
                                     float partialTick,
                                     PoseStack poseStack,
@@ -115,7 +119,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             boolean isBot = BotIdentityRegistry.isBotUuid(seat.playerUuid());
             boolean isLocal = localPlayer != null && localPlayer.getUUID().equals(seat.playerUuid());
             String name = seat.playerName() != null ? seat.playerName() : "";
-            String topLine = name + " (" + seat.cardCount() + ")";
+            String topLine = name;
             int topColor;
             String bottomLine;
             int bottomColor;
@@ -137,7 +141,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 bottomColor = 0xFFFFAA00;
             } else if (seat.canThrowIn()) {
                 topColor = 0xFF55FF55;
-                bottomLine = "✦ ПОДКИД";
+                bottomLine = "✦ ПОДКИДЫВАНИЕ";
                 bottomColor = 0xFF55FF55;
             } else {
                 topColor = 0xFFDDDDDD;
@@ -145,19 +149,27 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 bottomColor = 0xFFAAAAAA;
             }
 
+            int slotIdx = seat.chairSlotIndex();
+            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size())
+                    ? TableChairSlots.SLOTS.get(slotIdx)
+                    : TableChairSlots.findClosestSlotToAngle(seat.angleRad());
+            Direction chairFacing = slot.facing();
+            BlockState chairState = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
+            if (chairState.getBlock() instanceof ChairBlock) {
+                chairFacing = chairState.getValue(ChairBlock.FACING);
+            }
+            float chairYawRad = TableChairSlots.yawRadForFacing(chairFacing);
+
             if (isBot) {
-                float ang = seat.angleRad();
-                TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(ang);
                 TableParticipantRenderer.renderGhostBotAndChair(
-                        level, tablePos, ang, poseStack, bufferSource, packedLight, packedOverlay);
+                        level, tablePos, slot.angleRad(), poseStack, bufferSource, packedLight, packedOverlay);
                 float bx = slot.dx();
                 float bz = slot.dz();
-                float yawRad = TableChairSlots.yawRadForFacing(slot.facing());
 
                 if (seat.cardCount() > 0) {
                     poseStack.pushPose();
-                    poseStack.translate(bx, 1.12F - TableBlockEntityRenderer.TABLE_TOP_Y, bz);
-                    poseStack.mulPose(Axis.YP.rotation(yawRad));
+                    poseStack.translate(bx, 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y, bz);
+                    poseStack.mulPose(Axis.YP.rotation(chairYawRad));
                     poseStack.translate(0.0F, 0.0F, -0.40F);
                     TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
                     poseStack.popPose();
@@ -170,10 +182,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                         bx, headTopY, bz));
             } else {
                 Player remote = level.getPlayerByUUID(seat.playerUuid());
-                TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(seat.angleRad());
                 float px;
                 float pz;
-                float facingYawRad;
                 float handY;
                 float headY;
                 if (remote != null && !seat.leftTable()) {
@@ -182,29 +192,27 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     double wz = Mth.lerp(partialTick, remote.zo, remote.getZ());
                     px = (float) (wx - tableCenterX);
                     pz = (float) (wz - tableCenterZ);
-                    facingYawRad = TableChairSlots.yawRadForFacing(slot.facing());
-                    handY = (float) ((wy + 0.92D) - tableTopY);
+                    handY = Math.max(0.06F, (float) ((wy + 0.92D) - tableTopY));
                     headY = (float) ((wy + remote.getBbHeight() + 0.55D) - tableTopY);
                 } else {
                     px = slot.dx();
                     pz = slot.dz();
-                    facingYawRad = TableChairSlots.yawRadForFacing(slot.facing());
-                    handY = 1.12F - TableBlockEntityRenderer.TABLE_TOP_Y;
+                    handY = 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y;
                     headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
                 }
 
-                boolean cardsOnArmrest = seat.leftTable() || (isLocal && TableCameraManager.isFreeLookActive());
+                boolean cardsOnArmrest = seat.leftTable() || (isLocal && (TableCameraManager.isFreeLookActive() || !isActiveOpenTable));
                 if (seat.cardCount() > 0) {
                     if (cardsOnArmrest) {
                         poseStack.pushPose();
-                        poseStack.translate(slot.dx(), 0.885F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
-                        poseStack.mulPose(Axis.YP.rotation(TableChairSlots.yawRadForFacing(slot.facing())));
+                        poseStack.translate(slot.dx(), 0.926F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
+                        poseStack.mulPose(Axis.YP.rotation(chairYawRad));
                         TableParticipantRenderer.renderArmrestCards(poseStack, bufferSource, packedLight, seat.cardCount());
                         poseStack.popPose();
                     } else if (!(hideOwnFan && viewerUuid != null && viewerUuid.equals(seat.playerUuid()))) {
                         poseStack.pushPose();
                         poseStack.translate(px, handY, pz);
-                        poseStack.mulPose(Axis.YP.rotation(facingYawRad));
+                        poseStack.mulPose(Axis.YP.rotation(chairYawRad));
                         poseStack.translate(0.0F, 0.0F, -0.38F);
                         TableParticipantRenderer.renderHandFanInHands(poseStack, bufferSource, packedLight, seat.cardCount());
                         poseStack.popPose();

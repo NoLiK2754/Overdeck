@@ -35,7 +35,7 @@ public class SeatEntity extends Entity {
     public static SeatEntity create(Level level, BlockPos chairPos, float yRot) {
         SeatEntity seat = new SeatEntity(ModEntities.SEAT.get(), level);
         seat.chairPos = chairPos.immutable();
-        seat.setPos(chairPos.getX() + 0.5, chairPos.getY() + 0.65, chairPos.getZ() + 0.5);
+        seat.setPos(chairPos.getX() + 0.5, chairPos.getY() + 0.70, chairPos.getZ() + 0.5);
         seat.setYRot(yRot);
         seat.setXRot(0.0F);
         return seat;
@@ -125,7 +125,7 @@ public class SeatEntity extends Entity {
 
     @Override
     public Vec3 getPassengerRidingPosition(Entity entity) {
-        return new Vec3(getX(), getY() + 0.405, getZ());
+        return new Vec3(getX(), getY() + 0.12, getZ());
     }
 
     @Override

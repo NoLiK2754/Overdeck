@@ -86,6 +86,16 @@ public final class DurakGameDefinition implements TableGameDefinition<
     }
 
     @Override
+    public List<UUID> getParticipantOrder(DurakGameEngine engine) {
+        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
+        List<UUID> order = new ArrayList<>(players.size());
+        for (DurakPlayerSeatState ps : players) {
+            order.add(ps.getUuid());
+        }
+        return order;
+    }
+
+    @Override
     public void encodeAction(RegistryFriendlyByteBuf buf, DurakAction action) {
         DurakCodecs.encodeAction(buf, action);
     }

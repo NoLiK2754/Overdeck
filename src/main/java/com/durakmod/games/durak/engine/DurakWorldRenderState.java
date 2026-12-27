@@ -17,10 +17,12 @@ public record DurakWorldRenderState(
         int deckCount,
         int discardCount,
         List<DurakClientSnapshot.TableSlotView> tableSlots,
-        List<SeatVisual> seats
+        List<SeatVisual> seats,
+        Card firstTurnProofCard,
+        UUID firstTurnProofPlayerUuid
 ) implements TableWorldState {
     public static final DurakWorldRenderState EMPTY_LOBBY = new DurakWorldRenderState(
-            DurakGamePhase.LOBBY, null, null, 36, 0, List.of(), List.of()
+            DurakGamePhase.LOBBY, null, null, 36, 0, List.of(), List.of(), null, null
     );
 
     @Override
@@ -32,6 +34,7 @@ public record DurakWorldRenderState(
             UUID playerUuid,
             String playerName,
             float angleRad,
+            int chairSlotIndex,
             int cardCount,
             boolean mainAttacker,
             boolean defender,

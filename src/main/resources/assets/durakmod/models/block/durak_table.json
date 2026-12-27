@@ -9,8 +9,8 @@
   "elements": [
     {
       "name": "table_slice_1",
-      "from": [-10, 12, -16],
-      "to": [26, 16, -14],
+      "from": [-10, 11, -16],
+      "to": [26, 15, -14],
       "faces": {
         "up":    { "uv": [2.0, 0.0, 14.0, 0.667], "texture": "#top" },
         "down":  { "uv": [0, 0, 16, 2], "texture": "#side" },
@@ -21,8 +21,8 @@
     },
     {
       "name": "table_slice_2",
-      "from": [-13, 12, -14],
-      "to": [29, 16, -12],
+      "from": [-13, 11, -14],
+      "to": [29, 15, -12],
       "faces": {
         "up":    { "uv": [1.0, 0.667, 15.0, 1.333], "texture": "#top" },
         "down":  { "uv": [0, 0, 16, 2], "texture": "#side" },
@@ -33,8 +33,8 @@
     },
     {
       "name": "table_slice_3",
-      "from": [-15, 12, -12],
-      "to": [31, 16, -10],
+      "from": [-15, 11, -12],
+      "to": [31, 15, -10],
       "faces": {
         "up":    { "uv": [0.333, 1.333, 15.667, 2.0], "texture": "#top" },
         "down":  { "uv": [0, 0, 16, 2], "texture": "#side" },
@@ -45,8 +45,8 @@
     },
     {
       "name": "table_slice_4_center",
-      "from": [-16, 12, -10],
-      "to": [32, 16, 26],
+      "from": [-16, 11, -10],
+      "to": [32, 15, 26],
       "faces": {
         "up":    { "uv": [0.0, 2.0, 16.0, 14.0], "texture": "#top" },
         "down":  { "uv": [0, 0, 16, 16], "texture": "#side" },
@@ -58,8 +58,8 @@
     },
     {
       "name": "table_slice_5",
-      "from": [-15, 12, 26],
-      "to": [31, 16, 28],
+      "from": [-15, 11, 26],
+      "to": [31, 15, 28],
       "faces": {
         "up":    { "uv": [0.333, 14.0, 15.667, 14.667], "texture": "#top" },
         "down":  { "uv": [0, 0, 16, 2], "texture": "#side" },
@@ -70,8 +70,8 @@
     },
     {
       "name": "table_slice_6",
-      "from": [-13, 12, 28],
-      "to": [29, 16, 30],
+      "from": [-13, 11, 28],
+      "to": [29, 15, 30],
       "faces": {
         "up":    { "uv": [1.0, 14.667, 15.0, 15.333], "texture": "#top" },
         "down":  { "uv": [0, 0, 16, 2], "texture": "#side" },
@@ -82,8 +82,8 @@
     },
     {
       "name": "table_slice_7",
-      "from": [-10, 12, 30],
-      "to": [26, 16, 32],
+      "from": [-10, 11, 30],
+      "to": [26, 15, 32],
       "faces": {
         "up":    { "uv": [2.0, 15.333, 14.0, 16.0], "texture": "#top" },
         "down":  { "uv": [0, 0, 16, 2], "texture": "#side" },
@@ -95,12 +95,12 @@
     {
       "name": "pedestal_column",
       "from": [4, 2, 4],
-      "to": [12, 12, 12],
+      "to": [12, 11, 12],
       "faces": {
-        "north": { "uv": [4, 2, 12, 12], "texture": "#leg" },
-        "south": { "uv": [4, 2, 12, 12], "texture": "#leg" },
-        "west":  { "uv": [4, 2, 12, 12], "texture": "#leg" },
-        "east":  { "uv": [4, 2, 12, 12], "texture": "#leg" }
+        "north": { "uv": [4, 2, 12, 11], "texture": "#leg" },
+        "south": { "uv": [4, 2, 12, 11], "texture": "#leg" },
+        "west":  { "uv": [4, 2, 12, 11], "texture": "#leg" },
+        "east":  { "uv": [4, 2, 12, 11], "texture": "#leg" }
       }
     },
     {
@@ -118,8 +118,8 @@
     },
     {
       "name": "support_cross_x",
-      "from": [-6, 10, 6],
-      "to": [22, 12, 10],
+      "from": [-6, 9, 6],
+      "to": [22, 11, 10],
       "faces": {
         "down":  { "uv": [0, 6, 16, 10], "texture": "#leg" },
         "north": { "uv": [0, 0, 16, 2],  "texture": "#leg" },
@@ -130,8 +130,8 @@
     },
     {
       "name": "support_cross_z",
-      "from": [6, 10, -6],
-      "to": [10, 12, 22],
+      "from": [6, 9, -6],
+      "to": [10, 11, 22],
       "faces": {
         "down":  { "uv": [6, 0, 10, 16], "texture": "#leg" },
         "north": { "uv": [6, 0, 10, 2],  "texture": "#leg" },

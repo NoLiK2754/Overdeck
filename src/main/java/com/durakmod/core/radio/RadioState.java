@@ -72,10 +72,13 @@ public final class RadioState {
     }
 
     public void stop() {
+        url = "";
+        setBy = "";
         paused = true;
         positionMs = 0L;
         anchorMs = 0L;
-        controlRev++;
+        trackId++;
+        controlRev = 0;
     }
 
     public void applyControl(RadioControlPayload.Action action, long value) {

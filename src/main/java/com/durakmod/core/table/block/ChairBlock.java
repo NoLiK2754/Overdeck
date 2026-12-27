@@ -28,32 +28,32 @@ public class ChairBlock extends HorizontalDirectionalBlock {
     public static final MapCodec<ChairBlock> CODEC = simpleCodec(ChairBlock::new);
     public static final BooleanProperty GHOST_OCCUPIED = BooleanProperty.create("ghost_occupied");
 
-    private static final VoxelShape COLLISION_SHAPE = Block.box(1.25, 0, 1.25, 14.75, 10.5, 14.75);
+    private static final VoxelShape COLLISION_SHAPE = Block.box(0.75, 0, 0.75, 15.25, 11.25, 15.25);
 
     private static final VoxelShape BASE_SHAPE = Shapes.or(
-            Block.box(1.25, 7, 1.25, 14.75, 10.5, 14.75),
-            Block.box(1.5, 0, 1.5, 3.5, 7, 3.5),
-            Block.box(12.5, 0, 1.5, 14.5, 7, 3.5),
-            Block.box(1.5, 0, 12.5, 3.5, 7, 14.5),
-            Block.box(12.5, 0, 12.5, 14.5, 7, 14.5)
+            Block.box(0.75, 7.5, 0.75, 15.25, 11.25, 15.25),
+            Block.box(1.0, 0, 1.0, 3.25, 7.5, 3.25),
+            Block.box(12.75, 0, 1.0, 15.0, 7.5, 3.25),
+            Block.box(1.0, 0, 12.75, 3.25, 7.5, 15.0),
+            Block.box(12.75, 0, 12.75, 15.0, 7.5, 15.0)
     );
 
     private static final VoxelShape SHAPE_NORTH = Shapes.or(BASE_SHAPE,
-            Block.box(1.25, 9.25, 12.75, 14.75, 23.25, 14.75),
-            Block.box(1.25, 12.5, 1.5, 3.25, 14, 12.75),
-            Block.box(12.75, 12.5, 1.5, 14.75, 14, 12.75));
+            Block.box(0.75, 9.75, 13.0, 15.25, 24.25, 15.25),
+            Block.box(0.75, 13.25, 1.25, 2.75, 14.75, 13.0),
+            Block.box(13.25, 13.25, 1.25, 15.25, 14.75, 13.0));
     private static final VoxelShape SHAPE_SOUTH = Shapes.or(BASE_SHAPE,
-            Block.box(1.25, 9.25, 1.25, 14.75, 23.25, 3.25),
-            Block.box(1.25, 12.5, 3.25, 3.25, 14, 14.5),
-            Block.box(12.75, 12.5, 3.25, 14.75, 14, 14.5));
+            Block.box(0.75, 9.75, 0.75, 15.25, 24.25, 3.0),
+            Block.box(0.75, 13.25, 3.0, 2.75, 14.75, 14.75),
+            Block.box(13.25, 13.25, 3.0, 15.25, 14.75, 14.75));
     private static final VoxelShape SHAPE_EAST = Shapes.or(BASE_SHAPE,
-            Block.box(1.25, 9.25, 1.25, 3.25, 23.25, 14.75),
-            Block.box(3.25, 12.5, 1.25, 14.5, 14, 3.25),
-            Block.box(3.25, 12.5, 12.75, 14.5, 14, 14.75));
+            Block.box(0.75, 9.75, 0.75, 3.0, 24.25, 15.25),
+            Block.box(3.0, 13.25, 0.75, 14.75, 14.75, 2.75),
+            Block.box(3.0, 13.25, 13.25, 14.75, 14.75, 15.25));
     private static final VoxelShape SHAPE_WEST = Shapes.or(BASE_SHAPE,
-            Block.box(12.75, 9.25, 1.25, 14.75, 23.25, 14.75),
-            Block.box(1.5, 12.5, 1.25, 12.75, 14, 3.25),
-            Block.box(1.5, 12.5, 12.75, 12.75, 14, 14.75));
+            Block.box(13.0, 9.75, 0.75, 15.25, 24.25, 15.25),
+            Block.box(1.25, 13.25, 0.75, 13.0, 14.75, 2.75),
+            Block.box(1.25, 13.25, 13.25, 13.0, 14.75, 15.25));
 
     public ChairBlock(Properties properties) {
         super(properties);
@@ -134,10 +134,31 @@ public class ChairBlock extends HorizontalDirectionalBlock {
             return false;
         }
 
-        List<SeatEntity> existing = getSeatsAt(level, pos);
+        BlockPos tablePos = TableChairSlots.findTablePosForChair(level, pos);
+        BlockPos targetPos = pos;
+        if (tablePos != null) {
+            BlockPos allowed = TableBlockEntity.resolveAllowedChairForPlayer(level, tablePos, pos, player);
+            if (allowed == null) {
+                return false;
+            }
+            targetPos = allowed;
+            state = level.getBlockState(targetPos);
+            if (!(state.getBlock() instanceof ChairBlock)) {
+                return false;
+            }
+        }
+
+        List<SeatEntity> existing = getSeatsAt(level, targetPos);
         for (SeatEntity seat : existing) {
             if (seat.isVehicle()) {
-                return seat.hasPassenger(player);
+                if (seat.hasPassenger(player)) {
+                    return true;
+                }
+                if (!targetPos.equals(pos)) {
+                    seat.ejectPassengers();
+                } else {
+                    return false;
+                }
             }
         }
         for (SeatEntity seat : existing) {
@@ -150,22 +171,21 @@ public class ChairBlock extends HorizontalDirectionalBlock {
 
         Direction facing = state.getValue(FACING);
         float yRot = facing.toYRot();
-        BlockPos tablePos = TableChairSlots.findTablePosForChair(level, pos);
         if (tablePos != null) {
-            double dx = (tablePos.getX() + 0.5) - (pos.getX() + 0.5);
-            double dz = (tablePos.getZ() + 0.5) - (pos.getZ() + 0.5);
+            double dx = (tablePos.getX() + 0.5) - (targetPos.getX() + 0.5);
+            double dz = (tablePos.getZ() + 0.5) - (targetPos.getZ() + 0.5);
             if (dx * dx + dz * dz > 1e-4) {
                 yRot = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
             }
         }
-        SeatEntity seat = SeatEntity.create(level, pos, yRot);
+        SeatEntity seat = SeatEntity.create(level, targetPos, yRot);
         level.addFreshEntity(seat);
         boolean mounted = player.startRiding(seat, true);
         if (!mounted) {
             seat.discard();
             return false;
         }
-        TableBlockEntity.refreshNearbyTables(level, pos);
+        TableBlockEntity.refreshNearbyTables(level, targetPos);
         return true;
     }
 
