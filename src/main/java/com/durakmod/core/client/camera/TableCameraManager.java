@@ -8,6 +8,7 @@ import com.durakmod.core.table.block.TableChairSlots;
 import com.durakmod.core.table.entity.SeatEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -19,6 +20,15 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class TableCameraManager {
     public static final double TOP_DOWN_HEIGHT = 1.65;
+    public static final double MIN_TOP_DOWN_HEIGHT = 1.08;
+    public static final double BASE_TOP_DOWN_FOV = 110.0;
+    public static final double ZOOMED_TOP_DOWN_FOV = 72.0;
+    public static final double MIN_ZOOM = 0.0;
+    public static final double MAX_ZOOM = 1.0;
+    private static final double ZOOM_STEP = 0.14;
+    private static final double MAX_PAN_RADIUS = 0.85;
+    private static final double EDGE_ZONE_FRACTION = 0.10;
+    private static final double EDGE_PAN_SPEED = 1.35;
     public static final float TOP_DOWN_PITCH = 85.0F;
     public static final double TOP_DOWN_BACK_OFFSET = 0.16;
     public static final double MAX_TABLE_DISTANCE = 6.0;
@@ -27,6 +37,18 @@ public final class TableCameraManager {
     private static boolean preferTopDown = false;
     private static boolean topDownActive = false;
     private static boolean freeLookActive = false;
+    private static double targetZoom = 0.0;
+    private static double currentZoom = 0.0;
+    private static double targetPanX = 0.0;
+    private static double currentPanX = 0.0;
+    private static double targetPanZ = 0.0;
+    private static double currentPanZ = 0.0;
+    private static double lastCursorX = 0.0;
+    private static double lastCursorY = 0.0;
+    private static int lastScreenW = 0;
+    private static int lastScreenH = 0;
+    private static boolean allowEdgePan = false;
+    private static long lastFrameTimeNs = 0L;
     @Nullable
     private static BlockPos freeLookTablePos;
     @Nullable
@@ -110,10 +132,14 @@ public final class TableCameraManager {
     }
 
     public static void onTableScreenOpened(BlockPos tablePos) {
+        onTableScreenOpened(tablePos, false);
+    }
+
+    public static void onTableScreenOpened(BlockPos tablePos, boolean allowTopDownNow) {
         cancelFreeLook();
         activeTablePos = tablePos.immutable();
         Player player = Minecraft.getInstance().player;
-        if (preferTopDown && canUseTopDown(player)) {
+        if (allowTopDownNow && preferTopDown && canUseTopDown(player)) {
             enableTopDown(tablePos);
         } else {
             resetCamera();
@@ -122,6 +148,110 @@ public final class TableCameraManager {
                 aimPlayerAtTable(tablePos);
             }
         }
+    }
+
+    public static void resetZoomAndPan() {
+        targetZoom = 0.0;
+        currentZoom = 0.0;
+        targetPanX = 0.0;
+        currentPanX = 0.0;
+        targetPanZ = 0.0;
+        currentPanZ = 0.0;
+        allowEdgePan = false;
+        lastFrameTimeNs = 0L;
+        if (isTopDownActive() && activeTablePos != null) {
+            applyTopDownTransform(activeTablePos);
+        }
+    }
+
+    public static void onMouseScroll(double scrollDeltaY) {
+        if (!isTopDownActive() || Math.abs(scrollDeltaY) < 1e-6) {
+            return;
+        }
+        targetZoom = Mth.clamp(targetZoom + scrollDeltaY * ZOOM_STEP, MIN_ZOOM, MAX_ZOOM);
+        double allowedPan = MAX_PAN_RADIUS * targetZoom;
+        targetPanX = Mth.clamp(targetPanX, -allowedPan, allowedPan);
+        targetPanZ = Mth.clamp(targetPanZ, -allowedPan, allowedPan);
+    }
+
+    public static void setScreenCursorState(double mouseX, double mouseY, int screenW, int screenH, boolean canEdgePan) {
+        lastCursorX = mouseX;
+        lastCursorY = mouseY;
+        lastScreenW = screenW;
+        lastScreenH = screenH;
+        allowEdgePan = canEdgePan;
+    }
+
+    public static double getTopDownFov() {
+        return Mth.lerp(currentZoom, BASE_TOP_DOWN_FOV, ZOOMED_TOP_DOWN_FOV);
+    }
+
+    public static void onRenderFrame() {
+        if (!isTopDownActive() || activeTablePos == null || cameraEntity == null) {
+            lastFrameTimeNs = 0L;
+            return;
+        }
+        long now = System.nanoTime();
+        double dt = lastFrameTimeNs == 0L ? 0.016 : Mth.clamp((now - lastFrameTimeNs) / 1_000_000_000.0, 0.001, 0.05);
+        lastFrameTimeNs = now;
+
+        if (allowEdgePan && currentZoom > 0.02 && lastScreenW > 0 && lastScreenH > 0) {
+            double edgeW = lastScreenW * EDGE_ZONE_FRACTION;
+            double edgeH = lastScreenH * EDGE_ZONE_FRACTION;
+            double panDirX = 0.0;
+            double panDirZ = 0.0;
+            if (edgeW > 1e-4) {
+                if (lastCursorX >= 0.0 && lastCursorX < edgeW) {
+                    panDirX = -Mth.clamp((edgeW - lastCursorX) / edgeW, 0.0, 1.0);
+                } else if (lastCursorX <= lastScreenW && lastCursorX > lastScreenW - edgeW) {
+                    panDirX = Mth.clamp((lastCursorX - (lastScreenW - edgeW)) / edgeW, 0.0, 1.0);
+                }
+            }
+            if (edgeH > 1e-4) {
+                if (lastCursorY >= 0.0 && lastCursorY < edgeH) {
+                    panDirZ = -Mth.clamp((edgeH - lastCursorY) / edgeH, 0.0, 1.0);
+                } else if (lastCursorY <= lastScreenH && lastCursorY > lastScreenH - edgeH) {
+                    panDirZ = Mth.clamp((lastCursorY - (lastScreenH - edgeH)) / edgeH, 0.0, 1.0);
+                }
+            }
+            if (panDirX != 0.0 || panDirZ != 0.0) {
+                double speed = EDGE_PAN_SPEED * currentZoom * dt;
+                targetPanX += panDirX * speed;
+                targetPanZ += panDirZ * speed;
+            }
+        }
+
+        double alpha = Mth.clamp(dt * 12.0, 0.04, 0.55);
+        currentZoom = Mth.lerp(alpha, currentZoom, targetZoom);
+
+        double allowedPan = MAX_PAN_RADIUS * currentZoom;
+        targetPanX = Mth.clamp(targetPanX, -allowedPan, allowedPan);
+        targetPanZ = Mth.clamp(targetPanZ, -allowedPan, allowedPan);
+        currentPanX = Mth.lerp(alpha, currentPanX, targetPanX);
+        currentPanZ = Mth.lerp(alpha, currentPanZ, targetPanZ);
+        if (currentZoom < 0.005) {
+            currentPanX = Mth.clamp(currentPanX, -allowedPan - 1e-4, allowedPan + 1e-4);
+            currentPanZ = Mth.clamp(currentPanZ, -allowedPan - 1e-4, allowedPan + 1e-4);
+        }
+
+        applyTopDownTransform(activeTablePos);
+    }
+
+    private static void applyTopDownTransform(BlockPos tablePos) {
+        if (cameraEntity == null) {
+            return;
+        }
+        double centerX = tablePos.getX() + 0.5;
+        double centerZ = tablePos.getZ() + 0.5;
+        double tabletopY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
+
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        float yaw = TableClientTransform.topDownCameraYaw(clientAngle);
+        Vec3 localOffset = new Vec3(currentPanX, 0.0, TOP_DOWN_BACK_OFFSET + currentPanZ);
+        Vec3 worldOffset = TableClientTransform.rotateY(localOffset, clientAngle);
+        double camY = tabletopY + Mth.lerp(currentZoom, TOP_DOWN_HEIGHT, MIN_TOP_DOWN_HEIGHT);
+
+        cameraEntity.snapToView(centerX + worldOffset.x, camY, centerZ + worldOffset.z, yaw, TOP_DOWN_PITCH);
     }
 
     public static boolean toggleCamera(BlockPos tablePos) {
@@ -144,24 +274,14 @@ public final class TableCameraManager {
             return;
         }
 
-        double centerX = tablePos.getX() + 0.5;
-        double centerZ = tablePos.getZ() + 0.5;
-        double tabletopY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
-
-        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
-        float yaw = TableClientTransform.topDownCameraYaw(clientAngle);
-        Vec3 backOffset = TableClientTransform.rotateY(new Vec3(0.0, 0.0, TOP_DOWN_BACK_OFFSET), clientAngle);
-        double camX = centerX + backOffset.x;
-        double camZ = centerZ + backOffset.z;
-        double camY = tabletopY + TOP_DOWN_HEIGHT;
-
+        resetZoomAndPan();
         if (cameraEntity == null || cameraEntity.level() != mc.level) {
             cameraEntity = new TableCameraEntity(mc.level);
         }
-        cameraEntity.snapToView(camX, camY, camZ, yaw, TOP_DOWN_PITCH);
-        mc.setCameraEntity(cameraEntity);
-        topDownActive = true;
         activeTablePos = tablePos.immutable();
+        topDownActive = true;
+        applyTopDownTransform(tablePos);
+        mc.setCameraEntity(cameraEntity);
     }
 
     public static void resetCamera() {
@@ -177,6 +297,7 @@ public final class TableCameraManager {
         }
         topDownActive = false;
         activeTablePos = null;
+        resetZoomAndPan();
     }
 
     public static void onClientTickPost() {

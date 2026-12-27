@@ -33,6 +33,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -160,10 +161,20 @@ public final class CoreClientSetup {
                 }
             });
         }
+        NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Pre e) -> {
+            TableCameraManager.onRenderFrame();
+        });
         NeoForge.EVENT_BUS.addListener((ViewportEvent.ComputeFov e) -> {
             Minecraft mc = Minecraft.getInstance();
-            if (mc.screen instanceof TableScreen || TableCameraManager.isTopDownActive()) {
+            if (TableCameraManager.isTopDownActive()) {
+                e.setFOV(TableCameraManager.getTopDownFov());
+            } else if (mc.screen instanceof TableScreen) {
                 e.setFOV(110.0D);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((InputEvent.MouseScrollingEvent e) -> {
+            if (TableCameraManager.isTopDownActive()) {
+                e.setCanceled(true);
             }
         });
         NeoForge.EVENT_BUS.addListener((InputEvent.MouseButton.Pre e) -> {

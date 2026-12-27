@@ -49,6 +49,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private TableButton cameraButton;
     private TableVolumeSlider volumeSlider;
     private TableButton emoteButton;
+    private boolean wasFinished = false;
 
     public TableScreen(TableMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -132,15 +133,24 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             this.gameView.init(ctx, this.font);
         }
 
-        TableCameraManager.onTableScreenOpened(menu.getTablePos());
-        updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
+        TableGameSnapshot initialSnap = menu.getLatestSnapshotFor(this.activeViewGameId);
+        TableCameraManager.onTableScreenOpened(menu.getTablePos(), initialSnap != null && !initialSnap.isLobby());
+        updateChromeAndViewStates(initialSnap);
         PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
         TableMusicManager.ensurePlaying();
     }
 
+    private boolean canToggleCamera(@Nullable TableGameSnapshot snap) {
+        return snap != null && !snap.isLobby() && TableCameraManager.canUseTopDown(Minecraft.getInstance().player);
+    }
+
     private void toggleCameraView() {
+        TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
+        if (!canToggleCamera(snap)) {
+            return;
+        }
         TableCameraManager.toggleCamera(menu.getTablePos());
-        updateCameraButtonState();
+        updateCameraButtonState(snap);
     }
 
     private Component getCameraButtonLabel() {
@@ -151,12 +161,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 ModKeyMappings.getTogglePovDisplayName());
     }
 
-    private void updateCameraButtonState() {
+    private void updateCameraButtonState(@Nullable TableGameSnapshot snap) {
         if (cameraButton == null) {
             return;
         }
-        boolean show = TableCameraManager.canUseTopDown(Minecraft.getInstance().player)
-                && !musicOverlay.isModalOpen();
+        boolean show = canToggleCamera(snap) && !musicOverlay.isModalOpen();
         cameraButton.visible = show;
         cameraButton.active = show;
         if (show) {
@@ -223,7 +232,18 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         boolean allowMusic = snap != null && snap.allowMusicControls();
         boolean allowEmotes = snap != null && snap.allowEmotes() && !modalOpen;
 
-        updateCameraButtonState();
+        if (snap == null || snap.isLobby()) {
+            if (TableCameraManager.isTopDownActive()) {
+                TableCameraManager.resetCamera();
+            }
+        }
+        boolean finished = snap != null && snap.isFinished();
+        if (finished && !wasFinished) {
+            TableCameraManager.resetZoomAndPan();
+        }
+        wasFinished = finished;
+
+        updateCameraButtonState(snap);
         musicOverlay.updateState(allowMusic);
         if (emoteButton != null) {
             emoteButton.visible = allowEmotes;
@@ -269,12 +289,38 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         updateChromeAndViewStates(snap);
 
+        boolean allowEdgePan = TableCameraManager.isTopDownActive()
+                && !musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && snap != null
+                && !snap.isLobby()
+                && !snap.isPaused()
+                && !snap.isFinished()
+                && (gameView == null || !gameView.blocksChromeTooltips(snap))
+                && !isCursorOverInteractiveHud(snap, mouseX, mouseY);
+        TableCameraManager.setScreenCursorState(mouseX, mouseY, this.width, this.height, allowEdgePan);
+
         if (gameView != null) {
             gameView.render(graphics, this.font, snap, partialTick, mouseX, mouseY);
             if (gameView.shouldShowBottomMusicBar(snap)) {
                 musicOverlay.renderBottomBar(graphics, this.font, geometry, snap.allowMusicControls(), mouseX, mouseY);
             }
         }
+    }
+
+    private boolean isCursorOverInteractiveHud(TableGameSnapshot snap, double mouseX, double mouseY) {
+        for (GuiEventListener child : this.children()) {
+            if (child instanceof AbstractWidget widget && widget.visible && widget.isMouseOver(mouseX, mouseY)) {
+                return true;
+            }
+        }
+        if (gameView != null && gameView.shouldShowBottomMusicBar(snap)) {
+            if (mouseX >= geometry.bottomMusicX && mouseX < geometry.bottomMusicX + geometry.bottomMusicW
+                    && mouseY >= geometry.bottomMusicY && mouseY < geometry.bottomMusicY + geometry.bottomMusicH) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")
@@ -356,7 +402,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         if (!musicOverlay.isModalOpen()
                 && ModKeyMappings.matchesMouse(ModKeyMappings.TOGGLE_POV.get(), button)
-                && TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
+                && canToggleCamera(snap)) {
             toggleCameraView();
             return true;
         }
@@ -409,9 +455,17 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @SuppressWarnings("unchecked")
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (!musicOverlay.isModalOpen() && gameView != null
+        TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
+        if (musicOverlay.isModalOpen()) {
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        if (gameView != null
                 && ((TableGameView<TableGameSnapshot>) gameView).mouseScrolled(
-                        menu.getLatestSnapshotFor(this.activeViewGameId), mouseX, mouseY, scrollX, scrollY)) {
+                        snap, mouseX, mouseY, scrollX, scrollY)) {
+            return true;
+        }
+        if (TableCameraManager.isTopDownActive() && !emoteController.isPickerOpen()) {
+            TableCameraManager.onMouseScroll(scrollY);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -441,7 +495,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         if (!musicOverlay.isModalOpen()
                 && ModKeyMappings.matchesKey(ModKeyMappings.TOGGLE_POV.get(), keyCode, scanCode)
-                && TableCameraManager.canUseTopDown(Minecraft.getInstance().player)) {
+                && canToggleCamera(menu.getLatestSnapshotFor(this.activeViewGameId))) {
             toggleCameraView();
             return true;
         }
