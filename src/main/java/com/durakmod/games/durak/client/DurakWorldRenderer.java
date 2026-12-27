@@ -386,38 +386,57 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         int selectedId = DurakTable3DInteraction.getSelectedCardId();
         int hoveredId = DurakTable3DInteraction.getHoveredHandCardId();
 
+        int hoveredIdx = -1;
         for (int i = 0; i < count; i++) {
             Card card = hand.get(i);
-            int cardId = card.getId();
-            DurakTable3DInteraction.HandCardPose pose = DurakTable3DInteraction.computeHandCardPose(i, count, cardId);
-            float w = DurakTable3DInteraction.HAND_CARD_W * pose.scale();
-            float h = DurakTable3DInteraction.HAND_CARD_H * pose.scale();
-            boolean isSelected = (cardId == selectedId);
-            boolean isHovered = (cardId == hoveredId);
-            int light = (isSelected || isHovered) ? LightTexture.FULL_BRIGHT : packedLight;
-
-            poseStack.pushPose();
-            poseStack.translate(pose.x(), pose.y(), pose.z());
-            poseStack.mulPose(Axis.YP.rotationDegrees(pose.fanYawDeg()));
-            poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
-
-            if (isSelected) {
-                poseStack.pushPose();
-                poseStack.translate(0.0F, -0.002F, 0.0F);
-                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                        w + 0.028F, h + 0.028F, LightTexture.FULL_BRIGHT, 242, 230, 180, 225);
-                poseStack.popPose();
-            } else if (isHovered) {
-                poseStack.pushPose();
-                poseStack.translate(0.0F, -0.0018F, 0.0F);
-                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                        w + 0.018F, h + 0.018F, LightTexture.FULL_BRIGHT, 255, 248, 210, 150);
-                poseStack.popPose();
+            if (card.getId() == hoveredId) {
+                hoveredIdx = i;
+                continue;
             }
+            renderSingleHandCard(card, i, count, selectedId, hoveredId, poseStack, bufferSource, packedLight);
+        }
+        if (hoveredIdx >= 0) {
+            renderSingleHandCard(hand.get(hoveredIdx), hoveredIdx, count, selectedId, hoveredId, poseStack, bufferSource, packedLight);
+        }
+    }
 
-            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(card), w, h, light, 255, 255, 255, 255);
+    private void renderSingleHandCard(Card card,
+                                      int index,
+                                      int count,
+                                      int selectedId,
+                                      int hoveredId,
+                                      PoseStack poseStack,
+                                      MultiBufferSource bufferSource,
+                                      int packedLight) {
+        int cardId = card.getId();
+        DurakTable3DInteraction.HandCardPose pose = DurakTable3DInteraction.computeHandCardPose(index, count, cardId);
+        float w = DurakTable3DInteraction.HAND_CARD_W * pose.scale();
+        float h = DurakTable3DInteraction.HAND_CARD_H * pose.scale();
+        boolean isSelected = (cardId == selectedId);
+        boolean isHovered = (cardId == hoveredId);
+        int light = (isSelected || isHovered) ? LightTexture.FULL_BRIGHT : packedLight;
+
+        poseStack.pushPose();
+        poseStack.translate(pose.x(), pose.y(), pose.z());
+        poseStack.mulPose(Axis.YP.rotationDegrees(pose.fanYawDeg()));
+        poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
+
+        if (isSelected) {
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.002F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                    w + 0.028F, h + 0.028F, LightTexture.FULL_BRIGHT, 242, 230, 180, 225);
+            poseStack.popPose();
+        } else if (isHovered) {
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.0018F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                    w + 0.018F, h + 0.018F, LightTexture.FULL_BRIGHT, 255, 248, 210, 150);
             poseStack.popPose();
         }
+
+        TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
+                CardRenderer.getCardTexture(card), w, h, light, 255, 255, 255, 255);
+        poseStack.popPose();
     }
 }

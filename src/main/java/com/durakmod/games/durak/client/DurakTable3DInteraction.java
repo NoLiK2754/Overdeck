@@ -3,6 +3,7 @@ package com.durakmod.games.durak.client;
 import com.durakmod.core.card.Card;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
+import com.durakmod.core.client.render.HandFanLayout;
 import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.games.durak.engine.DurakClientSnapshot;
 import com.durakmod.games.durak.engine.DurakGamePhase;
@@ -70,6 +71,8 @@ final class DurakTable3DInteraction {
 
     private static final float[] handHoverLift = new float[Card.TOTAL_CARDS];
     private static final float[] handHoverScale = new float[Card.TOTAL_CARDS];
+    private static final float[] handSpreadX = new float[Card.TOTAL_CARDS];
+    private static final float[] handFrontPop = new float[Card.TOTAL_CARDS];
     private static float deckHoverLift = 0.0F;
     private static float currentHandBaseX = 0.0F;
     private static float currentHandBaseY = HAND_SEATED_Y;
@@ -109,6 +112,8 @@ final class DurakTable3DInteraction {
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
             handHoverLift[i] = 0.0F;
             handHoverScale[i] = 1.0F;
+            handSpreadX[i] = 0.0F;
+            handFrontPop[i] = 0.0F;
         }
         deckHoverLift = 0.0F;
         currentHandBaseX = 0.0F;
@@ -211,24 +216,26 @@ final class DurakTable3DInteraction {
     }
 
     static HandCardPose computeHandCardPose(int index, int count, int cardId) {
-        float norm = count <= 1 ? 0.0F : ((float) index / (count - 1)) - 0.5F;
-        float maxArcSpan = Math.min(1.56F, 0.24F * Math.max(1, count - 1)) * currentHandScale;
-        float hx = norm * maxArcSpan;
-        float hz = norm * norm * 0.14F - index * 0.004F;
-        double rad = Math.toRadians(currentHandBaseYawDeg);
-        float cos = (float) Math.cos(rad);
-        float sin = (float) Math.sin(rad);
-        float rx = hx * cos + hz * sin;
-        float rz = -hx * sin + hz * cos;
-        float lx = currentHandBaseX + rx;
-        float lz = currentHandBaseZ + rz;
-        float lift = (cardId >= 0 && cardId < Card.TOTAL_CARDS) ? handHoverLift[cardId] : 0.0F;
-        float hoverScale = (cardId >= 0 && cardId < Card.TOTAL_CARDS) ? handHoverScale[cardId] : 1.0F;
-        float scale = hoverScale * currentHandScale;
-        float ly = currentHandBaseY + index * 0.003F + lift + currentHandHideOffsetY;
-        float fanYawDeg = -norm * Math.min(26.0F, Math.max(0.0F, (count - 1) * 5.0F));
-        float totalYawDeg = currentHandBaseYawDeg + fanYawDeg;
-        return new HandCardPose(lx, ly, lz, totalYawDeg, currentHandTiltDeg, scale);
+        boolean valid = cardId >= 0 && cardId < Card.TOTAL_CARDS;
+        float lift = valid ? handHoverLift[cardId] : 0.0F;
+        float frontPop = valid ? handFrontPop[cardId] : 0.0F;
+        float spreadX = valid ? handSpreadX[cardId] : 0.0F;
+        float hoverScale = valid ? handHoverScale[cardId] : 1.0F;
+        HandFanLayout.CardPose p = HandFanLayout.computeCardPose(
+                index, count, HAND_CARD_H,
+                currentHandBaseX, currentHandBaseY, currentHandBaseZ,
+                currentHandBaseYawDeg, currentHandTiltDeg, currentHandScale,
+                currentHandHideOffsetY, lift, frontPop, spreadX, hoverScale);
+        return new HandCardPose(p.x(), p.y(), p.z(), p.yawDeg(), p.tiltXDeg(), p.scale());
+    }
+
+    static HandCardPose computeBaseHandCardPose(int index, int count) {
+        HandFanLayout.CardPose p = HandFanLayout.computeCardPose(
+                index, count, HAND_CARD_H,
+                currentHandBaseX, currentHandBaseY, currentHandBaseZ,
+                currentHandBaseYawDeg, currentHandTiltDeg, currentHandScale,
+                currentHandHideOffsetY, 0.0F, 0.0F, 0.0F, 1.0F);
+        return new HandCardPose(p.x(), p.y(), p.z(), p.yawDeg(), p.tiltXDeg(), p.scale());
     }
 
     static void advanceAnimations() {
@@ -271,13 +278,43 @@ final class DurakTable3DInteraction {
         float targetDeckLift = (allowDeckGlow && hoveredDeck) ? 0.032F : 0.0F;
         deckHoverLift = Mth.lerp(alpha, deckHoverLift, targetDeckLift);
 
+        int hoveredIndex = -1;
+        if (!interactionBlocked && snap != null && hoveredHandCardId >= 0) {
+            List<Card> hand = snap.myHand();
+            for (int i = 0; i < hand.size(); i++) {
+                if (hand.get(i).getId() == hoveredHandCardId) {
+                    hoveredIndex = i;
+                    break;
+                }
+            }
+        }
+        int[] handIndexByCardId = new int[Card.TOTAL_CARDS];
+        java.util.Arrays.fill(handIndexByCardId, -1);
+        int handSize = 0;
+        if (snap != null) {
+            List<Card> hand = snap.myHand();
+            handSize = hand.size();
+            for (int i = 0; i < handSize; i++) {
+                int cid = hand.get(i).getId();
+                if (cid >= 0 && cid < Card.TOTAL_CARDS) {
+                    handIndexByCardId[cid] = i;
+                }
+            }
+        }
+
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
             boolean isSelected = (i == selectedCardId);
             boolean isHovered = (!interactionBlocked && i == hoveredHandCardId);
-            float targetLift = isSelected ? 0.115F : (isHovered ? 0.075F : 0.0F);
+            float targetLift = isSelected ? 0.115F : (isHovered ? 0.085F : 0.0F);
+            float targetFrontPop = isSelected ? 0.055F : (isHovered ? 0.050F : 0.0F);
             float targetScale = isSelected ? 1.15F : (isHovered ? 1.12F : 1.0F);
+            float targetSpread = (handIndexByCardId[i] >= 0)
+                    ? HandFanLayout.computeTargetSpread(handIndexByCardId[i], hoveredIndex, handSize, currentHandScale)
+                    : 0.0F;
             handHoverLift[i] = Mth.lerp(alpha, handHoverLift[i], targetLift);
+            handFrontPop[i] = Mth.lerp(alpha, handFrontPop[i], targetFrontPop);
             handHoverScale[i] = Mth.lerp(alpha, handHoverScale[i], targetScale);
+            handSpreadX[i] = Mth.lerp(alpha, handSpreadX[i], targetSpread);
         }
     }
 
@@ -304,28 +341,22 @@ final class DurakTable3DInteraction {
         Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
         TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
 
-        // 1. Test 3D hand cards in local tabletop coordinates (foreground priority; closest hit wins)
+        // 1. Test 3D hand cards in strict reverse draw order (front-to-back) against base un-lifted bounds
         List<Card> hand = snap.myHand();
-        double bestHandT = Double.MAX_VALUE;
-        int bestHandId = -1;
-        for (int i = 0; i < hand.size(); i++) {
+        for (int i = hand.size() - 1; i >= 0; i--) {
             Card card = hand.get(i);
             int cardId = card.getId();
-            HandCardPose pose = computeHandCardPose(i, hand.size(), cardId);
+            HandCardPose pose = computeBaseHandCardPose(i, hand.size());
             Matrix4f cardMat = new Matrix4f()
                     .translate(pose.x, pose.y, pose.z)
                     .rotateY((float) Math.toRadians(pose.fanYawDeg))
                     .rotateX((float) Math.toRadians(pose.tiltXDeg));
 
             double t = hitTestQuad(localRay, cardMat, HAND_CARD_W * pose.scale * 0.5, HAND_CARD_H * pose.scale * 0.5);
-            if (t > 0.0 && t < bestHandT) {
-                bestHandT = t;
-                bestHandId = cardId;
+            if (t > 0.0) {
+                hoveredHandCardId = cardId;
+                return;
             }
-        }
-        if (bestHandId >= 0) {
-            hoveredHandCardId = bestHandId;
-            return;
         }
 
         // 2. Test 3D deck when drawing (local tabletop coordinates)

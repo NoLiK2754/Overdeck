@@ -3,6 +3,7 @@ package com.durakmod.games.queenofspades.client;
 import com.durakmod.core.card.Card;
 import com.durakmod.core.client.camera.TableCameraManager;
 import com.durakmod.core.client.camera.TableCameraRaycaster;
+import com.durakmod.core.client.render.HandFanLayout;
 import com.durakmod.core.client.render.TableClientTransform;
 import com.durakmod.games.queenofspades.engine.QosClientSnapshot;
 import com.durakmod.games.queenofspades.engine.QosPhase;
@@ -64,6 +65,9 @@ final class QosTable3DInteraction {
     private static long lastAnimNs = 0L;
 
     private static final float[] handHoverLift = new float[Card.TOTAL_CARDS];
+    private static final float[] handHoverScale = new float[Card.TOTAL_CARDS];
+    private static final float[] handSpreadX = new float[Card.TOTAL_CARDS];
+    private static final float[] handFrontPop = new float[Card.TOTAL_CARDS];
     private static final float[] donorHoverLift = new float[Card.TOTAL_CARDS];
 
     private QosTable3DInteraction() {
@@ -89,6 +93,9 @@ final class QosTable3DInteraction {
         shuffleAnimUntilNs = 0L;
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
             handHoverLift[i] = 0.0F;
+            handHoverScale[i] = 1.0F;
+            handSpreadX[i] = 0.0F;
+            handFrontPop[i] = 0.0F;
             donorHoverLift[i] = 0.0F;
         }
     }
@@ -123,29 +130,45 @@ final class QosTable3DInteraction {
     }
 
     static CardPose computeHandPose(int index, int count, int cardId) {
-        float norm = count <= 1 ? 0.0F : ((float) index / (count - 1)) - 0.5F;
-        float maxArcSpan = Math.min(1.65F, 0.22F * Math.max(1, count - 1)) * currentHandScale;
-        float hx = norm * maxArcSpan;
-        float hz = norm * norm * 0.14F - index * 0.004F;
-        double rad = Math.toRadians(currentHandBaseYawDeg);
-        float cos = (float) Math.cos(rad);
-        float sin = (float) Math.sin(rad);
-        float rx = hx * cos + hz * sin;
-        float rz = -hx * sin + hz * cos;
-        float lift = (cardId >= 0 && cardId < Card.TOTAL_CARDS) ? handHoverLift[cardId] : 0.0F;
-        float ly = currentHandBaseY + index * 0.005F + lift;
-        float fanYaw = -norm * Math.min(24.0F, Math.max(0.0F, (count - 1) * 3.8F));
-        return new CardPose(currentHandBaseX + rx, ly, currentHandBaseZ + rz,
-                currentHandBaseYawDeg + fanYaw, currentHandTiltDeg, currentHandScale);
+        boolean valid = cardId >= 0 && cardId < Card.TOTAL_CARDS;
+        float lift = valid ? handHoverLift[cardId] : 0.0F;
+        float frontPop = valid ? handFrontPop[cardId] : 0.0F;
+        float spreadX = valid ? handSpreadX[cardId] : 0.0F;
+        float hoverScale = valid ? handHoverScale[cardId] : 1.0F;
+        HandFanLayout.CardPose p = HandFanLayout.computeCardPose(
+                index, count, HAND_CARD_H,
+                currentHandBaseX, currentHandBaseY, currentHandBaseZ,
+                currentHandBaseYawDeg, currentHandTiltDeg, currentHandScale,
+                0.0F, lift, frontPop, spreadX, hoverScale);
+        return new CardPose(p.x(), p.y(), p.z(), p.yawDeg(), p.tiltXDeg(), p.scale());
+    }
+
+    static CardPose computeBaseHandPose(int index, int count) {
+        HandFanLayout.CardPose p = HandFanLayout.computeCardPose(
+                index, count, HAND_CARD_H,
+                currentHandBaseX, currentHandBaseY, currentHandBaseZ,
+                currentHandBaseYawDeg, currentHandTiltDeg, currentHandScale,
+                0.0F, 0.0F, 0.0F, 0.0F, 1.0F);
+        return new CardPose(p.x(), p.y(), p.z(), p.yawDeg(), p.tiltXDeg(), p.scale());
     }
 
     static CardPose computeDonorCardPose(int index, int count, long nowNs) {
         float norm = count <= 1 ? 0.0F : ((float) index / (count - 1)) - 0.5F;
         float maxSpan = Math.min(1.38F, 0.17F * Math.max(1, count - 1));
         float x = norm * maxSpan + getShuffleJiggle(index, nowNs);
-        float z = DONOR_FAN_Z + norm * norm * 0.16F - index * 0.005F;
+        float z = DONOR_FAN_Z + norm * norm * 0.16F + index * 0.004F;
         float lift = (index >= 0 && index < Card.TOTAL_CARDS) ? donorHoverLift[index] : 0.0F;
         float y = DONOR_FAN_Y + index * 0.006F + lift;
+        float yaw = -norm * Math.min(28.0F, Math.max(0.0F, (count - 1) * 3.5F));
+        return new CardPose(x, y, z, yaw, DONOR_FAN_TILT_DEG, 1.0F);
+    }
+
+    static CardPose computeBaseDonorCardPose(int index, int count, long nowNs) {
+        float norm = count <= 1 ? 0.0F : ((float) index / (count - 1)) - 0.5F;
+        float maxSpan = Math.min(1.38F, 0.17F * Math.max(1, count - 1));
+        float x = norm * maxSpan + getShuffleJiggle(index, nowNs);
+        float z = DONOR_FAN_Z + norm * norm * 0.16F + index * 0.004F;
+        float y = DONOR_FAN_Y + index * 0.006F;
         float yaw = -norm * Math.min(28.0F, Math.max(0.0F, (count - 1) * 3.5F));
         return new CardPose(x, y, z, yaw, DONOR_FAN_TILT_DEG, 1.0F);
     }
@@ -181,9 +204,36 @@ final class QosTable3DInteraction {
         currentHandTiltDeg = Mth.lerp(alpha, currentHandTiltDeg, topDown ? HAND_TOPDOWN_TILT_DEG : HAND_SEATED_TILT_DEG);
         currentHandScale = Mth.lerp(alpha, currentHandScale, topDown ? HAND_TOPDOWN_SCALE : HAND_SEATED_SCALE);
 
+        int hoveredIndex = -1;
+        int[] handIndexByCardId = new int[Card.TOTAL_CARDS];
+        java.util.Arrays.fill(handIndexByCardId, -1);
+        int handSize = 0;
+        if (latestSnapshot != null) {
+            List<Card> hand = latestSnapshot.myHand();
+            handSize = hand.size();
+            for (int i = 0; i < handSize; i++) {
+                int cid = hand.get(i).getId();
+                if (cid >= 0 && cid < Card.TOTAL_CARDS) {
+                    handIndexByCardId[cid] = i;
+                }
+                if (cid == hoveredHandCardId) {
+                    hoveredIndex = i;
+                }
+            }
+        }
+
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
-            float tHand = (i == hoveredHandCardId) ? 0.095F : 0.0F;
+            boolean isHovered = (i == hoveredHandCardId);
+            float tHand = isHovered ? 0.085F : 0.0F;
+            float tPop = isHovered ? 0.050F : 0.0F;
+            float tScale = isHovered ? 1.12F : 1.0F;
+            float tSpread = (handIndexByCardId[i] >= 0)
+                    ? HandFanLayout.computeTargetSpread(handIndexByCardId[i], hoveredIndex, handSize, currentHandScale)
+                    : 0.0F;
             handHoverLift[i] = Mth.lerp(alpha, handHoverLift[i], tHand);
+            handFrontPop[i] = Mth.lerp(alpha, handFrontPop[i], tPop);
+            handHoverScale[i] = Mth.lerp(alpha, handHoverScale[i], tScale);
+            handSpreadX[i] = Mth.lerp(alpha, handSpreadX[i], tSpread);
             float tDonor = (i == hoveredDonorIndex) ? 0.085F : 0.0F;
             donorHoverLift[i] = Mth.lerp(alpha, donorHoverLift[i], tDonor);
         }
@@ -209,39 +259,30 @@ final class QosTable3DInteraction {
         Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
         long nowNs = System.nanoTime();
 
-        // 1. Check interactive donor fan if viewer is the drawer
+        // 1. Check interactive donor fan if viewer is the drawer (reverse draw order, un-lifted bounds)
         if (snap.canDrawFromDonor() && snap.donorCardCount() > 0) {
-            float bestDist = Float.MAX_VALUE;
-            int bestIdx = -1;
             int n = snap.donorCardCount();
             for (int i = n - 1; i >= 0; i--) {
-                CardPose pose = computeDonorCardPose(i, n, nowNs);
+                CardPose pose = computeBaseDonorCardPose(i, n, nowNs);
                 float hit = raycastCardQuad(localOrigin, localDir, pose, DONOR_CARD_W, DONOR_CARD_H);
-                if (hit >= 0.0F && hit < bestDist) {
-                    bestDist = hit;
-                    bestIdx = i;
+                if (hit >= 0.0F) {
+                    hoveredDonorIndex = i;
+                    return;
                 }
-            }
-            if (bestIdx >= 0) {
-                hoveredDonorIndex = bestIdx;
-                return;
             }
         }
 
-        // 2. Check local hand
+        // 2. Check local hand (strict reverse draw order, un-lifted base bounds)
         List<Card> hand = snap.myHand();
-        float bestDist = Float.MAX_VALUE;
-        int bestCardId = -1;
         for (int i = hand.size() - 1; i >= 0; i--) {
             int cid = hand.get(i).getId();
-            CardPose pose = computeHandPose(i, hand.size(), cid);
+            CardPose pose = computeBaseHandPose(i, hand.size());
             float hit = raycastCardQuad(localOrigin, localDir, pose, HAND_CARD_W * pose.scale(), HAND_CARD_H * pose.scale());
-            if (hit >= 0.0F && hit < bestDist) {
-                bestDist = hit;
-                bestCardId = cid;
+            if (hit >= 0.0F) {
+                hoveredHandCardId = cid;
+                break;
             }
         }
-        hoveredHandCardId = bestCardId;
     }
 
     private static float raycastCardQuad(Vec3 origin, Vec3 dir, CardPose pose, float w, float h) {
