@@ -17,11 +17,14 @@ import java.util.Map;
 public final class CardRenderer {
     public static final int TEX_WIDTH = 128;
     public static final int TEX_HEIGHT = 192;
+    public static final int GAME_ICON_TEX_SIZE = 128;
     public static final int EMOTE_COUNT = 16;
     public static final int EMOTE_TEX_SIZE = 128;
 
     public static final ResourceLocation CARD_BACK =
             ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "textures/gui/card_back.png");
+    public static final ResourceLocation MYSTERY_CARD =
+            ResourceLocation.fromNamespaceAndPath(DurakMod.MOD_ID, "textures/gui/mystery_card.png");
 
     private static final ResourceLocation[] CARD_TEXTURES = new ResourceLocation[Card.TOTAL_CARDS];
     private static final Map<Suit, ResourceLocation> SUIT_TEXTURES = new EnumMap<>(Suit.class);

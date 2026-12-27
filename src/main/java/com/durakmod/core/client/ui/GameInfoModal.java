@@ -87,9 +87,9 @@ public final class GameInfoModal {
         graphics.fill(modalX + 4, modalY + 4, modalX + modalW - 4, bodyY - 3, BG_HEADER);
         graphics.fill(modalX + 6, bodyY - 3, modalX + modalW - 6, bodyY - 2, 0x88CFA24A);
 
-        // Crisp 24x24 game icon
+        // Crisp 24x24 game icon from 128x128 HD sprite
         RenderSystem.enableBlend();
-        graphics.blit(game.iconTexture(), modalX + 10, modalY + 8, 24, 24, 0, 0, 32, 32, 32, 32);
+        graphics.blit(game.iconTexture(), modalX + 10, modalY + 8, 24, 24, 0, 0, 128, 128, 128, 128);
         RenderSystem.disableBlend();
 
         // Title + players range badge

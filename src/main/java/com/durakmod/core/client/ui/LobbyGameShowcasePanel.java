@@ -31,7 +31,7 @@ public final class LobbyGameShowcasePanel {
     public static final int BG_SLOT = 0xBB091F13;
 
     private static final int VISIBLE_CARDS = 3;
-    private static final int SETTING_ROW_H = 18;
+    private static final int SETTING_ROW_H = 17;
     private static final int SETTING_ROW_GAP = 3;
 
     public record SeatDisplayEntry(int slotNumber, @Nullable UUID uuid, String name, boolean bot, boolean isViewer) {
@@ -73,63 +73,68 @@ public final class LobbyGameShowcasePanel {
     private Component startDisabledReason;
 
     private void computeLayout(TableGeometry geo) {
-        int safeTop = 42;
-        int safeBottom = Math.max(safeTop + 140, geo.bottomMusicY - 6);
+        int safeTop = 36;
+        int safeBottom = Math.max(safeTop + 170, geo.bottomMusicY - 4);
         int availH = safeBottom - safeTop;
 
-        pw = Mth.clamp(geo.screenW - 54, 260, 356);
-        ph = Mth.clamp(availH, 162, 232);
+        pw = Mth.clamp(geo.screenW - 32, 300, 440);
+        ph = Mth.clamp(availH, 196, 286);
         px = geo.centerX - pw / 2;
         py = safeTop + Math.max(0, (availH - ph) / 2);
 
-        int pad = 8;
+        int pad = 9;
         int innerW = pw - pad * 2;
-        boolean compact = ph < 192;
+        boolean compact = ph < 224;
 
         // Top section: 3 vertical game cards
-        showcaseY = py + 7;
-        cardGap = 6;
+        showcaseY = py + 8;
+        cardGap = 7;
         int arrowReserve = GameCatalogRegistry.all().size() > VISIBLE_CARDS ? 16 : 0;
         cardW = (innerW - arrowReserve * 2 - cardGap * (VISIBLE_CARDS - 1)) / VISIBLE_CARDS;
-        cardH = compact ? 64 : 80;
-        cardsStartX = px + pad + arrowReserve;
-
-        arrowW = 13;
-        arrowH = 24;
-        arrowY = showcaseY + (cardH - arrowH) / 2;
-        leftArrowX = px + pad;
-        rightArrowX = px + pw - pad - arrowW;
-
-        // Middle section: short description strip
-        descY = showcaseY + cardH + 4;
-        descH = compact ? 16 : 20;
 
         // Footer: full-width Start Game button
-        startH = compact ? 17 : 19;
+        startH = compact ? 18 : 20;
         startW = innerW;
         startX = px + pad;
         startY = py + ph - startH - 6;
 
+        // Middle section: short description strip
+        descH = compact ? 17 : 20;
+
+        // Reserve enough height in bottom section so ALL 4 settings fit with ZERO clipping
+        int minColsH = 4 * SETTING_ROW_H + 3 * SETTING_ROW_GAP + 18;
+        int maxCardH = ph - (8 + 5 + descH + 5 + minColsH + 6 + startH + 6);
+        cardH = Mth.clamp(maxCardH, 68, compact ? 92 : 114);
+        cardsStartX = px + pad + arrowReserve;
+
+        arrowW = 13;
+        arrowH = 26;
+        arrowY = showcaseY + (cardH - arrowH) / 2;
+        leftArrowX = px + pad;
+        rightArrowX = px + pw - pad - arrowW;
+
+        descY = showcaseY + cardH + 5;
+
         // Bottom section: 2 columns (Settings left ~38%, Seats right ~62%)
-        colsY = descY + descH + 4;
-        colsH = Math.max(54, startY - colsY - 5);
+        colsY = descY + descH + 5;
+        colsH = Math.max(minColsH, startY - colsY - 6);
 
         settingsX = px + pad;
         settingsW = Math.round(innerW * 0.37F);
-        settingsListY = colsY + 13;
-        settingsListH = Math.max(24, colsH - 16);
+        settingsListY = colsY + 14;
+        settingsListH = Math.max(4 * SETTING_ROW_H + 3 * SETTING_ROW_GAP, colsH - 17);
 
-        seatsX = settingsX + settingsW + 7;
-        seatsW = innerW - settingsW - 7;
-        seatsGridY = colsY + 13;
-        botBtnH = compact ? 14 : 16;
-        botBtnY = colsY + colsH - botBtnH - 2;
-        botBtnW = (seatsW - 4) / 2;
+        seatsX = settingsX + settingsW + 8;
+        seatsW = innerW - settingsW - 8;
+        seatsGridY = colsY + 14;
+        botBtnH = compact ? 16 : 17;
+        botBtnY = colsY + colsH - botBtnH - 3;
+        botBtnW = (seatsW - 5) / 2;
 
         slotGap = 3;
         slotW = (seatsW - slotGap) / 2;
-        int availGridH = Math.max(36, botBtnY - seatsGridY - 4);
-        slotH = Math.max(12, (availGridH - slotGap * 2) / 3);
+        int availGridH = Math.max(42, botBtnY - seatsGridY - 5);
+        slotH = Math.max(13, (availGridH - slotGap * 2) / 3);
     }
 
     public void render(GuiGraphics graphics,
@@ -160,10 +165,9 @@ public final class LobbyGameShowcasePanel {
         int maxOffset = Math.max(0, games.size() - VISIBLE_CARDS);
         carouselOffset = Mth.clamp(carouselOffset, 0, maxOffset);
 
-        // Panel backdrop & double ornate gold frame
-        graphics.fill(px + 3, py + 4, px + pw + 3, py + ph + 4, 0x77000000);
-        graphics.fill(px, py, px + pw, py + ph, BG_PANEL);
-        // Subtle recessed inner sheen along top of panel
+        // Panel backdrop with vertical deep-emerald gradient & ornate double gold frame
+        graphics.fill(px + 3, py + 4, px + pw + 3, py + ph + 4, 0x88000000);
+        graphics.fillGradient(px, py, px + pw, py + ph, 0xEE103621, 0xF4081B10);
         graphics.fill(px + 3, py + 3, px + pw - 3, py + 12, 0x1AFFFFFF);
         drawOrnateFrame(graphics, px, py, pw, ph, GOLD, 0xFF7D5D24);
 
@@ -183,64 +187,66 @@ public final class LobbyGameShowcasePanel {
             CardGameDescriptor game = games.get(gameIdx);
             int cx = cardsStartX + i * (cardW + cardGap);
             boolean selected = (gameIdx == selIdx);
-            int infoX = cx + cardW - 13;
+            int infoX = cx + cardW - 15;
             int infoY = showcaseY + 3;
-            boolean hoverInfo = !blockHover && isIn(mouseX, mouseY, infoX, infoY, 10, 10);
+            boolean hoverInfo = !blockHover && isIn(mouseX, mouseY, infoX, infoY, 12, 12);
             boolean hoverCard = !blockHover && !hoverInfo && isIn(mouseX, mouseY, cx, showcaseY, cardW, cardH);
 
-            int bg = selected ? BG_CARD_SELECTED : (hoverCard ? BG_CARD_HOVER : BG_CARD);
-            graphics.fill(cx + 1, showcaseY + 2, cx + cardW + 1, showcaseY + cardH + 2, 0x44000000);
-            graphics.fill(cx, showcaseY, cx + cardW, showcaseY + cardH, bg);
+            int bgTop = selected ? 0xEE1F5A38 : (hoverCard ? 0xEE1B4D30 : 0xDD133A24);
+            int bgBot = selected ? 0xEE0F2E1C : (hoverCard ? 0xEE0D2818 : 0xDD0A2013);
+            graphics.fill(cx + 1, showcaseY + 2, cx + cardW + 1, showcaseY + cardH + 2, 0x55000000);
+            graphics.fillGradient(cx, showcaseY, cx + cardW, showcaseY + cardH, bgTop, bgBot);
             if (selected) {
-                graphics.fill(cx + 3, showcaseY + 3, cx + cardW - 3, showcaseY + 14, 0x26F2D27A);
+                graphics.fillGradient(cx + 4, showcaseY + 16, cx + cardW - 4, showcaseY + cardH - 16, 0x22F2D27A, 0x05F2D27A);
                 drawOrnateFrame(graphics, cx, showcaseY, cardW, cardH, GOLD_BRIGHT, GOLD);
             } else {
                 drawThinBorder(graphics, cx, showcaseY, cardW, cardH, hoverCard ? GOLD_BRIGHT : GOLD_DIM);
                 if (hoverCard) {
-                    graphics.fill(cx + 1, showcaseY + 1, cx + cardW - 1, showcaseY + 2, 0x55F2D27A);
+                    graphics.fill(cx + 1, showcaseY + 1, cx + cardW - 1, showcaseY + 2, 0x66F2D27A);
                 }
             }
 
             // Title at top
-            String titleStr = clip(font, Component.translatable(game.titleKey()).getString(), cardW - 22);
+            String titleStr = clip(font, Component.translatable(game.titleKey()).getString(), cardW - (game.playable() ? 22 : 42));
             int titleCol = selected ? 0xFFFFEC9E : (game.playable() ? 0xFFEFEBD6 : 0xFFC5D0C3);
-            graphics.drawCenteredString(font, titleStr, cx + cardW / 2 - 4, showcaseY + 5, titleCol);
+            graphics.drawCenteredString(font, titleStr, cx + cardW / 2 - (game.playable() ? 4 : 0), showcaseY + 5, titleCol);
 
-            // Pixel-art icon centered
-            int iconSize = cardH >= 74 ? 32 : 24;
+            // Large high-res 128x128 pixel-art icon (55-62% of card height)
+            int iconSize = Mth.clamp((int) (cardH * 0.60F), 40, Math.min(cardW - 12, 66));
             int iconX = cx + (cardW - iconSize) / 2;
-            int iconY = showcaseY + 15 + Math.max(0, (cardH - 34 - iconSize) / 2);
+            int iconY = showcaseY + 16 + Math.max(0, (cardH - 32 - iconSize) / 2);
             RenderSystem.enableBlend();
             if (!game.playable()) {
-                RenderSystem.setShaderColor(0.88F, 0.90F, 0.88F, 0.90F);
+                RenderSystem.setShaderColor(0.90F, 0.92F, 0.90F, 0.92F);
             }
-            graphics.blit(game.iconTexture(), iconX, iconY, iconSize, iconSize, 0, 0, 32, 32, 32, 32);
+            graphics.blit(game.iconTexture(), iconX, iconY, iconSize, iconSize, 0, 0, 128, 128, 128, 128);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.disableBlend();
 
-            // Bottom players range badge (or "Soon" pill above/beside)
+            // Bottom players range badge (cleanly separated from top-left 'Soon' pill)
             Component rangeComp = Component.translatable(game.playersRangeKey());
-            int bw = Math.min(cardW - 8, font.width(rangeComp) + 10);
+            int bw = Math.min(cardW - 10, font.width(rangeComp) + 12);
             int bx = cx + (cardW - bw) / 2;
-            int by = showcaseY + cardH - 14;
-            graphics.fill(bx, by, bx + bw, by + 10, 0xCC071A0F);
-            drawThinBorder(graphics, bx, by, bw, 10, selected ? GOLD : GOLD_DIM);
-            graphics.drawCenteredString(font, rangeComp, cx + cardW / 2, by + 1, 0xFFDCEAD8);
+            int by = showcaseY + cardH - 15;
+            graphics.fill(bx, by, bx + bw, by + 11, 0xDD06160D);
+            drawThinBorder(graphics, bx, by, bw, 11, selected ? GOLD : GOLD_DIM);
+            graphics.drawCenteredString(font, rangeComp, cx + cardW / 2, by + 2, 0xFFDCEAD8);
 
             if (!game.playable()) {
                 Component soon = Component.translatable("gui.durakmod.lobby.soon");
-                int sw = font.width(soon) + 6;
-                int sx = cx + (cardW - sw) / 2;
-                int sy = by - 11;
-                graphics.fill(sx, sy, sx + sw, sy + 9, 0xDD4E2E14);
-                drawThinBorder(graphics, sx, sy, sw, 9, GOLD);
-                graphics.drawCenteredString(font, soon, cx + cardW / 2, sy + 1, 0xFFFFE599);
+                int sw = font.width(soon) + 8;
+                int sx = cx + 3;
+                int sy = showcaseY + 3;
+                graphics.fillGradient(sx, sy, sx + sw, sy + 11, 0xEE73431C, 0xEE4A280E);
+                drawThinBorder(graphics, sx, sy, sw, 11, GOLD_BRIGHT);
+                graphics.drawCenteredString(font, soon, sx + sw / 2, sy + 2, 0xFFFFEBAA);
             }
 
-            // Top-right 'i' info button
-            graphics.fill(infoX, infoY, infoX + 10, infoY + 10, hoverInfo ? 0xFF8C6622 : 0xCC123320);
-            drawThinBorder(graphics, infoX, infoY, 10, 10, hoverInfo ? GOLD_BRIGHT : GOLD);
-            graphics.drawCenteredString(font, "i", infoX + 5, infoY + 1, hoverInfo ? 0xFFFFFFFF : 0xFFFFE8A0);
+            // Top-right beveled 'i' info button (12x12)
+            graphics.fillGradient(infoX, infoY, infoX + 12, infoY + 12,
+                    hoverInfo ? 0xFFA6782B : 0xEE5E431B, hoverInfo ? 0xFF6B4A16 : 0xEE35240D);
+            drawThinBorder(graphics, infoX, infoY, 12, 12, hoverInfo ? GOLD_BRIGHT : GOLD);
+            graphics.drawCenteredString(font, "i", infoX + 6, infoY + 2, hoverInfo ? 0xFFFFFFFF : 0xFFFFECB0);
         }
 
         // 2. Middle Short Description Strip (recessed backplate)
@@ -315,8 +321,13 @@ public final class LobbyGameShowcasePanel {
                 label = (i + 1) + ". " + entry.name();
                 color = entry.isViewer() ? 0xFF98FB98 : 0xFFFFFFFF;
             }
-            label = clip(font, label, slotW - 6);
-            graphics.drawString(font, label, sx + 4, sy + (slotH - 8) / 2, color, false);
+            int textOffset = 4;
+            if (entry.uuid() != null) {
+                drawMiniAvatarIcon(graphics, sx + 4, sy + (slotH - 8) / 2, entry.bot());
+                textOffset = 14;
+            }
+            label = clip(font, label, slotW - textOffset - 3);
+            graphics.drawString(font, label, sx + textOffset, sy + (slotH - 8) / 2, color, false);
         }
 
         boolean hoverRem = !blockHover && canRemoveBot && isIn(mouseX, mouseY, seatsX, botBtnY, botBtnW, botBtnH);
@@ -339,9 +350,9 @@ public final class LobbyGameShowcasePanel {
             int gameIdx = carouselOffset + i;
             if (gameIdx >= games.size()) break;
             int cx = cardsStartX + i * (cardW + cardGap);
-            int infoX = cx + cardW - 13;
+            int infoX = cx + cardW - 15;
             int infoY = showcaseY + 3;
-            if (isIn(mouseX, mouseY, infoX, infoY, 10, 10)) {
+            if (isIn(mouseX, mouseY, infoX, infoY, 12, 12)) {
                 graphics.renderTooltip(font, Component.translatable("gui.durakmod.lobby.rules_tooltip"), mouseX, mouseY);
                 return;
             }
@@ -376,9 +387,9 @@ public final class LobbyGameShowcasePanel {
             int gameIdx = carouselOffset + i;
             if (gameIdx >= games.size()) break;
             int cx = cardsStartX + i * (cardW + cardGap);
-            int infoX = cx + cardW - 13;
+            int infoX = cx + cardW - 15;
             int infoY = showcaseY + 3;
-            if (isIn(mouseX, mouseY, infoX, infoY, 10, 10)) {
+            if (isIn(mouseX, mouseY, infoX, infoY, 12, 12)) {
                 callbacks.onOpenInfo(games.get(gameIdx));
                 return true;
             }
@@ -463,30 +474,48 @@ public final class LobbyGameShowcasePanel {
         g.fill(x + w - 2, y + h - 5, x + w - 1, y + h - 1, c);
     }
 
+    private static void drawMiniAvatarIcon(GuiGraphics g, int x, int y, boolean bot) {
+        g.fill(x, y, x + 8, y + 8, 0xFF141816);
+        if (bot) {
+            g.fill(x + 1, y + 1, x + 7, y + 7, 0xFF4A7F91);
+            g.fill(x + 2, y + 3, x + 4, y + 4, 0xFF9DF2FF);
+            g.fill(x + 5, y + 3, x + 6, y + 4, 0xFF9DF2FF);
+            g.fill(x + 2, y + 5, x + 6, y + 6, 0xFF284752);
+        } else {
+            g.fill(x + 1, y + 1, x + 7, y + 3, 0xFF4E3422);
+            g.fill(x + 1, y + 3, x + 7, y + 7, 0xFFE3B892);
+            g.fill(x + 2, y + 4, x + 3, y + 5, 0xFF2B3A6B);
+            g.fill(x + 5, y + 4, x + 6, y + 5, 0xFF2B3A6B);
+            g.fill(x + 3, y + 6, x + 5, y + 6, 0xFF9A6648);
+        }
+    }
+
     static void drawOakButton(GuiGraphics g, Font font, int x, int y, int w, int h, Component label, boolean active, boolean hover) {
-        g.fill(x + 1, y + 1, x + w + 1, y + h + 1, 0x44000000);
-        int bg = !active ? 0xFF2D1E13 : (hover ? 0xFF774B27 : 0xFF5A371C);
+        g.fill(x + 1, y + 1, x + w + 1, y + h + 1, 0x55000000);
+        int bgTop = !active ? 0xFF332317 : (hover ? 0xFF8A592E : 0xFF6B4221);
+        int bgBot = !active ? 0xFF22160E : (hover ? 0xFF5D391B : 0xFF462A14);
         int brd = !active ? 0xFF4D3E2F : (hover ? GOLD_BRIGHT : GOLD);
         g.fill(x, y, x + w, y + h, brd);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgTop, bgBot);
         if (active) {
-            g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x2FFFFFFF);
-            g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x33000000);
+            g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x3AFFFFFF);
+            g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x44000000);
         }
-        g.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, active ? 0xFFFFF2CF : 0xFF8C7E69);
+        g.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, active ? 0xFFFFF4D6 : 0xFF8C7E69);
     }
 
     private static void drawEmeraldButton(GuiGraphics g, Font font, int x, int y, int w, int h, Component label, boolean active, boolean hover) {
-        g.fill(x + 1, y + 2, x + w + 1, y + h + 2, 0x55000000);
-        int bg = !active ? 0xFF153020 : (hover ? 0xFF247542 : 0xFF1A5730);
+        g.fill(x + 1, y + 2, x + w + 1, y + h + 2, 0x66000000);
+        int bgTop = !active ? 0xFF1A3A26 : (hover ? 0xFF2E8E52 : 0xFF216D3C);
+        int bgBot = !active ? 0xFF102418 : (hover ? 0xFF1B5B33 : 0xFF134324);
         int brd = !active ? 0xFF3E5947 : (hover ? GOLD_BRIGHT : GOLD);
         g.fill(x, y, x + w, y + h, brd);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, bgTop, bgBot);
         if (active) {
-            g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x33FFFFFF);
-            g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x44000000);
+            g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x40FFFFFF);
+            g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x50000000);
         }
-        g.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, active ? 0xFFEFFFF2 : 0xFF728C7A);
+        g.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, active ? 0xFFF2FFF5 : 0xFF728C7A);
     }
 
     private static void drawArrowButton(GuiGraphics g, Font font, int x, int y, int w, int h, String txt, boolean active, boolean hover) {
