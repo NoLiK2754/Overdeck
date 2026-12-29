@@ -1,19 +1,19 @@
 # DurakMod — Project Rules
 
 ## Project & Stack
-- **Mod:** `durakmod` ("Durak Card Game", `com.durakmod`, MIT; version in `gradle.properties`, currently `1.12.3`)
+- **Mod:** `durakmod` ("Durak Card Game", `com.durakmod`, MIT; version in `gradle.properties`)
 - **Minecraft:** 1.21.1 | **NeoForge:** 21.1.268 | **ModDevGradle:** `net.neoforged.moddev` 2.0.151
 - **Java:** 21 (UTF-8, `-Xlint:deprecation`)
 - **Optional compat:** JEI 19.76.1.484 (`compileOnly`), WATERMeDIA 3.0.4 (`compileOnly` from Modrinth Maven for optional synced YouTube music)
 - **Tests:** JUnit 5 (`src/test/java/com/durakmod/core/CoreModulesTest.java` and per-game tests under `src/test/java/com/durakmod/games/<game>/engine/`)
 
 ## Verification Commands (Windows PowerShell)
-- **Per-stage verification (after every stage):** `.\gradlew.bat test` (do NOT run `build` after intermediate stages; use `.\gradlew.bat compileJava --console=plain -q` if fast compilation check is needed).
-- **Full build (only once at the very end of the task / packaging):** `.\gradlew.bat build`
+- **Per-stage verification (after every stage):** `.\gradlew.bat test --console=plain` (do NOT run `build` after intermediate stages; use `.\gradlew.bat compileJava --console=plain -q` for fast compile-only checks).
+- **Full build (only once at the very end of the task / packaging):** `.\gradlew.bat build --console=plain`
 - **Strict bans:** NEVER run `gradlew clean` (preserves release `.jar` artifacts in `build/libs/`). Do NOT launch `runClient` or `runServer` unless explicitly requested.
 
-## Architecture & Boundaries (see `ARCHITECTURE.md` & `.agent/rules/architecture.md`)
-- **Mandatory workflow:** Read `ARCHITECTURE.md` before adding features/games or changing package layout. Before writing code for structural changes or new games, list the files to create/edit and confirm they respect all module boundaries.
+## Architecture & Boundaries (single source of truth: `ARCHITECTURE.md`)
+- **Workflow:** Read `ARCHITECTURE.md` before adding features/games or changing package layout; skip reading it in full for targeted bugfixes when the prompt already specifies entry-point classes. For unplanned structural changes or new games, list files to create/edit first (skip if the user already provided an explicit spec/plan).
 - **Hard boundaries (never violate):**
   - `core.*` MUST NOT import anything from `games.*`.
   - `common` / server logic MUST NOT import `client.*` or rendering classes.
@@ -28,13 +28,15 @@
 
 ## Token-Saving & Editing Rules
 - All game and client modules are decomposed into focused files under 800 lines — read and edit only the specific subsystem file instead of scanning unrelated classes.
-- When adding a new game or modifying game rules/AI, add or update unit tests in the corresponding `games/<game>/engine/*Test.java` (or `CoreModulesTest.java` for core changes) and run `.\gradlew.bat test`.
+- For mechanical renames or bulk replacements across 5+ files, use a temporary UTF-8 script in the terminal and delete it afterward instead of editing files one by one.
+- When adding a new game or modifying game rules/AI, add or update unit tests in `games/<game>/engine/*Test.java` (or `CoreModulesTest.java` for core changes).
 - Keep `src/main/resources/assets/durakmod/lang/en_us.json` and `ru_ru.json` in sync for any new or changed translation keys.
-- When adding a new shared pattern or game module, update `ARCHITECTURE.md` at the end of the task (keep `AGENTS.md` concise; do not list individual classes here).
+- Update `ARCHITECTURE.md` ONLY when adding/removing/renaming classes, packages, network payloads, or game modules — do NOT modify it on minor UI or logic bugfixes. Keep `AGENTS.md` concise (no class lists).
 - Asset generators: `tools/TextureGenerator.java` (pixel-art PNGs into `assets/durakmod/textures`) and `tools/SoundEffectsGenerator.java` (WAVs; mod uses `.ogg` under `assets/durakmod/sounds/sfx/`).
 
-## NeoForge 1.21.1 Docs (Context7)
-- Do not guess NeoForge 1.21.1 APIs. Query Context7 (`context7_context7 -> query-docs`) directly with pre-resolved IDs:
+## NeoForge 1.21.1 APIs & Docs (Context7)
+- Strictly use NeoForge 1.21.1 APIs (`CustomPacketPayload`, `DeferredRegister`, `DataComponents`). NEVER use legacy Forge 1.20.1 APIs (`SimpleChannel`, legacy `ForgeRegistries`, item NBT tags).
+- When genuinely uncertain about a NeoForge 1.21.1 API, query Context7 (`context7_context7 -> query-docs`) directly with pre-resolved IDs instead of guessing (do not call Context7 for trivial or already verified APIs):
   - `/neoforged/documentation` (official guides)
   - `/websites/neoforged_net` (NeoForge docs site)
   - `/websites/nekoyue_github_io_forgejavadocs-ng_javadoc_1_21_x-neoforge` (1.21.x Javadocs)
@@ -44,6 +46,12 @@
 - **Windows tools:** If `git` is not in PATH, use `C:\Program Files\Git\cmd\git.exe`. Invoke GitHub CLI via `& "C:\Users\V\.gemini\config\plugins\github\skills\github\scripts\gh.cmd"` (account `NoLiK2754`). Never run `gh auth setup-git` and never chain `gh` and `git` in one command.
 - **Safe branching policy:**
   - Major refactors, architectural changes, MultiLoader migrations, and new game modules MUST be developed on a dedicated branch (`refactor/*` or `feat/*`), never directly on `main`.
-  - **Step confirmation & commit policy:** After completing every stage/milestone, run `.\gradlew.bat test` (do NOT run `build` until the very end of the task), output a list of applied changes, and ask the user whether they confirm them. Only upon user confirmation, commit the changes locally on the active branch and proceed to the next stage.
-  - **NEVER merge into `main` or push to `origin main` automatically** after refactors, migrations, or new game additions — wait for explicit user approval after in-game testing. Routine small bugfixes on `main` may be committed and pushed only if explicitly requested or already on `main` for a minor fix.
-- **Release & changelog policy:** Maintain `CHANGELOG.md` for every release version — when bumping `mod_version` in `gradle.properties`, prepend a new section in `CHANGELOG.md`, sync `README.md` version, keep previous `.jar` files in `build/libs/`, and use the `CHANGELOG.md` section as GitHub Release notes.
+  - **NEVER merge into `main` or push to `origin main` automatically** — any commit, merge, or push to `main` (including minor bugfixes) requires explicit user approval.
+- **Stage approval & commit policy:**
+  - After completing every stage of a prompt, run `.\gradlew.bat test --console=plain` (do NOT run `build` until the final stage).
+  - Output a concise list of applied changes for user review and STOP.
+  - Only after explicit user confirmation, create a local git commit on the active branch and proceed to the next stage.
+- **Final build & changelog policy:**
+  - Run `.\gradlew.bat build --console=plain` once at the very end of the task after all stages are completed and approved.
+  - Only after a successful final build, update `CHANGELOG.md` with the finalized changes (prepend a new version section if `mod_version` in `gradle.properties` was bumped, or add under the current version / `Unreleased` section), then show the entry for confirmation before committing it.
+  - On version releases, also sync the version in `README.md`, keep previous `.jar` artifacts in `build/libs/`, and use the `CHANGELOG.md` section as GitHub Release notes.

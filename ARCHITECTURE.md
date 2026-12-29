@@ -25,7 +25,7 @@ com.durakmod
 │   │   └── payload/                     # Общие пакеты C2S/S2C (action, state, event, sync, emote, music)
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModSounds и др.)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
-│       │                                #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings
+│                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
 │       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, HandFanLayout, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay
@@ -94,6 +94,6 @@ com.durakmod
 
 ## 4. Эталонные файлы (Reference Implementation)
 
-- [DurakGameEngine.java](file:///c:/Users/V/Desktop/pizdec/src/main/java/com/durakmod/games/durak/engine/DurakGameEngine.java) — образец чистого Java-координатора, реализующего `TableGameEngine` с делегированием подсистем и нулевыми импортами Minecraft.
-- [DurakGameDefinition.java](file:///c:/Users/V/Desktop/pizdec/src/main/java/com/durakmod/games/durak/common/DurakGameDefinition.java) — эталонный тонкий адаптер `TableGameDefinition`, связывающий движок с NBT, 3D world state и сетевыми кодеками.
-- [DurakTableView.java](file:///c:/Users/V/Desktop/pizdec/src/main/java/com/durakmod/games/durak/client/DurakTableView.java) — эталонная реализация `TableGameView`: только игровая логика интерфейса, без дублирования музыки, эмоций, громкости и фона стола.
+- [DurakGameEngine.java](src/main/java/com/durakmod/games/durak/engine/DurakGameEngine.java) — образец чистого Java-координатора, реализующего `TableGameEngine` с делегированием подсистем и нулевыми импортами Minecraft.
+- [DurakGameDefinition.java](src/main/java/com/durakmod/games/durak/common/DurakGameDefinition.java) — эталонный тонкий адаптер `TableGameDefinition`, связывающий движок с NBT, 3D world state и сетевыми кодеками.
+- [DurakTableView.java](src/main/java/com/durakmod/games/durak/client/DurakTableView.java) — эталонная реализация `TableGameView`: только игровая логика интерфейса, без дублирования музыки, эмоций, громкости и фона стола.
