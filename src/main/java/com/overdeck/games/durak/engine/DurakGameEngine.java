@@ -638,7 +638,9 @@ public final class DurakGameEngine implements TableGameEngine {
 
         boolean botDetected = isAttackBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
         player.getHand().remove(card);
-        tableSlots.add(new DurakTableSlot(card, playerUuid, isAttackBluff, botDetected));
+        DurakTableSlot slot = new DurakTableSlot(card, playerUuid, isAttackBluff, botDetected);
+        tableSlots.add(slot);
+        bluffManager.recordPlay(slot, false, card);
         boutAttackerOrder.add(playerUuid);
         passedPlayers.clear();
         if (phase == DurakGamePhase.TAKING_THROW_IN) {
@@ -670,6 +672,7 @@ public final class DurakGameEngine implements TableGameEngine {
         boolean botDetected = isBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
         defender.getHand().remove(card);
         slot.setDefenseCard(card, isBluff, botDetected);
+        bluffManager.recordPlay(slot, true, card);
         if (DurakMoveValidator.countUndefended(tableSlots) == 0) {
             phase = DurakGamePhase.ATTACKING;
             passedPlayers.clear();
@@ -682,30 +685,29 @@ public final class DurakGameEngine implements TableGameEngine {
 
     public BluffCheckResult inspectBluff(UUID inspectorUuid, int slotIndex) {
         if (defenderIndex < 0 || defenderIndex >= matchPlayers.size()) return BluffCheckResult.MISS;
-        BluffCheckResult result = bluffManager.inspectBluff(
-                phase, matchPlayers, defenderIndex, tableSlots, trumpSuit, inspectorUuid, slotIndex);
+        DurakBluffManager.InspectionOutcome outcome = bluffManager.inspectBluffDetailed(
+                phase, matchPlayers, defenderIndex, boutAttackerOrder, tableSlots, trumpSuit, inspectorUuid, slotIndex);
+        BluffCheckResult result = outcome.result();
         if (result.caught()) {
             session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
             DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
             DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(matchPlayers, result.blufferUuid());
-            if (!Objects.equals(result.blufferUuid(), matchPlayers.get(defenderIndex).getUuid())) {
-                boolean hasRemainingSlot = false;
-                for (DurakTableSlot s : tableSlots) {
-                    if (Objects.equals(s.getAttackerUuid(), result.blufferUuid())) {
-                        hasRemainingSlot = true;
-                        break;
+            if (outcome.rolledBack()) {
+                boutAttackerOrder.removeIf(uuid -> {
+                    for (DurakTableSlot s : tableSlots) {
+                        if (Objects.equals(s.getAttackerUuid(), uuid)) {
+                            return false;
+                        }
                     }
+                    return true;
+                });
+                if (tableSlots.isEmpty() || DurakMoveValidator.countUndefended(tableSlots) == 0) {
+                    phase = DurakGamePhase.ATTACKING;
+                    passedPlayers.clear();
+                } else if (phase != DurakGamePhase.TAKING_THROW_IN) {
+                    phase = DurakGamePhase.DEFENDING;
+                    passedPlayers.clear();
                 }
-                if (!hasRemainingSlot) {
-                    boutAttackerOrder.remove(result.blufferUuid());
-                }
-            }
-            if (tableSlots.isEmpty() || DurakMoveValidator.countUndefended(tableSlots) == 0) {
-                phase = DurakGamePhase.ATTACKING;
-                passedPlayers.clear();
-            } else if (phase != DurakGamePhase.TAKING_THROW_IN) {
-                phase = DurakGamePhase.DEFENDING;
-                passedPlayers.clear();
             }
             setStatus("gui.overdeck.status.bluff_caught",
                     inspector != null ? inspector.getName() : "",
@@ -723,7 +725,9 @@ public final class DurakGameEngine implements TableGameEngine {
 
         int nextDefIdx = DurakMoveValidator.findNextActiveIndex(matchPlayers, defenderIndex);
         oldDefender.getHand().remove(card);
-        tableSlots.add(new DurakTableSlot(card, playerUuid));
+        DurakTableSlot slot = new DurakTableSlot(card, playerUuid);
+        tableSlots.add(slot);
+        bluffManager.recordPlay(slot, false, card);
         boutAttackerOrder.add(playerUuid);
         mainAttackerIndex = defenderIndex;
         defenderIndex = nextDefIdx;
@@ -808,6 +812,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
     private void finishBout(boolean defenderTook) {
         discardCount += boutResolver.applyBoutFinish(defenderTook, matchPlayers.get(defenderIndex), tableSlots);
+        bluffManager.clearPlayHistory();
         firstBitoHappened = true;
         passedPlayers.clear();
         drawManager.setPendingBoutDefenderTook(defenderTook);

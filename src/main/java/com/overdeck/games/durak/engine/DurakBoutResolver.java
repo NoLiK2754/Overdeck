@@ -64,7 +64,7 @@ final class DurakBoutResolver {
                 return AutoFinishOutcome.BITO;
             }
         } else if (phase == DurakGamePhase.TAKING_THROW_IN) {
-            boolean attackBluffedOnTable = DurakMoveValidator.hasAttackBluffedSlot(tableSlots);
+            boolean attackBluffedOnTable = DurakMoveValidator.hasUnexposedAttackBluffedSlot(tableSlots);
             boolean allowMoreEpolets = DurakMoveValidator.canAnyAttackerHangMoreEpoletCards(
                     matchPlayers, defenderIndex, tableSlots, passedPlayers, defenderEpoletTargetRank);
             boolean limitHit = !attackBluffedOnTable && tableSlots.size() >= maxBoutCards;

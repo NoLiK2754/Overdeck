@@ -7,8 +7,10 @@ import com.overdeck.core.client.render.HandFanLayout;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
+import com.overdeck.games.durak.engine.DurakGameMode;
 import com.overdeck.games.durak.engine.DurakGamePhase;
 import com.overdeck.games.durak.engine.DurakWorldRenderState;
+import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -67,6 +69,7 @@ final class DurakTable3DInteraction {
     private static int selectedCardId = -1;
     private static int hoveredHandCardId = -1;
     private static int hoveredSlotIndex = -1;
+    private static boolean hoveredSlotDefense = false;
     private static boolean hoveredDeck = false;
     private static boolean hoveredDiscard = false;
     private static boolean interactionBlocked = false;
@@ -110,6 +113,7 @@ final class DurakTable3DInteraction {
         selectedCardId = -1;
         hoveredHandCardId = -1;
         hoveredSlotIndex = -1;
+        hoveredSlotDefense = false;
         hoveredDeck = false;
         hoveredDiscard = false;
         interactionBlocked = false;
@@ -158,6 +162,72 @@ final class DurakTable3DInteraction {
 
     static int getHoveredSlotIndex() {
         return hoveredSlotIndex;
+    }
+
+    static boolean isHoveredSlotDefense() {
+        return hoveredSlotDefense;
+    }
+
+    static boolean canClientInspectSlot(@Nullable DurakClientSnapshot snap, int slotIndex, boolean hitDefense) {
+        if (snap == null || !snap.bluffEnabled() || snap.spectator()) {
+            return false;
+        }
+        DurakGamePhase phase = snap.phase();
+        if (phase != DurakGamePhase.ATTACKING && phase != DurakGamePhase.DEFENDING && phase != DurakGamePhase.TAKING_THROW_IN) {
+            return false;
+        }
+        if (slotIndex < 0 || slotIndex >= snap.tableSlots().size()) {
+            return false;
+        }
+        List<DurakClientSnapshot.PlayerPublicInfo> players = snap.players();
+        int viewerIdx = -1;
+        int defenderIdx = -1;
+        for (int i = 0; i < players.size(); i++) {
+            DurakClientSnapshot.PlayerPublicInfo p = players.get(i);
+            if (Objects.equals(p.uuid(), snap.viewerUuid())) {
+                viewerIdx = i;
+            }
+            if (Objects.equals(p.uuid(), snap.defenderUuid())) {
+                defenderIdx = i;
+            }
+        }
+        if (viewerIdx == -1 || defenderIdx == -1) {
+            return false;
+        }
+        DurakClientSnapshot.PlayerPublicInfo viewer = players.get(viewerIdx);
+        if (viewer.finished() || viewer.leftTable()) {
+            return false;
+        }
+        // Defender inspects attack/throw-in cards, never their own defense card.
+        if (viewerIdx == defenderIdx) {
+            return !hitDefense;
+        }
+        // Attackers/throwers-in can only inspect a defense card covering an attack card.
+        if (!snap.tableSlots().get(slotIndex).isDefended()) {
+            return false;
+        }
+        if (snap.mode() == DurakGameMode.PEREVODNOY) {
+            // In Perevodnoy, an earlier attacker may no longer be an immediate neighbor; server verifies ownership.
+            return true;
+        }
+        int n = players.size();
+        int prevActive = -1;
+        int nextActive = -1;
+        for (int step = 1; step <= n; step++) {
+            int idx = (defenderIdx - step + n) % n;
+            if (!players.get(idx).finished() && !players.get(idx).leftTable()) {
+                prevActive = idx;
+                break;
+            }
+        }
+        for (int step = 1; step <= n; step++) {
+            int idx = (defenderIdx + step) % n;
+            if (!players.get(idx).finished() && !players.get(idx).leftTable()) {
+                nextActive = idx;
+                break;
+            }
+        }
+        return viewerIdx == prevActive || viewerIdx == nextActive;
     }
 
     static boolean isHoveredDeck() {
@@ -334,6 +404,7 @@ final class DurakTable3DInteraction {
         interactionBlocked = blocked;
         hoveredHandCardId = -1;
         hoveredSlotIndex = -1;
+        hoveredSlotDefense = false;
         hoveredDeck = false;
         hoveredDiscard = false;
 
@@ -400,6 +471,7 @@ final class DurakTable3DInteraction {
         List<DurakClientSnapshot.TableSlotView> slots = snap.tableSlots();
         double bestSlotT = Double.MAX_VALUE;
         int bestSlotIdx = -1;
+        boolean bestSlotDefense = false;
         for (int i = 0; i < slots.size(); i++) {
             DurakClientSnapshot.TableSlotView slot = slots.get(i);
             SlotPose pose = computeSlotPose(i, slots.size());
@@ -407,6 +479,7 @@ final class DurakTable3DInteraction {
                     .translate(pose.x, pose.y, pose.z)
                     .rotateY((float) Math.toRadians(pose.rotYDeg));
             double t = hitTestQuad(localRay, atkMat, PLAY_CARD_W * 0.52, PLAY_CARD_H * 0.52);
+            boolean hitDefense = false;
             if (slot.defenseCard() != null) {
                 Matrix4f defMat = new Matrix4f()
                         .translate(pose.x + DEFENSE_OFFSET_X, pose.y + 0.008F, pose.z + DEFENSE_OFFSET_Z)
@@ -414,14 +487,17 @@ final class DurakTable3DInteraction {
                 double td = hitTestQuad(localRay, defMat, PLAY_CARD_W * 0.52, PLAY_CARD_H * 0.52);
                 if (td > 0.0 && (t < 0.0 || td < t)) {
                     t = td;
+                    hitDefense = true;
                 }
             }
             if (t > 0.0 && t < bestSlotT) {
                 bestSlotT = t;
                 bestSlotIdx = i;
+                bestSlotDefense = hitDefense;
             }
         }
         hoveredSlotIndex = bestSlotIdx;
+        hoveredSlotDefense = bestSlotDefense;
     }
 
     private static double hitTestQuad(TableCameraRaycaster.Ray ray, Matrix4f mat, double halfW, double halfH) {

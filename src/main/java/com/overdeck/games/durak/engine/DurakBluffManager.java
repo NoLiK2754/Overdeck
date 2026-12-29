@@ -3,15 +3,28 @@ package com.overdeck.games.durak.engine;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Rank;
 import com.overdeck.core.card.Suit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Handles the bluff ("Ложное покрытие") mechanic and caught-bluff event queue.
+ * Handles the bluff ("Ложное покрытие") mechanic, per-slot inspection permissions,
+ * chronological cascading rollback of dependent cards, and caught-bluff event queue.
  */
 final class DurakBluffManager {
+    private record PlayStep(DurakTableSlot slot, boolean isDefense, Card card) {
+    }
+
+    record InspectionOutcome(DurakGameEngine.BluffCheckResult result, boolean rolledBack) {
+        static final InspectionOutcome MISS = new InspectionOutcome(DurakGameEngine.BluffCheckResult.MISS, false);
+    }
+
+    private final List<PlayStep> playHistory = new ArrayList<>();
     private DurakGameEngine.BluffCheckResult lastBluffCaughtEvent;
 
     boolean canPlayerBluff(UUID playerUuid, DurakPlayerSessionStats stats) {
@@ -23,97 +36,228 @@ final class DurakBluffManager {
         return 0.20 + 0.50 * (1.0 - Math.pow(1.0 - progress, 1.4));
     }
 
-    DurakGameEngine.BluffCheckResult inspectBluff(DurakGamePhase phase,
-                                                  List<DurakPlayerSeatState> players,
-                                                  int defenderIndex,
-                                                  List<DurakTableSlot> tableSlots,
-                                                  Suit trumpSuit,
-                                                  UUID inspectorUuid,
-                                                  int slotIndex) {
+    void recordPlay(DurakTableSlot slot, boolean isDefense, Card card) {
+        if (slot != null && card != null) {
+            playHistory.add(new PlayStep(slot, isDefense, card));
+        }
+    }
+
+    void clearPlayHistory() {
+        playHistory.clear();
+    }
+
+    static boolean canInspectSlot(DurakGamePhase phase,
+                                  List<DurakPlayerSeatState> players,
+                                  int defenderIndex,
+                                  Set<UUID> boutAttackerOrder,
+                                  List<DurakTableSlot> tableSlots,
+                                  UUID inspectorUuid,
+                                  int slotIndex) {
         if (phase != DurakGamePhase.ATTACKING && phase != DurakGamePhase.DEFENDING && phase != DurakGamePhase.TAKING_THROW_IN) {
-            return DurakGameEngine.BluffCheckResult.MISS;
+            return false;
+        }
+        if (defenderIndex < 0 || defenderIndex >= players.size() || inspectorUuid == null) {
+            return false;
         }
         int inspectorIdx = DurakMoveValidator.findPlayerIndex(players, inspectorUuid);
-        if (inspectorIdx == -1) {
-            return DurakGameEngine.BluffCheckResult.MISS;
-        }
-        DurakPlayerSeatState inspector = players.get(inspectorIdx);
-        if (!inspector.isActive()) {
-            return DurakGameEngine.BluffCheckResult.MISS;
+        if (inspectorIdx == -1 || !players.get(inspectorIdx).isActive()) {
+            return false;
         }
         if (slotIndex < 0 || slotIndex >= tableSlots.size()) {
-            return DurakGameEngine.BluffCheckResult.MISS;
+            return false;
         }
+        if (inspectorIdx == defenderIndex) {
+            return true;
+        }
+        boolean isBoutAttacker = DurakMoveValidator.isThrowInEligible(players, defenderIndex, inspectorIdx)
+                || (boutAttackerOrder != null && boutAttackerOrder.contains(inspectorUuid));
+        if (!isBoutAttacker) {
+            return false;
+        }
+        DurakTableSlot slot = tableSlots.get(slotIndex);
+        return inspectorUuid.equals(slot.getAttackerUuid());
+    }
+
+    InspectionOutcome inspectBluffDetailed(DurakGamePhase phase,
+                                           List<DurakPlayerSeatState> players,
+                                           int defenderIndex,
+                                           Set<UUID> boutAttackerOrder,
+                                           List<DurakTableSlot> tableSlots,
+                                           Suit trumpSuit,
+                                           UUID inspectorUuid,
+                                           int slotIndex) {
+        if (!canInspectSlot(phase, players, defenderIndex, boutAttackerOrder, tableSlots, inspectorUuid, slotIndex)) {
+            return InspectionOutcome.MISS;
+        }
+
+        int inspectorIdx = DurakMoveValidator.findPlayerIndex(players, inspectorUuid);
         DurakTableSlot slot = tableSlots.get(slotIndex);
         DurakPlayerSeatState defender = players.get(defenderIndex);
 
-        // Priority 1: Defense bluff — any active non-defender can inspect and catch it.
-        // Return ALL illegal/bluffed defense cards by the defender back to their hand.
-        if (slot.isDefenseBluffed() && inspectorIdx != defenderIndex) {
+        // Attacker / throw-in player: may ONLY inspect the defense card covering THEIR OWN attack card.
+        if (inspectorIdx != defenderIndex) {
+            boolean defenseIllegal = slot.isDefenseBluffed()
+                    || (slot.isDefended() && !DurakMoveValidator.canBeat(slot.getDefenseCard(), slot.getAttackCard(), trumpSuit));
+            if (!defenseIllegal) {
+                return InspectionOutcome.MISS;
+            }
+            Set<DurakTableSlot> removedDefenses = Collections.newSetFromMap(new IdentityHashMap<>());
             for (DurakTableSlot s : tableSlots) {
                 if (s.isDefenseBluffed()
                         || (s.isDefended() && !DurakMoveValidator.canBeat(s.getDefenseCard(), s.getAttackCard(), trumpSuit))) {
-                    Card falseCard = s.removeDefenseCard();
-                    if (falseCard != null) {
-                        defender.getHand().add(falseCard);
-                    }
+                    removedDefenses.add(s);
                 }
             }
+            Set<DurakTableSlot> removedAttacks = Collections.newSetFromMap(new IdentityHashMap<>());
+            applyCascadeRollback(players, defender, tableSlots, removedAttacks, removedDefenses);
+
             DurakGameEngine.BluffCheckResult result =
                     new DurakGameEngine.BluffCheckResult(true, slotIndex, defender.getUuid());
             lastBluffCaughtEvent = result;
-            return result;
+            return new InspectionOutcome(result, true);
         }
 
-        // Priority 2: Attack / Throw-in bluff — any active player other than the bluffer can inspect and catch it.
-        // Return the caught bluffed card AND any other bluffed/invalid cards thrown by the same bluffer.
-        if (slot.isAttackBluffed() && !inspectorUuid.equals(slot.getAttackerUuid())) {
-            UUID blufferUuid = slot.getAttackerUuid();
-            DurakTableSlot removed = tableSlots.remove(slotIndex);
-            DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(players, blufferUuid);
-            if (bluffer != null) {
-                bluffer.getHand().add(removed.getAttackCard());
-            }
-            if (removed.getDefenseCard() != null) {
-                defender.getHand().add(removed.getDefenseCard());
-            }
+        // Defender: may inspect ANY attack / throw-in card on the table, NEVER their own defense card.
+        if (!slot.isAttackBluffed() || slot.isAttackBluffExposed()) {
+            return InspectionOutcome.MISS;
+        }
 
-            // Fixed-point sweep: remove any remaining bluffed or rank-invalid slots thrown by this bluffer
-            boolean removedAny;
-            do {
-                removedAny = false;
-                Set<Rank> validTableRanks = new HashSet<>();
-                for (int i = 0; i < tableSlots.size(); ) {
-                    DurakTableSlot s = tableSlots.get(i);
-                    boolean byBluffer = blufferUuid != null && blufferUuid.equals(s.getAttackerUuid());
-                    boolean invalidRank = byBluffer && !validTableRanks.isEmpty()
-                            && !validTableRanks.contains(s.getAttackCard().rank());
-                    if (byBluffer && (s.isAttackBluffed() || invalidRank)) {
-                        DurakTableSlot extra = tableSlots.remove(i);
-                        if (bluffer != null) {
-                            bluffer.getHand().add(extra.getAttackCard());
-                        }
-                        if (extra.getDefenseCard() != null) {
-                            defender.getHand().add(extra.getDefenseCard());
-                        }
-                        removedAny = true;
-                        continue;
-                    }
-                    validTableRanks.add(s.getAttackCard().rank());
-                    if (s.getDefenseCard() != null) {
-                        validTableRanks.add(s.getDefenseCard().rank());
-                    }
-                    i++;
-                }
-            } while (removedAny);
+        UUID blufferUuid = slot.getAttackerUuid();
 
+        // Already-covered bluff card: recognize and record the bluff, return NO cards to players' hands.
+        if (slot.isDefended()) {
+            slot.markAttackBluffExposed();
             DurakGameEngine.BluffCheckResult result =
                     new DurakGameEngine.BluffCheckResult(true, slotIndex, blufferUuid);
             lastBluffCaughtEvent = result;
-            return result;
+            return new InspectionOutcome(result, false);
         }
 
-        return DurakGameEngine.BluffCheckResult.MISS;
+        // Uncovered attack / throw-in bluff: remove this bluffed card, any other uncovered bluffed
+        // attack cards by the same bluffer, and chronologically cascade-remove all dependent cards.
+        Set<DurakTableSlot> removedAttacks = Collections.newSetFromMap(new IdentityHashMap<>());
+        removedAttacks.add(slot);
+        for (DurakTableSlot s : tableSlots) {
+            if (s.isAttackBluffed() && !s.isDefended() && Objects.equals(blufferUuid, s.getAttackerUuid())) {
+                removedAttacks.add(s);
+            }
+        }
+        Set<DurakTableSlot> removedDefenses = Collections.newSetFromMap(new IdentityHashMap<>());
+        applyCascadeRollback(players, defender, tableSlots, removedAttacks, removedDefenses);
+
+        DurakGameEngine.BluffCheckResult result =
+                new DurakGameEngine.BluffCheckResult(true, slotIndex, blufferUuid);
+        lastBluffCaughtEvent = result;
+        return new InspectionOutcome(result, true);
+    }
+
+    private void applyCascadeRollback(List<DurakPlayerSeatState> players,
+                                      DurakPlayerSeatState defender,
+                                      List<DurakTableSlot> tableSlots,
+                                      Set<DurakTableSlot> removedAttacks,
+                                      Set<DurakTableSlot> removedDefenses) {
+        if (playHistory.isEmpty()) {
+            applyFallbackRollback(players, defender, tableSlots, removedAttacks, removedDefenses);
+            return;
+        }
+
+        Set<Rank> legalRanks = new HashSet<>();
+        Set<DurakTableSlot> survivingSlots = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<PlayStep> keptHistory = new ArrayList<>(playHistory.size());
+        PlayStep firstAttackStep = null;
+        for (PlayStep step : playHistory) {
+            if (!step.isDefense()) {
+                firstAttackStep = step;
+                break;
+            }
+        }
+
+        for (PlayStep step : playHistory) {
+            DurakTableSlot s = step.slot();
+            if (!step.isDefense()) {
+                boolean isOpening = (step == firstAttackStep);
+                boolean explicitlyRemoved = removedAttacks.contains(s);
+                boolean rankLegal = isOpening || legalRanks.contains(step.card().rank());
+                boolean keep = !explicitlyRemoved && (s.isAttackBluffed() || rankLegal);
+                if (keep) {
+                    survivingSlots.add(s);
+                    legalRanks.add(step.card().rank());
+                    keptHistory.add(step);
+                } else {
+                    DurakPlayerSeatState owner = DurakMoveValidator.findPlayer(players, s.getAttackerUuid());
+                    if (owner != null) {
+                        owner.getHand().add(step.card());
+                    }
+                }
+            } else {
+                boolean keepDefense = survivingSlots.contains(s) && !removedDefenses.contains(s);
+                if (keepDefense) {
+                    legalRanks.add(step.card().rank());
+                    keptHistory.add(step);
+                } else {
+                    Card removed = s.removeDefenseCard();
+                    Card toReturn = removed != null ? removed : step.card();
+                    defender.getHand().add(toReturn);
+                }
+            }
+        }
+
+        playHistory.clear();
+        playHistory.addAll(keptHistory);
+        tableSlots.removeIf(s -> !survivingSlots.contains(s));
+    }
+
+    private void applyFallbackRollback(List<DurakPlayerSeatState> players,
+                                       DurakPlayerSeatState defender,
+                                       List<DurakTableSlot> tableSlots,
+                                       Set<DurakTableSlot> removedAttacks,
+                                       Set<DurakTableSlot> removedDefenses) {
+        for (DurakTableSlot s : removedDefenses) {
+            Card falseDef = s.removeDefenseCard();
+            if (falseDef != null) {
+                defender.getHand().add(falseDef);
+            }
+        }
+        Set<DurakTableSlot> toRemove = Collections.newSetFromMap(new IdentityHashMap<>());
+        toRemove.addAll(removedAttacks);
+
+        boolean changed;
+        do {
+            changed = false;
+            Set<Rank> validRanks = new HashSet<>();
+            for (int i = 0; i < tableSlots.size(); i++) {
+                DurakTableSlot s = tableSlots.get(i);
+                if (toRemove.contains(s)) {
+                    continue;
+                }
+                boolean isOpening = validRanks.isEmpty() && i == 0;
+                boolean rankLegal = isOpening || validRanks.contains(s.getAttackCard().rank());
+                if (!rankLegal && !s.isAttackBluffed()) {
+                    toRemove.add(s);
+                    changed = true;
+                    continue;
+                }
+                validRanks.add(s.getAttackCard().rank());
+                if (s.getDefenseCard() != null) {
+                    validRanks.add(s.getDefenseCard().rank());
+                }
+            }
+        } while (changed);
+
+        tableSlots.removeIf(s -> {
+            if (!toRemove.contains(s)) {
+                return false;
+            }
+            DurakPlayerSeatState owner = DurakMoveValidator.findPlayer(players, s.getAttackerUuid());
+            if (owner != null) {
+                owner.getHand().add(s.getAttackCard());
+            }
+            Card def = s.removeDefenseCard();
+            if (def != null) {
+                defender.getHand().add(def);
+            }
+            return true;
+        });
     }
 
     DurakGameEngine.BluffCheckResult pollLastBluffCaught() {
@@ -123,6 +267,7 @@ final class DurakBluffManager {
     }
 
     void clear() {
+        playHistory.clear();
         lastBluffCaughtEvent = null;
     }
 }

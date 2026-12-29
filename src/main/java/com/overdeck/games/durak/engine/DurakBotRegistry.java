@@ -106,37 +106,27 @@ final class DurakBotRegistry {
         if (n == 0 || tableSlots.isEmpty()) {
             return null;
         }
-        int start = mainAttackerIndex >= 0 ? mainAttackerIndex : 0;
 
         for (int slotIndex = 0; slotIndex < tableSlots.size(); slotIndex++) {
             DurakTableSlot slot = tableSlots.get(slotIndex);
 
-            // Defense bluff: pick ONE active non-defender bot (clockwise from mainAttackerIndex)
+            // Defense bluff: ONLY the active bot that owns this attack slot (and is not the defender) can catch it.
             if (slot.isDefenseBluffed() && slot.isDefenseBluffBotDetected()) {
-                for (int offset = 0; offset < n; offset++) {
-                    int idx = (start + offset) % n;
-                    if (idx == defenderIndex) {
-                        continue;
-                    }
-                    DurakPlayerSeatState ps = matchPlayers.get(idx);
-                    if (ps.isActive() && isBotUuid(ps.getUuid())) {
-                        return new BotMove(ps.getUuid(), DurakBotAI.Decision.inspectBluff(slotIndex));
+                int ownerIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, slot.getAttackerUuid());
+                if (ownerIdx >= 0 && ownerIdx != defenderIndex) {
+                    DurakPlayerSeatState owner = matchPlayers.get(ownerIdx);
+                    if (owner.isActive() && isBotUuid(owner.getUuid())) {
+                        return new BotMove(owner.getUuid(), DurakBotAI.Decision.inspectBluff(slotIndex));
                     }
                 }
             }
 
-            // Attack / throw-in bluff: pick ONE active bot != attackerUuid (prefer defender if active bot)
-            if (slot.isAttackBluffed() && slot.isAttackBluffBotDetected()) {
+            // Attack / throw-in bluff: ONLY the active defender bot can catch it (and skip already-exposed covered bluffs).
+            if (slot.isAttackBluffed() && slot.isAttackBluffBotDetected() && !slot.isAttackBluffExposed()) {
                 if (defenderIndex >= 0 && defenderIndex < n) {
                     DurakPlayerSeatState def = matchPlayers.get(defenderIndex);
                     if (def.isActive() && isBotUuid(def.getUuid()) && !def.getUuid().equals(slot.getAttackerUuid())) {
                         return new BotMove(def.getUuid(), DurakBotAI.Decision.inspectBluff(slotIndex));
-                    }
-                }
-                for (int offset = 0; offset < n; offset++) {
-                    DurakPlayerSeatState ps = matchPlayers.get((start + offset) % n);
-                    if (ps.isActive() && isBotUuid(ps.getUuid()) && !ps.getUuid().equals(slot.getAttackerUuid())) {
-                        return new BotMove(ps.getUuid(), DurakBotAI.Decision.inspectBluff(slotIndex));
                     }
                 }
             }

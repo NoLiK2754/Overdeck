@@ -386,8 +386,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 updateButtonStates(snap, false);
                 return true;
             }
-            context.sendAction(DurakAction.inspectBluff(hoveredSlot));
-            return true;
+            if (DurakTable3DInteraction.canClientInspectSlot(
+                    snap, hoveredSlot, DurakTable3DInteraction.isHoveredSlotDefense())) {
+                context.sendAction(DurakAction.inspectBluff(hoveredSlot));
+                return true;
+            }
+            return false;
         }
 
         if (selectedCardId != -1) {

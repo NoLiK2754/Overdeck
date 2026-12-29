@@ -216,6 +216,15 @@ final class DurakMoveValidator {
         return false;
     }
 
+    static boolean hasUnexposedAttackBluffedSlot(List<DurakTableSlot> tableSlots) {
+        for (DurakTableSlot slot : tableSlots) {
+            if (slot.isAttackBluffed() && !slot.isAttackBluffExposed()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean allActiveNonDefendersDone(List<DurakPlayerSeatState> players,
                                              int defenderIndex,
                                              int mainAttackerIndex,

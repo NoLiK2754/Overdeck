@@ -8,6 +8,7 @@ public final class DurakTableSlot {
     private Card defenseCard;
     private final boolean attackBluffed;
     private final boolean attackBluffBotDetected;
+    private boolean attackBluffExposed;
     private boolean defenseBluffed;
     private boolean defenseBluffBotDetected;
     private final UUID attackerUuid;
@@ -55,6 +56,14 @@ public final class DurakTableSlot {
 
     public boolean isAttackBluffBotDetected() {
         return attackBluffBotDetected;
+    }
+
+    public boolean isAttackBluffExposed() {
+        return attackBluffExposed;
+    }
+
+    public void markAttackBluffExposed() {
+        this.attackBluffExposed = true;
     }
 
     public boolean isDefenseBluffed() {
