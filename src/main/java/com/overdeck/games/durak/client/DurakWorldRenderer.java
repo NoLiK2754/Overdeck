@@ -47,6 +47,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
         if (state.phase() == DurakGamePhase.LOBBY) {
             DurakCardFlightAnimator.clear(tablePos);
+            DurakMagnifierRenderer.clear();
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
@@ -92,6 +93,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
         renderDeckAndDiscard(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         renderPlayfieldSlots(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
+        DurakMagnifierRenderer.renderAll(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         if (hideOwnFan && DurakTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
         }
@@ -414,8 +416,11 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 && snap.phase() == DurakGamePhase.DEFENDING
                 && Objects.equals(snap.viewerUuid(), snap.defenderUuid());
         int hoveredSlot = isActiveOpenTable ? DurakTable3DInteraction.getHoveredSlotIndex() : -1;
+        boolean hoveredDef = isActiveOpenTable && DurakTable3DInteraction.isHoveredSlotDefense();
         boolean bluffFlash = isActiveOpenTable && DurakTable3DInteraction.isBluffFlashActive(nowNs);
         int bluffSlot = DurakTable3DInteraction.getBluffCaughtSlot();
+        float magHighlight = isActiveOpenTable ? DurakMagnifierRenderer.getHoldHighlightAlpha() : 0.0F;
+        boolean isViewerDefender = snap != null && Objects.equals(snap.viewerUuid(), snap.defenderUuid());
 
         boolean epoletFormation = isEpoletFinishFormation(state.phase(), slots);
 
@@ -424,6 +429,11 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     ? computeEpoletSlotPose(i, count)
                     : DurakTable3DInteraction.computeSlotPose(i, count);
             DurakClientSnapshot.TableSlotView slot = slots.get(i);
+            boolean slotAccessible = magHighlight > 0.01F
+                    && DurakTable3DInteraction.isSlotAccessibleForMagnifier(snap, i);
+            int cardTint = (magHighlight > 0.01F && !slotAccessible)
+                    ? Math.round(Mth.lerp(magHighlight, 255.0F, 191.0F)) // ~0.75 brightness for inaccessible/foreign cards
+                    : 255;
 
             if (epoletFormation) {
                 poseStack.pushPose();
@@ -447,22 +457,76 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 poseStack.popPose();
             }
 
+            if (slotAccessible) {
+                float pulse = 0.62F + 0.38F * (float) Math.sin(nowNs / 210_000_000.0);
+                boolean focused = hoveredSlot == i && (isViewerDefender ? !hoveredDef : hoveredDef);
+                int hlAlpha = Math.round(magHighlight * (focused ? 225.0F : (105.0F + 65.0F * pulse)));
+                int hlR = focused ? 255 : 135;
+                int hlG = focused ? 236 : 230;
+                int hlB = focused ? 132 : 255;
+                poseStack.pushPose();
+                if (isViewerDefender) {
+                    poseStack.translate(sp.x(), sp.y() - 0.0014F, sp.z());
+                    poseStack.mulPose(Axis.YP.rotationDegrees(sp.rotYDeg()));
+                } else {
+                    poseStack.translate(sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
+                            sp.y() + 0.0066F,
+                            sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z);
+                    poseStack.mulPose(Axis.YP.rotationDegrees(sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG));
+                }
+                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                        DurakTable3DInteraction.PLAY_CARD_W * (focused ? 1.16F : 1.12F),
+                        DurakTable3DInteraction.PLAY_CARD_H * (focused ? 1.14F : 1.10F),
+                        LightTexture.FULL_BRIGHT, hlR, hlG, hlB, hlAlpha);
+                poseStack.popPose();
+            }
+
             if (!DurakCardFlightAnimator.isCardInFlight(tablePos, i, false, nowNs)) {
-                TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
-                        CardRenderer.getCardTexture(slot.attackCard()),
-                        sp.x(), sp.y(), sp.z(),
-                        DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
-                        sp.rotYDeg(), packedLight);
+                int atkTint = (magHighlight > 0.01F && (!slotAccessible || !isViewerDefender))
+                        ? Math.round(Mth.lerp(magHighlight, 255.0F, 191.0F))
+                        : 255;
+                if (atkTint == 255) {
+                    TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
+                            CardRenderer.getCardTexture(slot.attackCard()),
+                            sp.x(), sp.y(), sp.z(),
+                            DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                            sp.rotYDeg(), packedLight);
+                } else {
+                    poseStack.pushPose();
+                    poseStack.translate(sp.x(), sp.y(), sp.z());
+                    poseStack.mulPose(Axis.YP.rotationDegrees(sp.rotYDeg()));
+                    TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
+                            CardRenderer.getCardTexture(slot.attackCard()),
+                            DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                            packedLight, atkTint, atkTint, atkTint, 255);
+                    poseStack.popPose();
+                }
             }
 
             if (slot.defenseCard() != null && !DurakCardFlightAnimator.isCardInFlight(tablePos, i, true, nowNs)) {
-                TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
-                        CardRenderer.getCardTexture(slot.defenseCard()),
-                        sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
-                        sp.y() + 0.008F,
-                        sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z,
-                        DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
-                        sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG, packedLight);
+                int defTint = (magHighlight > 0.01F && (!slotAccessible || isViewerDefender))
+                        ? Math.round(Mth.lerp(magHighlight, 255.0F, 191.0F))
+                        : cardTint;
+                if (defTint == 255) {
+                    TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
+                            CardRenderer.getCardTexture(slot.defenseCard()),
+                            sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
+                            sp.y() + 0.008F,
+                            sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z,
+                            DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                            sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG, packedLight);
+                } else {
+                    poseStack.pushPose();
+                    poseStack.translate(sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
+                            sp.y() + 0.008F,
+                            sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z);
+                    poseStack.mulPose(Axis.YP.rotationDegrees(sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG));
+                    TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
+                            CardRenderer.getCardTexture(slot.defenseCard()),
+                            DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                            packedLight, defTint, defTint, defTint, 255);
+                    poseStack.popPose();
+                }
             }
 
             if (bluffFlash && i == bluffSlot) {

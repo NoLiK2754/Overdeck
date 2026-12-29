@@ -151,6 +151,99 @@ final class DurakBluffManager {
         return new InspectionOutcome(result, true);
     }
 
+    /**
+     * Strict personal-responsibility check for magnifier inspection.
+     * - Defender may ONLY inspect the bottom attack/throw-in card ({@code !isDefenseCard}) of any slot.
+     * - Attacker / throw-in player may ONLY inspect the top defense card ({@code isDefenseCard})
+     *   of a defended slot whose bottom attack card they personally played ({@code attackerUuid}).
+     */
+    static boolean canInspectCardWithMagnifier(DurakGamePhase phase,
+                                               List<DurakPlayerSeatState> players,
+                                               int defenderIndex,
+                                               List<DurakTableSlot> tableSlots,
+                                               UUID inspectorUuid,
+                                               int slotIndex,
+                                               boolean isDefenseCard) {
+        if (phase != DurakGamePhase.ATTACKING
+                && phase != DurakGamePhase.DEFENDING
+                && phase != DurakGamePhase.TAKING_THROW_IN) {
+            return false;
+        }
+        if (defenderIndex < 0 || defenderIndex >= players.size() || inspectorUuid == null) {
+            return false;
+        }
+        int inspectorIdx = DurakMoveValidator.findPlayerIndex(players, inspectorUuid);
+        if (inspectorIdx == -1 || !players.get(inspectorIdx).isActive()) {
+            return false;
+        }
+        if (slotIndex < 0 || slotIndex >= tableSlots.size()) {
+            return false;
+        }
+        DurakTableSlot slot = tableSlots.get(slotIndex);
+        if (inspectorIdx == defenderIndex) {
+            return !isDefenseCard;
+        }
+        return isDefenseCard && slot.isDefended() && inspectorUuid.equals(slot.getAttackerUuid());
+    }
+
+    /**
+     * Executes magnifier bluff inspection on an already-authorized target card.
+     * Already-covered/legalized attack bluffs are NOT treated as caught bluffs here (they count as a miss).
+     */
+    InspectionOutcome inspectAuthorizedWithMagnifier(List<DurakPlayerSeatState> players,
+                                                     int defenderIndex,
+                                                     List<DurakTableSlot> tableSlots,
+                                                     Suit trumpSuit,
+                                                     UUID inspectorUuid,
+                                                     int slotIndex,
+                                                     boolean isDefenseCard) {
+        int inspectorIdx = DurakMoveValidator.findPlayerIndex(players, inspectorUuid);
+        DurakTableSlot slot = tableSlots.get(slotIndex);
+        DurakPlayerSeatState defender = players.get(defenderIndex);
+
+        if (isDefenseCard) {
+            boolean defenseIllegal = slot.isDefenseBluffed()
+                    || (slot.isDefended() && !DurakMoveValidator.canBeat(slot.getDefenseCard(), slot.getAttackCard(), trumpSuit));
+            if (!defenseIllegal) {
+                return InspectionOutcome.MISS;
+            }
+            Set<DurakTableSlot> removedDefenses = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (DurakTableSlot s : tableSlots) {
+                if (s.isDefenseBluffed()
+                        || (s.isDefended() && !DurakMoveValidator.canBeat(s.getDefenseCard(), s.getAttackCard(), trumpSuit))) {
+                    removedDefenses.add(s);
+                }
+            }
+            Set<DurakTableSlot> removedAttacks = Collections.newSetFromMap(new IdentityHashMap<>());
+            applyCascadeRollback(players, defender, tableSlots, removedAttacks, removedDefenses);
+
+            DurakGameEngine.BluffCheckResult result =
+                    new DurakGameEngine.BluffCheckResult(true, slotIndex, defender.getUuid());
+            return new InspectionOutcome(result, true);
+        }
+
+        // Defender inspecting an attack/throw-in card:
+        // Only an UNCOVERED, unexposed attack bluff can be caught with the magnifier.
+        // Already-covered/legalized bluffs count as a miss!
+        if (!slot.isAttackBluffed() || slot.isDefended() || slot.isAttackBluffExposed()) {
+            return InspectionOutcome.MISS;
+        }
+        UUID blufferUuid = slot.getAttackerUuid();
+        Set<DurakTableSlot> removedAttacks = Collections.newSetFromMap(new IdentityHashMap<>());
+        removedAttacks.add(slot);
+        for (DurakTableSlot s : tableSlots) {
+            if (s.isAttackBluffed() && !s.isDefended() && Objects.equals(blufferUuid, s.getAttackerUuid())) {
+                removedAttacks.add(s);
+            }
+        }
+        Set<DurakTableSlot> removedDefenses = Collections.newSetFromMap(new IdentityHashMap<>());
+        applyCascadeRollback(players, defender, tableSlots, removedAttacks, removedDefenses);
+
+        DurakGameEngine.BluffCheckResult result =
+                new DurakGameEngine.BluffCheckResult(true, slotIndex, blufferUuid);
+        return new InspectionOutcome(result, true);
+    }
+
     private void applyCascadeRollback(List<DurakPlayerSeatState> players,
                                       DurakPlayerSeatState defender,
                                       List<DurakTableSlot> tableSlots,

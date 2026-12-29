@@ -58,7 +58,10 @@ public record DurakClientSnapshot(
         String statusKey,
         String statusArg1,
         String statusArg2,
-        int autoContinueTicks
+        int autoContinueTicks,
+        int magnifierMissesThisGame,
+        int maxMagnifierMisses,
+        boolean holdingMagnifier
 ) implements TableGameSnapshot {
     @Override
     public boolean isLobby() {
@@ -74,7 +77,11 @@ public record DurakClientSnapshot(
     public boolean isPaused() {
         return phase == DurakGamePhase.PAUSED;
     }
-    public record TableSlotView(Card attackCard, Card defenseCard) {
+    public record TableSlotView(Card attackCard, Card defenseCard, UUID attackerUuid) {
+        public TableSlotView(Card attackCard, Card defenseCard) {
+            this(attackCard, defenseCard, null);
+        }
+
         public boolean isDefended() {
             return defenseCard != null;
         }

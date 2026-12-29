@@ -506,6 +506,24 @@ final class DurakHudRenderer {
             }
         }
         if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED) {
+            if (DurakTable3DInteraction.isHoveredMagnifierBase()
+                    && snap.bluffEnabled()
+                    && DurakTable3DInteraction.isActiveBoutPhase(snap.phase())
+                    && !snap.spectator()) {
+                int max = Math.max(1, snap.maxMagnifierMisses());
+                int left = Math.max(0, max - snap.magnifierMissesThisGame());
+                if (left <= 0) {
+                    graphics.renderTooltip(font,
+                            Component.translatable("gui.overdeck.magnifier.tooltip_broken")
+                                    .withStyle(ChatFormatting.RED),
+                            mouseX, mouseY);
+                } else {
+                    graphics.renderTooltip(font,
+                            Component.translatable("gui.overdeck.magnifier.tooltip_attempts", left, max),
+                            mouseX, mouseY);
+                }
+                return;
+            }
             if (DurakTable3DInteraction.isHoveredDeck()) {
                 List<Component> lines = new ArrayList<>();
                 lines.add(Component.translatable("gui.overdeck.pile.deck", formatApprox(snap.deckCount())));

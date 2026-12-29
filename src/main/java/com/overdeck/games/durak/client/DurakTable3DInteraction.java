@@ -35,6 +35,10 @@ final class DurakTable3DInteraction {
     static final float DECK_Z = -0.80F;
     static final float DISCARD_X = 0.78F;
     static final float DISCARD_Z = 0.56F;
+    static final float MAGNIFIER_BASE_X = -0.92F;
+    static final float MAGNIFIER_BASE_Z = 0.32F;
+    static final float MAGNIFIER_HIT_HALF_W = 0.16F;
+    static final float MAGNIFIER_HIT_HALF_H = 0.22F;
 
     static final float PLAYFIELD_Z_OFFSET = 0.0F;
     static final float SLOT_SPACING_X = 0.48F;
@@ -72,6 +76,10 @@ final class DurakTable3DInteraction {
     private static boolean hoveredSlotDefense = false;
     private static boolean hoveredDeck = false;
     private static boolean hoveredDiscard = false;
+    private static boolean hoveredMagnifierBase = false;
+    private static boolean hasCursorOnTable = false;
+    private static float cursorTableX = MAGNIFIER_BASE_X;
+    private static float cursorTableZ = MAGNIFIER_BASE_Z;
     private static boolean interactionBlocked = false;
 
     private static final float[] handHoverLift = new float[Card.TOTAL_CARDS];
@@ -116,6 +124,10 @@ final class DurakTable3DInteraction {
         hoveredSlotDefense = false;
         hoveredDeck = false;
         hoveredDiscard = false;
+        hoveredMagnifierBase = false;
+        hasCursorOnTable = false;
+        cursorTableX = MAGNIFIER_BASE_X;
+        cursorTableZ = MAGNIFIER_BASE_Z;
         interactionBlocked = false;
         bluffCaughtSlot = -1;
         bluffCaughtUntilNs = 0L;
@@ -168,66 +180,67 @@ final class DurakTable3DInteraction {
         return hoveredSlotDefense;
     }
 
-    static boolean canClientInspectSlot(@Nullable DurakClientSnapshot snap, int slotIndex, boolean hitDefense) {
-        if (snap == null || !snap.bluffEnabled() || snap.spectator()) {
+    static boolean isHoveredMagnifierBase() {
+        return hoveredMagnifierBase;
+    }
+
+    static boolean hasCursorOnTable() {
+        return hasCursorOnTable;
+    }
+
+    static float getCursorTableX() {
+        return cursorTableX;
+    }
+
+    static float getCursorTableZ() {
+        return cursorTableZ;
+    }
+
+    static boolean isActiveBoutPhase(DurakGamePhase phase) {
+        return phase == DurakGamePhase.ATTACKING
+                || phase == DurakGamePhase.DEFENDING
+                || phase == DurakGamePhase.TAKING_THROW_IN;
+    }
+
+    static boolean canViewerPickUpMagnifier(@Nullable DurakClientSnapshot snap) {
+        if (snap == null || !snap.bluffEnabled() || snap.spectator() || !isActiveBoutPhase(snap.phase())) {
             return false;
         }
-        DurakGamePhase phase = snap.phase();
-        if (phase != DurakGamePhase.ATTACKING && phase != DurakGamePhase.DEFENDING && phase != DurakGamePhase.TAKING_THROW_IN) {
+        for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+            if (Objects.equals(p.uuid(), snap.viewerUuid())) {
+                return !p.finished() && !p.leftTable();
+            }
+        }
+        return false;
+    }
+
+    static boolean isSlotAccessibleForMagnifier(@Nullable DurakClientSnapshot snap, int slotIndex) {
+        if (snap == null || !snap.bluffEnabled() || snap.spectator() || !isActiveBoutPhase(snap.phase())) {
             return false;
         }
         if (slotIndex < 0 || slotIndex >= snap.tableSlots().size()) {
             return false;
         }
-        List<DurakClientSnapshot.PlayerPublicInfo> players = snap.players();
-        int viewerIdx = -1;
-        int defenderIdx = -1;
-        for (int i = 0; i < players.size(); i++) {
-            DurakClientSnapshot.PlayerPublicInfo p = players.get(i);
-            if (Objects.equals(p.uuid(), snap.viewerUuid())) {
-                viewerIdx = i;
-            }
-            if (Objects.equals(p.uuid(), snap.defenderUuid())) {
-                defenderIdx = i;
-            }
-        }
-        if (viewerIdx == -1 || defenderIdx == -1) {
+        if (!canViewerPickUpMagnifier(snap)) {
             return false;
         }
-        DurakClientSnapshot.PlayerPublicInfo viewer = players.get(viewerIdx);
-        if (viewer.finished() || viewer.leftTable()) {
-            return false;
-        }
-        // Defender inspects attack/throw-in cards, never their own defense card.
-        if (viewerIdx == defenderIdx) {
-            return !hitDefense;
-        }
-        // Attackers/throwers-in can only inspect a defense card covering an attack card.
-        if (!snap.tableSlots().get(slotIndex).isDefended()) {
-            return false;
-        }
-        if (snap.mode() == DurakGameMode.PEREVODNOY) {
-            // In Perevodnoy, an earlier attacker may no longer be an immediate neighbor; server verifies ownership.
+        boolean isDefender = Objects.equals(snap.viewerUuid(), snap.defenderUuid());
+        if (isDefender) {
             return true;
         }
-        int n = players.size();
-        int prevActive = -1;
-        int nextActive = -1;
-        for (int step = 1; step <= n; step++) {
-            int idx = (defenderIdx - step + n) % n;
-            if (!players.get(idx).finished() && !players.get(idx).leftTable()) {
-                prevActive = idx;
-                break;
-            }
+        DurakClientSnapshot.TableSlotView slot = snap.tableSlots().get(slotIndex);
+        return slot.isDefended() && Objects.equals(snap.viewerUuid(), slot.attackerUuid());
+    }
+
+    static boolean canClientInspectSlot(@Nullable DurakClientSnapshot snap, int slotIndex, boolean hitDefense) {
+        if (!isSlotAccessibleForMagnifier(snap, slotIndex)) {
+            return false;
         }
-        for (int step = 1; step <= n; step++) {
-            int idx = (defenderIdx + step) % n;
-            if (!players.get(idx).finished() && !players.get(idx).leftTable()) {
-                nextActive = idx;
-                break;
-            }
+        boolean isDefender = Objects.equals(snap.viewerUuid(), snap.defenderUuid());
+        if (isDefender) {
+            return !hitDefense;
         }
-        return viewerIdx == prevActive || viewerIdx == nextActive;
+        return hitDefense && snap.tableSlots().get(slotIndex).isDefended();
     }
 
     static boolean isHoveredDeck() {
@@ -407,6 +420,8 @@ final class DurakTable3DInteraction {
         hoveredSlotDefense = false;
         hoveredDeck = false;
         hoveredDiscard = false;
+        hoveredMagnifierBase = false;
+        hasCursorOnTable = false;
 
         DurakClientSnapshot snap = latestSnapshot;
         BlockPos tablePos = activeTablePos;
@@ -425,27 +440,49 @@ final class DurakTable3DInteraction {
         Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
         TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
 
-        // 1. Test 3D hand cards in strict reverse draw order (front-to-back) against base un-lifted bounds
-        if (!snap.spectator()) {
-            List<Card> hand = snap.myHand();
-            for (int i = hand.size() - 1; i >= 0; i--) {
-                Card card = hand.get(i);
-                int cardId = card.getId();
-                HandCardPose pose = computeBaseHandCardPose(i, hand.size());
-                Matrix4f cardMat = new Matrix4f()
-                        .translate(pose.x, pose.y, pose.z)
-                        .rotateY((float) Math.toRadians(pose.fanYawDeg))
-                        .rotateX((float) Math.toRadians(pose.tiltXDeg));
-
-                double t = hitTestQuad(localRay, cardMat, HAND_CARD_W * pose.scale * 0.5, HAND_CARD_H * pose.scale * 0.5);
-                if (t > 0.0) {
-                    hoveredHandCardId = cardId;
-                    return;
-                }
+        // Compute tabletop plane intersection (y = 0) in canonical table coordinates for magnifier tracking
+        if (Math.abs(localDir.y) > 1e-5) {
+            double planeT = (0.02 - localOrigin.y) / localDir.y;
+            if (planeT > 0.0) {
+                float hitX = (float) (localOrigin.x + localDir.x * planeT);
+                float hitZ = (float) (localOrigin.z + localDir.z * planeT);
+                cursorTableX = Mth.clamp(hitX, -1.50F, 1.50F);
+                cursorTableZ = Mth.clamp(hitZ, -1.50F, 1.50F);
+                hasCursorOnTable = true;
             }
         }
 
-        // 2. Test 3D deck pile (for drawing and approximate count tooltip)
+        boolean holdingMag = snap.holdingMagnifier() && snap.bluffEnabled() && isActiveBoutPhase(snap.phase());
+        boolean showMagBase = snap.bluffEnabled() && isActiveBoutPhase(snap.phase());
+
+        // When holding magnifier, prioritize playfield cards -> base magnifier -> hand cards (matching LMB priority).
+        if (holdingMag) {
+            hitTestTableSlots(localRay, snap);
+            if (hoveredSlotIndex >= 0) {
+                return;
+            }
+            if (showMagBase && hitTestMagnifierBase(localRay)) {
+                hoveredMagnifierBase = true;
+                return;
+            }
+            if (!snap.spectator() && hitTestHandCards(localRay, snap)) {
+                return;
+            }
+            return;
+        }
+
+        // 1. Test 3D hand cards in strict reverse draw order (front-to-back) against base un-lifted bounds
+        if (!snap.spectator() && hitTestHandCards(localRay, snap)) {
+            return;
+        }
+
+        // 2. Test base magnifier dispenser on the side of the table (only when bluff mode is enabled & active bout)
+        if (showMagBase && hitTestMagnifierBase(localRay)) {
+            hoveredMagnifierBase = true;
+            return;
+        }
+
+        // 3. Test 3D deck pile (for drawing and approximate count tooltip)
         Matrix4f deckMat = new Matrix4f()
                 .translate(DECK_X + 0.05F, 0.018F, DECK_Z);
         double deckT = hitTestQuad(localRay, deckMat, PLAY_CARD_W * 0.85, PLAY_CARD_H * 0.65);
@@ -454,7 +491,7 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        // 3. Test 3D discard pile (for approximate count tooltip)
+        // 4. Test 3D discard pile (for approximate count tooltip)
         Matrix4f discardMat = new Matrix4f()
                 .translate(DISCARD_X, 0.018F, DISCARD_Z);
         double discardT = hitTestQuad(localRay, discardMat, PLAY_CARD_W * 0.68, PLAY_CARD_H * 0.68);
@@ -467,7 +504,38 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        // 3. Test 3D table slots (attack + offset defense bounds) in local tabletop coordinates
+        // 5. Test 3D table slots (attack + offset defense bounds) in local tabletop coordinates
+        hitTestTableSlots(localRay, snap);
+    }
+
+    private static boolean hitTestHandCards(TableCameraRaycaster.Ray localRay, DurakClientSnapshot snap) {
+        List<Card> hand = snap.myHand();
+        for (int i = hand.size() - 1; i >= 0; i--) {
+            Card card = hand.get(i);
+            int cardId = card.getId();
+            HandCardPose pose = computeBaseHandCardPose(i, hand.size());
+            Matrix4f cardMat = new Matrix4f()
+                    .translate(pose.x, pose.y, pose.z)
+                    .rotateY((float) Math.toRadians(pose.fanYawDeg))
+                    .rotateX((float) Math.toRadians(pose.tiltXDeg));
+
+            double t = hitTestQuad(localRay, cardMat, HAND_CARD_W * pose.scale * 0.5, HAND_CARD_H * pose.scale * 0.5);
+            if (t > 0.0) {
+                hoveredHandCardId = cardId;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hitTestMagnifierBase(TableCameraRaycaster.Ray localRay) {
+        Matrix4f magMat = new Matrix4f()
+                .translate(MAGNIFIER_BASE_X, 0.018F, MAGNIFIER_BASE_Z)
+                .rotateY((float) Math.toRadians(-24.0F));
+        return hitTestQuad(localRay, magMat, MAGNIFIER_HIT_HALF_W, MAGNIFIER_HIT_HALF_H) > 0.0;
+    }
+
+    private static void hitTestTableSlots(TableCameraRaycaster.Ray localRay, DurakClientSnapshot snap) {
         List<DurakClientSnapshot.TableSlotView> slots = snap.tableSlots();
         double bestSlotT = Double.MAX_VALUE;
         int bestSlotIdx = -1;

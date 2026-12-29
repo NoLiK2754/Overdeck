@@ -74,6 +74,7 @@ final class DurakSessionState {
     void resetRoundBluffFlags() {
         for (DurakPlayerSessionStats stats : sessionStats.values()) {
             stats.setBluffLockedForRound(false);
+            stats.setMagnifierMissesThisGame(0);
         }
     }
 

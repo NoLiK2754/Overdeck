@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /**
  * Public-only (anti-cheat safe) visual snapshot of the Durak table for 3D in-world rendering.
- * Never includes any hidden player card faces or closed deck contents.
+ * Never includes any hidden player card faces, closed deck contents, or private magnifier damage/misses.
  */
 public record DurakWorldRenderState(
         DurakGamePhase phase,
@@ -19,10 +19,12 @@ public record DurakWorldRenderState(
         List<DurakClientSnapshot.TableSlotView> tableSlots,
         List<SeatVisual> seats,
         Card firstTurnProofCard,
-        UUID firstTurnProofPlayerUuid
+        UUID firstTurnProofPlayerUuid,
+        boolean bluffEnabled,
+        List<MagnifierHolderVisual> magnifierHolders
 ) implements TableWorldState {
     public static final DurakWorldRenderState EMPTY_LOBBY = new DurakWorldRenderState(
-            DurakGamePhase.LOBBY, null, null, 36, 0, List.of(), List.of(), null, null
+            DurakGamePhase.LOBBY, null, null, 36, 0, List.of(), List.of(), null, null, true, List.of()
     );
 
     @Override
@@ -42,6 +44,19 @@ public record DurakWorldRenderState(
             boolean finished,
             boolean canThrowIn,
             boolean leftTable
+    ) {
+    }
+
+    /**
+     * Public visual info for a player currently holding a magnifier copy over the table.
+     * Deliberately omits any private damage stage or miss counter.
+     */
+    public record MagnifierHolderVisual(
+            UUID playerUuid,
+            String playerName,
+            int seatIndex,
+            float tableX,
+            float tableZ
     ) {
     }
 }

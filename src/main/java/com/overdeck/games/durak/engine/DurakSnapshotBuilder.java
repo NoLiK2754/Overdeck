@@ -45,6 +45,7 @@ final class DurakSnapshotBuilder {
                                       Map<UUID, DurakPlayerSessionStats> sessionStats,
                                       DurakPauseController pauseController,
                                       DurakBluffManager bluffManager,
+                                      DurakMagnifierManager magnifierManager,
                                       boolean lastMatchEpoletsAwarded,
                                       int lastMatchEpoletsLevel,
                                       boolean bluffEnabled,
@@ -71,7 +72,8 @@ final class DurakSnapshotBuilder {
 
         List<DurakClientSnapshot.TableSlotView> slotViews = new ArrayList<>(tableSlots.size());
         for (DurakTableSlot slot : tableSlots) {
-            slotViews.add(new DurakClientSnapshot.TableSlotView(slot.getAttackCard(), slot.getDefenseCard()));
+            slotViews.add(new DurakClientSnapshot.TableSlotView(
+                    slot.getAttackCard(), slot.getDefenseCard(), slot.getAttackerUuid()));
         }
 
         boolean showTurnRoles = phase.isInMatch() && phase != DurakGamePhase.DRAWING && phase != DurakGamePhase.PAUSED;
@@ -143,6 +145,13 @@ final class DurakSnapshotBuilder {
         }
 
         boolean viewerCanBluff = bluffEnabled && bluffManager.canPlayerBluff(viewerUuid, sessionStats.get(viewerUuid));
+        int viewerMagnifierMisses = 0;
+        boolean viewerHoldingMagnifier = false;
+        if (!spectator && viewerMatchIdx != -1) {
+            DurakPlayerSessionStats viewerStats = sessionStats.get(viewerUuid);
+            viewerMagnifierMisses = viewerStats != null ? viewerStats.getMagnifierMissesThisGame() : 0;
+            viewerHoldingMagnifier = magnifierManager != null && magnifierManager.isHolding(viewerUuid);
+        }
 
         return new DurakClientSnapshot(
                 phase,
@@ -191,7 +200,10 @@ final class DurakSnapshotBuilder {
                 statusKey,
                 statusArg1,
                 statusArg2,
-                autoContinueTicks
+                autoContinueTicks,
+                viewerMagnifierMisses,
+                DurakGameEngine.MAX_MAGNIFIER_MISSES_PER_GAME,
+                viewerHoldingMagnifier
         );
     }
 }

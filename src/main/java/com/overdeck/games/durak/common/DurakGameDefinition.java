@@ -8,7 +8,7 @@ import com.overdeck.games.durak.engine.DurakPlayerSeatState;
 import com.overdeck.games.durak.engine.DurakWorldRenderState;
 import com.overdeck.games.durak.DurakGameModule;
 import com.overdeck.games.durak.engine.DurakAction;
-import com.overdeck.games.durak.engine.DurakBluffCaughtEvent;
+import com.overdeck.games.durak.engine.DurakEvent;
 import com.overdeck.core.table.block.TableChairSlots;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -28,7 +28,7 @@ public final class DurakGameDefinition implements TableGameDefinition<
         DurakGameEngine,
         DurakClientSnapshot,
         DurakAction,
-        DurakBluffCaughtEvent,
+        DurakEvent,
         DurakWorldRenderState> {
 
     @Override
@@ -131,12 +131,12 @@ public final class DurakGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public void encodeEvent(RegistryFriendlyByteBuf buf, DurakBluffCaughtEvent event) {
+    public void encodeEvent(RegistryFriendlyByteBuf buf, DurakEvent event) {
         DurakCodecs.encodeEvent(buf, event);
     }
 
     @Override
-    public DurakBluffCaughtEvent decodeEvent(RegistryFriendlyByteBuf buf) {
+    public DurakEvent decodeEvent(RegistryFriendlyByteBuf buf) {
         return DurakCodecs.decodeEvent(buf);
     }
 }

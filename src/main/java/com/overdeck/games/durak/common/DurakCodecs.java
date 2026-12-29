@@ -14,7 +14,7 @@ import com.overdeck.games.durak.engine.DurakSeatAngleLayout;
 import com.overdeck.games.durak.engine.DurakTableSlot;
 import com.overdeck.games.durak.engine.DurakWorldRenderState;
 import com.overdeck.games.durak.engine.DurakAction;
-import com.overdeck.games.durak.engine.DurakBluffCaughtEvent;
+import com.overdeck.games.durak.engine.DurakEvent;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -52,23 +52,63 @@ public final class DurakCodecs {
         buf.writeVarInt(action.type().ordinal());
         buf.writeVarInt(action.cardId());
         buf.writeVarInt(action.targetSlotIndex());
+        buf.writeBoolean(action.flag());
+        if (action.type() == DurakAction.ActionType.MOVE_MAGNIFIER) {
+            buf.writeFloat(action.tableX());
+            buf.writeFloat(action.tableZ());
+        }
     }
 
     public static DurakAction decodeAction(RegistryFriendlyByteBuf buf) {
-        return new DurakAction(
-                DurakAction.ActionType.fromOrdinal(buf.readVarInt()),
+        DurakAction.ActionType type = DurakAction.ActionType.fromOrdinal(buf.readVarInt());
+        int cardId = buf.readVarInt();
+        int targetSlot = buf.readVarInt();
+        boolean flag = buf.readBoolean();
+        float tx = 0.0F;
+        float tz = 0.0F;
+        if (type == DurakAction.ActionType.MOVE_MAGNIFIER) {
+            tx = buf.readFloat();
+            tz = buf.readFloat();
+        }
+        return new DurakAction(type, cardId, targetSlot, tx, tz, flag);
+    }
+
+    public static void encodeEvent(RegistryFriendlyByteBuf buf, DurakEvent event) {
+        if (event instanceof DurakEvent.BluffCaught caught) {
+            buf.writeByte(0);
+            buf.writeVarInt(caught.slotIndex());
+            buf.writeUUID(caught.blufferUuid());
+            writeOptionalUuid(buf, caught.inspectorUuid());
+            buf.writeBoolean(caught.isDefenseCard());
+        } else if (event instanceof DurakEvent.MagnifierMiss miss) {
+            buf.writeByte(1);
+            buf.writeUUID(miss.initiatorUuid());
+            buf.writeVarInt(miss.slotIndex());
+            buf.writeBoolean(miss.isDefenseCard());
+            buf.writeByte(miss.missesNow());
+            buf.writeByte(miss.maxMisses());
+            buf.writeBoolean(miss.locked());
+        }
+    }
+
+    public static DurakEvent decodeEvent(RegistryFriendlyByteBuf buf) {
+        int kind = buf.readByte();
+        if (kind == 1) {
+            return new DurakEvent.MagnifierMiss(
+                    buf.readUUID(),
+                    buf.readVarInt(),
+                    buf.readBoolean(),
+                    buf.readUnsignedByte(),
+                    buf.readUnsignedByte(),
+                    buf.readBoolean()
+            );
+        }
+        return new DurakEvent.BluffCaught(
                 buf.readVarInt(),
-                buf.readVarInt()
+                buf.readUUID(),
+                readOptionalUuid(buf),
+                buf.readBoolean()
         );
-    }
-
-    public static void encodeEvent(RegistryFriendlyByteBuf buf, DurakBluffCaughtEvent event) {
-        buf.writeVarInt(event.slotIndex());
-        buf.writeUUID(event.blufferUuid());
-    }
-
-    public static DurakBluffCaughtEvent decodeEvent(RegistryFriendlyByteBuf buf) {
-        return new DurakBluffCaughtEvent(buf.readVarInt(), buf.readUUID());
     }
 
     public static void encodeSnapshot(RegistryFriendlyByteBuf buf, DurakClientSnapshot s) {
@@ -94,6 +134,7 @@ public final class DurakCodecs {
         for (DurakClientSnapshot.TableSlotView slot : s.tableSlots()) {
             buf.writeByte(slot.attackCard().getId());
             buf.writeByte(slot.defenseCard() != null ? slot.defenseCard().getId() : -1);
+            writeOptionalUuid(buf, slot.attackerUuid());
         }
 
         buf.writeVarInt(s.players().size());
@@ -152,6 +193,9 @@ public final class DurakCodecs {
         buf.writeUtf(s.statusArg1(), 64);
         buf.writeUtf(s.statusArg2(), 64);
         buf.writeVarInt(s.autoContinueTicks());
+        buf.writeByte(s.magnifierMissesThisGame());
+        buf.writeByte(s.maxMagnifierMisses());
+        buf.writeBoolean(s.holdingMagnifier());
     }
 
     public static DurakClientSnapshot decodeSnapshot(RegistryFriendlyByteBuf buf) {
@@ -182,7 +226,8 @@ public final class DurakCodecs {
             Card atk = Card.fromId(buf.readByte());
             int defId = buf.readByte();
             Card def = defId >= 0 ? Card.fromId(defId) : null;
-            slots.add(new DurakClientSnapshot.TableSlotView(atk, def));
+            UUID attackerUuid = readOptionalUuid(buf);
+            slots.add(new DurakClientSnapshot.TableSlotView(atk, def, attackerUuid));
         }
 
         int playerCount = buf.readVarInt();
@@ -234,6 +279,9 @@ public final class DurakCodecs {
         String statusArg1 = buf.readUtf(64);
         String statusArg2 = buf.readUtf(64);
         int autoContinueTicks = buf.readVarInt();
+        int magnifierMissesThisGame = buf.readUnsignedByte();
+        int maxMagnifierMisses = buf.readUnsignedByte();
+        boolean holdingMagnifier = buf.readBoolean();
 
         return new DurakClientSnapshot(
                 phase, mode, hostUuid, viewerUuid, spectator,
@@ -263,7 +311,10 @@ public final class DurakCodecs {
                 (actionFlags & 32768) != 0,
                 selectedCatalogIndex,
                 statusKey, statusArg1, statusArg2,
-                autoContinueTicks
+                autoContinueTicks,
+                magnifierMissesThisGame,
+                maxMagnifierMisses,
+                holdingMagnifier
         );
     }
 
@@ -286,6 +337,7 @@ public final class DurakCodecs {
             st.putInt("Draws", val.getDraws());
             st.putInt("Epolet", val.getEpoletLevel());
             st.putBoolean("Bluffed", val.isBluffLockedForRound());
+            st.putInt("MagnifierMisses", val.getMagnifierMissesThisGame());
             statsList.add(st);
         }
         tag.put("SessionStats", statsList);
@@ -322,7 +374,8 @@ public final class DurakCodecs {
                             st.getInt("Losses"),
                             st.getInt("Draws"),
                             st.getInt("Epolet"),
-                            st.getBoolean("Bluffed")
+                            st.getBoolean("Bluffed"),
+                            st.getInt("MagnifierMisses")
                     ));
                 }
             }
@@ -482,6 +535,18 @@ public final class DurakCodecs {
         if (proofPlayer != null) {
             view.putUUID("PrfP", proofPlayer);
         }
+        view.putBoolean("BluffOn", engine.isBluffEnabled());
+        ListTag magTag = new ListTag();
+        for (DurakWorldRenderState.MagnifierHolderVisual holder : engine.getActiveMagnifierHolders()) {
+            CompoundTag mt = new CompoundTag();
+            mt.putUUID("Id", holder.playerUuid());
+            mt.putString("Nm", holder.playerName() != null ? holder.playerName() : "");
+            mt.putByte("Sl", (byte) holder.seatIndex());
+            mt.putFloat("X", holder.tableX());
+            mt.putFloat("Z", holder.tableZ());
+            magTag.add(mt);
+        }
+        view.put("Mags", magTag);
         return view;
     }
 
@@ -532,7 +597,27 @@ public final class DurakCodecs {
         int proofCardId = view.contains("PrfC", Tag.TAG_BYTE) ? view.getByte("PrfC") : -1;
         Card proofCard = proofCardId >= 0 ? Card.fromId(proofCardId) : null;
         UUID proofPlayer = view.hasUUID("PrfP") ? view.getUUID("PrfP") : null;
+        boolean bluffEnabled = !view.contains("BluffOn") || view.getBoolean("BluffOn");
 
-        return new DurakWorldRenderState(phase, trump, bottom, deckCount, discardCount, slots, seats, proofCard, proofPlayer);
+        List<DurakWorldRenderState.MagnifierHolderVisual> magHolders = new ArrayList<>();
+        if (view.contains("Mags", Tag.TAG_LIST)) {
+            ListTag magTag = view.getList("Mags", Tag.TAG_COMPOUND);
+            for (int i = 0; i < magTag.size(); i++) {
+                CompoundTag mt = magTag.getCompound(i);
+                if (mt.hasUUID("Id")) {
+                    magHolders.add(new DurakWorldRenderState.MagnifierHolderVisual(
+                            mt.getUUID("Id"),
+                            mt.getString("Nm"),
+                            mt.getByte("Sl"),
+                            mt.getFloat("X"),
+                            mt.getFloat("Z")
+                    ));
+                }
+            }
+        }
+
+        return new DurakWorldRenderState(
+                phase, trump, bottom, deckCount, discardCount, slots, seats,
+                proofCard, proofPlayer, bluffEnabled, magHolders);
     }
 }

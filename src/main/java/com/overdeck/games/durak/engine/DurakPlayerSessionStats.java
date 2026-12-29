@@ -9,16 +9,22 @@ public final class DurakPlayerSessionStats {
     private int draws;
     private int epoletLevel;
     private boolean bluffLockedForRound;
+    private int magnifierMissesThisGame;
 
     public DurakPlayerSessionStats() {
     }
 
     public DurakPlayerSessionStats(int wins, int losses, int draws, int epoletLevel, boolean bluffLockedForRound) {
+        this(wins, losses, draws, epoletLevel, bluffLockedForRound, 0);
+    }
+
+    public DurakPlayerSessionStats(int wins, int losses, int draws, int epoletLevel, boolean bluffLockedForRound, int magnifierMissesThisGame) {
         this.wins = Math.max(0, wins);
         this.losses = Math.max(0, losses);
         this.draws = Math.max(0, draws);
         this.epoletLevel = Math.max(0, Math.min(DurakEpoletRank.MAX_LEVEL, epoletLevel));
         this.bluffLockedForRound = bluffLockedForRound;
+        this.magnifierMissesThisGame = Math.max(0, Math.min(DurakGameEngine.MAX_MAGNIFIER_MISSES_PER_GAME, magnifierMissesThisGame));
     }
 
     public int getWins() {
@@ -92,11 +98,27 @@ public final class DurakPlayerSessionStats {
         setBluffLockedForRound(hasBluffedThisGame);
     }
 
+    public int getMagnifierMissesThisGame() {
+        return magnifierMissesThisGame;
+    }
+
+    public void setMagnifierMissesThisGame(int misses) {
+        this.magnifierMissesThisGame = Math.max(0, Math.min(DurakGameEngine.MAX_MAGNIFIER_MISSES_PER_GAME, misses));
+    }
+
+    public int incrementMagnifierMissesThisGame() {
+        if (this.magnifierMissesThisGame < DurakGameEngine.MAX_MAGNIFIER_MISSES_PER_GAME) {
+            this.magnifierMissesThisGame++;
+        }
+        return this.magnifierMissesThisGame;
+    }
+
     public void resetForNewSession() {
         this.wins = 0;
         this.losses = 0;
         this.draws = 0;
         this.epoletLevel = 0;
         this.bluffLockedForRound = false;
+        this.magnifierMissesThisGame = 0;
     }
 }

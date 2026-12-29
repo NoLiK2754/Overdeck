@@ -8,8 +8,15 @@ import com.overdeck.core.game.TableGameAction;
 public record DurakAction(
         ActionType type,
         int cardId,
-        int targetSlotIndex
+        int targetSlotIndex,
+        float tableX,
+        float tableZ,
+        boolean flag
 ) implements TableGameAction {
+
+    public DurakAction(ActionType type, int cardId, int targetSlotIndex) {
+        this(type, cardId, targetSlotIndex, 0.0F, 0.0F, false);
+    }
 
     public enum ActionType {
         START_GAME,
@@ -30,7 +37,10 @@ public record DurakAction(
         INSPECT_BLUFF,
         TOGGLE_BLUFF,
         TOGGLE_EPOLETS,
-        SELECT_GAME;
+        SELECT_GAME,
+        TOGGLE_MAGNIFIER,
+        MOVE_MAGNIFIER,
+        INSPECT_CARD_WITH_MAGNIFIER;
 
         public static ActionType fromOrdinal(int ordinal) {
             ActionType[] values = values();
@@ -42,22 +52,34 @@ public record DurakAction(
     }
 
     public static DurakAction simple(ActionType type) {
-        return new DurakAction(type, -1, -1);
+        return new DurakAction(type, -1, -1, 0.0F, 0.0F, false);
     }
 
     public static DurakAction card(ActionType type, int cardId) {
-        return new DurakAction(type, cardId, -1);
+        return new DurakAction(type, cardId, -1, 0.0F, 0.0F, false);
     }
 
     public static DurakAction defend(int cardId, int targetSlotIndex) {
-        return new DurakAction(ActionType.DEFEND, cardId, targetSlotIndex);
+        return new DurakAction(ActionType.DEFEND, cardId, targetSlotIndex, 0.0F, 0.0F, false);
     }
 
     public static DurakAction inspectBluff(int targetSlotIndex) {
-        return new DurakAction(ActionType.INSPECT_BLUFF, -1, targetSlotIndex);
+        return new DurakAction(ActionType.INSPECT_BLUFF, -1, targetSlotIndex, 0.0F, 0.0F, false);
     }
 
     public static DurakAction selectGame(int catalogIndex) {
-        return new DurakAction(ActionType.SELECT_GAME, catalogIndex, -1);
+        return new DurakAction(ActionType.SELECT_GAME, catalogIndex, -1, 0.0F, 0.0F, false);
+    }
+
+    public static DurakAction toggleMagnifier(boolean pickup) {
+        return new DurakAction(ActionType.TOGGLE_MAGNIFIER, -1, -1, 0.0F, 0.0F, pickup);
+    }
+
+    public static DurakAction moveMagnifier(float tableX, float tableZ) {
+        return new DurakAction(ActionType.MOVE_MAGNIFIER, -1, -1, tableX, tableZ, false);
+    }
+
+    public static DurakAction inspectCardWithMagnifier(int slotIndex, boolean isDefenseCard) {
+        return new DurakAction(ActionType.INSPECT_CARD_WITH_MAGNIFIER, -1, slotIndex, 0.0F, 0.0F, isDefenseCard);
     }
 }

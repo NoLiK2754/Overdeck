@@ -12,8 +12,8 @@ import net.minecraft.client.Minecraft;
 import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.registry.ModSounds;
 import com.overdeck.games.durak.engine.DurakAction;
-import com.overdeck.games.durak.engine.DurakBluffCaughtEvent;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
+import com.overdeck.games.durak.engine.DurakEvent;
 import com.overdeck.games.durak.engine.DurakGameMode;
 import com.overdeck.games.durak.engine.DurakGamePhase;
 import net.minecraft.client.gui.Font;
@@ -54,6 +54,11 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     private int selectedCardId = -1;
     private boolean chromeModalOpen = false;
     private int spectatorPreviewCatalogIndex = -1;
+    private long lastMagnifierMoveSendNs = 0L;
+    private float lastSentMagX = Float.NaN;
+    private float lastSentMagZ = Float.NaN;
+    private int lastFocusedAllowedSlot = -1;
+    private boolean lastFocusedAllowedDefense = false;
 
     private boolean isEffectiveSpectator(@Nullable DurakClientSnapshot snap) {
         if (snap == null || snap.spectator()) return true;
@@ -141,6 +146,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     @Override
     public void onClosed() {
         DurakTable3DInteraction.clearState();
+        DurakMagnifierRenderer.clear();
     }
 
     private void setSelectedCardId(int cardId) {
@@ -167,9 +173,25 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
     @Override
     public void onGameEvent(TableGameEvent event) {
-        if (event instanceof DurakBluffCaughtEvent caught) {
+        Minecraft mc = Minecraft.getInstance();
+        UUID localUuid = previousSnapshot != null
+                ? previousSnapshot.viewerUuid()
+                : (mc.player != null ? mc.player.getUUID() : null);
+        if (event instanceof DurakEvent.BluffCaught caught) {
             animController.triggerBluffCaught(caught.slotIndex());
             DurakTable3DInteraction.setBluffCaught(caught.slotIndex(), System.nanoTime() + 1_800_000_000L);
+            boolean isLocalInspector = localUuid != null && localUuid.equals(caught.inspectorUuid());
+            DurakMagnifierRenderer.triggerBluffCaughtVfx(
+                    previousSnapshot, caught.slotIndex(), caught.isDefenseCard(),
+                    caught.inspectorUuid(), isLocalInspector);
+        } else if (event instanceof DurakEvent.MagnifierMiss miss) {
+            // Strictly private feedback: process ONLY for the initiator!
+            if (localUuid != null && localUuid.equals(miss.initiatorUuid())) {
+                DurakMagnifierRenderer.triggerPrivateMissVfx(
+                        previousSnapshot, localUuid, miss.slotIndex(), miss.isDefenseCard(),
+                        miss.missesNow(), miss.maxMisses(), miss.locked());
+                animController.playMagnifierMiss(miss.missesNow(), miss.locked());
+            }
         }
     }
 
@@ -267,6 +289,39 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         DurakTable3DInteraction.setLatestSnapshot(snap);
         DurakTable3DInteraction.updateHover(mouseX, mouseY, block3DHover);
 
+        if (!block3DHover && snap.holdingMagnifier() && snap.bluffEnabled()
+                && DurakTable3DInteraction.isActiveBoutPhase(snap.phase())) {
+            // Throttled ~10 Hz (100 ms) MoveMagnifier updates when displacement > 0.01
+            if (DurakTable3DInteraction.hasCursorOnTable()) {
+                float cx = DurakTable3DInteraction.getCursorTableX();
+                float cz = DurakTable3DInteraction.getCursorTableZ();
+                boolean movedEnough = Float.isNaN(lastSentMagX)
+                        || Math.hypot(cx - lastSentMagX, cz - lastSentMagZ) > 0.01;
+                if (movedEnough && (now - lastMagnifierMoveSendNs) >= 100_000_000L) {
+                    lastMagnifierMoveSendNs = now;
+                    lastSentMagX = cx;
+                    lastSentMagZ = cz;
+                    context.sendAction(DurakAction.moveMagnifier(cx, cz));
+                }
+            }
+            // Focus chime when hovering a NEW allowed card
+            int hovSlot = DurakTable3DInteraction.getHoveredSlotIndex();
+            boolean hovDef = DurakTable3DInteraction.isHoveredSlotDefense();
+            if (hovSlot >= 0 && DurakTable3DInteraction.canClientInspectSlot(snap, hovSlot, hovDef)) {
+                if (hovSlot != lastFocusedAllowedSlot || hovDef != lastFocusedAllowedDefense) {
+                    lastFocusedAllowedSlot = hovSlot;
+                    lastFocusedAllowedDefense = hovDef;
+                    animController.playMagnifierFocusChime();
+                }
+            } else {
+                lastFocusedAllowedSlot = -1;
+            }
+        } else {
+            lastFocusedAllowedSlot = -1;
+            lastSentMagX = Float.NaN;
+            lastSentMagZ = Float.NaN;
+        }
+
         DurakHudRenderer.drawTopHeaderAndTurnBar(graphics, font, layout, snap, now);
 
         playerTooltipZones.clear();
@@ -362,12 +417,59 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         DurakTable3DInteraction.setLatestSnapshot(snap);
         DurakTable3DInteraction.updateHover(mouseX, mouseY, false);
 
+        // LMB priority when holding the 3D magnifier:
+        // 1. Playfield card (allowed -> InspectCardWithMagnifier; foreign -> local lock shake + SFX)
+        // 2. Base magnifier -> drop (pickup = false)
+        // 3. Own hand card -> auto-drop + immediately pass click to standard hand card handling
+        // 4. Table rim / empty space -> drop (pickup = false)
+        if (snap.holdingMagnifier() && snap.bluffEnabled() && DurakTable3DInteraction.isActiveBoutPhase(snap.phase())) {
+            int hoveredSlot = DurakTable3DInteraction.getHoveredSlotIndex();
+            if (hoveredSlot >= 0 && hoveredSlot < snap.tableSlots().size()) {
+                boolean hitDef = DurakTable3DInteraction.isHoveredSlotDefense();
+                if (DurakTable3DInteraction.canClientInspectSlot(snap, hoveredSlot, hitDef)) {
+                    context.sendAction(DurakAction.inspectCardWithMagnifier(hoveredSlot, hitDef));
+                } else {
+                    DurakMagnifierRenderer.triggerForeignLockShake();
+                    animController.playMagnifierForeignLocked();
+                }
+                return true;
+            }
+            if (DurakTable3DInteraction.isHoveredMagnifierBase()) {
+                context.sendAction(DurakAction.toggleMagnifier(false));
+                return true;
+            }
+            int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();
+            if (hoveredHandId >= 0) {
+                context.sendAction(DurakAction.toggleMagnifier(false));
+                handleHandCardClick(snap, hoveredHandId);
+                return true;
+            }
+            context.sendAction(DurakAction.toggleMagnifier(false));
+            return true;
+        }
+
         if (snap.canDrawFromDeck() && DurakTable3DInteraction.isHoveredDeck()) {
             context.sendAction(DurakAction.simple(DurakAction.ActionType.DRAW_CARD));
             return true;
         }
         if (snap.phase() == DurakGamePhase.DRAWING) {
             return false;
+        }
+
+        // Base magnifier click when NOT holding: pickup or locked feedback
+        if (DurakTable3DInteraction.isHoveredMagnifierBase()
+                && snap.bluffEnabled()
+                && DurakTable3DInteraction.isActiveBoutPhase(snap.phase())) {
+            if (DurakTable3DInteraction.canViewerPickUpMagnifier(snap)) {
+                if (snap.magnifierMissesThisGame() >= snap.maxMagnifierMisses()) {
+                    DurakMagnifierRenderer.triggerLockedBaseGlint();
+                    animController.playMagnifierBaseLockedClick();
+                } else {
+                    setSelectedCardId(-1);
+                    context.sendAction(DurakAction.toggleMagnifier(true));
+                }
+                return true;
+            }
         }
 
         int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();
@@ -384,11 +486,6 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 context.sendAction(DurakAction.defend(selectedCardId, hoveredSlot));
                 setSelectedCardId(-1);
                 updateButtonStates(snap, false);
-                return true;
-            }
-            if (DurakTable3DInteraction.canClientInspectSlot(
-                    snap, hoveredSlot, DurakTable3DInteraction.isHoveredSlotDefense())) {
-                context.sendAction(DurakAction.inspectBluff(hoveredSlot));
                 return true;
             }
             return false;

@@ -38,7 +38,7 @@ com.overdeck
 │   │   ├── common/                      # Common MC: DurakGameDefinition, DurakCodecs (NBT, WorldTag, StreamCodec)
 │   │   └── client/                      # Dist.CLIENT: DurakClientModule, DurakTableView, DurakWorldRenderer,
 │   │                                    #   DurakTable3DInteraction, DurakCardFlightAnimator, DurakTableLayout,
-│   │                                    #   DurakHudRenderer, DurakAnimationController, DurakIcons
+│   │                                    #   DurakHudRenderer, DurakAnimationController, DurakIcons, DurakMagnifierRenderer
 │   └── queenofspades/                   # «Пиковая дама» (Old Maid, 24/36/52, По цвету / Любая масть, Классика / Реверс)
 │       ├── QueenOfSpadesGameModule.java # Common-регистрация игры (overdeck:queen_of_spades)
 │       ├── engine/                      # Чистая Java: QosGameEngine, QosPairFinder, enums, snapshot/action/event/world state
