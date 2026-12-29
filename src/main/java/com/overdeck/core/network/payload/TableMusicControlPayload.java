@@ -25,6 +25,7 @@ public record TableMusicControlPayload(
         RESUME,
         SEEK,
         SEEK_DELTA,
+        /** Kept for wire ordinal compatibility; volume is strictly client-local and ignored by the server. */
         SET_VOLUME;
 
         public static ControlAction fromOrdinal(int ordinal) {

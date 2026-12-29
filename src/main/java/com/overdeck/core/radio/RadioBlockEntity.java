@@ -118,7 +118,11 @@ public class RadioBlockEntity extends BlockEntity implements RadioSource {
             broadcastSync(false);
             return;
         }
-        if (action == RadioControlPayload.Action.SET_VOLUME || action == RadioControlPayload.Action.SET_RADIUS) {
+        if (action == RadioControlPayload.Action.SET_VOLUME) {
+            // Volume is strictly client-local and not synchronized through the server.
+            return;
+        }
+        if (action == RadioControlPayload.Action.SET_RADIUS) {
             radioState.applyControl(action, payload.value());
             setChanged();
             broadcastSync(false);

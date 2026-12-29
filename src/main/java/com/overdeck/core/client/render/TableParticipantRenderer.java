@@ -325,12 +325,13 @@ public final class TableParticipantRenderer {
             HandFanLayout.CardPose pose = HandFanLayout.computeCardPose(
                     c, cardCount, miniH,
                     0.0F, 0.0F, 0.0F,
-                    0.0F, -76.0F, baseScale,
+                    180.0F, 76.0F, baseScale,
                     0.0F, lift, frontPop, spread, hoverScale);
 
             poseStack.pushPose();
             poseStack.translate(pose.x() * 0.55F, pose.y() * 0.55F, pose.z() * 0.55F);
-            poseStack.mulPose(Axis.ZP.rotationDegrees(pose.yawDeg() + extraYaw));
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+            poseStack.mulPose(Axis.ZP.rotationDegrees((pose.yawDeg() - 180.0F) + extraYaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
 
             float cw = miniW * (pose.scale() / baseScale);

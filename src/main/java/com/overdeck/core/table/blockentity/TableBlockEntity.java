@@ -838,6 +838,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
         TableMusicControlPayload.ControlAction action = payload.action();
+        if (action == TableMusicControlPayload.ControlAction.SET_VOLUME) {
+            // Volume is strictly client-local and not synchronized through the server.
+            return;
+        }
         boolean willPlay = action == TableMusicControlPayload.ControlAction.RESUME
                 || (action == TableMusicControlPayload.ControlAction.TOGGLE_PAUSE && !musicState.isPlaying());
         if (willPlay && level instanceof ServerLevel sl) {

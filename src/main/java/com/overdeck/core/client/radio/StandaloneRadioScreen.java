@@ -660,7 +660,6 @@ public class StandaloneRadioScreen extends Screen {
 
     private static final class RadioVolumeSlider extends AbstractSliderButton {
         private final BlockPos radioPos;
-        private long lastSentMs = 0L;
         private boolean dragging = false;
 
         RadioVolumeSlider(BlockPos radioPos, int x, int y, int width, int height) {
@@ -691,14 +690,7 @@ public class StandaloneRadioScreen extends Screen {
 
         @Override
         protected void applyValue() {
-            float vol = (float) this.value;
-            StandaloneRadioManager.setLocalVolume(radioPos, vol);
-            long now = System.currentTimeMillis();
-            if (now - lastSentMs >= 50L) {
-                PacketDistributor.sendToServer(new RadioControlPayload(
-                        radioPos, RadioControlPayload.Action.SET_VOLUME, Math.round(vol * 1000.0F)));
-                lastSentMs = now;
-            }
+            StandaloneRadioManager.setLocalVolume(radioPos, (float) this.value);
         }
 
         @Override
@@ -710,10 +702,7 @@ public class StandaloneRadioScreen extends Screen {
         @Override
         public void onRelease(double mouseX, double mouseY) {
             this.dragging = false;
-            float vol = (float) this.value;
-            PacketDistributor.sendToServer(new RadioControlPayload(
-                    radioPos, RadioControlPayload.Action.SET_VOLUME, Math.round(vol * 1000.0F)));
-            this.lastSentMs = System.currentTimeMillis();
+            StandaloneRadioManager.setLocalVolume(radioPos, (float) this.value);
             super.onRelease(mouseX, mouseY);
         }
 

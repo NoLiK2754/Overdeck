@@ -26,6 +26,7 @@ public record RadioControlPayload(
         STOP,
         SEEK,
         SEEK_DELTA,
+        /** Kept for wire ordinal compatibility; volume is strictly client-local and ignored by the server. */
         SET_VOLUME,
         SET_RADIUS;
 

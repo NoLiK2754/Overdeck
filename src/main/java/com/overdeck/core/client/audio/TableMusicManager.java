@@ -318,8 +318,7 @@ public final class TableMusicManager {
                                         String youtubeUrl,
                                         boolean paused,
                                         long positionMs,
-                                        String setByName,
-                                        float volume) {
+                                        String setByName) {
         Minecraft mc = Minecraft.getInstance();
         if (activeTablePos != null && !activeTablePos.equals(tablePos)) {
             boolean viewingActiveTable = (mc.screen instanceof TableScreen screen
@@ -350,7 +349,6 @@ public final class TableMusicManager {
         boolean sameTable = Objects.equals(activeTablePos, tablePos);
         String nextUrl = youtubeUrl == null ? "" : youtubeUrl.trim();
         String nextSetBy = setByName == null ? "" : setByName;
-        float clampedVolume = Float.isFinite(volume) ? Mth.clamp(volume, 0.0F, 1.0F) : 0.10F;
         if (!paused) {
             clearLimitRejected();
         }
@@ -361,7 +359,6 @@ public final class TableMusicManager {
         boolean playerAlreadySynced = !locallyPaused
                 && (nextUrl.isEmpty() || !YoutubeMusicPlayer.isBackendAvailable() || !YoutubeMusicPlayer.isIdle());
         if (sameTable && !trackChanged && !revChanged && !pauseChanged && playerAlreadySynced) {
-            radioVolume = clampedVolume;
             updateSpatialVolume(true);
             return;
         }
@@ -378,7 +375,6 @@ public final class TableMusicManager {
         syncedPaused = paused;
         syncedPositionMs = Math.max(0L, positionMs);
         syncedSetBy = nextSetBy;
-        radioVolume = clampedVolume;
 
         if (trackChanged) {
             pendingSeekTargetMs = -1L;

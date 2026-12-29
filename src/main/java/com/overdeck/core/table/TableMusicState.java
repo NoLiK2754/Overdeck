@@ -10,24 +10,18 @@ import net.minecraft.core.BlockPos;
 public final class TableMusicState {
     private int trackId = 0;
     private int controlRev = 0;
-    private int volumeRev = 0;
     private String url = "";
     private boolean paused = true;
     private long positionMs = 0L;
     private long anchorMs = 0L;
     private String setBy = "";
-    private float volume = 0.10F;
-
-    public float getVolume() {
-        return volume;
-    }
 
     public boolean isPlaying() {
         return !paused;
     }
 
     public long getSyncStamp() {
-        return (((long) trackId) << 40) ^ (((long) (controlRev & 0xFFFFF)) << 20) ^ (volumeRev & 0xFFFFFL);
+        return (((long) trackId) << 32) ^ (controlRev & 0xFFFFFFFFL);
     }
 
     public long getCurrentPositionMs() {
@@ -60,9 +54,7 @@ public final class TableMusicState {
 
     public void applyControl(TableMusicControlPayload.ControlAction action, long valueMs) {
         if (action == TableMusicControlPayload.ControlAction.SET_VOLUME) {
-            float v = Float.isFinite(valueMs / 1000.0F) ? Math.max(0.0F, Math.min(1.0F, valueMs / 1000.0F)) : 0.10F;
-            volume = v;
-            volumeRev++;
+            // Volume is strictly client-local and ignored by the server.
             return;
         }
         long now = System.currentTimeMillis();
@@ -98,8 +90,7 @@ public final class TableMusicState {
                 url,
                 paused,
                 getCurrentPositionMs(),
-                setBy,
-                volume
+                setBy
         );
     }
 }

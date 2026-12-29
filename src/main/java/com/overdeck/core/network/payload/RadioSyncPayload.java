@@ -15,7 +15,6 @@ public record RadioSyncPayload(
         boolean paused,
         long positionMs,
         String setByName,
-        float volume,
         int radius,
         boolean removed
 ) implements CustomPacketPayload {
@@ -29,10 +28,6 @@ public record RadioSyncPayload(
     public static final StreamCodec<RegistryFriendlyByteBuf, RadioSyncPayload> STREAM_CODEC =
             StreamCodec.of(RadioSyncPayload::encode, RadioSyncPayload::decode);
 
-    private static float clampVolume(float v) {
-        return Float.isFinite(v) ? Math.max(0.0F, Math.min(1.0F, v)) : 0.10F;
-    }
-
     private static int clampRadius(int r) {
         return Math.max(1, Math.min(32, r));
     }
@@ -45,7 +40,6 @@ public record RadioSyncPayload(
         buf.writeBoolean(payload.paused);
         buf.writeVarLong(Math.max(0L, payload.positionMs));
         buf.writeUtf(payload.setByName == null ? "" : payload.setByName, MAX_NAME_LENGTH);
-        buf.writeFloat(clampVolume(payload.volume));
         buf.writeVarInt(clampRadius(payload.radius));
         buf.writeBoolean(payload.removed);
     }
@@ -59,7 +53,6 @@ public record RadioSyncPayload(
                 buf.readBoolean(),
                 Math.max(0L, buf.readVarLong()),
                 buf.readUtf(MAX_NAME_LENGTH),
-                clampVolume(buf.readFloat()),
                 clampRadius(buf.readVarInt()),
                 buf.readBoolean()
         );

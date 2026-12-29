@@ -120,11 +120,38 @@ public final class TableCameraManager {
         freeLookTablePos = null;
     }
 
+    public static boolean isWithinTableRange(@Nullable Player player, @Nullable BlockPos tablePos) {
+        if (player == null || tablePos == null) {
+            return false;
+        }
+        return player.distanceToSqr(
+                tablePos.getX() + 0.5,
+                tablePos.getY() + 0.5,
+                tablePos.getZ() + 0.5) <= MAX_TABLE_DISTANCE_SQ;
+    }
+
     public static boolean canUseTopDown(@Nullable Player player) {
         return player != null
                 && player.isAlive()
                 && player.isPassenger()
                 && player.getVehicle() instanceof SeatEntity;
+    }
+
+    public static boolean canUseTopDown(@Nullable Player player, @Nullable BlockPos tablePos) {
+        if (player == null || !player.isAlive()) {
+            return false;
+        }
+        if (canUseTopDown(player)) {
+            return true;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        return tablePos != null
+                && mc.level != null
+                && mc.level.isLoaded(tablePos)
+                && mc.level.getBlockState(tablePos).is(ModBlocks.CARD_TABLE.get())
+                && mc.screen instanceof TableScreen screen
+                && screen.getMenu().getTablePos().equals(tablePos)
+                && isWithinTableRange(player, tablePos);
     }
 
     public static boolean isTopDownActive() {
@@ -139,7 +166,7 @@ public final class TableCameraManager {
         cancelFreeLook();
         activeTablePos = tablePos.immutable();
         Player player = Minecraft.getInstance().player;
-        if (allowTopDownNow && preferTopDown && canUseTopDown(player)) {
+        if (allowTopDownNow && preferTopDown && canUseTopDown(player, tablePos)) {
             enableTopDown(tablePos);
         } else {
             resetCamera();
@@ -260,7 +287,7 @@ public final class TableCameraManager {
             resetCamera();
             return false;
         }
-        if (!canUseTopDown(Minecraft.getInstance().player)) {
+        if (!canUseTopDown(Minecraft.getInstance().player, tablePos)) {
             return false;
         }
         preferTopDown = true;
@@ -270,7 +297,7 @@ public final class TableCameraManager {
 
     public static void enableTopDown(BlockPos tablePos) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || !canUseTopDown(mc.player)) {
+        if (mc.level == null || !canUseTopDown(mc.player, tablePos)) {
             return;
         }
 
@@ -343,11 +370,13 @@ public final class TableCameraManager {
             resetCamera();
             return;
         }
-        if (!(mc.screen instanceof TableScreen)) {
+        if (!(mc.screen instanceof TableScreen screen)
+                || activeTablePos == null
+                || !screen.getMenu().getTablePos().equals(activeTablePos)) {
             resetCamera();
             return;
         }
-        if (!canUseTopDown(mc.player)) {
+        if (!canUseTopDown(mc.player, activeTablePos)) {
             resetCamera();
             return;
         }

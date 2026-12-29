@@ -525,6 +525,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         }
         int selectedId = DurakTable3DInteraction.getSelectedCardId();
         int hoveredId = DurakTable3DInteraction.getHoveredHandCardId();
+        var trumpSuit = snap.trumpSuit();
 
         int hoveredIdx = -1;
         for (int i = 0; i < count; i++) {
@@ -533,10 +534,10 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 hoveredIdx = i;
                 continue;
             }
-            renderSingleHandCard(card, i, count, selectedId, hoveredId, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(card, i, count, selectedId, hoveredId, trumpSuit, poseStack, bufferSource, packedLight);
         }
         if (hoveredIdx >= 0) {
-            renderSingleHandCard(hand.get(hoveredIdx), hoveredIdx, count, selectedId, hoveredId, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(hand.get(hoveredIdx), hoveredIdx, count, selectedId, hoveredId, trumpSuit, poseStack, bufferSource, packedLight);
         }
     }
 
@@ -545,6 +546,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                       int count,
                                       int selectedId,
                                       int hoveredId,
+                                      com.overdeck.core.card.Suit trumpSuit,
                                       PoseStack poseStack,
                                       MultiBufferSource bufferSource,
                                       int packedLight) {
@@ -554,6 +556,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         float h = DurakTable3DInteraction.HAND_CARD_H * pose.scale();
         boolean isSelected = (cardId == selectedId);
         boolean isHovered = (cardId == hoveredId);
+        boolean isTrump = trumpSuit != null && card.suit() == trumpSuit;
         int light = (isSelected || isHovered) ? LightTexture.FULL_BRIGHT : packedLight;
 
         poseStack.pushPose();
@@ -572,6 +575,12 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             poseStack.translate(0.0F, -0.0018F, 0.0F);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
                     w + 0.018F, h + 0.018F, LightTexture.FULL_BRIGHT, 255, 248, 210, 150);
+            poseStack.popPose();
+        } else if (isTrump) {
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.0012F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                    w + 0.014F, h + 0.014F, LightTexture.FULL_BRIGHT, 245, 198, 86, 125);
             poseStack.popPose();
         }
 

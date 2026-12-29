@@ -22,6 +22,7 @@ import java.util.Objects;
  */
 public final class StandaloneRadioManager {
     private static final Map<BlockPos, Entry> ENTRIES = new HashMap<>();
+    private static final Map<BlockPos, Float> LOCAL_VOLUMES = new HashMap<>();
 
     private StandaloneRadioManager() {
     }
@@ -34,7 +35,6 @@ public final class StandaloneRadioManager {
         boolean paused = true;
         long positionMs = 0L;
         String setByName = "";
-        float volume = RadioState.DEFAULT_VOLUME;
         int radius = RadioState.DEFAULT_RADIUS;
         long pendingSeekTargetMs = -1L;
         long pendingSeekUntilMs = 0L;
@@ -62,8 +62,10 @@ public final class StandaloneRadioManager {
     }
 
     public static float getVolume(BlockPos pos) {
-        Entry e = getEntry(pos);
-        return e != null ? e.volume : RadioState.DEFAULT_VOLUME;
+        if (pos == null) {
+            return RadioState.DEFAULT_VOLUME;
+        }
+        return LOCAL_VOLUMES.getOrDefault(pos, RadioState.DEFAULT_VOLUME);
     }
 
     public static int getRadius(BlockPos pos) {
@@ -72,9 +74,15 @@ public final class StandaloneRadioManager {
     }
 
     public static void setLocalVolume(BlockPos pos, float volume) {
-        Entry e = getOrCreateEntry(pos);
-        e.volume = Mth.clamp(volume, 0.0F, 1.0F);
-        updateVolume(pos, e, true);
+        if (pos == null) {
+            return;
+        }
+        float clamped = Mth.clamp(volume, 0.0F, 1.0F);
+        LOCAL_VOLUMES.put(pos.immutable(), clamped);
+        Entry e = getEntry(pos);
+        if (e != null) {
+            updateVolume(pos, e, true);
+        }
     }
 
     public static void setLocalRadius(BlockPos pos, int radius) {
@@ -219,6 +227,7 @@ public final class StandaloneRadioManager {
         BlockPos pos = payload.radioPos().immutable();
         Minecraft mc = Minecraft.getInstance();
         if (payload.removed()) {
+            LOCAL_VOLUMES.remove(pos);
             Entry removed = ENTRIES.remove(pos);
             if (removed != null) {
                 removed.player.stop();
@@ -232,9 +241,6 @@ public final class StandaloneRadioManager {
         Entry entry = getOrCreateEntry(pos);
         String nextUrl = payload.url() == null ? "" : payload.url().trim();
         String nextSetBy = payload.setByName() == null ? "" : payload.setByName();
-        float clampedVol = Float.isFinite(payload.volume())
-                ? Mth.clamp(payload.volume(), 0.0F, 1.0F)
-                : RadioState.DEFAULT_VOLUME;
         int clampedRadius = Mth.clamp(payload.radius(), RadioState.MIN_RADIUS, RadioState.MAX_RADIUS);
 
         if (!payload.paused()) {
@@ -252,7 +258,6 @@ public final class StandaloneRadioManager {
         entry.paused = payload.paused();
         entry.positionMs = Math.max(0L, payload.positionMs());
         entry.setByName = nextSetBy;
-        entry.volume = clampedVol;
         entry.radius = clampedRadius;
 
         if (trackChanged) {
@@ -331,7 +336,7 @@ public final class StandaloneRadioManager {
                 ? mc.gameRenderer.getMainCamera().getPosition()
                 : mc.player.getEyePosition();
         double dist = listenerPos.distanceTo(Vec3.atCenterOf(pos));
-        return dist <= entry.radius ? entry.volume : 0.0F;
+        return dist <= entry.radius ? getVolume(pos) : 0.0F;
     }
 
     private static void updateVolume(BlockPos pos, Entry entry, boolean force) {
@@ -348,5 +353,6 @@ public final class StandaloneRadioManager {
             entry.player.stop();
         }
         ENTRIES.clear();
+        LOCAL_VOLUMES.clear();
     }
 }

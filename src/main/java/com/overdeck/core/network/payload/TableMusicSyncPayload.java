@@ -14,8 +14,7 @@ public record TableMusicSyncPayload(
         String youtubeUrl,
         boolean paused,
         long positionMs,
-        String setByName,
-        float volume
+        String setByName
 ) implements CustomPacketPayload {
 
     public static final int MAX_URL_LENGTH = 256;
@@ -27,10 +26,6 @@ public record TableMusicSyncPayload(
     public static final StreamCodec<RegistryFriendlyByteBuf, TableMusicSyncPayload> STREAM_CODEC =
             StreamCodec.of(TableMusicSyncPayload::encode, TableMusicSyncPayload::decode);
 
-    private static float clampVolume(float v) {
-        return Float.isFinite(v) ? Math.max(0.0F, Math.min(1.0F, v)) : 0.10F;
-    }
-
     private static void encode(RegistryFriendlyByteBuf buf, TableMusicSyncPayload payload) {
         buf.writeBlockPos(payload.tablePos);
         buf.writeVarInt(payload.trackId);
@@ -39,7 +34,6 @@ public record TableMusicSyncPayload(
         buf.writeBoolean(payload.paused);
         buf.writeVarLong(Math.max(0L, payload.positionMs));
         buf.writeUtf(payload.setByName == null ? "" : payload.setByName, MAX_NAME_LENGTH);
-        buf.writeFloat(clampVolume(payload.volume));
     }
 
     private static TableMusicSyncPayload decode(RegistryFriendlyByteBuf buf) {
@@ -50,8 +44,7 @@ public record TableMusicSyncPayload(
                 buf.readUtf(MAX_URL_LENGTH),
                 buf.readBoolean(),
                 Math.max(0L, buf.readVarLong()),
-                buf.readUtf(MAX_NAME_LENGTH),
-                clampVolume(buf.readFloat())
+                buf.readUtf(MAX_NAME_LENGTH)
         );
     }
 

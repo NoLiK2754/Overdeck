@@ -17,14 +17,12 @@ public final class RadioState {
 
     private int trackId = 0;
     private int controlRev = 0;
-    private int volumeRev = 0;
     private int radiusRev = 0;
     private String url = "";
     private boolean paused = true;
     private long positionMs = 0L;
     private long anchorMs = 0L;
     private String setBy = "";
-    private float volume = DEFAULT_VOLUME;
     private int radius = DEFAULT_RADIUS;
 
     public boolean isPlaying() {
@@ -33,10 +31,6 @@ public final class RadioState {
 
     public String getUrl() {
         return url;
-    }
-
-    public float getVolume() {
-        return volume;
     }
 
     public int getRadius() {
@@ -51,10 +45,9 @@ public final class RadioState {
     }
 
     public long getSyncStamp() {
-        return (((long) trackId) << 44)
-                ^ (((long) (controlRev & 0xFFFF)) << 28)
-                ^ (((long) (volumeRev & 0x3FFF)) << 14)
-                ^ (radiusRev & 0x3FFFL);
+        return (((long) trackId) << 40)
+                ^ (((long) (controlRev & 0xFFFFF)) << 20)
+                ^ (radiusRev & 0xFFFFFL);
     }
 
     public void applySetMusic(String normalizedUrl, String playerName) {
@@ -83,9 +76,7 @@ public final class RadioState {
 
     public void applyControl(RadioControlPayload.Action action, long value) {
         if (action == RadioControlPayload.Action.SET_VOLUME) {
-            float v = value / 1000.0F;
-            volume = Float.isFinite(v) ? Math.max(0.0F, Math.min(1.0F, v)) : DEFAULT_VOLUME;
-            volumeRev++;
+            // Volume is strictly client-local and ignored by the server.
             return;
         }
         if (action == RadioControlPayload.Action.SET_RADIUS) {
@@ -131,18 +122,11 @@ public final class RadioState {
 
     public void saveToTag(CompoundTag tag) {
         tag.putString("Url", url);
-        tag.putFloat("Volume", volume);
         tag.putInt("Radius", radius);
     }
 
     public void loadFromTag(CompoundTag tag) {
         url = tag.contains("Url", Tag.TAG_STRING) ? tag.getString("Url") : "";
-        if (tag.contains("Volume", Tag.TAG_FLOAT)) {
-            float v = tag.getFloat("Volume");
-            volume = Float.isFinite(v) ? Math.max(0.0F, Math.min(1.0F, v)) : DEFAULT_VOLUME;
-        } else {
-            volume = DEFAULT_VOLUME;
-        }
         if (tag.contains("Radius", Tag.TAG_INT)) {
             radius = Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, tag.getInt("Radius")));
         } else {
@@ -163,7 +147,6 @@ public final class RadioState {
                 paused,
                 getCurrentPositionMs(),
                 setBy,
-                volume,
                 radius,
                 removed
         );

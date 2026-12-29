@@ -1,6 +1,8 @@
 package com.overdeck.games.durak.client;
 
+import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Rank;
+import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.util.ApproximateCardCount;
@@ -8,6 +10,7 @@ import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakEpoletRank;
 import com.overdeck.games.durak.engine.DurakGameMode;
 import com.overdeck.games.durak.engine.DurakGamePhase;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -393,46 +396,6 @@ final class DurakHudRenderer {
                 graphics.drawCenteredString(font, text, geo.centerX, pillY + 3, fg);
             }
         }
-
-        if (snap.epoletsEnabled() && snap.deckCount() == 0 && !isMeDefender
-                && snap.phase().isInMatch() && snap.phase() != DurakGamePhase.DRAWING && snap.phase() != DurakGamePhase.PAUSED) {
-            DurakClientSnapshot.PlayerPublicInfo defInfo = null;
-            for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
-                if (Objects.equals(p.uuid(), snap.defenderUuid())) {
-                    defInfo = p;
-                    break;
-                }
-            }
-            if (defInfo != null) {
-                Rank targetRank = DurakEpoletRank.fromLevel(defInfo.epoletLevel()).getNextTargetRank();
-                if (targetRank != null) {
-                    int inHand = 0;
-                    for (var c : snap.myHand()) {
-                        if (c.rank() == targetRank) {
-                            inHand++;
-                        }
-                    }
-                    boolean allUndefendedTarget = true;
-                    for (DurakClientSnapshot.TableSlotView slot : snap.tableSlots()) {
-                        if (slot.isDefended() || slot.attackCard().rank() != targetRank) {
-                            allUndefendedTarget = false;
-                            break;
-                        }
-                    }
-                    int onTable = allUndefendedTarget ? snap.tableSlots().size() : 0;
-                    if (allUndefendedTarget && inHand > 0 && (inHand + onTable) >= 2 && onTable < 4) {
-                        String hint = Component.translatable("gui.overdeck.hint.epolets_hang",
-                                targetRank.getShortLabel(), onTable).getString();
-                        int hy = geo.screenH - 63;
-                        int hw = font.width(hint) + 14;
-                        int hx = geo.centerX - hw / 2;
-                        graphics.fill(hx, hy, hx + hw, hy + 14, 0xDD3B2A0C);
-                        CardRenderer.drawBorder(graphics, hx, hy, hw, 14, 1, TableGeometry.GOLD_TRIM);
-                        graphics.drawCenteredString(font, hint, geo.centerX, hy + 3, 0xFFFFE599);
-                    }
-                }
-            }
-        }
     }
 
     static void drawPausedOverlay(GuiGraphics graphics, Font font, DurakTableLayout layout, DurakClientSnapshot snap) {
@@ -544,9 +507,26 @@ final class DurakHudRenderer {
         }
         if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED) {
             if (DurakTable3DInteraction.isHoveredDeck()) {
-                graphics.renderTooltip(font,
-                        Component.translatable("gui.overdeck.pile.deck", formatApprox(snap.deckCount())),
-                        mouseX, mouseY);
+                List<Component> lines = new ArrayList<>();
+                lines.add(Component.translatable("gui.overdeck.pile.deck", formatApprox(snap.deckCount())));
+                Card trumpCard = snap.bottomTrumpCard();
+                Suit trumpSuit = snap.trumpSuit();
+                if (trumpCard != null) {
+                    Suit s = trumpCard.suit();
+                    Component rankComp = Component.translatable("gui.overdeck.rank." + trumpCard.rank().getTextureKey());
+                    Component cardComp = Component.empty()
+                            .append(rankComp)
+                            .append(s.getSymbol())
+                            .withStyle(s.isRed() ? ChatFormatting.RED : ChatFormatting.WHITE);
+                    Component suitName = Component.translatable("gui.overdeck.suit." + s.getTextureKey());
+                    lines.add(Component.translatable("gui.overdeck.pile.trump_card", cardComp, suitName));
+                } else if (trumpSuit != null) {
+                    Component symComp = Component.literal(trumpSuit.getSymbol())
+                            .withStyle(trumpSuit.isRed() ? ChatFormatting.RED : ChatFormatting.WHITE);
+                    Component suitName = Component.translatable("gui.overdeck.suit." + trumpSuit.getTextureKey());
+                    lines.add(Component.translatable("gui.overdeck.pile.trump_suit", symComp, suitName));
+                }
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             } else if (DurakTable3DInteraction.isHoveredDiscard()) {
                 graphics.renderTooltip(font,
                         Component.translatable("gui.overdeck.pile.discard", formatApprox(snap.discardCount())),

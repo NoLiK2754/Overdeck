@@ -187,7 +187,8 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     }
 
     private boolean canToggleCamera(@Nullable TableGameSnapshot snap) {
-        return snap != null && !snap.isLobby() && TableCameraManager.canUseTopDown(Minecraft.getInstance().player);
+        return snap != null && !snap.isLobby()
+                && TableCameraManager.canUseTopDown(Minecraft.getInstance().player, menu.getTablePos());
     }
 
     private void toggleCameraView() {
