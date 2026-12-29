@@ -12,8 +12,8 @@ import java.io.IOException;
 public class HdCardTextureGenerator {
     private static final int W = 128;
     private static final int H = 192;
-    private static final String OUT_CARDS = "src/main/resources/assets/durakmod/textures/gui/cards";
-    private static final String OUT_BACK = "src/main/resources/assets/durakmod/textures/gui/card_back.png";
+    private static final String OUT_CARDS = "src/main/resources/assets/overdeck/textures/gui/cards";
+    private static final String OUT_BACK = "src/main/resources/assets/overdeck/textures/gui/card_back.png";
 
     private static final Color PAPER = new Color(0xFA, 0xF7, 0xF0);
     private static final Color PAPER_SHADE = new Color(0xEE, 0xE7, 0xD8);

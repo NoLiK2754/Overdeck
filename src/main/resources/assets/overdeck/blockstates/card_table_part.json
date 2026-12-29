@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "overdeck:block/card_table_part"
+    }
+  }
+}

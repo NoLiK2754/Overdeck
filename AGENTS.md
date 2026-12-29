@@ -1,11 +1,11 @@
-# DurakMod — Project Rules
+# Overdeck — Project Rules
 
 ## Project & Stack
-- **Mod:** `durakmod` ("Durak Card Game", `com.durakmod`, MIT; version in `gradle.properties`)
+- **Mod:** `overdeck` ("Overdeck", `com.overdeck`, MIT; version in `gradle.properties`)
 - **Minecraft:** 1.21.1 | **NeoForge:** 21.1.268 | **ModDevGradle:** `net.neoforged.moddev` 2.0.151
 - **Java:** 21 (UTF-8, `-Xlint:deprecation`)
 - **Optional compat:** JEI 19.76.1.484 (`compileOnly`), WATERMeDIA 3.0.4 (`compileOnly` from Modrinth Maven for optional synced YouTube music)
-- **Tests:** JUnit 5 (`src/test/java/com/durakmod/core/CoreModulesTest.java` and per-game tests under `src/test/java/com/durakmod/games/<game>/engine/`)
+- **Tests:** JUnit 5 (`src/test/java/com/overdeck/core/CoreModulesTest.java` and per-game tests under `src/test/java/com/overdeck/games/<game>/engine/`)
 
 ## Verification Commands (Windows PowerShell)
 - **Per-stage verification (after every stage):** `.\gradlew.bat test --console=plain` (do NOT run `build` after intermediate stages; use `.\gradlew.bat compileJava --console=plain -q` for fast compile-only checks).
@@ -20,19 +20,19 @@
   - Pure Java packages (`core/card`, `core/lobby`, `core/game`, `core/media`, `core/util`, `games/<game>/engine`) MUST NOT import `net.minecraft.*` or `net.neoforged.*`.
   - Never duplicate shared table, chair, lobby, music, emote, card, network, or base UI infrastructure inside game modules.
 - **Package map (full class list lives in `ARCHITECTURE.md`):**
-  - `com.durakmod.DurakMod` — entrypoint: registers core registries, networking, and game modules.
-  - `com.durakmod.core` — game-agnostic reusable engine (`card`, `lobby`, `game`, `media`, `util` in pure Java; `table`, `network`, `registry` in common MC; `client` under `Dist.CLIENT`).
-  - `com.durakmod.games.<game>` — isolated game modules knowing only `core.*` (`*GameModule`, `engine` in pure Java, `common` for definition/codecs, `client` under `Dist.CLIENT`). Use `games.durak` as the reference implementation when adding new games.
-  - `com.durakmod.compat` — isolated optional integrations (`jei`, `watermedia`).
+  - `com.overdeck.OverdeckMod` — entrypoint: registers core registries, networking, and game modules.
+  - `com.overdeck.core` — game-agnostic reusable engine (`card`, `lobby`, `game`, `media`, `util` in pure Java; `table`, `network`, `registry` in common MC; `client` under `Dist.CLIENT`).
+  - `com.overdeck.games.<game>` — isolated game modules knowing only `core.*` (`*GameModule`, `engine` in pure Java, `common` for definition/codecs, `client` under `Dist.CLIENT`). Use `games.durak` as the reference implementation when adding new games.
+  - `com.overdeck.compat` — isolated optional integrations (`jei`, `watermedia`).
   - `src/main/templates/META-INF/neoforge.mods.toml` — metadata template expanded from `gradle.properties`.
 
 ## Token-Saving & Editing Rules
 - All game and client modules are decomposed into focused files under 800 lines — read and edit only the specific subsystem file instead of scanning unrelated classes.
 - For mechanical renames or bulk replacements across 5+ files, use a temporary UTF-8 script in the terminal and delete it afterward instead of editing files one by one.
 - When adding a new game or modifying game rules/AI, add or update unit tests in `games/<game>/engine/*Test.java` (or `CoreModulesTest.java` for core changes).
-- Keep `src/main/resources/assets/durakmod/lang/en_us.json` and `ru_ru.json` in sync for any new or changed translation keys.
+- Keep `src/main/resources/assets/overdeck/lang/en_us.json` and `ru_ru.json` in sync for any new or changed translation keys.
 - Update `ARCHITECTURE.md` ONLY when adding/removing/renaming classes, packages, network payloads, or game modules — do NOT modify it on minor UI or logic bugfixes. Keep `AGENTS.md` concise (no class lists).
-- Asset generators: `tools/TextureGenerator.java` (pixel-art PNGs into `assets/durakmod/textures`) and `tools/SoundEffectsGenerator.java` (WAVs; mod uses `.ogg` under `assets/durakmod/sounds/sfx/`).
+- Asset generators: `tools/TextureGenerator.java` (pixel-art PNGs into `assets/overdeck/textures`) and `tools/SoundEffectsGenerator.java` (WAVs; mod uses `.ogg` under `assets/overdeck/sounds/sfx/`).
 
 ## NeoForge 1.21.1 APIs & Docs (Context7)
 - Strictly use NeoForge 1.21.1 APIs (`CustomPacketPayload`, `DeferredRegister`, `DataComponents`). NEVER use legacy Forge 1.20.1 APIs (`SimpleChannel`, legacy `ForgeRegistries`, item NBT tags).

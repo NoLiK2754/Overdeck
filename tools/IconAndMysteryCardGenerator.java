@@ -16,14 +16,14 @@ import java.io.File;
 import java.io.IOException;
 
 /**
- * Generates high-resolution pixel-crisp textures for DurakMod:
+ * Generates high-resolution pixel-crisp textures for Overdeck:
  * - card_back.png (128x192, golden question-mark default card back)
  * - games/durak.png (128x128)
  * - games/queen_of_spades.png (128x128)
  * - games/chest.png (128x128)
  */
 public final class IconAndMysteryCardGenerator {
-    private static final String TEX_ROOT = "src/main/resources/assets/durakmod/textures/gui";
+    private static final String TEX_ROOT = "src/main/resources/assets/overdeck/textures/gui";
 
     private static final Color GOLD = new Color(0xCF, 0xA2, 0x4A);
     private static final Color GOLD_BRIGHT = new Color(0xF3, 0xD5, 0x78);

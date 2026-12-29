@@ -1,0 +1,20 @@
+{
+  "multipart": [
+    {
+      "when": { "facing": "north" },
+      "apply": { "model": "overdeck:block/card_chair" }
+    },
+    {
+      "when": { "facing": "east" },
+      "apply": { "model": "overdeck:block/card_chair", "y": 90 }
+    },
+    {
+      "when": { "facing": "south" },
+      "apply": { "model": "overdeck:block/card_chair", "y": 180 }
+    },
+    {
+      "when": { "facing": "west" },
+      "apply": { "model": "overdeck:block/card_chair", "y": 270 }
+    }
+  ]
+}

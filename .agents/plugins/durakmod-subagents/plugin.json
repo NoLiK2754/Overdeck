@@ -1,6 +1,0 @@
-{
-  "name": "durakmod-subagents",
-  "displayName": "DurakMod Subagents",
-  "version": "1.0.0",
-  "description": "Project-scoped code-writer and code-reviewer subagents for DurakMod."
-}

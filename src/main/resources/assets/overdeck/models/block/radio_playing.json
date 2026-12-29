@@ -1,0 +1,6 @@
+{
+  "parent": "overdeck:block/radio",
+  "textures": {
+    "led": "minecraft:block/lime_concrete"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "music.village_theme": {
+    "sounds": [
+      {
+        "name": "overdeck:music/village_theme",
+        "stream": true
+      }
+    ]
+  },
+  "sfx.card_play": {
+    "sounds": [
+      { "name": "overdeck:sfx/card_play", "volume": 0.85 }
+    ]
+  },
+  "sfx.card_draw": {
+    "sounds": [
+      { "name": "overdeck:sfx/card_draw", "volume": 0.85 }
+    ]
+  },
+  "sfx.card_shuffle": {
+    "sounds": [
+      { "name": "overdeck:sfx/card_shuffle", "volume": 0.90 }
+    ]
+  },
+  "sfx.card_sweep": {
+    "sounds": [
+      { "name": "overdeck:sfx/card_sweep", "volume": 0.85 }
+    ]
+  },
+  "sfx.card_select": {
+    "sounds": [
+      { "name": "overdeck:sfx/card_select", "volume": 0.65 }
+    ]
+  },
+  "sfx.bluff_caught": {
+    "sounds": [
+      { "name": "overdeck:sfx/bluff_caught", "volume": 0.40 }
+    ]
+  }
+}

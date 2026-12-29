@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Standalone Java 21 pixel-art texture generator for DurakMod.
+ * Standalone Java 21 pixel-art texture generator for Overdeck.
  * Generates:
  *  - All 36 playing cards (44x64) with crisp, symmetric, classic playing-card suit silhouettes
  *  - Classic patterned card back (44x64)
@@ -15,7 +15,7 @@ import java.util.Random;
  */
 public class TextureGenerator {
 
-    private static final String BASE_TEX_DIR = "src/main/resources/assets/durakmod/textures";
+    private static final String BASE_TEX_DIR = "src/main/resources/assets/overdeck/textures";
 
     private static final int CARD_W = 44;
     private static final int CARD_H = 64;
@@ -343,12 +343,12 @@ public class TextureGenerator {
         }
 
         savePng(generateCardBack(), BASE_TEX_DIR + "/gui/card_back.png");
-        savePng(generateTableTop(), BASE_TEX_DIR + "/block/durak_table_top.png");
-        savePng(generateRoundTableTop(), BASE_TEX_DIR + "/block/durak_table_round_top.png");
-        savePng(generateTableSide(), BASE_TEX_DIR + "/block/durak_table_side.png");
-        savePng(generateTableLeg(), BASE_TEX_DIR + "/block/durak_table_leg.png");
-        savePng(generateChairWood(), BASE_TEX_DIR + "/block/durak_chair_wood.png");
-        savePng(generateChairCushion(), BASE_TEX_DIR + "/block/durak_chair_cushion.png");
+        savePng(generateTableTop(), BASE_TEX_DIR + "/block/card_table_top.png");
+        savePng(generateRoundTableTop(), BASE_TEX_DIR + "/block/card_table_round_top.png");
+        savePng(generateTableSide(), BASE_TEX_DIR + "/block/card_table_side.png");
+        savePng(generateTableLeg(), BASE_TEX_DIR + "/block/card_table_leg.png");
+        savePng(generateChairWood(), BASE_TEX_DIR + "/block/card_chair_wood.png");
+        savePng(generateChairCushion(), BASE_TEX_DIR + "/block/card_chair_cushion.png");
         savePng(generateGarlandGlow(), BASE_TEX_DIR + "/block/garland_glow.png");
         generateRadioTextures();
 

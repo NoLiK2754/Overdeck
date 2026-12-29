@@ -1,0 +1,573 @@
+package com.overdeck.games.durak.client;
+
+import com.overdeck.core.card.Rank;
+import com.overdeck.core.client.render.CardRenderer;
+import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.util.ApproximateCardCount;
+import com.overdeck.games.durak.engine.DurakClientSnapshot;
+import com.overdeck.games.durak.engine.DurakEpoletRank;
+import com.overdeck.games.durak.engine.DurakGameMode;
+import com.overdeck.games.durak.engine.DurakGamePhase;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Renders Durak-specific HUD: top header & turn bar, lobby panel, circular opponent badges,
+ * viewer session plaque, role banner, paused/finished overlays, and epaulet tooltips.
+ */
+final class DurakHudRenderer {
+    private DurakHudRenderer() {
+    }
+
+    static void drawTopHeaderAndTurnBar(GuiGraphics graphics, Font font, DurakTableLayout layout,
+                                        DurakClientSnapshot snap, long nowNs) {
+        TableGeometry geo = layout.geo;
+        int topY = 4;
+
+        Component modeComp = Component.translatable(
+                snap.mode() == DurakGameMode.PEREVODNOY ? "gui.overdeck.mode.perevodnoy" : "gui.overdeck.mode.podkidnoy");
+        String infoText = modeComp.getString();
+        if (snap.roundsPlayed() > 0) {
+            infoText += " | " + Component.translatable("gui.overdeck.round_num", snap.roundsPlayed()).getString();
+        }
+        if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED) {
+            infoText += " | " + Component.translatable("gui.overdeck.bout_limit", snap.maxBoutCards()).getString();
+        }
+        int badgeW = font.width(infoText) + 12;
+        int badgeX = (geo.screenW - badgeW) / 2;
+        graphics.fill(badgeX, topY, badgeX + badgeW, topY + 14, 0xCC102918);
+        CardRenderer.drawBorder(graphics, badgeX, topY, badgeW, 14, 1, 0x88CFA24A);
+        graphics.drawString(font, infoText, badgeX + 6, topY + 3, 0xFFE5D8A8, false);
+
+        if (snap.spectator()) {
+            Component specText = Component.translatable("gui.overdeck.spectator");
+            int sw = font.width(specText) + 10;
+            int sx = 8;
+            int sy = geo.cameraBtnY + geo.cameraBtnH + 4;
+            graphics.fill(sx, sy, sx + sw, sy + 14, 0xCC4A3518);
+            CardRenderer.drawBorder(graphics, sx, sy, sw, 14, 1, TableGeometry.GOLD_TRIM);
+            graphics.drawString(font, specText, sx + 5, sy + 3, 0xFFFFD875, false);
+        }
+
+        int barY = 21;
+
+        if (snap.phase() == DurakGamePhase.TAKING_THROW_IN) {
+            String defName = findPlayerName(snap, snap.defenderUuid());
+            String takeText = Component.translatable("gui.overdeck.banner.taking_alert", defName).getString();
+            float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 160_000_000.0);
+            int statusW = font.width(takeText) + 20;
+            int sx = geo.centerX - statusW / 2;
+            int bg = TableGeometry.pulseColor(0xFF5A1111, 0xFF8C1E1E, pulse);
+            int brd = TableGeometry.pulseColor(0xFFFF5544, 0xFFFFC266, pulse);
+            graphics.fill(sx, barY, sx + statusW, barY + 15, (0xE8 << 24) | (bg & 0x00FFFFFF));
+            CardRenderer.drawBorder(graphics, sx, barY, statusW, 15, 2, brd);
+            graphics.drawCenteredString(font, takeText, geo.centerX, barY + 4, 0xFFFFF0D4);
+        } else if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.DRAWING && snap.phase() != DurakGamePhase.PAUSED) {
+            String atkName = findPlayerName(snap, snap.mainAttackerUuid());
+            String defName = findPlayerName(snap, snap.defenderUuid());
+            String atkTag = "⚔ " + atkName;
+            String arrow = " → ";
+            String defTag = defName;
+
+            int wAtk = font.width(atkTag) + 10;
+            int wArr = font.width(arrow);
+            int shieldPad = 10;
+            int wDef = font.width(defTag) + 10 + shieldPad;
+            int totalW = wAtk + wArr + wDef + 8;
+            int bx = geo.centerX - totalW / 2;
+
+            graphics.fill(bx, barY, bx + totalW, barY + 15, 0xCC0A1F12);
+            CardRenderer.drawBorder(graphics, bx, barY, totalW, 15, 1, 0x88CFA24A);
+
+            graphics.fill(bx + 2, barY + 2, bx + 2 + wAtk, barY + 13, DurakTableLayout.COL_ATTACK_BG);
+            graphics.drawString(font, atkTag, bx + 7, barY + 4, 0xFFFFC978, false);
+
+            graphics.drawString(font, arrow, bx + 4 + wAtk, barY + 4, 0xFFE8D8A0, false);
+
+            int defX = bx + 4 + wAtk + wArr;
+            graphics.fill(defX, barY + 2, defX + wDef, barY + 13, DurakTableLayout.COL_DEFEND_BG);
+            DurakIcons.drawShieldIcon(graphics, defX + 5, barY + 4);
+            graphics.drawString(font, defTag, defX + 5 + shieldPad, barY + 4, 0xFF8CE0FF, false);
+        } else {
+            Component statusComp = buildStatusComponent(snap);
+            int statusW = font.width(statusComp) + 16;
+            int sx = geo.centerX - statusW / 2;
+            int bg = snap.phase() == DurakGamePhase.DRAWING ? DurakTableLayout.COL_DRAW_BG : 0xCC0C2415;
+            int brd = snap.phase() == DurakGamePhase.DRAWING ? DurakTableLayout.COL_DRAW_BRIGHT : 0x88CFA24A;
+            graphics.fill(sx, barY, sx + statusW, barY + 14, bg);
+            CardRenderer.drawBorder(graphics, sx, barY, statusW, 14, 1, brd);
+            graphics.drawCenteredString(font, statusComp, geo.centerX, barY + 3, 0xFFFFF4D2);
+        }
+    }
+
+    static String findPlayerName(DurakClientSnapshot snap, @Nullable UUID id) {
+        if (id == null) return "?";
+        for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+            if (p.uuid().equals(id)) {
+                return p.name();
+            }
+        }
+        return "?";
+    }
+
+    static Component buildStatusComponent(DurakClientSnapshot snap) {
+        if (snap.statusKey() == null || snap.statusKey().isEmpty()) {
+            return Component.empty();
+        }
+        return Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+    }
+
+    static void drawLobbyPanel(GuiGraphics graphics, Font font, DurakTableLayout layout, DurakClientSnapshot snap) {
+        TableGeometry geo = layout.geo;
+        int panelW = Math.min(254, geo.radiusX * 2 - 36);
+        int panelH = DurakTableLayout.LOBBY_PANEL_H;
+        int px = geo.centerX - panelW / 2;
+        int py = layout.panelTop;
+
+        graphics.fill(px, py, px + panelW, py + panelH, 0xCC10301C);
+        CardRenderer.drawBorder(graphics, px, py, panelW, panelH, 1, TableGeometry.GOLD_TRIM);
+
+        graphics.drawCenteredString(font, Component.translatable("gui.overdeck.lobby.title"),
+                geo.centerX, py + 7, 0xFFFFE599);
+
+        Component seatedHeader = Component.translatable("gui.overdeck.lobby.seated_bots",
+                snap.players().size(), 6, snap.botCount());
+        graphics.drawCenteredString(font, seatedHeader, geo.centerX, py + 19, 0xFFBFDDC6);
+
+        int listY = py + 32;
+        for (int i = 0; i < snap.players().size(); i++) {
+            DurakClientSnapshot.PlayerPublicInfo p = snap.players().get(i);
+            StringBuilder line = new StringBuilder();
+            line.append(i + 1).append(". ").append(p.name());
+            if (p.bot()) {
+                line.append(" [").append(Component.translatable("gui.overdeck.role.bot").getString()).append("]");
+            }
+            int color = p.uuid().equals(snap.viewerUuid()) ? 0xFF98FB98 : (p.bot() ? 0xFF9ED8FF : 0xFFFFFFFF);
+            graphics.drawCenteredString(font, line.toString(), geo.centerX, listY + i * 10, color);
+        }
+
+        if (snap.players().isEmpty()) {
+            graphics.drawCenteredString(font, Component.translatable("gui.overdeck.lobby.empty_hint"),
+                    geo.centerX, listY + 14, 0xFFAAAAAA);
+        }
+    }
+
+    static void drawEdgeOpponents(GuiGraphics graphics,
+                                  Font font,
+                                  DurakTableLayout layout,
+                                  DurakClientSnapshot snap,
+                                  long nowNs,
+                                  Map<UUID, float[]> outSeatPos,
+                                  List<DurakTableLayout.PlayerTooltipZone> outTooltipZones) {
+        Map<UUID, float[]> coords = layout.computeEdgeOpponentCoords(snap);
+        outSeatPos.clear();
+        outSeatPos.putAll(coords);
+
+        float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 220_000_000.0);
+
+        for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+            if (p.uuid().equals(snap.viewerUuid())) {
+                continue;
+            }
+            float[] pos = coords.get(p.uuid());
+            if (pos != null) {
+                boolean isDrawer = snap.phase() == DurakGamePhase.DRAWING && Objects.equals(snap.currentDrawerUuid(), p.uuid());
+                boolean isTaking = snap.phase() == DurakGamePhase.TAKING_THROW_IN && p.defender();
+                drawOpponentBadge(graphics, font, p, isDrawer, isTaking,
+                        Math.round(pos[0]), Math.round(pos[1]), pulse, outTooltipZones);
+            }
+        }
+    }
+
+    private static void drawOpponentBadge(GuiGraphics graphics,
+                                          Font font,
+                                          DurakClientSnapshot.PlayerPublicInfo p,
+                                          boolean isDrawer,
+                                          boolean isTaking,
+                                          int cx,
+                                          int cy,
+                                          float pulse,
+                                          List<DurakTableLayout.PlayerTooltipZone> outTooltipZones) {
+        int boxW = p.epoletLevel() > 0 ? 100 : 88;
+        int boxH = 30;
+        int bx = cx - boxW / 2;
+        int by = cy - boxH / 2;
+
+        boolean highlightedRole = p.mainAttacker() || p.defender() || isDrawer || isTaking;
+        int borderColor = 0xFF4A6B52;
+        int fillBg = 0xD80D2315;
+        String rolePill = "";
+        int rolePillBg = 0;
+        int rolePillFg = 0xFFFFFFFF;
+        boolean showDefenderShield = false;
+
+        if (p.leftTable()) {
+            borderColor = 0xFF666666;
+        } else if (isDrawer) {
+            borderColor = TableGeometry.pulseColor(DurakTableLayout.COL_DRAW_BRIGHT, 0xFFB8FFD0, pulse);
+            fillBg = 0xE610361F;
+            rolePill = Component.translatable("gui.overdeck.badge.drawing").getString();
+            rolePillBg = DurakTableLayout.COL_DRAW_BG;
+            rolePillFg = 0xFF8CFFAE;
+        } else if (isTaking) {
+            borderColor = TableGeometry.pulseColor(0xFFFF4433, 0xFFFFB266, pulse);
+            fillBg = 0xE64A120E;
+            rolePill = Component.translatable("gui.overdeck.badge.taking").getString();
+            rolePillBg = 0xDD7A1B14;
+            rolePillFg = 0xFFFFE0A0;
+        } else if (p.defender()) {
+            borderColor = TableGeometry.pulseColor(DurakTableLayout.COL_DEFEND_BRIGHT, 0xFFAEEBFF, pulse);
+            fillBg = 0xE60B2A42;
+            rolePill = Component.translatable("gui.overdeck.badge.defender").getString();
+            rolePillBg = DurakTableLayout.COL_DEFEND_BG;
+            rolePillFg = 0xFF9EE8FF;
+            showDefenderShield = true;
+        } else if (p.mainAttacker()) {
+            borderColor = TableGeometry.pulseColor(DurakTableLayout.COL_ATTACK_BRIGHT, 0xFFFFE082, pulse);
+            fillBg = 0xE63D1C07;
+            rolePill = Component.translatable("gui.overdeck.badge.attacker").getString();
+            rolePillBg = DurakTableLayout.COL_ATTACK_BG;
+            rolePillFg = 0xFFFFD480;
+        } else if (p.finished()) {
+            borderColor = 0xFF55DD77;
+        }
+
+        if (highlightedRole) {
+            int auraAlpha = (int) (75 + 95 * pulse);
+            int auraColor = (auraAlpha << 24) | (borderColor & 0x00FFFFFF);
+            CardRenderer.drawBorder(graphics, bx - 1, by - 1, boxW + 2, boxH + 2, 2, auraColor);
+        }
+
+        graphics.fill(bx, by, bx + boxW, by + boxH, fillBg);
+        CardRenderer.drawBorder(graphics, bx, by, boxW, boxH, highlightedRole ? 2 : 1, borderColor);
+
+        int textOffsetX = 0;
+        if (p.epoletLevel() > 0) {
+            DurakIcons.drawEpoletIcon(graphics, p.epoletLevel(), bx + 3, by + 8, 14);
+            textOffsetX = 7;
+        }
+        int textCx = cx + textOffsetX;
+        int availW = boxW - (p.epoletLevel() > 0 ? 22 : 8);
+
+        String name = p.name();
+        if (font.width(name) > availW) {
+            name = font.plainSubstrByWidth(name, Math.max(20, availW - 6)) + "...";
+        }
+        int nameColor = p.leftTable() ? 0xFF999999 : (p.bot() ? 0xFFD4EEFF : 0xFFFFFFFF);
+        graphics.drawCenteredString(font, name, textCx, by + 4, nameColor);
+
+        if (!rolePill.isEmpty()) {
+            String full = rolePill + " (" + p.cardCount() + ")";
+            int shieldPad = showDefenderShield ? 9 : 0;
+            int pw = Math.min(availW + 4, font.width(full) + 8 + shieldPad);
+            int pillLeft = textCx - pw / 2;
+            graphics.fill(pillLeft, by + 15, pillLeft + pw, by + 26, rolePillBg);
+            if (showDefenderShield) {
+                int contentW = shieldPad + font.width(full);
+                int startX = textCx - contentW / 2;
+                DurakIcons.drawShieldIcon(graphics, startX, by + 17);
+                graphics.drawString(font, full, startX + shieldPad, by + 17, rolePillFg, false);
+            } else {
+                graphics.drawCenteredString(font, full, textCx, by + 17, rolePillFg);
+            }
+        } else {
+            String roleText = getPassiveRoleLabel(p);
+            String sub = roleText.isEmpty()
+                    ? Component.translatable("gui.overdeck.cards_count", p.cardCount()).getString()
+                    : roleText + " (" + p.cardCount() + ")";
+            int subColor = p.passed() ? 0xFFE6DE88 : 0xFFB8D6BF;
+            graphics.drawCenteredString(font, sub, textCx, by + 17, subColor);
+        }
+
+        outTooltipZones.add(new DurakTableLayout.PlayerTooltipZone(bx, by, boxW, boxH, p));
+    }
+
+    static void drawViewerSessionPlaque(GuiGraphics graphics,
+                                        Font font,
+                                        DurakTableLayout layout,
+                                        DurakClientSnapshot snap,
+                                        List<DurakTableLayout.PlayerTooltipZone> outTooltipZones) {
+        if (snap.spectator()) {
+            return;
+        }
+        DurakClientSnapshot.PlayerPublicInfo me = null;
+        for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+            if (p.uuid().equals(snap.viewerUuid())) {
+                me = p;
+                break;
+            }
+        }
+        if (me == null) {
+            return;
+        }
+
+        String scoreLine = Component.translatable("gui.overdeck.score_short", me.wins(), me.losses()).getString();
+        String bluffLine = Component.translatable(
+                snap.viewerCanBluff() ? "gui.overdeck.bluff_ready" : "gui.overdeck.bluff_used").getString();
+
+        int textOffset = me.epoletLevel() > 0 ? 20 : 5;
+        int px = 10;
+        int py = Math.max(8, layout.geo.screenH - 58);
+        int pw = Math.max(106, textOffset + Math.max(font.width(scoreLine), font.width(bluffLine)) + 8);
+        int ph = 28;
+        graphics.fill(px, py, px + pw, py + ph, 0xCC0D2315);
+        CardRenderer.drawBorder(graphics, px, py, pw, ph, 1, 0x88CFA24A);
+
+        int tx = px + textOffset;
+        if (me.epoletLevel() > 0) {
+            DurakIcons.drawEpoletIcon(graphics, me.epoletLevel(), px + 3, py + 7, 14);
+        }
+        graphics.drawString(font, scoreLine, tx, py + 4, 0xFFFFE599, false);
+        graphics.drawString(font, bluffLine, tx, py + 15, snap.viewerCanBluff() ? 0xFF9EFFB8 : 0xFFFF8888, false);
+
+        outTooltipZones.add(new DurakTableLayout.PlayerTooltipZone(px, py, pw, ph, me));
+    }
+
+    static void drawMyRoleBanner(GuiGraphics graphics, Font font, DurakTableLayout layout,
+                                 DurakClientSnapshot snap, long nowNs) {
+        TableGeometry geo = layout.geo;
+        String text = null;
+        int bg = 0;
+        int border = 0;
+        int fg = 0xFFFFFFFF;
+
+        boolean isMeDrawer = snap.phase() == DurakGamePhase.DRAWING && Objects.equals(snap.currentDrawerUuid(), snap.viewerUuid());
+        boolean isMeDefender = snap.phase() != DurakGamePhase.DRAWING && Objects.equals(snap.defenderUuid(), snap.viewerUuid());
+        boolean isMeMainAttacker = snap.phase() != DurakGamePhase.DRAWING && Objects.equals(snap.mainAttackerUuid(), snap.viewerUuid());
+        boolean showShield = false;
+
+        float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 220_000_000.0);
+
+        if (isMeDrawer) {
+            text = Component.translatable("gui.overdeck.my_role.drawing").getString();
+            bg = DurakTableLayout.COL_DRAW_BG;
+            border = TableGeometry.pulseColor(DurakTableLayout.COL_DRAW_BRIGHT, 0xFFB8FFD0, pulse);
+            fg = 0xFF9EFFB8;
+        } else if (snap.phase() == DurakGamePhase.TAKING_THROW_IN) {
+            if (isMeDefender) {
+                text = Component.translatable("gui.overdeck.my_role.taking_defender").getString();
+                bg = 0xDD6E1510;
+                border = TableGeometry.pulseColor(0xFFFF4433, 0xFFFFB266, pulse);
+                fg = 0xFFFFDFB0;
+            } else {
+                String defName = findPlayerName(snap, snap.defenderUuid());
+                text = Component.translatable("gui.overdeck.my_role.taking_attacker", defName).getString();
+                bg = 0xDD5A280A;
+                border = TableGeometry.pulseColor(0xFFFF8833, 0xFFFFDC78, pulse);
+                fg = 0xFFFFE5A8;
+            }
+        } else if (isMeDefender) {
+            text = Component.translatable("gui.overdeck.my_role.defender").getString();
+            bg = DurakTableLayout.COL_DEFEND_BG;
+            border = TableGeometry.pulseColor(DurakTableLayout.COL_DEFEND_BRIGHT, 0xFFAEEBFF, pulse);
+            fg = 0xFFA0EAFF;
+            showShield = true;
+        } else if (isMeMainAttacker) {
+            text = Component.translatable("gui.overdeck.my_role.attacker").getString();
+            bg = DurakTableLayout.COL_ATTACK_BG;
+            border = TableGeometry.pulseColor(DurakTableLayout.COL_ATTACK_BRIGHT, 0xFFFFE082, pulse);
+            fg = 0xFFFFDA8A;
+        }
+
+        if (text != null) {
+            int pillY = geo.screenH - 46;
+            int shieldPad = showShield ? 10 : 0;
+            int pw = font.width(text) + 16 + shieldPad;
+            int px = geo.centerX - pw / 2;
+            graphics.fill(px, pillY, px + pw, pillY + 14, bg);
+            CardRenderer.drawBorder(graphics, px, pillY, pw, 14, 1, border);
+            if (showShield) {
+                int contentW = shieldPad + font.width(text);
+                int startX = geo.centerX - contentW / 2;
+                DurakIcons.drawShieldIcon(graphics, startX, pillY + 3);
+                graphics.drawString(font, text, startX + shieldPad, pillY + 3, fg, false);
+            } else {
+                graphics.drawCenteredString(font, text, geo.centerX, pillY + 3, fg);
+            }
+        }
+
+        if (snap.epoletsEnabled() && snap.deckCount() == 0 && !isMeDefender
+                && snap.phase().isInMatch() && snap.phase() != DurakGamePhase.DRAWING && snap.phase() != DurakGamePhase.PAUSED) {
+            DurakClientSnapshot.PlayerPublicInfo defInfo = null;
+            for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+                if (Objects.equals(p.uuid(), snap.defenderUuid())) {
+                    defInfo = p;
+                    break;
+                }
+            }
+            if (defInfo != null) {
+                Rank targetRank = DurakEpoletRank.fromLevel(defInfo.epoletLevel()).getNextTargetRank();
+                if (targetRank != null) {
+                    int inHand = 0;
+                    for (var c : snap.myHand()) {
+                        if (c.rank() == targetRank) {
+                            inHand++;
+                        }
+                    }
+                    boolean allUndefendedTarget = true;
+                    for (DurakClientSnapshot.TableSlotView slot : snap.tableSlots()) {
+                        if (slot.isDefended() || slot.attackCard().rank() != targetRank) {
+                            allUndefendedTarget = false;
+                            break;
+                        }
+                    }
+                    int onTable = allUndefendedTarget ? snap.tableSlots().size() : 0;
+                    if (allUndefendedTarget && inHand > 0 && (inHand + onTable) >= 2 && onTable < 4) {
+                        String hint = Component.translatable("gui.overdeck.hint.epolets_hang",
+                                targetRank.getShortLabel(), onTable).getString();
+                        int hy = geo.screenH - 63;
+                        int hw = font.width(hint) + 14;
+                        int hx = geo.centerX - hw / 2;
+                        graphics.fill(hx, hy, hx + hw, hy + 14, 0xDD3B2A0C);
+                        CardRenderer.drawBorder(graphics, hx, hy, hw, 14, 1, TableGeometry.GOLD_TRIM);
+                        graphics.drawCenteredString(font, hint, geo.centerX, hy + 3, 0xFFFFE599);
+                    }
+                }
+            }
+        }
+    }
+
+    static void drawPausedOverlay(GuiGraphics graphics, Font font, DurakTableLayout layout, DurakClientSnapshot snap) {
+        TableGeometry geo = layout.geo;
+        graphics.fill(0, 0, geo.screenW, geo.screenH, 0x77000000);
+
+        int pw = 250;
+        int ph = 98;
+        int px = geo.centerX - pw / 2;
+        int py = geo.centerY - ph / 2;
+
+        graphics.fill(px, py, px + pw, py + ph, 0xF50B2214);
+        CardRenderer.drawBorder(graphics, px, py, pw, ph, 2, TableGeometry.GOLD_TRIM);
+
+        graphics.drawCenteredString(font, Component.translatable("gui.overdeck.pause.title"),
+                geo.centerX, py + 10, 0xFFFFE599);
+        graphics.drawCenteredString(font,
+                Component.translatable("gui.overdeck.pause.leaver", snap.pausedLeaverName()),
+                geo.centerX, py + 26, 0xFFFFFFFF);
+        graphics.drawCenteredString(font,
+                Component.translatable("gui.overdeck.pause.votes", snap.replaceVotesHave(), snap.replaceVotesNeeded()),
+                geo.centerX, py + 40, 0xFF9EFFB8);
+    }
+
+    static void drawFinishedOverlay(GuiGraphics graphics, Font font, DurakTableLayout layout, DurakClientSnapshot snap) {
+        TableGeometry geo = layout.geo;
+        int pw = 292;
+        boolean hasEpolets = snap.lastMatchEpoletsAwarded();
+        int ph = hasEpolets ? 62 : 50;
+        int px = geo.centerX - pw / 2;
+        int py = Math.max(42, layout.finY - ph - 6);
+
+        graphics.fill(px, py, px + pw, py + ph, 0xDD0B2214);
+        CardRenderer.drawBorder(graphics, px, py, pw, ph, 2, TableGeometry.GOLD_TRIM);
+
+        Component resultLine = snap.draw()
+                ? Component.translatable("gui.overdeck.finished.draw")
+                : Component.translatable("gui.overdeck.finished.loser", findPlayerName(snap, snap.loserUuid()));
+        graphics.drawCenteredString(font, resultLine, geo.centerX, py + 7, snap.draw() ? 0xFF99EEFF : 0xFFFF8080);
+
+        int nextY = py + 20;
+        if (hasEpolets) {
+            DurakEpoletRank awarded = DurakEpoletRank.fromLevel(snap.lastMatchEpoletsLevel());
+            int undefCount = 0;
+            for (DurakClientSnapshot.TableSlotView slot : snap.tableSlots()) {
+                if (!slot.isDefended()) {
+                    undefCount++;
+                }
+            }
+            Component epLine = (undefCount >= 2 && undefCount <= 4)
+                    ? Component.translatable("gui.overdeck.finished.epolets_count",
+                            Component.translatable(awarded.getTranslationKey()), undefCount)
+                    : Component.translatable("gui.overdeck.finished.epolets",
+                            Component.translatable(awarded.getTranslationKey()));
+            graphics.drawCenteredString(font, epLine, geo.centerX, nextY, 0xFFFFE599);
+            nextY += 12;
+        }
+
+        StringBuilder statsLine = new StringBuilder();
+        for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
+            if (statsLine.length() > 0) statsLine.append("  |  ");
+            statsLine.append(p.name()).append(": ").append(p.wins()).append("/").append(p.losses());
+        }
+        if (statsLine.length() > 0) {
+            String clipped = font.plainSubstrByWidth(statsLine.toString(), pw - 16);
+            graphics.drawCenteredString(font, Component.literal(clipped), geo.centerX, nextY, 0xFFE6EAD8);
+        }
+
+        if (snap.autoContinueTicks() > 0) {
+            float frac = Math.max(0.0F, Math.min(1.0F, snap.autoContinueTicks() / 100.0F));
+            int barX = px + 6;
+            int barY = py + ph - 6;
+            int barW = pw - 12;
+            graphics.fill(barX, barY, barX + barW, barY + 3, 0xFF1A3A26);
+            int fillW = Math.round(barW * frac);
+            if (fillW > 0) {
+                graphics.fill(barX, barY, barX + fillW, barY + 3, 0xFFF2D27A);
+            }
+        }
+    }
+
+    static void renderTooltips(GuiGraphics graphics,
+                               Font font,
+                               @Nullable DurakClientSnapshot snap,
+                               List<DurakTableLayout.PlayerTooltipZone> tooltipZones,
+                               int mouseX,
+                               int mouseY) {
+        if (snap == null) {
+            return;
+        }
+        for (DurakTableLayout.PlayerTooltipZone zone : tooltipZones) {
+            if (zone.contains(mouseX, mouseY)) {
+                DurakClientSnapshot.PlayerPublicInfo p = zone.info();
+                DurakEpoletRank rank = DurakEpoletRank.fromLevel(p.epoletLevel());
+                Rank nextRank = rank.getNextTargetRank();
+                List<Component> lines = new ArrayList<>();
+                lines.add(Component.literal(p.name()));
+                lines.add(Component.translatable("gui.overdeck.tooltip.score", p.wins(), p.losses()));
+                lines.add(Component.translatable("gui.overdeck.tooltip.rank",
+                        Component.translatable(rank.getTranslationKey())));
+                if (nextRank != null) {
+                    lines.add(Component.translatable("gui.overdeck.tooltip.next_epolet", nextRank.getShortLabel()));
+                } else {
+                    lines.add(Component.translatable("gui.overdeck.tooltip.max_rank"));
+                }
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+                return;
+            }
+        }
+        if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED) {
+            if (DurakTable3DInteraction.isHoveredDeck()) {
+                graphics.renderTooltip(font,
+                        Component.translatable("gui.overdeck.pile.deck", formatApprox(snap.deckCount())),
+                        mouseX, mouseY);
+            } else if (DurakTable3DInteraction.isHoveredDiscard()) {
+                graphics.renderTooltip(font,
+                        Component.translatable("gui.overdeck.pile.discard", formatApprox(snap.discardCount())),
+                        mouseX, mouseY);
+            }
+        }
+    }
+
+    private static Component formatApprox(int count) {
+        ApproximateCardCount.Estimate est = ApproximateCardCount.estimate(count);
+        if (est.bucket() == ApproximateCardCount.Bucket.APPROX_STEP_FIVE) {
+            return Component.translatable(est.translationKey(), est.approxValue());
+        }
+        return Component.translatable(est.translationKey());
+    }
+
+    private static String getPassiveRoleLabel(DurakClientSnapshot.PlayerPublicInfo p) {
+        if (p.leftTable()) return Component.translatable("gui.overdeck.role.left").getString();
+        if (p.finished()) return Component.translatable("gui.overdeck.role.finished").getString();
+        if (p.passed()) return Component.translatable("gui.overdeck.role.passed").getString();
+        if (p.bot()) return Component.translatable("gui.overdeck.role.bot").getString();
+        return "";
+    }
+}

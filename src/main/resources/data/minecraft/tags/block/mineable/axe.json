@@ -1,8 +1,8 @@
 {
   "replace": false,
   "values": [
-    "durakmod:durak_table",
-    "durakmod:durak_table_part",
-    "durakmod:durak_chair"
+    "overdeck:card_table",
+    "overdeck:card_table_part",
+    "overdeck:card_chair"
   ]
 }

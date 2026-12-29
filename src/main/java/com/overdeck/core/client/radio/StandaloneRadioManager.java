@@ -1,0 +1,352 @@
+package com.overdeck.core.client.radio;
+
+import com.overdeck.core.client.audio.YoutubeMusicPlayer;
+import com.overdeck.core.media.AudioErrorClassifier;
+import com.overdeck.core.network.payload.RadioSyncPayload;
+import com.overdeck.core.radio.RadioState;
+import com.overdeck.core.registry.ModBlocks;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Client-side manager for independent standalone {@code overdeck:radio} blocks.
+ * Each radio block gets its own {@link YoutubeMusicPlayer.Instance} with constant volume inside its configured radius.
+ */
+public final class StandaloneRadioManager {
+    private static final Map<BlockPos, Entry> ENTRIES = new HashMap<>();
+
+    private StandaloneRadioManager() {
+    }
+
+    public static final class Entry {
+        final YoutubeMusicPlayer.Instance player = new YoutubeMusicPlayer.Instance();
+        int trackId = -1;
+        int controlRev = -1;
+        String url = "";
+        boolean paused = true;
+        long positionMs = 0L;
+        String setByName = "";
+        float volume = RadioState.DEFAULT_VOLUME;
+        int radius = RadioState.DEFAULT_RADIUS;
+        long pendingSeekTargetMs = -1L;
+        long pendingSeekUntilMs = 0L;
+        float lastAppliedVolume = -1.0F;
+        boolean limitRejected = false;
+    }
+
+    @Nullable
+    private static Entry getEntry(BlockPos pos) {
+        return pos == null ? null : ENTRIES.get(pos);
+    }
+
+    private static Entry getOrCreateEntry(BlockPos pos) {
+        return ENTRIES.computeIfAbsent(pos.immutable(), p -> new Entry());
+    }
+
+    public static String getUrl(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.url : "";
+    }
+
+    public static String getSetBy(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.setByName : "";
+    }
+
+    public static float getVolume(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.volume : RadioState.DEFAULT_VOLUME;
+    }
+
+    public static int getRadius(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.radius : RadioState.DEFAULT_RADIUS;
+    }
+
+    public static void setLocalVolume(BlockPos pos, float volume) {
+        Entry e = getOrCreateEntry(pos);
+        e.volume = Mth.clamp(volume, 0.0F, 1.0F);
+        updateVolume(pos, e, true);
+    }
+
+    public static void setLocalRadius(BlockPos pos, int radius) {
+        Entry e = getOrCreateEntry(pos);
+        e.radius = Mth.clamp(radius, RadioState.MIN_RADIUS, RadioState.MAX_RADIUS);
+        updateVolume(pos, e, true);
+    }
+
+    public static boolean hasTrack(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null && !e.url.isEmpty();
+    }
+
+    public static boolean isPaused(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e == null || e.url.isEmpty()) {
+            return true;
+        }
+        YoutubeMusicPlayer.Status st = e.player.getStatus();
+        if (st == YoutubeMusicPlayer.Status.ERROR) {
+            return true;
+        }
+        return e.paused || st == YoutubeMusicPlayer.Status.PAUSED;
+    }
+
+    public static YoutubeMusicPlayer.Status getStatus(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.player.getStatus() : YoutubeMusicPlayer.Status.IDLE;
+    }
+
+    public static String getTitle(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.player.getCurrentTitle() : "";
+    }
+
+    public static int getAttempt(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.player.getAttemptNumber() : 0;
+    }
+
+    public static AudioErrorClassifier.ErrorKind getErrorKind(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.player.getErrorKind() : AudioErrorClassifier.ErrorKind.NONE;
+    }
+
+    public static boolean isErrorVisible(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null && e.player.isErrorVisible();
+    }
+
+    public static boolean isLoading(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e == null || e.url.isEmpty() || e.paused || !YoutubeMusicPlayer.isBackendAvailable()) {
+            return false;
+        }
+        YoutubeMusicPlayer.Status st = e.player.getStatus();
+        if (st == YoutubeMusicPlayer.Status.ERROR) {
+            return false;
+        }
+        if (st == YoutubeMusicPlayer.Status.LOADING
+                || st == YoutubeMusicPlayer.Status.RETRYING
+                || st == YoutubeMusicPlayer.Status.IDLE) {
+            return true;
+        }
+        return e.player.getDurationMs() <= 0L && !e.player.isLive();
+    }
+
+    public static boolean isTrackReady(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e == null || e.url.isEmpty() || !YoutubeMusicPlayer.isBackendAvailable()) {
+            return false;
+        }
+        YoutubeMusicPlayer.Status st = e.player.getStatus();
+        return (st == YoutubeMusicPlayer.Status.PLAYING || st == YoutubeMusicPlayer.Status.PAUSED)
+                && (e.player.getDurationMs() > 0L || e.player.isLive());
+    }
+
+    public static boolean canSeek(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null && isTrackReady(pos) && e.player.canSeek() && e.player.getDurationMs() > 0L;
+    }
+
+    public static boolean isLive(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null && !e.url.isEmpty() && e.player.isPlayerAlive() && e.player.isLive();
+    }
+
+    public static long getDisplayTimeMs(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e == null || !isTrackReady(pos)) {
+            return e != null ? Math.max(0L, e.positionMs) : 0L;
+        }
+        long duration = getDisplayDurationMs(pos);
+        long realTime = e.player.getTimeMs();
+        if (e.pendingSeekTargetMs >= 0L && System.currentTimeMillis() < e.pendingSeekUntilMs) {
+            if (Math.abs(realTime - e.pendingSeekTargetMs) < 1500L) {
+                e.pendingSeekTargetMs = -1L;
+            } else {
+                return duration > 0L ? Math.min(e.pendingSeekTargetMs, duration) : e.pendingSeekTargetMs;
+            }
+        }
+        return duration > 0L ? Math.max(0L, Math.min(realTime, duration)) : Math.max(0L, realTime);
+    }
+
+    public static long getDisplayDurationMs(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e == null || e.player.getStatus() == YoutubeMusicPlayer.Status.ERROR) {
+            return 0L;
+        }
+        return e.player.getDurationMs();
+    }
+
+    public static void notifyLimitRejected(BlockPos pos) {
+        if (pos == null) {
+            return;
+        }
+        Entry e = getOrCreateEntry(pos);
+        e.limitRejected = true;
+    }
+
+    public static boolean isLimitRejected(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null && e.limitRejected;
+    }
+
+    public static void clearLimitRejected(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e != null) {
+            e.limitRejected = false;
+        }
+    }
+
+    public static void clearPlaybackError(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e != null) {
+            e.player.clearError();
+            e.limitRejected = false;
+        }
+    }
+
+    public static void applySync(RadioSyncPayload payload) {
+        BlockPos pos = payload.radioPos().immutable();
+        Minecraft mc = Minecraft.getInstance();
+        if (payload.removed()) {
+            Entry removed = ENTRIES.remove(pos);
+            if (removed != null) {
+                removed.player.stop();
+            }
+            if (mc.screen instanceof StandaloneRadioScreen screen && screen.getRadioPos().equals(pos)) {
+                mc.setScreen(null);
+            }
+            return;
+        }
+
+        Entry entry = getOrCreateEntry(pos);
+        String nextUrl = payload.url() == null ? "" : payload.url().trim();
+        String nextSetBy = payload.setByName() == null ? "" : payload.setByName();
+        float clampedVol = Float.isFinite(payload.volume())
+                ? Mth.clamp(payload.volume(), 0.0F, 1.0F)
+                : RadioState.DEFAULT_VOLUME;
+        int clampedRadius = Mth.clamp(payload.radius(), RadioState.MIN_RADIUS, RadioState.MAX_RADIUS);
+
+        if (!payload.paused()) {
+            entry.limitRejected = false;
+        }
+
+        boolean trackChanged = payload.trackId() != entry.trackId || !Objects.equals(nextUrl, entry.url);
+        boolean revChanged = payload.controlRev() != entry.controlRev;
+        boolean pauseChanged = payload.paused() != entry.paused;
+        boolean isSeek = !trackChanged && revChanged && !pauseChanged;
+
+        entry.trackId = payload.trackId();
+        entry.controlRev = payload.controlRev();
+        entry.url = nextUrl;
+        entry.paused = payload.paused();
+        entry.positionMs = Math.max(0L, payload.positionMs());
+        entry.setByName = nextSetBy;
+        entry.volume = clampedVol;
+        entry.radius = clampedRadius;
+
+        if (trackChanged) {
+            entry.pendingSeekTargetMs = -1L;
+            entry.pendingSeekUntilMs = 0L;
+        }
+
+        float effective = computeEffectiveVolume(pos, entry);
+        entry.lastAppliedVolume = effective;
+
+        if (nextUrl.isEmpty()) {
+            entry.pendingSeekTargetMs = -1L;
+            entry.pendingSeekUntilMs = 0L;
+            entry.limitRejected = false;
+            entry.lastAppliedVolume = 0.0F;
+            entry.player.stop();
+            return;
+        }
+        if (!YoutubeMusicPlayer.isBackendAvailable()) {
+            return;
+        }
+
+        entry.player.setVolume(effective);
+        if (!trackChanged && entry.player.isPlayerAlive()) {
+            if (isSeek) {
+                entry.pendingSeekTargetMs = entry.positionMs;
+                entry.pendingSeekUntilMs = System.currentTimeMillis() + 700L;
+                entry.player.applyControl(entry.paused, entry.positionMs, true);
+            } else if (pauseChanged || revChanged) {
+                entry.player.applyControl(entry.paused, entry.positionMs, false);
+            }
+            return;
+        }
+
+        if (!entry.paused) {
+            entry.player.load(entry.trackId, nextUrl, false, entry.positionMs, effective, null);
+        } else {
+            entry.player.stop();
+        }
+    }
+
+    public static void onClientTickPost() {
+        if (ENTRIES.isEmpty()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) {
+            return;
+        }
+        Iterator<Map.Entry<BlockPos, Entry>> it = ENTRIES.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<BlockPos, Entry> mapEntry = it.next();
+            BlockPos pos = mapEntry.getKey();
+            Entry entry = mapEntry.getValue();
+            if (!mc.level.isLoaded(pos) || !mc.level.getBlockState(pos).is(ModBlocks.RADIO.get())) {
+                entry.player.stop();
+                it.remove();
+                if (mc.screen instanceof StandaloneRadioScreen screen && screen.getRadioPos().equals(pos)) {
+                    mc.setScreen(null);
+                }
+            } else {
+                updateVolume(pos, entry, false);
+            }
+        }
+    }
+
+    private static float computeEffectiveVolume(BlockPos pos, Entry entry) {
+        if (entry.paused || entry.url.isEmpty()) {
+            return 0.0F;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
+            return 0.0F;
+        }
+        Vec3 listenerPos = mc.gameRenderer.getMainCamera().isInitialized()
+                ? mc.gameRenderer.getMainCamera().getPosition()
+                : mc.player.getEyePosition();
+        double dist = listenerPos.distanceTo(Vec3.atCenterOf(pos));
+        return dist <= entry.radius ? entry.volume : 0.0F;
+    }
+
+    private static void updateVolume(BlockPos pos, Entry entry, boolean force) {
+        float effective = computeEffectiveVolume(pos, entry);
+        if (force || Math.abs(effective - entry.lastAppliedVolume) > 0.0015F
+                || (effective == 0.0F && entry.lastAppliedVolume != 0.0F)) {
+            entry.lastAppliedVolume = effective;
+            entry.player.setVolume(effective);
+        }
+    }
+
+    public static void releaseAll() {
+        for (Entry entry : ENTRIES.values()) {
+            entry.player.stop();
+        }
+        ENTRIES.clear();
+    }
+}

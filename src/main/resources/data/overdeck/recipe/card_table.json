@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GCG",
+    "PPP",
+    "S S"
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:green_carpet"
+    },
+    "C": {
+      "item": "minecraft:green_wool"
+    },
+    "P": {
+      "item": "minecraft:oak_planks"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "overdeck:card_table",
+    "count": 1
+  }
+}
