@@ -149,7 +149,11 @@ final class DurakSnapshotBuilder {
         boolean viewerHoldingMagnifier = false;
         if (!spectator && viewerMatchIdx != -1) {
             DurakPlayerSessionStats viewerStats = sessionStats.get(viewerUuid);
-            viewerMagnifierMisses = viewerStats != null ? viewerStats.getMagnifierMissesThisGame() : 0;
+            int statMisses = viewerStats != null ? viewerStats.getMagnifierMissesThisGame() : 0;
+            int viewerChair = matchPlayers.get(viewerMatchIdx).getChairSlotIndex();
+            int viewerSeat = viewerChair >= 0 ? viewerChair : viewerMatchIdx;
+            int seatMisses = magnifierManager != null ? magnifierManager.getMissesForSeat(viewerSeat) : 0;
+            viewerMagnifierMisses = Math.max(statMisses, seatMisses);
             viewerHoldingMagnifier = magnifierManager != null && magnifierManager.isHolding(viewerUuid);
         }
 

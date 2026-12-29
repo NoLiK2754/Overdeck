@@ -66,6 +66,7 @@ public final class DurakGameEngine implements TableGameEngine {
     private final DurakBoutResolver boutResolver = new DurakBoutResolver();
     private final DurakBluffManager bluffManager = new DurakBluffManager();
     private final DurakMagnifierManager magnifierManager = new DurakMagnifierManager();
+    private final DurakBotMagnifierController botMagnifierController = new DurakBotMagnifierController();
     private final DurakDrawManager drawManager = new DurakDrawManager();
     private final DurakPauseController pauseController = new DurakPauseController();
 
@@ -252,6 +253,9 @@ public final class DurakGameEngine implements TableGameEngine {
                 changed = true;
             }
         }
+        if (firstTurnRevealTicks == 0 && botMagnifierController.tick(this, magnifierManager, random)) {
+            changed = true;
+        }
         if (magnifierManager.consumePositionDirty()) {
             changed = true;
         }
@@ -376,14 +380,16 @@ public final class DurakGameEngine implements TableGameEngine {
             return false;
         }
         return DurakBotRegistry.findNextBotDecision(
-                this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex, getCurrentDrawerUuid()) != null;
+                this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex,
+                getCurrentDrawerUuid(), botMagnifierController::isBotBusy) != null;
     }
 
     public boolean tickBotStep() {
         UUID prevLoser = session.getLastLoserUuid();
         DurakGamePhase prevPhase = phase;
         DurakBotRegistry.BotMove next = DurakBotRegistry.findNextBotDecision(
-                this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex, getCurrentDrawerUuid());
+                this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex,
+                getCurrentDrawerUuid(), botMagnifierController::isBotBusy);
         if (next == null) return false;
         DurakBotAI.Decision d = next.decision();
         UUID botId = next.botUuid();
@@ -636,7 +642,8 @@ public final class DurakGameEngine implements TableGameEngine {
         drawManager.reset();
         pauseController.resetMatchPauseState();
         bluffManager.clear();
-        magnifierManager.clearAll();
+        magnifierManager.clearRoundState();
+        botMagnifierController.resetForNewGame();
         session.resetMatchEpolets();
         session.resetRoundBluffFlags();
         discardCount = 0;
@@ -683,7 +690,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
         boolean botDetected = isAttackBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
         player.getHand().remove(card);
-        DurakTableSlot slot = new DurakTableSlot(card, playerUuid, isAttackBluff, botDetected);
+        DurakTableSlot slot = new DurakTableSlot(card, playerUuid, resolveSeatIndex(playerIdx), isAttackBluff, botDetected);
         tableSlots.add(slot);
         bluffManager.recordPlay(slot, false, card);
         boutAttackerOrder.add(playerUuid);
@@ -735,6 +742,10 @@ public final class DurakGameEngine implements TableGameEngine {
         BluffCheckResult result = outcome.result();
         if (result.caught()) {
             session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
+            int blufferSeat = resolveSeatIndexForPlayer(result.blufferUuid());
+            if (blufferSeat >= 0) {
+                magnifierManager.incrementCaughtBluffsForSeat(blufferSeat);
+            }
             DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
             DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(matchPlayers, result.blufferUuid());
             if (outcome.rolledBack()) {
@@ -763,13 +774,69 @@ public final class DurakGameEngine implements TableGameEngine {
 
     // ---- 3D Magnifier Dispenser & Inspection ----
 
+    int resolveSeatIndex(int matchIdx) {
+        if (matchIdx < 0 || matchIdx >= matchPlayers.size()) {
+            return -1;
+        }
+        int chair = matchPlayers.get(matchIdx).getChairSlotIndex();
+        return chair >= 0 ? chair : matchIdx;
+    }
+
+    int resolveSeatIndexForPlayer(UUID playerUuid) {
+        int idx = DurakMoveValidator.findPlayerIndex(matchPlayers, playerUuid);
+        return resolveSeatIndex(idx);
+    }
+
     public boolean isHoldingMagnifier(UUID playerUuid) {
         return magnifierManager.isHolding(playerUuid);
     }
 
+    public boolean isBotBusyWithMagnifier(UUID botUuid) {
+        return botMagnifierController.isBotBusy(botUuid);
+    }
+
+    void setBotAttentionFactorForTest(int seatIndex, double factor) {
+        botMagnifierController.setAttentionFactorForTest(seatIndex, factor);
+    }
+
+    boolean hasBotMagnifierTaskForSeat(int seatIndex) {
+        return botMagnifierController.hasActiveTaskForSeat(seatIndex);
+    }
+
+    boolean hasBotLookAroundPending(int seatIndex) {
+        return botMagnifierController.hasLookAroundPending(seatIndex);
+    }
+
     public int getMagnifierMissesThisGame(UUID playerUuid) {
+        int seatIdx = resolveSeatIndexForPlayer(playerUuid);
+        int seatMisses = seatIdx >= 0 ? magnifierManager.getMissesForSeat(seatIdx) : 0;
         DurakPlayerSessionStats stats = session.getStats(playerUuid);
-        return stats != null ? stats.getMagnifierMissesThisGame() : 0;
+        int statMisses = stats != null ? stats.getMagnifierMissesThisGame() : 0;
+        return Math.max(seatMisses, statMisses);
+    }
+
+    public int getMagnifierMissesForSeat(int seatIndex) {
+        return magnifierManager.getMissesForSeat(seatIndex);
+    }
+
+    public void setMagnifierMissesForSeat(int seatIndex, int misses) {
+        magnifierManager.setMissesForSeat(seatIndex, misses);
+    }
+
+    public Map<Integer, Integer> getMagnifierMissesBySeatView() {
+        return magnifierManager.getMissesBySeatView();
+    }
+
+    public int getCaughtBluffsForSeat(int seatIndex) {
+        return magnifierManager.getCaughtBluffsForSeat(seatIndex);
+    }
+
+    public void setCaughtBluffsForSeat(int seatIndex, int count) {
+        magnifierManager.setCaughtBluffsForSeat(seatIndex, count);
+    }
+
+    public Map<Integer, Integer> getCaughtBluffsBySeatView() {
+        return magnifierManager.getCaughtBluffsBySeatView();
     }
 
     public List<DurakWorldRenderState.MagnifierHolderVisual> getActiveMagnifierHolders() {
@@ -780,13 +847,18 @@ public final class DurakGameEngine implements TableGameEngine {
         List<DurakWorldRenderState.MagnifierHolderVisual> list = new ArrayList<>(holders.size());
         for (Map.Entry<UUID, DurakMagnifierManager.HeldPosition> entry : holders.entrySet()) {
             UUID id = entry.getKey();
-            DurakPlayerSeatState ps = DurakMoveValidator.findPlayer(matchPlayers, id);
-            if (ps == null || !ps.isActive()) {
+            int matchIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, id);
+            if (matchIdx < 0) {
+                continue;
+            }
+            DurakPlayerSeatState ps = matchPlayers.get(matchIdx);
+            if (!ps.isActive()) {
                 continue;
             }
             DurakMagnifierManager.HeldPosition pos = entry.getValue();
             list.add(new DurakWorldRenderState.MagnifierHolderVisual(
-                    id, ps.getName(), ps.getChairSlotIndex(), pos.tableX(), pos.tableZ()));
+                    id, ps.getName(), resolveSeatIndex(matchIdx), DurakBotRegistry.isBotUuid(id),
+                    pos.tableX(), pos.tableZ()));
         }
         return list;
     }
@@ -795,14 +867,16 @@ public final class DurakGameEngine implements TableGameEngine {
         if (!pickup) {
             return magnifierManager.drop(playerUuid);
         }
-        if (!magnifierManager.canUseMagnifier(bluffEnabled, phase, matchPlayers, playerUuid, session.getStats(playerUuid))) {
+        int seatIdx = resolveSeatIndexForPlayer(playerUuid);
+        if (!magnifierManager.canUseMagnifier(bluffEnabled, phase, matchPlayers, playerUuid, seatIdx, session.getStats(playerUuid))) {
             return false;
         }
         return magnifierManager.pickup(playerUuid);
     }
 
     public boolean moveMagnifier(UUID playerUuid, float tableX, float tableZ) {
-        if (!magnifierManager.canUseMagnifier(bluffEnabled, phase, matchPlayers, playerUuid, session.getStats(playerUuid))) {
+        int seatIdx = resolveSeatIndexForPlayer(playerUuid);
+        if (!magnifierManager.canUseMagnifier(bluffEnabled, phase, matchPlayers, playerUuid, seatIdx, session.getStats(playerUuid))) {
             magnifierManager.drop(playerUuid);
             return false;
         }
@@ -813,8 +887,9 @@ public final class DurakGameEngine implements TableGameEngine {
         if (!bluffEnabled || !magnifierManager.isHolding(inspectorUuid)) {
             return MagnifierInspectResult.REJECTED;
         }
+        int inspectorSeat = resolveSeatIndexForPlayer(inspectorUuid);
         DurakPlayerSessionStats existingStats = session.getStats(inspectorUuid);
-        if (!magnifierManager.canUseMagnifier(bluffEnabled, phase, matchPlayers, inspectorUuid, existingStats)) {
+        if (!magnifierManager.canUseMagnifier(bluffEnabled, phase, matchPlayers, inspectorUuid, inspectorSeat, existingStats)) {
             magnifierManager.drop(inspectorUuid);
             return MagnifierInspectResult.REJECTED;
         }
@@ -829,6 +904,10 @@ public final class DurakGameEngine implements TableGameEngine {
         BluffCheckResult result = outcome.result();
         if (result.caught()) {
             session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
+            int blufferSeat = resolveSeatIndexForPlayer(result.blufferUuid());
+            if (blufferSeat >= 0) {
+                magnifierManager.incrementCaughtBluffsForSeat(blufferSeat);
+            }
             DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
             DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(matchPlayers, result.blufferUuid());
             if (outcome.rolledBack()) {
@@ -854,22 +933,27 @@ public final class DurakGameEngine implements TableGameEngine {
             magnifierManager.enqueueEvent(new DurakEvent.BluffCaught(
                     slotIndex, result.blufferUuid(), inspectorUuid, isDefenseCard));
             persistenceDirty = true;
-            int currentMisses = existingStats != null ? existingStats.getMagnifierMissesThisGame() : 0;
+            int currentMisses = getMagnifierMissesThisGame(inspectorUuid);
             return new MagnifierInspectResult(
                     MagnifierInspectOutcome.BLUFF_CAUGHT, slotIndex, isDefenseCard,
                     result.blufferUuid(), currentMisses, false);
         }
 
-        // Honest card or already-covered/legalized bluff -> increment personal miss counter (minesweeper rule)
-        DurakPlayerSessionStats stats = session.getOrCreateStats(inspectorUuid);
-        int missesNow = stats.incrementMagnifierMissesThisGame();
+        // Honest card or already-covered/legalized bluff -> increment seat & personal miss counter
+        int missesNow = inspectorSeat >= 0
+                ? magnifierManager.incrementMissesForSeat(inspectorSeat)
+                : session.getOrCreateStats(inspectorUuid).incrementMagnifierMissesThisGame();
+        session.getOrCreateStats(inspectorUuid).setMagnifierMissesThisGame(missesNow);
         boolean locked = missesNow >= MAX_MAGNIFIER_MISSES_PER_GAME;
         if (locked) {
             magnifierManager.drop(inspectorUuid);
         }
         persistenceDirty = true;
-        magnifierManager.enqueueEvent(new DurakEvent.MagnifierMiss(
-                inspectorUuid, slotIndex, isDefenseCard, missesNow, MAX_MAGNIFIER_MISSES_PER_GAME, locked));
+        // Bot misses are strictly private (silent on server; indistinguishable from FAKE_HOVER to observers).
+        if (!DurakBotRegistry.isBotUuid(inspectorUuid)) {
+            magnifierManager.enqueueEvent(new DurakEvent.MagnifierMiss(
+                    inspectorUuid, slotIndex, isDefenseCard, missesNow, MAX_MAGNIFIER_MISSES_PER_GAME, locked));
+        }
         return new MagnifierInspectResult(
                 MagnifierInspectOutcome.MISS, slotIndex, isDefenseCard, null, missesNow, locked);
     }
@@ -883,7 +967,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
         int nextDefIdx = DurakMoveValidator.findNextActiveIndex(matchPlayers, defenderIndex);
         oldDefender.getHand().remove(card);
-        DurakTableSlot slot = new DurakTableSlot(card, playerUuid);
+        DurakTableSlot slot = new DurakTableSlot(card, playerUuid, resolveSeatIndex(playerIdx), false, false);
         tableSlots.add(slot);
         bluffManager.recordPlay(slot, false, card);
         boutAttackerOrder.add(playerUuid);
@@ -972,6 +1056,7 @@ public final class DurakGameEngine implements TableGameEngine {
         discardCount += boutResolver.applyBoutFinish(defenderTook, matchPlayers.get(defenderIndex), tableSlots);
         bluffManager.clearPlayHistory();
         magnifierManager.clearHolders();
+        botMagnifierController.resetForNewBout();
         firstBitoHappened = true;
         passedPlayers.clear();
         drawManager.setPendingBoutDefenderTook(defenderTook);
@@ -1021,6 +1106,7 @@ public final class DurakGameEngine implements TableGameEngine {
         if (active.size() > 1) return false;
 
         phase = DurakGamePhase.FINISHED;
+        botMagnifierController.cancelAll(magnifierManager);
         magnifierManager.clearHolders();
         boutResolver.restoreFinalBoutCards(tableSlots);
         boutAttackerOrder.clear();
@@ -1059,6 +1145,7 @@ public final class DurakGameEngine implements TableGameEngine {
             return;
         }
         phase = DurakGamePhase.PAUSED;
+        botMagnifierController.cancelAll(magnifierManager);
         magnifierManager.clearHolders();
         DurakPlayerSeatState leaver = DurakMoveValidator.findPlayer(matchPlayers, leftUuid);
         setStatus("gui.overdeck.status.paused_player_left", leaver != null ? leaver.getName() : "", "");
@@ -1070,8 +1157,19 @@ public final class DurakGameEngine implements TableGameEngine {
         if (!pauseController.canVoteReplace(phase, voterUuid, matchPlayers, voterIdx)) return false;
         if (pauseController.recordVoteAndCheckReady(voterUuid, matchPlayers)) {
             DurakPauseController.SubstitutionResult res = pauseController.substituteLeaversWithBots(
-                    matchPlayers, boutAttackerOrder, passedPlayers, drawManager, session.getLastLoserUuid());
+                    matchPlayers, tableSlots, boutAttackerOrder, passedPlayers, drawManager, session.getLastLoserUuid());
             session.setLastLoserUuid(res.updatedLastLoserUuid());
+            for (DurakPauseController.SeatSubstitution sub : res.substitutions()) {
+                magnifierManager.drop(sub.oldUuid());
+                int inheritedMisses = magnifierManager.getMissesForSeat(sub.seatIndex());
+                DurakPlayerSessionStats oldStats = session.getStats(sub.oldUuid());
+                if (oldStats != null) {
+                    inheritedMisses = Math.max(inheritedMisses, oldStats.getMagnifierMissesThisGame());
+                }
+                magnifierManager.setMissesForSeat(sub.seatIndex(), inheritedMisses);
+                session.getOrCreateStats(sub.newBotUuid()).setMagnifierMissesThisGame(inheritedMisses);
+                botMagnifierController.onPlayerReplacedByBot(sub.seatIndex(), random);
+            }
             phase = res.resumedPhase();
             if (phase == DurakGamePhase.DRAWING) {
                 if (drawManager.advanceQueue(deck, matchPlayers, HAND_REFILL_TARGET)) {
@@ -1082,7 +1180,69 @@ public final class DurakGameEngine implements TableGameEngine {
             } else {
                 updateTurnStatus();
             }
+            persistenceDirty = true;
         }
+        return true;
+    }
+
+    /**
+     * Replaces an active bot at {@code seatIndex} with a human player mid-match.
+     * Immediately interrupts any active bot magnifier cycle, drops the bot's magnifier,
+     * and transfers remaining magnifier attempts, caught-bluff reputation, and table pair ownership.
+     */
+    public boolean replaceBotWithPlayer(int seatIndex, UUID playerUuid, String playerName) {
+        if (!phase.isInMatch() || playerUuid == null || DurakBotRegistry.isBotUuid(playerUuid)) {
+            return false;
+        }
+        int matchIdx = -1;
+        for (int i = 0; i < matchPlayers.size(); i++) {
+            if (resolveSeatIndex(i) == seatIndex && DurakBotRegistry.isBotUuid(matchPlayers.get(i).getUuid())) {
+                matchIdx = i;
+                break;
+            }
+        }
+        if (matchIdx == -1) {
+            return false;
+        }
+        DurakPlayerSeatState oldBot = matchPlayers.get(matchIdx);
+        UUID botUuid = oldBot.getUuid();
+
+        botMagnifierController.onBotReplacedByPlayer(seatIndex, botUuid, magnifierManager);
+
+        DurakPlayerSeatState humanSeat = new DurakPlayerSeatState(
+                playerUuid, playerName != null ? playerName : "", oldBot.getChairSlotIndex());
+        humanSeat.getHand().addAll(oldBot.getHand());
+        humanSeat.setFinished(oldBot.isFinished());
+        humanSeat.setLeftTable(false);
+        matchPlayers.set(matchIdx, humanSeat);
+
+        for (DurakTableSlot slot : tableSlots) {
+            slot.remapAttackerUuid(botUuid, playerUuid);
+        }
+        if (boutAttackerOrder.contains(botUuid)) {
+            List<UUID> remapped = new ArrayList<>();
+            for (UUID u : boutAttackerOrder) {
+                remapped.add(u.equals(botUuid) ? playerUuid : u);
+            }
+            boutAttackerOrder.clear();
+            boutAttackerOrder.addAll(remapped);
+        }
+        if (passedPlayers.remove(botUuid)) {
+            passedPlayers.add(playerUuid);
+        }
+        drawManager.remapUuid(botUuid, playerUuid);
+        if (Objects.equals(session.getLastLoserUuid(), botUuid)) {
+            session.setLastLoserUuid(playerUuid);
+        }
+
+        int inheritedMisses = magnifierManager.getMissesForSeat(seatIndex);
+        DurakPlayerSessionStats botStats = session.getStats(botUuid);
+        if (botStats != null) {
+            inheritedMisses = Math.max(inheritedMisses, botStats.getMagnifierMissesThisGame());
+        }
+        magnifierManager.setMissesForSeat(seatIndex, inheritedMisses);
+        session.getOrCreateStats(playerUuid).setMagnifierMissesThisGame(inheritedMisses);
+        persistenceDirty = true;
         return true;
     }
 
@@ -1098,6 +1258,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
     private void endPausedAsDraw() {
         phase = DurakGamePhase.FINISHED;
+        botMagnifierController.cancelAll(magnifierManager);
         magnifierManager.clearHolders();
         draw = true;
         loserUuid = null;

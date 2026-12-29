@@ -332,6 +332,356 @@ class DurakMagnifierTest {
         List<DurakWorldRenderState.MagnifierHolderVisual> holders = engine.getActiveMagnifierHolders();
         assertEquals(1, holders.size());
         assertEquals(P1, holders.get(0).playerUuid());
-        assertEquals("Alice", holders.get(0).playerName());
+        assertEquals("Alice", holders.get(0).displayName());
+        assertEquals(0, holders.get(0).seatIndex());
+        assertFalse(holders.get(0).isBot());
+    }
+
+    @Test
+    void contextualOdds_categoriesModifiersAndClamping() {
+        // Classification checks
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE,
+                DurakBotBluffEvaluator.classifyDefenseBluff(
+                        new Card(Suit.HEARTS, Rank.SIX), new Card(Suit.SPADES, Rank.ACE), Suit.HEARTS));
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE,
+                DurakBotBluffEvaluator.classifyDefenseBluff(
+                        new Card(Suit.CLUBS, Rank.JACK), new Card(Suit.CLUBS, Rank.SEVEN), Suit.HEARTS));
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.WRONG_COLOR_DEFENSE,
+                DurakBotBluffEvaluator.classifyDefenseBluff(
+                        new Card(Suit.CLUBS, Rank.EIGHT), new Card(Suit.DIAMONDS, Rank.NINE), Suit.HEARTS));
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.CLOSE_RANK_DEFENSE,
+                DurakBotBluffEvaluator.classifyDefenseBluff(
+                        new Card(Suit.CLUBS, Rank.NINE), new Card(Suit.CLUBS, Rank.SEVEN), Suit.HEARTS));
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE,
+                DurakBotBluffEvaluator.classifyDefenseBluff(
+                        new Card(Suit.CLUBS, Rank.EIGHT), new Card(Suit.SPADES, Rank.NINE), Suit.HEARTS));
+
+        // Throw-in classification
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.THROW_IN_CLEAN_TABLE,
+                DurakBotBluffEvaluator.classifyThrowInBluff(
+                        new Card(Suit.CLUBS, Rank.KING), Set.of(Rank.SIX, Rank.EIGHT)));
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.THROW_IN_MEDIUM_TABLE,
+                DurakBotBluffEvaluator.classifyThrowInBluff(
+                        new Card(Suit.CLUBS, Rank.ACE), Set.of(Rank.SIX, Rank.EIGHT, Rank.TEN)));
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.THROW_IN_BUSY_TABLE,
+                DurakBotBluffEvaluator.classifyThrowInBluff(
+                        new Card(Suit.CLUBS, Rank.ACE), Set.of(Rank.SIX, Rank.EIGHT, Rank.TEN, Rank.QUEEN)));
+        assertEquals(DurakBotBluffEvaluator.BluffCategory.THROW_IN_BUSY_TABLE,
+                DurakBotBluffEvaluator.classifyThrowInBluff(
+                        new Card(Suit.CLUBS, Rank.SEVEN), Set.of(Rank.SIX))); // adjacent rank
+
+        // OBVIOUS_DEFENSE > SAME_COLOR_DEFENSE
+        double obvious = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE, 1, 0, 5, 1.0);
+        double sameColor = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE, 1, 0, 5, 1.0);
+        assertEquals(0.75, obvious, 1e-9);
+        assertEquals(0.25, sameColor, 1e-9);
+        assertTrue(obvious > sameColor);
+
+        // Clutter penalty lowers chance
+        double cluttered = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE, 4, 0, 5, 1.0);
+        assertEquals(0.60, cluttered, 1e-9);
+        assertTrue(cluttered < obvious);
+
+        // Reputation bonus (caughtBluffsBySeat) raises chance
+        double suspicious = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE, 1, 2, 5, 1.0);
+        assertEquals(0.45, suspicious, 1e-9);
+        assertTrue(suspicious > sameColor);
+
+        // Low remaining attempts (<= 2) reduces aggression and honest mistakes
+        double lowLivesBluff = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.WRONG_COLOR_DEFENSE, 1, 0, 2, 1.0);
+        assertEquals(0.50, lowLivesBluff, 1e-9);
+        double normalHonest = DurakBotBluffEvaluator.computeHonestMistakeChance(2, 1, 5);
+        double lowLivesHonest = DurakBotBluffEvaluator.computeHonestMistakeChance(2, 1, 2);
+        assertEquals(normalHonest * 0.30, lowLivesHonest, 1e-9);
+        assertTrue(normalHonest <= 0.12 + 1e-9);
+
+        // Clamping strictly inside [0.15, 0.85]
+        double floorClamped = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE, 6, 0, 1, 0.85);
+        double ceilClamped = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE, 1, 5, 5, 1.15);
+        assertEquals(0.15, floorClamped, 1e-9);
+        assertEquals(0.85, ceilClamped, 1e-9);
+
+        // 0 attempts -> 0%
+        assertEquals(0.0, DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE, 1, 3, 0, 1.0), 1e-9);
+        assertEquals(0.0, DurakBotBluffEvaluator.computeHonestMistakeChance(1, 3, 0), 1e-9);
+    }
+
+    @Test
+    void oneRollRule_coveredBluffIgnored_andFakeHoverSpendsZeroAttempts() {
+        // Covered attack bluff is ALWAYS IGNORE (0%)
+        Random rng = new Random(42);
+        for (int i = 0; i < 200; i++) {
+            DurakBotBluffEvaluator.EvaluationAction act = DurakBotBluffEvaluator.evaluateCard(
+                    false, true, DurakBotBluffEvaluator.BluffCategory.THROW_IN_CLEAN_TABLE,
+                    2, 3, 5, 1.15, rng);
+            assertEquals(DurakBotBluffEvaluator.EvaluationAction.IGNORE, act);
+        }
+
+        // Honest cards can produce FAKE_HOVER (~10-15%)
+        int fakeHovers = 0;
+        int trials = 2000;
+        for (int i = 0; i < trials; i++) {
+            DurakBotBluffEvaluator.EvaluationAction act = DurakBotBluffEvaluator.evaluateCard(
+                    false, false, null, 1, 0, 5, 1.0, rng);
+            if (act == DurakBotBluffEvaluator.EvaluationAction.FAKE_HOVER) {
+                fakeHovers++;
+            }
+        }
+        double fhRate = (double) fakeHovers / trials;
+        assertTrue(fhRate > 0.09 && fhRate < 0.16, "Expected FAKE_HOVER rate ~12.5%, got " + fhRate);
+
+        // One-roll rule in engine: if bot rolls IGNORE on a card, ticking 200 times NEVER re-rolls or starts a task
+        DurakGameEngine engine = new DurakGameEngine(new Random(99));
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Alice", 0)));
+        assertTrue(engine.addBot(P1));
+        List<Card> h1 = List.of(
+                new Card(Suit.HEARTS, Rank.SIX),
+                new Card(Suit.CLUBS, Rank.SIX),
+                new Card(Suit.CLUBS, Rank.SEVEN),
+                new Card(Suit.CLUBS, Rank.EIGHT),
+                new Card(Suit.CLUBS, Rank.NINE),
+                new Card(Suit.CLUBS, Rank.TEN)
+        );
+        List<Card> hBot = List.of(
+                new Card(Suit.CLUBS, Rank.JACK),
+                new Card(Suit.CLUBS, Rank.QUEEN),
+                new Card(Suit.SPADES, Rank.SIX),
+                new Card(Suit.SPADES, Rank.SEVEN),
+                new Card(Suit.DIAMONDS, Rank.SEVEN),
+                new Card(Suit.DIAMONDS, Rank.EIGHT)
+        );
+        assertTrue(engine.startGameWithDeck(P1, buildDeck(List.of(h1, hBot), new Card(Suit.HEARTS, Rank.JACK))));
+        // Advance past first-turn proof reveal
+        for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS + 1; i++) {
+            engine.tickEngine();
+        }
+        UUID botUuid = engine.getDefenderUuid();
+        assertTrue(DurakGameEngine.isBotUuid(botUuid));
+        int botSeat = engine.resolveSeatIndexForPlayer(botUuid);
+
+        // Play an honest attack card; run one tick so bot evaluates it once
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        // Force enough ticks to finish any initial task if it happened to roll FAKE_HOVER/INSPECT
+        for (int i = 0; i < 120; i++) {
+            engine.tickEngine();
+        }
+        int missesAfterFirstEval = engine.getMagnifierMissesThisGame(botUuid);
+        assertFalse(engine.hasBotMagnifierTaskForSeat(botSeat));
+
+        // Ticking another 200 times on the same unchanged table MUST NEVER re-evaluate the same card
+        for (int i = 0; i < 200; i++) {
+            engine.tickEngine();
+            assertFalse(engine.hasBotMagnifierTaskForSeat(botSeat),
+                    "Bot must evaluate each card strictly once per bout");
+            assertFalse(engine.isHoldingMagnifier(botUuid));
+        }
+        assertEquals(missesAfterFirstEval, engine.getMagnifierMissesThisGame(botUuid));
+    }
+
+    @Test
+    void botMagnifierCycle_pausesMainMove_movesAndInspects_cancelsOnPhaseOrCover_andKeepsMissesPrivate() {
+        // Deterministic seed where bot inspects an OBVIOUS_DEFENSE bluff
+        DurakGameEngine engine = null;
+        UUID botUuid = null;
+        for (int seed = 1; seed <= 20; seed++) {
+            DurakGameEngine candidate = new DurakGameEngine(new Random(seed));
+            candidate.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Alice", 0)));
+            assertTrue(candidate.addBot(P1));
+            List<Card> hHuman = List.of(
+                    new Card(Suit.DIAMONDS, Rank.SIX),
+                    new Card(Suit.DIAMONDS, Rank.SEVEN),
+                    new Card(Suit.SPADES, Rank.SIX),
+                    new Card(Suit.SPADES, Rank.SEVEN),
+                    new Card(Suit.DIAMONDS, Rank.EIGHT),
+                    new Card(Suit.SPADES, Rank.EIGHT)
+            );
+            List<Card> hBot = List.of(
+                    new Card(Suit.HEARTS, Rank.SIX),
+                    new Card(Suit.CLUBS, Rank.ACE),
+                    new Card(Suit.CLUBS, Rank.KING),
+                    new Card(Suit.CLUBS, Rank.QUEEN),
+                    new Card(Suit.CLUBS, Rank.JACK),
+                    new Card(Suit.CLUBS, Rank.TEN)
+            );
+            assertTrue(candidate.startGameWithDeck(P1, buildDeck(List.of(hHuman, hBot), new Card(Suit.HEARTS, Rank.ACE))));
+            for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS + 1; i++) {
+                candidate.tickEngine();
+            }
+            // Bot is main attacker (holds Hearts 6), human is defender
+            botUuid = candidate.getMainAttackerUuid();
+            assertTrue(DurakGameEngine.isBotUuid(botUuid));
+            assertTrue(candidate.playAttackCard(botUuid, new Card(Suit.HEARTS, Rank.SIX)));
+            // Human bluffs with non-trump Diamonds 6 on trump Hearts 6 (OBVIOUS_DEFENSE = 0.75)
+            assertTrue(candidate.playDefendCard(P1, new Card(Suit.DIAMONDS, Rank.SIX), 0));
+            candidate.tickEngine();
+            if (candidate.isBotBusyWithMagnifier(botUuid)) {
+                engine = candidate;
+                break;
+            }
+        }
+        assertNotNull(engine, "Expected bot to schedule a magnifier inspection on an obvious bluff");
+        assertNotNull(botUuid);
+
+        // While bot is busy with its magnifier cycle, its normal AI move is PAUSED
+        assertFalse(engine.hasPendingBotMove(), "Normal AI move must pause while bot is in magnifier cycle");
+
+        boolean sawBotHolding = false;
+        boolean sawBotMoved = false;
+        boolean sawBluffCaughtEvent = false;
+        float firstX = Float.NaN;
+
+        for (int tick = 0; tick < 160; tick++) {
+            engine.tickEngine();
+            if (engine.isHoldingMagnifier(botUuid)) {
+                List<DurakWorldRenderState.MagnifierHolderVisual> holders = engine.getActiveMagnifierHolders();
+                assertEquals(1, holders.size());
+                DurakWorldRenderState.MagnifierHolderVisual hv = holders.get(0);
+                assertEquals(botUuid, hv.playerUuid());
+                assertTrue(hv.isBot());
+                assertFalse(hv.displayName().isBlank());
+                assertTrue(hv.seatIndex() >= 0);
+                if (!sawBotHolding) {
+                    sawBotHolding = true;
+                    firstX = hv.tableX();
+                } else if (Math.abs(hv.tableX() - firstX) > 0.05F) {
+                    sawBotMoved = true;
+                }
+            }
+            for (TableGameEvent ev : engine.drainPendingEvents()) {
+                if (ev instanceof DurakEvent.BluffCaught caught) {
+                    sawBluffCaughtEvent = true;
+                    assertEquals(P1, caught.blufferUuid());
+                    assertEquals(botUuid, caught.inspectorUuid());
+                    assertTrue(caught.isDefenseCard());
+                }
+                assertFalse(ev instanceof DurakEvent.MagnifierMiss,
+                        "Bot must never emit MagnifierMiss event");
+            }
+        }
+
+        assertTrue(sawBotHolding, "Bot should physically pick up the magnifier");
+        assertTrue(sawBotMoved, "Bot should smoothly move the magnifier toward the target card");
+        assertTrue(sawBluffCaughtEvent, "Bot should catch the obvious defense bluff and emit BluffCaught");
+        assertFalse(engine.isHoldingMagnifier(botUuid), "Bot should drop magnifier after returning");
+        assertEquals(0, engine.getMagnifierMissesThisGame(botUuid), "Catching a bluff must NOT spend an attempt");
+        assertEquals(1, engine.getCaughtBluffsForSeat(engine.resolveSeatIndexForPlayer(P1)),
+                "caughtBluffsBySeat must increment for the bluffer's seat");
+
+        // Verify cancellation when target card is covered/removed or phase changes, plus bot miss privacy
+        assertTrue(engine.startNewSession(P1));
+        for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS + 1; i++) {
+            engine.tickEngine();
+        }
+        UUID atk = engine.getMainAttackerUuid();
+        UUID def = engine.getDefenderUuid();
+        DurakPlayerSeatState atkState = engine.getMatchPlayersView().stream()
+                .filter(p -> p.getUuid().equals(atk)).findFirst().orElseThrow();
+        Card lead = atkState.getHand().get(0);
+        assertTrue(engine.playAttackCard(atk, lead));
+        if (DurakGameEngine.isBotUuid(def)) {
+            assertTrue(engine.toggleMagnifier(def, true));
+            DurakGameEngine.MagnifierInspectResult miss = engine.inspectCardWithMagnifier(def, 0, false);
+            assertEquals(DurakGameEngine.MagnifierInspectOutcome.MISS, miss.outcome());
+            assertEquals(1, engine.getMagnifierMissesThisGame(def));
+            // Privacy: NO MagnifierMiss event is emitted for a bot miss!
+            assertTrue(engine.drainPendingEvents().isEmpty(),
+                    "Bot miss must NOT send MagnifierMiss event to players");
+            assertEquals(0, engine.buildSnapshotFor(P1).magnifierMissesThisGame());
+            // Phase change (defender takes -> attacker passes -> bout finishes) auto-drops bot's magnifier
+            assertTrue(engine.declareTake(def));
+            assertTrue(engine.declareBitoOrPass(atk));
+            assertFalse(engine.isHoldingMagnifier(def));
+        } else {
+            // Bot is attacker: human defends, bot inspects and misses silently
+            DurakPlayerSeatState defState = engine.getMatchPlayersView().stream()
+                    .filter(p -> p.getUuid().equals(def)).findFirst().orElseThrow();
+            Suit trump = engine.getTrumpSuit();
+            Card legalCover = defState.getHand().stream()
+                    .filter(c -> DurakMoveValidator.canBeat(c, lead, trump))
+                    .findFirst().orElse(null);
+            if (legalCover != null) {
+                assertTrue(engine.playDefendCard(def, legalCover, 0));
+                assertTrue(engine.toggleMagnifier(atk, true));
+                DurakGameEngine.MagnifierInspectResult miss = engine.inspectCardWithMagnifier(atk, 0, true);
+                assertEquals(DurakGameEngine.MagnifierInspectOutcome.MISS, miss.outcome());
+                assertEquals(1, engine.getMagnifierMissesThisGame(atk));
+                assertTrue(engine.drainPendingEvents().isEmpty(),
+                        "Bot miss must NOT send MagnifierMiss event to players");
+                assertEquals(0, engine.buildSnapshotFor(P1).magnifierMissesThisGame());
+            }
+        }
+    }
+
+    @Test
+    void playerBotSubstitution_inheritsAttemptsAndPairOwnership_andCancelsActiveMagnifier() {
+        DurakGameEngine engine = createThreePlayerMatch();
+        for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS + 1; i++) {
+            engine.tickEngine();
+        }
+
+        // P1 (seat 0) attacks with 6♣, P2 (seat 1) defends honestly with J♣
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.CLUBS, Rank.JACK), 0));
+
+        // P1 picks up magnifier and spends 2 attempts (misses 2/5), still holding magnifier
+        assertTrue(engine.toggleMagnifier(P1, true));
+        assertEquals(1, engine.inspectCardWithMagnifier(P1, 0, true).missesNow());
+        assertEquals(2, engine.inspectCardWithMagnifier(P1, 0, true).missesNow());
+        assertTrue(engine.isHoldingMagnifier(P1));
+        assertEquals(2, engine.getMagnifierMissesForSeat(0));
+
+        // P1 leaves mid-match -> magnifier immediately dropped, game pauses
+        assertTrue(engine.notifyPlayerLeft(P1));
+        assertFalse(engine.isHoldingMagnifier(P1));
+        assertEquals(DurakGamePhase.PAUSED, engine.getPhase());
+
+        // P2 and P3 vote to replace P1 with a bot (Player -> Bot)
+        assertTrue(engine.voteReplaceWithBot(P2));
+        assertTrue(engine.voteReplaceWithBot(P3));
+        assertNotEquals(DurakGamePhase.PAUSED, engine.getPhase());
+
+        // Find the substitute bot at seat 0
+        DurakPlayerSeatState subBot = engine.getMatchPlayersView().stream()
+                .filter(p -> p.getChairSlotIndex() == 0)
+                .findFirst()
+                .orElseThrow();
+        UUID subBotUuid = subBot.getUuid();
+        assertTrue(DurakGameEngine.isBotUuid(subBotUuid));
+
+        // Bot inherited P1's 2/5 misses, pair ownership on slot 0, and has a 1.5-2.5s look-around pause pending!
+        assertEquals(2, engine.getMagnifierMissesThisGame(subBotUuid));
+        assertEquals(subBotUuid, engine.getTableSlotsView().get(0).getAttackerUuid());
+        assertTrue(engine.hasBotLookAroundPending(0),
+                "Newly substituted bot must wait 1.5-2.5s look-around pause before evaluating table");
+
+        // Now test Bot -> Player: have the bot pick up the magnifier, then replace bot with a returning human P1
+        assertTrue(engine.toggleMagnifier(subBotUuid, true));
+        assertTrue(engine.isHoldingMagnifier(subBotUuid));
+        // Bot spends 1 more attempt -> now 3/5 on seat 0
+        assertEquals(3, engine.inspectCardWithMagnifier(subBotUuid, 0, true).missesNow());
+        assertEquals(3, engine.getMagnifierMissesForSeat(0));
+
+        assertTrue(engine.replaceBotWithPlayer(0, P1, "Alice"));
+
+        // Bot's magnifier was immediately dropped; P1 inherits 3/5 misses and pair ownership on slot 0!
+        assertFalse(engine.isHoldingMagnifier(subBotUuid));
+        assertFalse(engine.hasBotMagnifierTaskForSeat(0));
+        assertEquals(3, engine.getMagnifierMissesThisGame(P1));
+        assertEquals(P1, engine.getTableSlotsView().get(0).getAttackerUuid());
+        DurakClientSnapshot snapP1 = engine.buildSnapshotFor(P1);
+        assertEquals(3, snapP1.magnifierMissesThisGame());
+        assertFalse(snapP1.holdingMagnifier());
+
+        // P1 can immediately use their inherited pair ownership on slot 0
+        assertTrue(engine.toggleMagnifier(P1, true));
+        assertEquals(4, engine.inspectCardWithMagnifier(P1, 0, true).missesNow());
     }
 }

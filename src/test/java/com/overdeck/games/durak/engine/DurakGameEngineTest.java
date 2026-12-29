@@ -1301,7 +1301,7 @@ class DurakGameEngineTest {
     }
 
     @Test
-    void bluff_singleCombinedBotRoll_fourBotsAtTurn1StayAt20PercentNot59Percent() {
+    void bluff_contextualBotMagnifier_onlyPairOwnerBotInspectsDefenseBluffPhysically() {
         List<Card> hHuman = List.of(
                 new Card(Suit.DIAMONDS, Rank.SIX), new Card(Suit.DIAMONDS, Rank.SEVEN),
                 new Card(Suit.SPADES, Rank.SIX), new Card(Suit.SPADES, Rank.SEVEN),
@@ -1329,63 +1329,55 @@ class DurakGameEngineTest {
         );
         List<Card> fixedDeck = buildDeck(List.of(hHuman, hBot1, hBot2, hBot3, hBot4), new Card(Suit.HEARTS, Rank.ACE));
 
-        int trials = 2000;
+        int trials = 200;
         int caughtCount = 0;
-        boolean verifiedUncaughtNeverCaught = false;
-        boolean verifiedCaughtLocksBluffer = false;
         Random sharedRng = new Random(12345L);
 
         for (int t = 0; t < trials; t++) {
             DurakGameEngine engine = new DurakGameEngine(sharedRng);
-            engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Human")));
+            engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Human", 0)));
             for (int b = 0; b < 4; b++) {
                 assertTrue(engine.addBot(P1));
             }
-            // Human is defender (lastLoser = P1), so Bot4 (seat 4, before seat 0) opens attack -> wait, let's check attacker!
             engine.setLastLoserUuid(P1);
             assertTrue(engine.startGameWithDeck(P1, fixedDeck));
             assertEquals(P1, engine.getDefenderUuid());
             assertEquals(1, engine.getRoundTurnIndex());
 
-            // Main attacker bot opens with a card (Clubs 6 from Bot4)
+            // Main attacker bot opens with Clubs 6
             assertTrue(engine.tickBotStep());
             assertEquals(DurakGamePhase.DEFENDING, engine.getPhase());
 
-            // Human bluffs defense with Diamonds 6 (cannot beat Clubs 6 when Hearts is trump)
+            // Human bluffs defense with Diamonds 6 (WRONG_COLOR_DEFENSE on Clubs 6 -> base 0.60)
             assertTrue(engine.playDefendCard(P1, new Card(Suit.DIAMONDS, Rank.SIX), 0));
             assertEquals(DurakGamePhase.ATTACKING, engine.getPhase());
-            boolean flagged = engine.getTableSlotsView().get(0).isDefenseBluffBotDetected();
 
-            // Let all bots act during this bout step
+            // Advance engine ticks so the owning attacker bot physically runs its 4-phase magnifier cycle
             boolean caughtThisTrial = false;
-            int guard = 0;
-            while (engine.getPhase() == DurakGamePhase.ATTACKING && engine.hasPendingBotMove() && guard++ < 10) {
-                engine.tickBotStep();
-                DurakGameEngine.BluffCheckResult ev = engine.pollLastBluffCaught();
-                if (ev != null && ev.caught()) {
-                    caughtThisTrial = true;
+            for (int tick = 0; tick < 140; tick++) {
+                engine.tickEngine();
+                for (var ev : engine.drainPendingEvents()) {
+                    if (ev instanceof DurakEvent.BluffCaught bc) {
+                        caughtThisTrial = true;
+                        assertEquals(P1, bc.blufferUuid());
+                    }
+                }
+                if (caughtThisTrial) {
                     break;
                 }
             }
-
-            assertEquals(flagged, caughtThisTrial,
-                    "Bot catch outcome must exactly match the single combined detection roll");
             if (caughtThisTrial) {
                 caughtCount++;
                 assertTrue(engine.getOrCreateStats(P1).isBluffLockedForRound());
-                verifiedCaughtLocksBluffer = true;
             } else {
                 assertFalse(engine.getOrCreateStats(P1).isBluffLockedForRound());
-                verifiedUncaughtNeverCaught = true;
             }
         }
 
-        assertTrue(verifiedUncaughtNeverCaught);
-        assertTrue(verifiedCaughtLocksBluffer);
         double rate = (double) caughtCount / trials;
-        // True rate is 20% (0.20). With 4 independent per-bot rolls it would be 1 - 0.8^4 = 59.04%!
-        assertTrue(rate > 0.16 && rate < 0.24,
-                "Expected combined 4-bot detection rate ~0.20, but got " + rate + " (" + caughtCount + "/" + trials + ")");
+        // WRONG_COLOR_DEFENSE base = 0.60 with attentionFactor in [0.85..1.15] -> expected ~0.60
+        assertTrue(rate > 0.48 && rate < 0.72,
+                "Expected contextual WRONG_COLOR_DEFENSE detection rate ~0.60, but got " + rate + " (" + caughtCount + "/" + trials + ")");
     }
 
     @Test

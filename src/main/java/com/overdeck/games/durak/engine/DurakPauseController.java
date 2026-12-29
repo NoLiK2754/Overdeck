@@ -18,7 +18,10 @@ final class DurakPauseController {
         ALL_HUMANS_LEFT
     }
 
-    record SubstitutionResult(DurakGamePhase resumedPhase, UUID updatedLastLoserUuid) {
+    record SeatSubstitution(int seatIndex, UUID oldUuid, UUID newBotUuid) {
+    }
+
+    record SubstitutionResult(DurakGamePhase resumedPhase, UUID updatedLastLoserUuid, List<SeatSubstitution> substitutions) {
     }
 
     private DurakGamePhase phaseBeforePause = null;
@@ -146,17 +149,20 @@ final class DurakPauseController {
     }
 
     SubstitutionResult substituteLeaversWithBots(List<DurakPlayerSeatState> matchPlayers,
+                                                 List<DurakTableSlot> tableSlots,
                                                  LinkedHashSet<UUID> boutAttackerOrder,
                                                  Set<UUID> passedPlayers,
                                                  DurakDrawManager drawManager,
                                                  UUID lastLoserUuid) {
         UUID updatedLastLoser = lastLoserUuid;
+        List<SeatSubstitution> substitutions = new ArrayList<>();
         for (UUID leaverId : new ArrayList<>(pausedLeaverUuids)) {
             int idx = DurakMoveValidator.findPlayerIndex(matchPlayers, leaverId);
             if (idx == -1) {
                 continue;
             }
             DurakPlayerSeatState oldPlayer = matchPlayers.get(idx);
+            int seatIndex = oldPlayer.getChairSlotIndex() >= 0 ? oldPlayer.getChairSlotIndex() : idx;
             UUID botId = DurakBotRegistry.getSubBotUuid(subBotCounter);
             subBotCounter++;
             String botName = DurakBotRegistry.formatSubBotName(oldPlayer.getName());
@@ -165,7 +171,13 @@ final class DurakPauseController {
             botReplacement.setFinished(oldPlayer.isFinished());
             botReplacement.setLeftTable(false);
             matchPlayers.set(idx, botReplacement);
+            substitutions.add(new SeatSubstitution(seatIndex, leaverId, botId));
 
+            if (tableSlots != null) {
+                for (DurakTableSlot slot : tableSlots) {
+                    slot.remapAttackerUuid(leaverId, botId);
+                }
+            }
             if (boutAttackerOrder.contains(leaverId)) {
                 List<UUID> remapped = new ArrayList<>();
                 for (UUID u : boutAttackerOrder) {
@@ -186,6 +198,6 @@ final class DurakPauseController {
         replaceVotes.clear();
         DurakGamePhase resumed = phaseBeforePause != null ? phaseBeforePause : DurakGamePhase.ATTACKING;
         phaseBeforePause = null;
-        return new SubstitutionResult(resumed, updatedLastLoser);
+        return new SubstitutionResult(resumed, updatedLastLoser, List.copyOf(substitutions));
     }
 }

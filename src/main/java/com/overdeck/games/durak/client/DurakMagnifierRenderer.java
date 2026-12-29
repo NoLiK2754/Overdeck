@@ -4,6 +4,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.overdeck.core.client.TableBlockEntityRenderer;
+import com.overdeck.core.client.render.TableClientTransform;
+import com.overdeck.core.client.render.TableParticipantRenderer;
+import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakGamePhase;
 import com.overdeck.games.durak.engine.DurakWorldRenderState;
@@ -14,9 +17,11 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -51,10 +56,15 @@ final class DurakMagnifierRenderer {
             {255, 224, 116}   // Seat 5: Warm Yellow
     };
 
+    static int[] getSeatColor(int seatIndex) {
+        return SEAT_COLORS[Math.floorMod(seatIndex, SEAT_COLORS.length)];
+    }
+
     private static final class HolderAnim {
         UUID uuid;
         String name;
         int seatIndex;
+        boolean isBot;
         float x;
         float z;
         float targetX;
@@ -213,9 +223,11 @@ final class DurakMagnifierRenderer {
         return new float[]{0.0F, 0.0F, 0.0F};
     }
 
-    static void renderAll(DurakWorldRenderState state,
+    static void renderAll(BlockPos tablePos,
+                          DurakWorldRenderState state,
                           @Nullable DurakClientSnapshot snap,
                           boolean isActiveOpenTable,
+                          float clientAngle,
                           PoseStack poseStack,
                           MultiBufferSource bufferSource,
                           int packedLight,
@@ -269,8 +281,8 @@ final class DurakMagnifierRenderer {
 
         // 3. Flying magnifier copies for all holders (including dropping animations)
         if (!holderAnims.isEmpty()) {
-            renderFlyingHolders(localUuid, localDamageStage, hoveringAllowedCard, hoveringForeignCard,
-                    poseStack, bufferSource, packedLight, nowNs);
+            renderFlyingHolders(tablePos, state, clientAngle, localUuid, localDamageStage,
+                    hoveringAllowedCard, hoveringForeignCard, poseStack, bufferSource, packedLight, nowNs);
         }
 
         // 4. Private glass shard bursts
@@ -301,8 +313,9 @@ final class DurakMagnifierRenderer {
                 if (ha == null || ha.dropping) {
                     ha = new HolderAnim();
                     ha.uuid = hv.playerUuid();
-                    ha.name = hv.playerName();
+                    ha.name = hv.displayName();
                     ha.seatIndex = Math.max(0, hv.seatIndex());
+                    ha.isBot = hv.isBot();
                     ha.x = DurakTable3DInteraction.MAGNIFIER_BASE_X;
                     ha.z = DurakTable3DInteraction.MAGNIFIER_BASE_Z;
                     ha.targetX = tx;
@@ -311,14 +324,15 @@ final class DurakMagnifierRenderer {
                     ha.dropping = false;
                     holderAnims.put(hv.playerUuid(), ha);
                     if (!isLocal) {
-                        // Quieter pickup sound for other players at the table
+                        // Quieter pickup sound for other players/bots at the table
                         Minecraft.getInstance().getSoundManager().play(
                                 net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
                                         SoundEvents.SPYGLASS_USE, 1.15F, 0.32F));
                     }
                 } else {
-                    ha.name = hv.playerName();
+                    ha.name = hv.displayName();
                     ha.seatIndex = Math.max(0, hv.seatIndex());
+                    ha.isBot = hv.isBot();
                     ha.targetX = tx;
                     ha.targetZ = tz;
                 }
@@ -398,12 +412,34 @@ final class DurakMagnifierRenderer {
         }
 
         renderMagnifierModel(poseStack, bufferSource, packedLight, damageStage, baseAlpha,
-                null, false, redGlint, false, 0.0F, 0.0F, nowNs);
+                null, false, false, redGlint, false, 0.0F, 0.0F, nowNs);
 
         poseStack.popPose();
     }
 
-    private static void renderFlyingHolders(@Nullable UUID localUuid,
+    private static Vec3 resolveSeatWorldOffset(BlockPos tablePos, DurakWorldRenderState state, int seatIndex) {
+        Minecraft mc = Minecraft.getInstance();
+        List<TableChairSlots.Slot> slots = TableChairSlots.getSlotsForTable(mc.level, tablePos);
+        if (seatIndex >= 0 && seatIndex < slots.size()) {
+            TableChairSlots.Slot slot = slots.get(seatIndex);
+            return new Vec3(slot.dx(), 0.0, slot.dz());
+        }
+        if (state.seats() != null) {
+            for (DurakWorldRenderState.SeatVisual sv : state.seats()) {
+                if (sv.chairSlotIndex() == seatIndex && Float.isFinite(sv.angleRad())) {
+                    TableChairSlots.Slot slot = TableChairSlots.findClosestSlotToAngle(slots, sv.angleRad());
+                    return new Vec3(slot.dx(), 0.0, slot.dz());
+                }
+            }
+        }
+        TableChairSlots.Slot fallback = slots.get(Math.floorMod(seatIndex, slots.size()));
+        return new Vec3(fallback.dx(), 0.0, fallback.dz());
+    }
+
+    private static void renderFlyingHolders(BlockPos tablePos,
+                                            DurakWorldRenderState state,
+                                            float clientAngle,
+                                            @Nullable UUID localUuid,
                                             int localDamageStage,
                                             boolean hoveringAllowedCard,
                                             boolean hoveringForeignCard,
@@ -483,6 +519,14 @@ final class DurakMagnifierRenderer {
             float renderX = ha.x + jitterX + lockShakeX + missShakeX;
             float renderZ = ha.z + jitterZ;
 
+            int[] seatRgb = getSeatColor(ha.seatIndex);
+
+            // Soft seat-colored contour/highlight under lens on the tabletop (visible to all participants)
+            if (!ha.dropping) {
+                renderSeatContourUnderLens(poseStack, bufferSource, renderX, renderZ, ha.seatIndex,
+                        seatRgb, ha.isBot, alpha);
+            }
+
             // Soft circular light spot under lens when hovering allowed card (dimmer/ragged on stages 3-4)
             if (isLocal && !ha.dropping && hoveringAllowedCard) {
                 float spotAlpha = (damageStage >= 3) ? 0.42F : 0.72F;
@@ -490,11 +534,23 @@ final class DurakMagnifierRenderer {
                 renderLightSpot(poseStack, bufferSource, renderX, renderZ, spotRadius, spotAlpha, damageStage >= 3);
             }
 
-            // Inertial handle tilt toward movement direction (up to ±12 deg)
-            float tiltZ = Mth.clamp(-ha.vx * 6.5F, -12.0F, 12.0F);
-            float tiltX = 35.0F * easePickup + Mth.clamp(ha.vz * 6.5F, -12.0F, 12.0F);
+            // Orient handle (+Z local axis) directly toward the owner's seat (with clientAngle transform)
+            Vec3 seatWorld = resolveSeatWorldOffset(tablePos, state, ha.seatIndex);
+            Vec3 seatLocal = TableClientTransform.worldDirToLocal(seatWorld, clientAngle);
+            float toSeatX = (float) seatLocal.x - renderX;
+            float toSeatZ = (float) seatLocal.z - renderZ;
+            float handleYawRad = (toSeatX * toSeatX + toSeatZ * toSeatZ > 1e-4F)
+                    ? (float) Math.atan2(toSeatX, toSeatZ)
+                    : 0.0F;
 
-            int[] seatRgb = SEAT_COLORS[Math.floorMod(ha.seatIndex, SEAT_COLORS.length)];
+            // Inertial handle tilt in the oriented handle frame (up to ±12 deg)
+            float cosY = (float) Math.cos(-handleYawRad);
+            float sinY = (float) Math.sin(-handleYawRad);
+            float localVx = ha.vx * cosY + ha.vz * sinY;
+            float localVz = -ha.vx * sinY + ha.vz * cosY;
+            float tiltZ = Mth.clamp(-localVx * 6.5F, -12.0F, 12.0F);
+            float tiltX = 35.0F * easePickup + Mth.clamp(localVz * 6.5F, -12.0F, 12.0F);
+
             float greenGlint = 0.0F;
             if (isLocal && ha.greenGlintStartNs > 0L) {
                 float gp = (nowNs - ha.greenGlintStartNs) / 250_000_000.0F;
@@ -512,13 +568,14 @@ final class DurakMagnifierRenderer {
 
             poseStack.pushPose();
             poseStack.translate(renderX, y, renderZ);
+            poseStack.mulPose(Axis.YP.rotation(handleYawRad));
             poseStack.scale(scale, scale, scale);
             poseStack.mulPose(Axis.XP.rotationDegrees(tiltX));
             poseStack.mulPose(Axis.ZP.rotationDegrees(tiltZ));
 
             boolean dimLens = isLocal && !ha.dropping && hoveringForeignCard;
             renderMagnifierModel(poseStack, bufferSource, packedLight, damageStage, alpha,
-                    seatRgb, true, false, dimLens, greenGlint, crackFlash, nowNs);
+                    seatRgb, true, ha.isBot, false, dimLens, greenGlint, crackFlash, nowNs);
 
             poseStack.popPose();
 
@@ -527,11 +584,12 @@ final class DurakMagnifierRenderer {
                 renderLockBillboard(poseStack, bufferSource, renderX, y + 0.13F, renderZ, lockFadeAlpha, lockOrangeFlash);
             }
 
-            // Compact billboard badge with owner nickname above flying magnifier
+            // Billboard owner badge (player/bot icon + short name in seat-colored framed plaque) near handle
             if (!ha.dropping && ha.name != null && !ha.name.isBlank()) {
-                int badgeColor = (0xFF << 24) | (seatRgb[0] << 16) | (seatRgb[1] << 8) | seatRgb[2];
-                renderBillboardLabel(poseStack, bufferSource, ha.name, badgeColor,
-                        renderX, y + 0.18F, renderZ, 0.0055F, 0xA8101812);
+                float badgeX = renderX + (float) Math.sin(handleYawRad) * 0.10F;
+                float badgeZ = renderZ + (float) Math.cos(handleYawRad) * 0.10F;
+                renderOwnerBadgeBillboard(poseStack, bufferSource, ha.name, ha.isBot, seatRgb,
+                        badgeX, y + 0.165F, badgeZ, alpha);
             }
         }
     }
@@ -547,6 +605,7 @@ final class DurakMagnifierRenderer {
                                              float alpha,
                                              @Nullable int[] seatRgb,
                                              boolean showHandIcon,
+                                             boolean isBot,
                                              boolean redLockedGlint,
                                              boolean dimLens,
                                              float greenGlint,
@@ -559,10 +618,16 @@ final class DurakMagnifierRenderer {
         boolean broken = damageStage >= 5;
         int light = LightTexture.FULL_BRIGHT;
 
-        // Rim & handle palette
+        // Rim & handle palette (bots get a subtle cool ghostly sheen on the rim)
         int rimR = broken ? (redLockedGlint ? 190 : 120) : (damageStage == 4 ? 195 : 214);
         int rimG = broken ? (redLockedGlint ? 54 : 114) : (damageStage == 4 ? 118 : 174);
         int rimB = broken ? (redLockedGlint ? 54 : 116) : (damageStage == 4 ? 86 : 78);
+        if (isBot && !broken) {
+            float ghostPulse = 0.28F + 0.12F * (float) Math.sin(nowNs / 320_000_000.0);
+            rimR = Math.round(Mth.lerp(ghostPulse, rimR, TableParticipantRenderer.GHOST_R * 255.0F));
+            rimG = Math.round(Mth.lerp(ghostPulse, rimG, TableParticipantRenderer.GHOST_G * 255.0F));
+            rimB = Math.round(Mth.lerp(ghostPulse, rimB, TableParticipantRenderer.GHOST_B * 255.0F));
+        }
 
         int handleR = broken ? 95 : 112;
         int handleG = broken ? 92 : 66;
@@ -620,11 +685,27 @@ final class DurakMagnifierRenderer {
                 rimR, rimG, rimB, a, packedLight);
 
         if (showHandIcon && seatRgb != null) {
-            // Compact stylized hand/glove cuff gripping the handle
-            drawBox(vc, mat, -0.026F, -0.013F, 0.115F, 0.026F, 0.016F, 0.168F,
-                    236, 204, 174, a, light);
-            drawBox(vc, mat, -0.028F, -0.014F, 0.162F, 0.028F, 0.017F, 0.184F,
-                    seatRgb[0], seatRgb[1], seatRgb[2], a, light);
+            if (isBot) {
+                // Translucent ghostly hand in the style of the ghost villager bots + seat-colored spectral cuff
+                int ghostA = Math.round(a * 0.58F);
+                int gR = Math.round(TableParticipantRenderer.GHOST_R * 255.0F);
+                int gG = Math.round(TableParticipantRenderer.GHOST_G * 255.0F);
+                int gB = Math.round(TableParticipantRenderer.GHOST_B * 255.0F);
+                drawBox(vc, mat, -0.027F, -0.014F, 0.112F, 0.027F, 0.017F, 0.168F,
+                        gR, gG, gB, ghostA, light);
+                // Spectral outer glow aura on bot hand
+                drawBox(vc, mat, -0.031F, -0.016F, 0.108F, 0.031F, 0.019F, 0.172F,
+                        180, 232, 255, Math.round(a * 0.24F), light);
+                // Seat-colored translucent cuff
+                drawBox(vc, mat, -0.029F, -0.015F, 0.162F, 0.029F, 0.018F, 0.186F,
+                        seatRgb[0], seatRgb[1], seatRgb[2], Math.round(a * 0.78F), light);
+            } else {
+                // Compact stylized player hand in skin tone + seat-colored cuff gripping the handle
+                drawBox(vc, mat, -0.026F, -0.013F, 0.115F, 0.026F, 0.016F, 0.168F,
+                        236, 204, 174, a, light);
+                drawBox(vc, mat, -0.028F, -0.014F, 0.162F, 0.028F, 0.017F, 0.184F,
+                        seatRgb[0], seatRgb[1], seatRgb[2], a, light);
+            }
         }
 
         // 3. Lens glass (stages 0..4) OR jagged empty-frame shards (stage 5)
@@ -723,6 +804,109 @@ final class DurakMagnifierRenderer {
                 -width * 0.5F, -0.001F, -len * 0.5F,
                 width * 0.5F, 0.0012F, len * 0.5F,
                 r, g, b, a, light);
+        poseStack.popPose();
+    }
+
+    private static void renderSeatContourUnderLens(PoseStack poseStack,
+                                                   MultiBufferSource bufferSource,
+                                                   float x,
+                                                   float z,
+                                                   int seatIndex,
+                                                   int[] seatRgb,
+                                                   boolean isBot,
+                                                   float alpha) {
+        int ringAlpha = Math.round(alpha * (isBot ? 125 : 140));
+        if (ringAlpha <= 6) {
+            return;
+        }
+        poseStack.pushPose();
+        poseStack.translate(x, 0.0135F + seatIndex * 0.0006F, z);
+        // Soft colored glow disc under lens
+        TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                0.24F, 0.24F, LightTexture.FULL_BRIGHT,
+                seatRgb[0], seatRgb[1], seatRgb[2], Math.round(alpha * 52));
+        // Crisp seat-colored circular ring contour on tabletop
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+        float rad = 0.115F;
+        float thick = 0.012F;
+        int segs = 12;
+        for (int i = 0; i < segs; i++) {
+            double a0 = (Math.PI * 2.0 * i) / segs;
+            double a1 = (Math.PI * 2.0 * (i + 1)) / segs;
+            float cx = (float) Math.cos((a0 + a1) * 0.5) * rad;
+            float cz = (float) Math.sin((a0 + a1) * 0.5) * rad;
+            float segLen = (float) (2.0 * Math.PI * rad / segs) * 1.15F;
+            poseStack.pushPose();
+            poseStack.translate(cx, 0.001F, cz);
+            poseStack.mulPose(Axis.YP.rotation((float) -((a0 + a1) * 0.5)));
+            drawBox(vc, poseStack.last().pose(),
+                    -thick * 0.5F, 0.0F, -segLen * 0.5F,
+                    thick * 0.5F, 0.002F, segLen * 0.5F,
+                    seatRgb[0], seatRgb[1], seatRgb[2], ringAlpha, LightTexture.FULL_BRIGHT);
+            poseStack.popPose();
+        }
+        poseStack.popPose();
+    }
+
+    private static void renderOwnerBadgeBillboard(PoseStack poseStack,
+                                                  MultiBufferSource bufferSource,
+                                                  String rawName,
+                                                  boolean isBot,
+                                                  int[] seatRgb,
+                                                  float x,
+                                                  float y,
+                                                  float z,
+                                                  float alpha) {
+        Minecraft mc = Minecraft.getInstance();
+        Font font = mc.font;
+        String display = rawName.length() > 14 ? rawName.substring(0, 13) + "…" : rawName;
+        float textScale = 0.0052F;
+        float textW = font.width(display) * textScale;
+        float iconW = 0.052F;
+        float padX = 0.022F;
+        float totalW = padX + iconW + 0.016F + textW + padX;
+        float totalH = 0.072F;
+        float border = 0.008F;
+
+        int a = Math.round(Mth.clamp(alpha, 0.0F, 1.0F) * 255);
+        if (a <= 8) {
+            return;
+        }
+
+        poseStack.pushPose();
+        poseStack.translate(x, y, z);
+        poseStack.mulPose(mc.gameRenderer.getMainCamera().rotation());
+
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+        Matrix4f mat = poseStack.last().pose();
+        float hw = totalW * 0.5F;
+        float hh = totalH * 0.5F;
+
+        // Seat-colored outer frame
+        DurakIcons.addBillboardQuad(vc, mat,
+                -hw - border, -hh - border, hw + border, hh + border, -0.004F,
+                seatRgb[0], seatRgb[1], seatRgb[2], Math.round(a * 0.92F));
+        // Dark translucent interior plaque (cool tint for bots)
+        DurakIcons.addBillboardQuad(vc, mat,
+                -hw, -hh, hw, hh, -0.002F,
+                isBot ? 14 : 18, isBot ? 26 : 22, isBot ? 36 : 18, Math.round(a * 0.86F));
+
+        // Player or Bot icon on the screen-left side of the plaque (+X in camera space)
+        float iconCx = hw - padX - iconW * 0.5F;
+        DurakIcons.drawHolderTypeIconInBillboard(vc, mat, iconCx, 0.0F, iconW * 0.44F,
+                isBot, seatRgb[0], seatRgb[1], seatRgb[2], a);
+
+        // Short name text to the screen-right of the icon (font +X maps to camera -X under -textScale)
+        poseStack.pushPose();
+        poseStack.translate(hw - padX - iconW - 0.016F, 0.0F, 0.004F);
+        poseStack.scale(-textScale, -textScale, textScale);
+        int textCol = isBot
+                ? ((a << 24) | 0x00C8F2FF)
+                : ((a << 24) | (seatRgb[0] << 16) | (seatRgb[1] << 8) | seatRgb[2]);
+        font.drawInBatch(display, 0.0F, -4.0F, textCol, true, poseStack.last().pose(), bufferSource,
+                Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+        poseStack.popPose();
+
         poseStack.popPose();
     }
 

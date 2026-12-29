@@ -183,7 +183,15 @@ final class DurakBluffManager {
         if (inspectorIdx == defenderIndex) {
             return !isDefenseCard;
         }
-        return isDefenseCard && slot.isDefended() && inspectorUuid.equals(slot.getAttackerUuid());
+        if (!isDefenseCard || !slot.isDefended()) {
+            return false;
+        }
+        if (inspectorUuid.equals(slot.getAttackerUuid())) {
+            return true;
+        }
+        int inspectorChair = players.get(inspectorIdx).getChairSlotIndex();
+        int inspectorSeat = inspectorChair >= 0 ? inspectorChair : inspectorIdx;
+        return slot.getAttackerSeatIndex() >= 0 && slot.getAttackerSeatIndex() == inspectorSeat;
     }
 
     /**

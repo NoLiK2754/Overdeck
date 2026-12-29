@@ -341,6 +341,28 @@ public final class DurakCodecs {
             statsList.add(st);
         }
         tag.put("SessionStats", statsList);
+
+        ListTag seatMissesTag = new ListTag();
+        for (Map.Entry<Integer, Integer> entry : engine.getMagnifierMissesBySeatView().entrySet()) {
+            CompoundTag sm = new CompoundTag();
+            sm.putInt("Seat", entry.getKey());
+            sm.putInt("Misses", entry.getValue());
+            seatMissesTag.add(sm);
+        }
+        if (!seatMissesTag.isEmpty()) {
+            tag.put("MagnifierMissesBySeat", seatMissesTag);
+        }
+
+        ListTag caughtBluffsTag = new ListTag();
+        for (Map.Entry<Integer, Integer> entry : engine.getCaughtBluffsBySeatView().entrySet()) {
+            CompoundTag cb = new CompoundTag();
+            cb.putInt("Seat", entry.getKey());
+            cb.putInt("Count", entry.getValue());
+            caughtBluffsTag.add(cb);
+        }
+        if (!caughtBluffsTag.isEmpty()) {
+            tag.put("CaughtBluffsBySeat", caughtBluffsTag);
+        }
     }
 
     public static void loadNbt(DurakGameEngine engine, CompoundTag tag) {
@@ -378,6 +400,20 @@ public final class DurakCodecs {
                             st.getInt("MagnifierMisses")
                     ));
                 }
+            }
+        }
+        if (tag.contains("MagnifierMissesBySeat", Tag.TAG_LIST)) {
+            ListTag seatMissesTag = tag.getList("MagnifierMissesBySeat", Tag.TAG_COMPOUND);
+            for (int i = 0; i < seatMissesTag.size(); i++) {
+                CompoundTag sm = seatMissesTag.getCompound(i);
+                engine.setMagnifierMissesForSeat(sm.getInt("Seat"), sm.getInt("Misses"));
+            }
+        }
+        if (tag.contains("CaughtBluffsBySeat", Tag.TAG_LIST)) {
+            ListTag caughtBluffsTag = tag.getList("CaughtBluffsBySeat", Tag.TAG_COMPOUND);
+            for (int i = 0; i < caughtBluffsTag.size(); i++) {
+                CompoundTag cb = caughtBluffsTag.getCompound(i);
+                engine.setCaughtBluffsForSeat(cb.getInt("Seat"), cb.getInt("Count"));
             }
         }
     }
@@ -540,8 +576,9 @@ public final class DurakCodecs {
         for (DurakWorldRenderState.MagnifierHolderVisual holder : engine.getActiveMagnifierHolders()) {
             CompoundTag mt = new CompoundTag();
             mt.putUUID("Id", holder.playerUuid());
-            mt.putString("Nm", holder.playerName() != null ? holder.playerName() : "");
+            mt.putString("Nm", holder.displayName() != null ? holder.displayName() : "");
             mt.putByte("Sl", (byte) holder.seatIndex());
+            mt.putBoolean("Bot", holder.isBot());
             mt.putFloat("X", holder.tableX());
             mt.putFloat("Z", holder.tableZ());
             magTag.add(mt);
@@ -605,10 +642,13 @@ public final class DurakCodecs {
             for (int i = 0; i < magTag.size(); i++) {
                 CompoundTag mt = magTag.getCompound(i);
                 if (mt.hasUUID("Id")) {
+                    UUID holderId = mt.getUUID("Id");
+                    boolean isBot = mt.contains("Bot") ? mt.getBoolean("Bot") : BotIdentityRegistry.isBotUuid(holderId);
                     magHolders.add(new DurakWorldRenderState.MagnifierHolderVisual(
-                            mt.getUUID("Id"),
+                            holderId,
                             mt.getString("Nm"),
-                            mt.getByte("Sl"),
+                            mt.getByte("Sl") & 0xFF,
+                            isBot,
                             mt.getFloat("X"),
                             mt.getFloat("Z")
                     ));

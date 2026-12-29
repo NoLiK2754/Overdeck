@@ -1,9 +1,14 @@
 package com.overdeck.games.durak.engine;
 
 import com.overdeck.core.card.Card;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 public final class DurakTableSlot {
+    private static final AtomicLong NEXT_SLOT_UID = new AtomicLong(1L);
+
+    private final long slotUid;
     private final Card attackCard;
     private Card defenseCard;
     private final boolean attackBluffed;
@@ -11,21 +16,32 @@ public final class DurakTableSlot {
     private boolean attackBluffExposed;
     private boolean defenseBluffed;
     private boolean defenseBluffBotDetected;
-    private final UUID attackerUuid;
+    private UUID attackerUuid;
+    private int attackerSeatIndex;
 
     public DurakTableSlot(Card attackCard, UUID attackerUuid) {
-        this(attackCard, attackerUuid, false, false);
+        this(attackCard, attackerUuid, -1, false, false);
     }
 
     public DurakTableSlot(Card attackCard, UUID attackerUuid, boolean attackBluffed) {
-        this(attackCard, attackerUuid, attackBluffed, false);
+        this(attackCard, attackerUuid, -1, attackBluffed, false);
     }
 
     public DurakTableSlot(Card attackCard, UUID attackerUuid, boolean attackBluffed, boolean attackBluffBotDetected) {
+        this(attackCard, attackerUuid, -1, attackBluffed, attackBluffBotDetected);
+    }
+
+    public DurakTableSlot(Card attackCard, UUID attackerUuid, int attackerSeatIndex, boolean attackBluffed, boolean attackBluffBotDetected) {
+        this.slotUid = NEXT_SLOT_UID.getAndIncrement();
         this.attackCard = attackCard;
         this.attackerUuid = attackerUuid;
+        this.attackerSeatIndex = attackerSeatIndex;
         this.attackBluffed = attackBluffed;
         this.attackBluffBotDetected = attackBluffed && attackBluffBotDetected;
+    }
+
+    public long getSlotUid() {
+        return slotUid;
     }
 
     public Card getAttackCard() {
@@ -88,6 +104,20 @@ public final class DurakTableSlot {
 
     public UUID getAttackerUuid() {
         return attackerUuid;
+    }
+
+    public int getAttackerSeatIndex() {
+        return attackerSeatIndex;
+    }
+
+    void setAttackerSeatIndex(int attackerSeatIndex) {
+        this.attackerSeatIndex = attackerSeatIndex;
+    }
+
+    void remapAttackerUuid(UUID oldUuid, UUID newUuid) {
+        if (Objects.equals(this.attackerUuid, oldUuid) && newUuid != null) {
+            this.attackerUuid = newUuid;
+        }
     }
 
     public boolean isDefended() {

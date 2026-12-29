@@ -5,6 +5,7 @@ import com.overdeck.core.lobby.SeatPlayerInfo;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Durak-specific AI bot scheduling. Bot UUIDs and names are delegated to {@link BotIdentityRegistry}.
@@ -39,7 +40,8 @@ final class DurakBotRegistry {
                                        List<DurakTableSlot> tableSlots,
                                        int mainAttackerIndex,
                                        int defenderIndex,
-                                       UUID currentDrawerUuid) {
+                                       UUID currentDrawerUuid,
+                                       Predicate<UUID> isBusyWithMagnifier) {
         if (!phase.isInMatch() || phase == DurakGamePhase.PAUSED) {
             return null;
         }
@@ -52,18 +54,10 @@ final class DurakBotRegistry {
             return null;
         }
 
-        // Priority 0.5: Catch bluffs that triggered the single combined bot detection roll
-        if (phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.DEFENDING || phase == DurakGamePhase.TAKING_THROW_IN) {
-            BotMove bluffCatch = findBotBluffCatch(matchPlayers, tableSlots, mainAttackerIndex, defenderIndex);
-            if (bluffCatch != null) {
-                return bluffCatch;
-            }
-        }
-
         // Priority 1: Defender bot during DEFENDING
         if (phase == DurakGamePhase.DEFENDING && defenderIndex >= 0 && defenderIndex < matchPlayers.size()) {
             DurakPlayerSeatState def = matchPlayers.get(defenderIndex);
-            if (def.isActive() && isBotUuid(def.getUuid())) {
+            if (def.isActive() && isBotUuid(def.getUuid()) && !isBusyWithMagnifier.test(def.getUuid())) {
                 DurakBotAI.Decision d = DurakBotAI.decide(engine, def.getUuid());
                 if (d.type() != DurakBotAI.DecisionType.NONE) {
                     return new BotMove(def.getUuid(), d);
@@ -75,7 +69,7 @@ final class DurakBotRegistry {
         if (phase == DurakGamePhase.ATTACKING && tableSlots.isEmpty()
                 && mainAttackerIndex >= 0 && mainAttackerIndex < matchPlayers.size()) {
             DurakPlayerSeatState atk = matchPlayers.get(mainAttackerIndex);
-            if (atk.isActive() && isBotUuid(atk.getUuid())) {
+            if (atk.isActive() && isBotUuid(atk.getUuid()) && !isBusyWithMagnifier.test(atk.getUuid())) {
                 DurakBotAI.Decision d = DurakBotAI.decide(engine, atk.getUuid());
                 if (d.type() != DurakBotAI.DecisionType.NONE) {
                     return new BotMove(atk.getUuid(), d);
@@ -88,46 +82,10 @@ final class DurakBotRegistry {
         int start = mainAttackerIndex >= 0 ? mainAttackerIndex : 0;
         for (int offset = 0; offset < n; offset++) {
             DurakPlayerSeatState ps = matchPlayers.get((start + offset) % n);
-            if (ps.isActive() && isBotUuid(ps.getUuid())) {
+            if (ps.isActive() && isBotUuid(ps.getUuid()) && !isBusyWithMagnifier.test(ps.getUuid())) {
                 DurakBotAI.Decision d = DurakBotAI.decide(engine, ps.getUuid());
                 if (d.type() != DurakBotAI.DecisionType.NONE) {
                     return new BotMove(ps.getUuid(), d);
-                }
-            }
-        }
-        return null;
-    }
-
-    private static BotMove findBotBluffCatch(List<DurakPlayerSeatState> matchPlayers,
-                                             List<DurakTableSlot> tableSlots,
-                                             int mainAttackerIndex,
-                                             int defenderIndex) {
-        int n = matchPlayers.size();
-        if (n == 0 || tableSlots.isEmpty()) {
-            return null;
-        }
-
-        for (int slotIndex = 0; slotIndex < tableSlots.size(); slotIndex++) {
-            DurakTableSlot slot = tableSlots.get(slotIndex);
-
-            // Defense bluff: ONLY the active bot that owns this attack slot (and is not the defender) can catch it.
-            if (slot.isDefenseBluffed() && slot.isDefenseBluffBotDetected()) {
-                int ownerIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, slot.getAttackerUuid());
-                if (ownerIdx >= 0 && ownerIdx != defenderIndex) {
-                    DurakPlayerSeatState owner = matchPlayers.get(ownerIdx);
-                    if (owner.isActive() && isBotUuid(owner.getUuid())) {
-                        return new BotMove(owner.getUuid(), DurakBotAI.Decision.inspectBluff(slotIndex));
-                    }
-                }
-            }
-
-            // Attack / throw-in bluff: ONLY the active defender bot can catch it (and skip already-exposed covered bluffs).
-            if (slot.isAttackBluffed() && slot.isAttackBluffBotDetected() && !slot.isAttackBluffExposed()) {
-                if (defenderIndex >= 0 && defenderIndex < n) {
-                    DurakPlayerSeatState def = matchPlayers.get(defenderIndex);
-                    if (def.isActive() && isBotUuid(def.getUuid()) && !def.getUuid().equals(slot.getAttackerUuid())) {
-                        return new BotMove(def.getUuid(), DurakBotAI.Decision.inspectBluff(slotIndex));
-                    }
                 }
             }
         }

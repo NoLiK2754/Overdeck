@@ -48,15 +48,19 @@ public record DurakWorldRenderState(
     }
 
     /**
-     * Public visual info for a player currently holding a magnifier copy over the table.
+     * Public visual info for a player or bot currently holding a magnifier copy over the table.
      * Deliberately omits any private damage stage or miss counter.
      */
     public record MagnifierHolderVisual(
             UUID playerUuid,
-            String playerName,
+            String displayName,
             int seatIndex,
+            boolean isBot,
             float tableX,
             float tableZ
     ) {
+        public String playerName() {
+            return displayName;
+        }
     }
 }

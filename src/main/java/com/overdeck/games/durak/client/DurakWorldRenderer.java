@@ -93,7 +93,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
         renderDeckAndDiscard(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         renderPlayfieldSlots(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
-        DurakMagnifierRenderer.renderAll(state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
+        DurakMagnifierRenderer.renderAll(tablePos, state, snap, isActiveOpenTable, clientAngle, poseStack, bufferSource, packedLight, nowNs);
         if (hideOwnFan && DurakTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
         }
@@ -102,7 +102,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     }
 
     private record QueuedNametag(String topLine, int topColor, String bottomLine, int bottomColor,
-                                 float x, float y, float z) {
+                                 float x, float y, float z, boolean holdingMagnifier, int seatIndex, boolean isBot) {
     }
 
     private void renderLobbyRimNameplates(BlockPos tablePos,
@@ -155,6 +155,13 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         double tableCenterZ = tablePos.getZ() + 0.5D;
         List<QueuedNametag> nametags = new ArrayList<>();
         List<TableChairSlots.Slot> allSlots = TableChairSlots.getSlotsForTable(level, tablePos);
+        java.util.Set<UUID> magnifierHolderUuids = new java.util.HashSet<>();
+        if (state.bluffEnabled() && DurakTable3DInteraction.isActiveBoutPhase(state.phase())
+                && state.magnifierHolders() != null) {
+            for (DurakWorldRenderState.MagnifierHolderVisual hv : state.magnifierHolders()) {
+                magnifierHolderUuids.add(hv.playerUuid());
+            }
+        }
         java.util.Set<Integer> humanOccupiedSlots = new java.util.HashSet<>();
         for (DurakWorldRenderState.SeatVisual sv : state.seats()) {
             if (!BotIdentityRegistry.isBotUuid(sv.playerUuid()) && !sv.leftTable()
@@ -264,8 +271,9 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 float headTopY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
                 TableParticipantRenderer.renderFloatingEmoteIfActive(
                         tablePos, seat.playerUuid(), poseStack, bufferSource, bx, headTopY + 0.42F, bz);
+                boolean holdingMag = magnifierHolderUuids.contains(seat.playerUuid());
                 nametags.add(new QueuedNametag(topLine, topColor, bottomLine, bottomColor,
-                        bx, headTopY, bz));
+                        bx, headTopY, bz, holdingMag, slot.index(), true));
             } else {
                 Player remote = level.getPlayerByUUID(seat.playerUuid());
                 float px;
@@ -308,8 +316,10 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
                 TableParticipantRenderer.renderFloatingEmoteIfActive(
                         tablePos, seat.playerUuid(), poseStack, bufferSource, px, headY + 0.42F, pz);
+                boolean holdingMag = magnifierHolderUuids.contains(seat.playerUuid());
                 if (!(isLocal && !TableCameraManager.isTopDownActive())) {
-                    nametags.add(new QueuedNametag(topLine, topColor, bottomLine, bottomColor, px, headY, pz));
+                    nametags.add(new QueuedNametag(topLine, topColor, bottomLine, bottomColor,
+                            px, headY, pz, holdingMag, slot.index(), false));
                 }
             }
         }
@@ -324,6 +334,13 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                         tag.topLine(), tag.topColor(),
                         tag.bottomLine(), tag.bottomColor(),
                         tag.x(), tag.y(), tag.z());
+                if (tag.holdingMagnifier()) {
+                    int[] seatRgb = DurakMagnifierRenderer.getSeatColor(tag.seatIndex());
+                    DurakIcons.renderMagnifierIcon3D(
+                            poseStack, bufferSource,
+                            tag.x(), tag.y() + 0.34F, tag.z(),
+                            0.20F, seatRgb[0], seatRgb[1], seatRgb[2], tag.isBot());
+                }
             }
         }
     }
