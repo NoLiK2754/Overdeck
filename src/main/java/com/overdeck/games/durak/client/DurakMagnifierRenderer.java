@@ -277,7 +277,7 @@ final class DurakMagnifierRenderer {
         }
 
         // 2. Expanding bluff-caught rings & '!' flashes on playfield
-        renderCaughtEffects(poseStack, bufferSource, nowNs);
+        renderCaughtEffects(poseStack, bufferSource, clientAngle, nowNs);
 
         // 3. Flying magnifier copies for all holders (including dropping animations)
         if (!holderAnims.isEmpty()) {
@@ -289,7 +289,7 @@ final class DurakMagnifierRenderer {
         renderShards(poseStack, bufferSource, nowNs);
 
         // 5. Private rising floating text ("Честная карта · 1/5" .. "5/5 · Лупа разбита")
-        renderFloatingTexts(poseStack, bufferSource, nowNs);
+        renderFloatingTexts(poseStack, bufferSource, clientAngle, nowNs);
     }
 
     private static void syncHolders(DurakWorldRenderState state,
@@ -581,15 +581,14 @@ final class DurakMagnifierRenderer {
 
             // Small gray 2D lock icon when hovering foreign pair (strictly local to holder)
             if (isLocal && !ha.dropping && lockFadeAlpha > 0.02F) {
-                renderLockBillboard(poseStack, bufferSource, renderX, y + 0.13F, renderZ, lockFadeAlpha, lockOrangeFlash);
+                renderLockBillboard(poseStack, bufferSource, clientAngle,
+                        renderX, y + 0.13F, renderZ, lockFadeAlpha, lockOrangeFlash);
             }
 
-            // Billboard owner badge (player/bot icon + short name in seat-colored framed plaque) near handle
+            // Compact horizontal owner badge directly below the magnifier (always readable for viewer)
             if (!ha.dropping && ha.name != null && !ha.name.isBlank()) {
-                float badgeX = renderX + (float) Math.sin(handleYawRad) * 0.10F;
-                float badgeZ = renderZ + (float) Math.cos(handleYawRad) * 0.10F;
-                renderOwnerBadgeBillboard(poseStack, bufferSource, ha.name, ha.isBot, seatRgb,
-                        badgeX, y + 0.165F, badgeZ, alpha);
+                renderOwnerBadgeHorizontal(poseStack, bufferSource, ha.name, ha.isBot, seatRgb,
+                        renderX, 0.024F + ha.seatIndex * 0.0025F, renderZ + 0.145F);
             }
         }
     }
@@ -848,63 +847,59 @@ final class DurakMagnifierRenderer {
         poseStack.popPose();
     }
 
-    private static void renderOwnerBadgeBillboard(PoseStack poseStack,
-                                                  MultiBufferSource bufferSource,
-                                                  String rawName,
-                                                  boolean isBot,
-                                                  int[] seatRgb,
-                                                  float x,
-                                                  float y,
-                                                  float z,
-                                                  float alpha) {
+    private static void renderOwnerBadgeHorizontal(PoseStack poseStack,
+                                                   MultiBufferSource bufferSource,
+                                                   String rawName,
+                                                   boolean isBot,
+                                                   int[] seatRgb,
+                                                   float x,
+                                                   float y,
+                                                   float z) {
         Minecraft mc = Minecraft.getInstance();
         Font font = mc.font;
         String display = rawName.length() > 14 ? rawName.substring(0, 13) + "…" : rawName;
-        float textScale = 0.0052F;
-        float textW = font.width(display) * textScale;
-        float iconW = 0.052F;
-        float padX = 0.022F;
-        float totalW = padX + iconW + 0.016F + textW + padX;
-        float totalH = 0.072F;
-        float border = 0.008F;
+        int textPx = Math.max(1, font.width(display));
+        float textScale = Math.min(0.0038F, 0.24F / textPx);
+        float textW = textPx * textScale;
+        float iconSize = 0.032F;
+        float gap = 0.012F;
+        float padX = 0.016F;
+        float plaqueW = padX + iconSize + gap + textW + padX;
+        float plaqueH = Math.max(iconSize, 9.0F * textScale) + 0.016F;
+        float border = 0.006F;
 
-        int a = Math.round(Mth.clamp(alpha, 0.0F, 1.0F) * 255);
-        if (a <= 8) {
-            return;
-        }
-
+        // Pass 1: opaque seat-colored border + dark interior plaque lying horizontally below the magnifier
         poseStack.pushPose();
         poseStack.translate(x, y, z);
-        poseStack.mulPose(mc.gameRenderer.getMainCamera().rotation());
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
+                poseStack, bufferSource, plaqueW + border * 2.0F, plaqueH + border * 2.0F,
+                LightTexture.FULL_BRIGHT, seatRgb[0], seatRgb[1], seatRgb[2]);
+        poseStack.translate(0.0F, 0.0005F, 0.0F);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
+                poseStack, bufferSource, plaqueW, plaqueH,
+                LightTexture.FULL_BRIGHT, isBot ? 14 : 18, isBot ? 26 : 22, isBot ? 36 : 18);
+        poseStack.popPose();
 
-        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-        Matrix4f mat = poseStack.last().pose();
-        float hw = totalW * 0.5F;
-        float hh = totalH * 0.5F;
-
-        // Seat-colored outer frame
-        DurakIcons.addBillboardQuad(vc, mat,
-                -hw - border, -hh - border, hw + border, hh + border, -0.004F,
-                seatRgb[0], seatRgb[1], seatRgb[2], Math.round(a * 0.92F));
-        // Dark translucent interior plaque (cool tint for bots)
-        DurakIcons.addBillboardQuad(vc, mat,
-                -hw, -hh, hw, hh, -0.002F,
-                isBot ? 14 : 18, isBot ? 26 : 22, isBot ? 36 : 18, Math.round(a * 0.86F));
-
-        // Player or Bot icon on the screen-left side of the plaque (+X in camera space)
-        float iconCx = hw - padX - iconW * 0.5F;
-        DurakIcons.drawHolderTypeIconInBillboard(vc, mat, iconCx, 0.0F, iconW * 0.44F,
-                isBot, seatRgb[0], seatRgb[1], seatRgb[2], a);
-
-        // Short name text to the screen-right of the icon (font +X maps to camera -X under -textScale)
+        // Pass 2: crisp player/bot icon + horizontal readable text facing +Y (upward)
         poseStack.pushPose();
-        poseStack.translate(hw - padX - iconW - 0.016F, 0.0F, 0.004F);
-        poseStack.scale(-textScale, -textScale, textScale);
+        poseStack.translate(x, y + 0.0014F, z);
+        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+
+        float leftEdge = -plaqueW * 0.5F + padX;
+        VertexConsumer iconVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+        DurakIcons.drawHolderTypeIconHorizontal(
+                iconVc, poseStack.last().pose(),
+                leftEdge + iconSize * 0.5F, 0.0F, iconSize * 0.45F,
+                isBot, seatRgb[0], seatRgb[1], seatRgb[2], 255);
+
+        poseStack.pushPose();
+        poseStack.translate(leftEdge + iconSize + gap, 0.0F, -0.0008F);
+        poseStack.scale(textScale, textScale, textScale);
         int textCol = isBot
-                ? ((a << 24) | 0x00C8F2FF)
-                : ((a << 24) | (seatRgb[0] << 16) | (seatRgb[1] << 8) | seatRgb[2]);
-        font.drawInBatch(display, 0.0F, -4.0F, textCol, true, poseStack.last().pose(), bufferSource,
-                Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+                ? 0xFFC8F2FF
+                : (0xFF000000 | (seatRgb[0] << 16) | (seatRgb[1] << 8) | seatRgb[2]);
+        font.drawInBatch(display, 0.0F, -4.0F, textCol, true,
+                poseStack.last().pose(), bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         poseStack.popPose();
 
         poseStack.popPose();
@@ -925,7 +920,8 @@ final class DurakMagnifierRenderer {
         poseStack.popPose();
     }
 
-    private static void renderCaughtEffects(PoseStack poseStack, MultiBufferSource bufferSource, long nowNs) {
+    private static void renderCaughtEffects(PoseStack poseStack, MultiBufferSource bufferSource,
+                                            float clientAngle, long nowNs) {
         // Expanding red-gold ring (scale 0.2 -> 1.6, alpha 0.9 -> 0.0 over 300 ms)
         Iterator<RingEffect> ringIt = ringEffects.iterator();
         while (ringIt.hasNext()) {
@@ -982,7 +978,7 @@ final class DurakMagnifierRenderer {
                     LightTexture.FULL_BRIGHT, 255, 42, 42, Math.round(a * 0.65F));
             poseStack.popPose();
 
-            renderBillboardLabel(poseStack, bufferSource, "!", 0xFFFF3838,
+            renderBillboardLabel(poseStack, bufferSource, clientAngle, "!", 0xFFFF3838,
                     cf.x(), 0.16F + p * 0.05F, cf.z(), 0.014F, 0xCC2A0808);
         }
     }
@@ -1016,7 +1012,8 @@ final class DurakMagnifierRenderer {
         }
     }
 
-    private static void renderFloatingTexts(PoseStack poseStack, MultiBufferSource bufferSource, long nowNs) {
+    private static void renderFloatingTexts(PoseStack poseStack, MultiBufferSource bufferSource,
+                                            float clientAngle, long nowNs) {
         Iterator<FloatingTextEffect> it = floatingTexts.iterator();
         while (it.hasNext()) {
             FloatingTextEffect ft = it.next();
@@ -1034,12 +1031,13 @@ final class DurakMagnifierRenderer {
             }
             int col = (aByte << 24) | (ft.color() & 0x00FFFFFF);
             int bg = (Math.round(alpha * 185) << 24) | 0x00101010;
-            renderBillboardLabel(poseStack, bufferSource, ft.text(), col, ft.x(), y, ft.z(), 0.0072F, bg);
+            renderBillboardLabel(poseStack, bufferSource, clientAngle, ft.text(), col, ft.x(), y, ft.z(), 0.0072F, bg);
         }
     }
 
     private static void renderLockBillboard(PoseStack poseStack, MultiBufferSource bufferSource,
-                                            float x, float y, float z, float alpha, boolean orangeFlash) {
+                                            float clientAngle, float x, float y, float z,
+                                            float alpha, boolean orangeFlash) {
         Minecraft mc = Minecraft.getInstance();
         var cam = mc.gameRenderer.getMainCamera();
         int a = Math.round(Mth.clamp(alpha, 0.0F, 1.0F) * 235);
@@ -1049,6 +1047,7 @@ final class DurakMagnifierRenderer {
 
         poseStack.pushPose();
         poseStack.translate(x, y, z);
+        poseStack.mulPose(Axis.YP.rotationDegrees(-clientAngle));
         poseStack.mulPose(cam.rotation());
         VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
         Matrix4f m = poseStack.last().pose();
@@ -1064,7 +1063,7 @@ final class DurakMagnifierRenderer {
     }
 
     private static void renderBillboardLabel(PoseStack poseStack, MultiBufferSource bufferSource,
-                                             String text, int color, float x, float y, float z,
+                                             float clientAngle, String text, int color, float x, float y, float z,
                                              float scale, int bgColor) {
         Minecraft mc = Minecraft.getInstance();
         Font font = mc.font;
@@ -1072,6 +1071,7 @@ final class DurakMagnifierRenderer {
 
         poseStack.pushPose();
         poseStack.translate(x, y, z);
+        poseStack.mulPose(Axis.YP.rotationDegrees(-clientAngle));
         poseStack.mulPose(cam.rotation());
         poseStack.scale(-scale, -scale, scale);
 

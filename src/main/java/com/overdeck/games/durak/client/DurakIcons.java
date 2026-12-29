@@ -172,6 +172,90 @@ final class DurakIcons {
         }
     }
 
+    /**
+     * Draws a tiny crisp Player (head+shoulders) or Bot (ghost-bot head with cyan eyes) icon
+     * on a horizontal tabletop plaque already rotated by {@code Axis.XP.rotationDegrees(90)}.
+     * In this plane: +X is viewer-right, +Y is viewer-down, -Z is up toward camera.
+     */
+    static void drawHolderTypeIconHorizontal(VertexConsumer vc,
+                                             Matrix4f mat,
+                                             float cx,
+                                             float cy,
+                                             float halfSize,
+                                             boolean isBot,
+                                             int seatR,
+                                             int seatG,
+                                             int seatB,
+                                             int alpha) {
+        if (isBot) {
+            // Ghost-bot head
+            addFlatPlaneQuad(vc, mat,
+                    cx - halfSize * 0.78F, cy - halfSize * 0.80F,
+                    cx + halfSize * 0.78F, cy + halfSize * 0.82F,
+                    -0.0004F, 155, 220, 255, Math.round(alpha * 0.90F));
+            // Seat-colored top visor band
+            addFlatPlaneQuad(vc, mat,
+                    cx - halfSize * 0.78F, cy - halfSize * 0.80F,
+                    cx + halfSize * 0.78F, cy - halfSize * 0.42F,
+                    -0.0006F, seatR, seatG, seatB, alpha);
+            // Dark eye sockets
+            addFlatPlaneQuad(vc, mat,
+                    cx - halfSize * 0.50F, cy - halfSize * 0.22F,
+                    cx - halfSize * 0.12F, cy + halfSize * 0.14F,
+                    -0.0008F, 22, 46, 68, alpha);
+            addFlatPlaneQuad(vc, mat,
+                    cx + halfSize * 0.12F, cy - halfSize * 0.22F,
+                    cx + halfSize * 0.50F, cy + halfSize * 0.14F,
+                    -0.0008F, 22, 46, 68, alpha);
+            // Glowing cyan pupils
+            addFlatPlaneQuad(vc, mat,
+                    cx - halfSize * 0.40F, cy - halfSize * 0.14F,
+                    cx - halfSize * 0.22F, cy + halfSize * 0.06F,
+                    -0.0010F, 175, 252, 255, alpha);
+            addFlatPlaneQuad(vc, mat,
+                    cx + halfSize * 0.22F, cy - halfSize * 0.14F,
+                    cx + halfSize * 0.40F, cy + halfSize * 0.06F,
+                    -0.0010F, 175, 252, 255, alpha);
+        } else {
+            // Human player silhouette: head on top (-Y), shoulders on bottom (+Y)
+            addFlatPlaneQuad(vc, mat,
+                    cx - halfSize * 0.48F, cy - halfSize * 0.82F,
+                    cx + halfSize * 0.48F, cy - halfSize * 0.04F,
+                    -0.0005F, 236, 204, 174, alpha);
+            // Hair cap
+            addFlatPlaneQuad(vc, mat,
+                    cx - halfSize * 0.50F, cy - halfSize * 0.84F,
+                    cx + halfSize * 0.50F, cy - halfSize * 0.54F,
+                    -0.0007F, 92, 62, 42, alpha);
+            // Shoulders in seat color
+            addFlatPlaneQuad(vc, mat,
+                    cx - halfSize * 0.82F, cy + halfSize * 0.04F,
+                    cx + halfSize * 0.82F, cy + halfSize * 0.82F,
+                    -0.0005F, seatR, seatG, seatB, alpha);
+        }
+    }
+
+    private static void addFlatPlaneQuad(VertexConsumer vc,
+                                         Matrix4f mat,
+                                         float x0,
+                                         float y0,
+                                         float x1,
+                                         float y1,
+                                         float z,
+                                         int r,
+                                         int g,
+                                         int b,
+                                         int a) {
+        vc.addVertex(mat, x0, y0, z).setColor(r, g, b, a).setUv(0, 0)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, -1);
+        vc.addVertex(mat, x0, y1, z).setColor(r, g, b, a).setUv(0, 1)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, -1);
+        vc.addVertex(mat, x1, y1, z).setColor(r, g, b, a).setUv(1, 1)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, -1);
+        vc.addVertex(mat, x1, y0, z).setColor(r, g, b, a).setUv(1, 0)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, -1);
+    }
+
     static void addBillboardQuad(VertexConsumer vc,
                                  Matrix4f mat,
                                  float x0,

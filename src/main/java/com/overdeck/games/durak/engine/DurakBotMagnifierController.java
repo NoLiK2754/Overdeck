@@ -327,6 +327,7 @@ final class DurakBotMagnifierController {
                     ownerCaughtBluffs,
                     remainingAttempts,
                     attentionFactor,
+                    engine.getCardsPlayedInRound(),
                     random);
 
             if (action == DurakBotBluffEvaluator.EvaluationAction.IGNORE) {

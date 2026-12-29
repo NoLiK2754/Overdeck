@@ -85,6 +85,7 @@ public final class DurakGameEngine implements TableGameEngine {
     private final List<DurakTableSlot> tableSlots = new ArrayList<>();
     private boolean firstBitoHappened;
     private int roundTurnIndex = 1;
+    private int cardsPlayedInRound = 0;
     private int mainAttackerIndex = -1;
     private int defenderIndex = -1;
 
@@ -176,6 +177,7 @@ public final class DurakGameEngine implements TableGameEngine {
     public int getDiscardCount() { return discardCount; }
     public boolean isFirstBitoHappened() { return firstBitoHappened; }
     public int getRoundTurnIndex() { return roundTurnIndex; }
+    public int getCardsPlayedInRound() { return cardsPlayedInRound; }
     public int getMaxBoutCards() { return firstBitoHappened ? STANDARD_BOUT_LIMIT : INITIAL_BOUT_LIMIT; }
     public UUID getLoserUuid() { return loserUuid; }
     public boolean isDraw() { return draw; }
@@ -649,6 +651,7 @@ public final class DurakGameEngine implements TableGameEngine {
         discardCount = 0;
         firstBitoHappened = false;
         roundTurnIndex = 1;
+        cardsPlayedInRound = 0;
         loserUuid = null;
         draw = false;
         firstTurnProofCard = null;
@@ -690,6 +693,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
         boolean botDetected = isAttackBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
         player.getHand().remove(card);
+        cardsPlayedInRound++;
         DurakTableSlot slot = new DurakTableSlot(card, playerUuid, resolveSeatIndex(playerIdx), isAttackBluff, botDetected);
         tableSlots.add(slot);
         bluffManager.recordPlay(slot, false, card);
@@ -723,6 +727,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
         boolean botDetected = isBluff && random.nextDouble() < computeBotBluffDetectChance(roundTurnIndex);
         defender.getHand().remove(card);
+        cardsPlayedInRound++;
         slot.setDefenseCard(card, isBluff, botDetected);
         bluffManager.recordPlay(slot, true, card);
         if (DurakMoveValidator.countUndefended(tableSlots) == 0) {
@@ -967,6 +972,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
         int nextDefIdx = DurakMoveValidator.findNextActiveIndex(matchPlayers, defenderIndex);
         oldDefender.getHand().remove(card);
+        cardsPlayedInRound++;
         DurakTableSlot slot = new DurakTableSlot(card, playerUuid, resolveSeatIndex(playerIdx), false, false);
         tableSlots.add(slot);
         bluffManager.recordPlay(slot, false, card);

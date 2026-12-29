@@ -375,38 +375,44 @@ class DurakMagnifierTest {
                 DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE, 1, 0, 5, 1.0);
         double sameColor = DurakBotBluffEvaluator.computeBluffInspectChance(
                 DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE, 1, 0, 5, 1.0);
-        assertEquals(0.75, obvious, 1e-9);
-        assertEquals(0.25, sameColor, 1e-9);
+        assertEquals(0.85, obvious, 1e-9);
+        assertEquals(0.45, sameColor, 1e-9);
         assertTrue(obvious > sameColor);
+
+        // Early-round vigilance (first 6 played cards) strongly boosts check chance
+        double earlySameColor = DurakBotBluffEvaluator.computeBluffInspectChance(
+                DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE, 1, 0, 5, 1.0, 3);
+        assertEquals(0.70, earlySameColor, 1e-9);
+        assertTrue(earlySameColor > sameColor);
 
         // Clutter penalty lowers chance
         double cluttered = DurakBotBluffEvaluator.computeBluffInspectChance(
                 DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE, 4, 0, 5, 1.0);
-        assertEquals(0.60, cluttered, 1e-9);
+        assertEquals(0.70, cluttered, 1e-9);
         assertTrue(cluttered < obvious);
 
         // Reputation bonus (caughtBluffsBySeat) raises chance
         double suspicious = DurakBotBluffEvaluator.computeBluffInspectChance(
                 DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE, 1, 2, 5, 1.0);
-        assertEquals(0.45, suspicious, 1e-9);
+        assertEquals(0.65, suspicious, 1e-9);
         assertTrue(suspicious > sameColor);
 
         // Low remaining attempts (<= 2) reduces aggression and honest mistakes
         double lowLivesBluff = DurakBotBluffEvaluator.computeBluffInspectChance(
                 DurakBotBluffEvaluator.BluffCategory.WRONG_COLOR_DEFENSE, 1, 0, 2, 1.0);
-        assertEquals(0.50, lowLivesBluff, 1e-9);
+        assertEquals(0.65, lowLivesBluff, 1e-9);
         double normalHonest = DurakBotBluffEvaluator.computeHonestMistakeChance(2, 1, 5);
         double lowLivesHonest = DurakBotBluffEvaluator.computeHonestMistakeChance(2, 1, 2);
         assertEquals(normalHonest * 0.30, lowLivesHonest, 1e-9);
         assertTrue(normalHonest <= 0.12 + 1e-9);
 
-        // Clamping strictly inside [0.15, 0.85]
+        // Clamping strictly inside [0.25, 0.95]
         double floorClamped = DurakBotBluffEvaluator.computeBluffInspectChance(
                 DurakBotBluffEvaluator.BluffCategory.SAME_COLOR_DEFENSE, 6, 0, 1, 0.85);
         double ceilClamped = DurakBotBluffEvaluator.computeBluffInspectChance(
                 DurakBotBluffEvaluator.BluffCategory.OBVIOUS_DEFENSE, 1, 5, 5, 1.15);
-        assertEquals(0.15, floorClamped, 1e-9);
-        assertEquals(0.85, ceilClamped, 1e-9);
+        assertEquals(0.25, floorClamped, 1e-9);
+        assertEquals(0.95, ceilClamped, 1e-9);
 
         // 0 attempts -> 0%
         assertEquals(0.0, DurakBotBluffEvaluator.computeBluffInspectChance(
@@ -436,7 +442,7 @@ class DurakMagnifierTest {
             }
         }
         double fhRate = (double) fakeHovers / trials;
-        assertTrue(fhRate > 0.09 && fhRate < 0.16, "Expected FAKE_HOVER rate ~12.5%, got " + fhRate);
+        assertTrue(fhRate > 0.14 && fhRate < 0.22, "Expected FAKE_HOVER rate ~18%, got " + fhRate);
 
         // One-roll rule in engine: if bot rolls IGNORE on a card, ticking 200 times NEVER re-rolls or starts a task
         DurakGameEngine engine = new DurakGameEngine(new Random(99));

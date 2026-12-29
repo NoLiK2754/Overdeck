@@ -1375,9 +1375,9 @@ class DurakGameEngineTest {
         }
 
         double rate = (double) caughtCount / trials;
-        // WRONG_COLOR_DEFENSE base = 0.60 with attentionFactor in [0.85..1.15] -> expected ~0.60
-        assertTrue(rate > 0.48 && rate < 0.72,
-                "Expected contextual WRONG_COLOR_DEFENSE detection rate ~0.60, but got " + rate + " (" + caughtCount + "/" + trials + ")");
+        // WRONG_COLOR_DEFENSE base = 0.75 + early 6-card vigilance bonus (+0.25) -> clamped to ~0.95
+        assertTrue(rate > 0.85,
+                "Expected high early-round WRONG_COLOR_DEFENSE detection rate (~0.95), but got " + rate + " (" + caughtCount + "/" + trials + ")");
     }
 
     @Test
