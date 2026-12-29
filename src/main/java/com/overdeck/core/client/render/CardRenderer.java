@@ -24,6 +24,8 @@ public final class CardRenderer {
     public static final ResourceLocation CARD_BACK =
             ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/card_back.png");
     public static final ResourceLocation MYSTERY_CARD = CARD_BACK;
+    public static final ResourceLocation TRUMP_BADGE =
+            ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/trump_crown.png");
 
     private static final ResourceLocation[] CARD_TEXTURES = new ResourceLocation[Card.TOTAL_CARDS];
     private static final Map<Suit, ResourceLocation> SUIT_TEXTURES = new EnumMap<>(Suit.class);

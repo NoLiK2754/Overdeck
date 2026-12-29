@@ -578,14 +578,40 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             poseStack.popPose();
         } else if (isTrump) {
             poseStack.pushPose();
-            poseStack.translate(0.0F, -0.0012F, 0.0F);
+            poseStack.translate(0.0F, -0.0016F, 0.0F);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                    w + 0.014F, h + 0.014F, LightTexture.FULL_BRIGHT, 245, 198, 86, 125);
+                    w + 0.026F, h + 0.026F, LightTexture.FULL_BRIGHT, 58, 32, 4, 240);
+            poseStack.popPose();
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.0010F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                    w + 0.018F, h + 0.018F, LightTexture.FULL_BRIGHT, 248, 192, 34, 245);
             poseStack.popPose();
         }
 
-        TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(card), w, h, light, 255, 255, 255, 255);
+        if (isTrump) {
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
+                    CardRenderer.getCardTexture(card), w, h, light, 255, 242, 188, 255);
+
+            // Contrast gold header bar along the card's own top margin (above rank/suit)
+            poseStack.pushPose();
+            poseStack.translate(0.0F, 0.0008F, -h * 0.478F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                    w * 0.94F, h * 0.038F, LightTexture.FULL_BRIGHT, 248, 190, 28, 240);
+            poseStack.popPose();
+
+            // Compact royal crown badge on the always-visible top-left edge of the fan
+            float badgeW = w * 0.34F;
+            float badgeH = badgeW * (64.0F / 96.0F);
+            poseStack.pushPose();
+            poseStack.translate(-w * 0.31F, 0.0014F, -h * 0.535F);
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
+                    CardRenderer.TRUMP_BADGE, badgeW, badgeH, LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
+            poseStack.popPose();
+        } else {
+            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
+                    CardRenderer.getCardTexture(card), w, h, light, 255, 255, 255, 255);
+        }
         poseStack.popPose();
     }
 }
