@@ -143,6 +143,9 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                                   String rimStatus, int rimStatusColor, boolean activeTurn) {
     }
 
+    private final List<QueuedTag> tagScratch = new ArrayList<>(6);
+    private final java.util.Set<Integer> humanOccupiedScratch = new java.util.HashSet<>(6);
+
     private void renderParticipants(BlockPos tablePos, QosWorldRenderState state, UUID viewerUuid,
                                     float viewerAngle,
                                     boolean isActiveOpen, boolean hideOwnFan, float partialTick,
@@ -153,13 +156,13 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         if (level == null) return;
         Player localPlayer = mc.player;
         long nowNs = System.nanoTime();
-        List<QueuedTag> tags = new ArrayList<>();
+        tagScratch.clear();
+        humanOccupiedScratch.clear();
         List<TableChairSlots.Slot> allSlots = TableChairSlots.getSlotsForTable(level, tablePos);
-        java.util.Set<Integer> humanOccupiedSlots = new java.util.HashSet<>();
         for (QosWorldRenderState.SeatVisual sv : state.seats()) {
             if (!BotIdentityRegistry.isBotUuid(sv.playerUuid()) && !sv.leftTable()
                     && sv.chairSlotIndex() >= 0 && sv.chairSlotIndex() < allSlots.size()) {
-                humanOccupiedSlots.add(sv.chairSlotIndex());
+                humanOccupiedScratch.add(sv.chairSlotIndex());
             }
         }
 
@@ -172,7 +175,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < allSlots.size())
                     ? allSlots.get(slotIdx)
                     : TableChairSlots.findClosestSlotToAngle(allSlots, seat.angleRad());
-            if (isBot && humanOccupiedSlots.contains(slot.index())) {
+            if (isBot && humanOccupiedScratch.contains(slot.index())) {
                 continue;
             }
 
@@ -186,7 +189,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 TableParticipantRenderer.ParticipantAnchor anchor = TableParticipantRenderer.renderBotSeat(
                         level, tablePos, slot, seat.playerUuid(), seat.cardCount(), yawRad, nowNs,
                         poseStack, bufferSource, packedLight, packedOverlay);
-                tags.add(new QueuedTag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
+                tagScratch.add(new QueuedTag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                         anchor.x(), anchor.headY(), anchor.z()));
             } else {
                 TableParticipantRenderer.ParticipantAnchor anchor = TableParticipantRenderer.renderHumanSeat(
@@ -194,20 +197,21 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                         seat.leftTable(), isLocal, hideOwnFan, isActiveOpen, yawRad, partialTick, nowNs,
                         poseStack, bufferSource, packedLight);
                 if (!(isLocal && !TableCameraManager.isTopDownActive())) {
-                    tags.add(new QueuedTag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
+                    tagScratch.add(new QueuedTag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                             anchor.x(), anchor.headY(), anchor.z()));
                 }
             }
         }
 
-        if (!tags.isEmpty()) {
+        if (!tagScratch.isEmpty()) {
             if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
                 bs.endBatch();
             }
-            for (QueuedTag t : tags) {
+            for (QueuedTag t : tagScratch) {
                 TableParticipantRenderer.renderTwoLineBillboardNametag(poseStack, bufferSource,
                         t.top(), t.topColor(), t.bottom(), t.bottomColor(), t.x(), t.y(), t.z());
             }
+            tagScratch.clear();
         }
     }
 

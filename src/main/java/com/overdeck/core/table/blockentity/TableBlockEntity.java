@@ -432,6 +432,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                     be.syncedMusicStampByPlayer.remove(sp.getUUID());
                 }
             }
+            if (!be.syncedMusicStampByPlayer.isEmpty() && serverLevel.getServer() != null) {
+                var playerList = serverLevel.getServer().getPlayerList();
+                be.syncedMusicStampByPlayer.keySet().removeIf(uuid -> playerList.getPlayer(uuid) == null);
+            }
         }
 
         if (be.musicState.isPlaying()) {

@@ -92,6 +92,7 @@ final class DurakMagnifierRenderer {
     }
 
     private static final Map<UUID, HolderAnim> holderAnims = new HashMap<>();
+    private static final Set<UUID> seenHoldersScratch = new HashSet<>();
     private static final List<RingEffect> ringEffects = new ArrayList<>();
     private static final List<CaughtFlashEffect> caughtFlashes = new ArrayList<>();
     private static final List<ShardParticle> shards = new ArrayList<>();
@@ -113,6 +114,7 @@ final class DurakMagnifierRenderer {
 
     static void clear() {
         holderAnims.clear();
+        seenHoldersScratch.clear();
         ringEffects.clear();
         caughtFlashes.clear();
         shards.clear();
@@ -298,7 +300,8 @@ final class DurakMagnifierRenderer {
                                     boolean showMagnifier,
                                     long nowNs,
                                     float dt) {
-        Set<UUID> seen = new HashSet<>();
+        Set<UUID> seen = seenHoldersScratch;
+        seen.clear();
         if (showMagnifier && state.magnifierHolders() != null) {
             for (DurakWorldRenderState.MagnifierHolderVisual hv : state.magnifierHolders()) {
                 seen.add(hv.playerUuid());

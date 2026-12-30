@@ -138,6 +138,10 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                   String rimStatus, int rimStatusColor, boolean activeTurn) {
     }
 
+    private final List<QueuedNametag> nametagScratch = new ArrayList<>(6);
+    private final java.util.Set<UUID> magnifierHolderScratch = new java.util.HashSet<>(6);
+    private final java.util.Set<Integer> humanOccupiedScratch = new java.util.HashSet<>(6);
+
     private void renderParticipants(BlockPos tablePos,
                                     DurakWorldRenderState state,
                                     UUID viewerUuid,
@@ -156,10 +160,10 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         }
         Player localPlayer = mc.player;
         long nowNs = System.nanoTime();
-        List<QueuedNametag> nametags = new ArrayList<>();
+        nametagScratch.clear();
         List<TableChairSlots.Slot> allSlots = TableChairSlots.getSlotsForTable(level, tablePos);
-        java.util.Set<UUID> magnifierHolderUuids = collectMagnifierHolderUuids(state);
-        java.util.Set<Integer> humanOccupiedSlots = collectHumanOccupiedSlots(state, allSlots.size());
+        collectMagnifierHolderUuids(state, magnifierHolderScratch);
+        collectHumanOccupiedSlots(state, allSlots.size(), humanOccupiedScratch);
 
         for (DurakWorldRenderState.SeatVisual seat : state.seats()) {
             boolean isBot = BotIdentityRegistry.isBotUuid(seat.playerUuid());
@@ -170,7 +174,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < allSlots.size())
                     ? allSlots.get(slotIdx)
                     : TableChairSlots.findClosestSlotToAngle(allSlots, seat.angleRad());
-            if (isBot && humanOccupiedSlots.contains(slot.index())) {
+            if (isBot && humanOccupiedScratch.contains(slot.index())) {
                 continue;
             }
 
@@ -179,13 +183,13 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     poseStack, bufferSource, name, style.rimStatus(), style.rimStatusColor(),
                     isLocal, style.activeTurn(), slot, viewerAngle);
             float chairYawRad = TableParticipantRenderer.resolveChairYawRad(level, tablePos, slot);
-            boolean holdingMag = magnifierHolderUuids.contains(seat.playerUuid());
+            boolean holdingMag = magnifierHolderScratch.contains(seat.playerUuid());
 
             if (isBot) {
                 TableParticipantRenderer.ParticipantAnchor anchor = TableParticipantRenderer.renderBotSeat(
                         level, tablePos, slot, seat.playerUuid(), seat.cardCount(), chairYawRad, nowNs,
                         poseStack, bufferSource, packedLight, packedOverlay);
-                nametags.add(new QueuedNametag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
+                nametagScratch.add(new QueuedNametag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                         anchor.x(), anchor.headY(), anchor.z(), holdingMag, slot.index(), true));
             } else {
                 TableParticipantRenderer.ParticipantAnchor anchor = TableParticipantRenderer.renderHumanSeat(
@@ -193,35 +197,34 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                         seat.leftTable(), isLocal, hideOwnFan, isActiveOpenTable, chairYawRad, partialTick, nowNs,
                         poseStack, bufferSource, packedLight);
                 if (!(isLocal && !TableCameraManager.isTopDownActive())) {
-                    nametags.add(new QueuedNametag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
+                    nametagScratch.add(new QueuedNametag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                             anchor.x(), anchor.headY(), anchor.z(), holdingMag, slot.index(), false));
                 }
             }
         }
 
-        renderQueuedNametags(nametags, poseStack, bufferSource);
+        renderQueuedNametags(nametagScratch, poseStack, bufferSource);
+        nametagScratch.clear();
     }
 
-    private static java.util.Set<UUID> collectMagnifierHolderUuids(DurakWorldRenderState state) {
-        java.util.Set<UUID> holders = new java.util.HashSet<>();
+    private static void collectMagnifierHolderUuids(DurakWorldRenderState state, java.util.Set<UUID> out) {
+        out.clear();
         if (state.bluffEnabled() && DurakTable3DInteraction.isActiveBoutPhase(state.phase())
                 && state.magnifierHolders() != null) {
             for (DurakWorldRenderState.MagnifierHolderVisual hv : state.magnifierHolders()) {
-                holders.add(hv.playerUuid());
+                out.add(hv.playerUuid());
             }
         }
-        return holders;
     }
 
-    private static java.util.Set<Integer> collectHumanOccupiedSlots(DurakWorldRenderState state, int slotCount) {
-        java.util.Set<Integer> occupied = new java.util.HashSet<>();
+    private static void collectHumanOccupiedSlots(DurakWorldRenderState state, int slotCount, java.util.Set<Integer> out) {
+        out.clear();
         for (DurakWorldRenderState.SeatVisual sv : state.seats()) {
             if (!BotIdentityRegistry.isBotUuid(sv.playerUuid()) && !sv.leftTable()
                     && sv.chairSlotIndex() >= 0 && sv.chairSlotIndex() < slotCount) {
-                occupied.add(sv.chairSlotIndex());
+                out.add(sv.chairSlotIndex());
             }
         }
-        return occupied;
     }
 
     private static SeatBadgeStyle resolveSeatBadgeStyle(DurakWorldRenderState.SeatVisual seat, DurakGamePhase phase) {

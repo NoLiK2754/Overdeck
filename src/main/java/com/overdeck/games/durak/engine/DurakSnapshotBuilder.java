@@ -61,7 +61,13 @@ final class DurakSnapshotBuilder {
                                       boolean canAcceptFinalBluffCheck,
                                       boolean hasAcceptedFinalBluffCheck) {
         int viewerMatchIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, viewerUuid);
-        boolean seatedNow = humanSeated.stream().anyMatch(p -> p.uuid().equals(viewerUuid));
+        boolean seatedNow = false;
+        for (SeatPlayerInfo seat : humanSeated) {
+            if (seat.uuid().equals(viewerUuid)) {
+                seatedNow = true;
+                break;
+            }
+        }
         boolean spectator = phase.isInMatch()
                 ? (viewerMatchIdx == -1 || matchPlayers.get(viewerMatchIdx).isLeftTable())
                 : !seatedNow;
