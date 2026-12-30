@@ -11,6 +11,7 @@ import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.radio.StandaloneRadioManager;
 import com.overdeck.core.client.render.CardRenderTypes;
 import com.overdeck.core.client.render.DeckStyleRegistry;
+import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.client.ui.RadioMusicScreen;
 import com.overdeck.core.network.ClientPacketRouter;
@@ -88,18 +89,11 @@ public final class CoreClientSetup {
         }
         ClientPacketRouter.registerHandler(new ClientPacketHandler());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
-            TableMusicManager.releaseAll();
-            StandaloneRadioManager.releaseAll();
-            RadioBackendState.reset();
-            TableCameraManager.onLoggingOut();
-            TableCameraRaycaster.reset();
-            TableRadioInteraction.clear();
-            TableVisualSyncState.clearAll();
+            clearClientSessionState(true);
         });
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel().isClientSide()) {
-                TableMusicManager.releaseAll();
-                StandaloneRadioManager.releaseAll();
+                clearClientSessionState(false);
             }
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
@@ -204,6 +198,23 @@ public final class CoreClientSetup {
                 handleWorldTableInteract();
             }
         });
+    }
+
+    private static void clearClientSessionState(boolean loggingOut) {
+        TableMusicManager.releaseAll();
+        StandaloneRadioManager.releaseAll();
+        if (loggingOut) {
+            RadioBackendState.reset();
+            TableCameraManager.onLoggingOut();
+        }
+        TableCameraRaycaster.reset();
+        TableRadioInteraction.clear();
+        TableVisualSyncState.clearAll();
+        TableParticipantRenderer.clearAll();
+        hiddenHandPlayer = null;
+        hiddenHandSlot = -1;
+        savedMainHand = ItemStack.EMPTY;
+        savedOffHand = ItemStack.EMPTY;
     }
 
     private static boolean handleWorldTableInteract() {

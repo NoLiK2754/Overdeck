@@ -74,6 +74,10 @@ public class RadioBlockEntity extends BlockEntity implements RadioSource {
                     be.syncedStampByPlayer.remove(sp.getUUID());
                 }
             }
+            if (!be.syncedStampByPlayer.isEmpty() && sl.getServer() != null) {
+                var playerList = sl.getServer().getPlayerList();
+                be.syncedStampByPlayer.keySet().removeIf(uuid -> playerList.getPlayer(uuid) == null);
+            }
         }
     }
 

@@ -7,6 +7,9 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 /**
  * Client-only registration for Queen of Spades 2D HUD view and 3D tabletop renderer.
@@ -23,5 +26,11 @@ public final class QosClientModule {
                 QosTableView::new,
                 new QosWorldRenderer()
         ));
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> QosTable3DInteraction.clearState());
+        NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
+            if (e.getLevel().isClientSide()) {
+                QosTable3DInteraction.clearState();
+            }
+        });
     }
 }

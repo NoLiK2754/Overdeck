@@ -168,29 +168,51 @@ public final class CoreNetworking {
         );
     }
 
+    @org.jetbrains.annotations.Nullable
+    private static TableBlockEntity getLoadedTable(ServerPlayer sp, net.minecraft.core.BlockPos pos) {
+        if (pos == null || !sp.level().isLoaded(pos)) {
+            return null;
+        }
+        return sp.level().getBlockEntity(pos) instanceof TableBlockEntity tableBe ? tableBe : null;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static RadioBlockEntity getLoadedRadio(ServerPlayer sp, net.minecraft.core.BlockPos pos) {
+        if (pos == null || !sp.level().isLoaded(pos)) {
+            return null;
+        }
+        return sp.level().getBlockEntity(pos) instanceof RadioBlockEntity radioBe ? radioBe : null;
+    }
+
     private static void handleActionOnServer(TableActionPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleGameAction(sp, payload);
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleGameAction(sp, payload);
+                }
             }
         });
     }
 
     private static void handleRequestSyncOnServer(TableRequestSyncPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleRequestSync(sp);
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleRequestSync(sp);
+                }
             }
         });
     }
 
     private static void handleSelectGameOnServer(TableSelectGamePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleSelectGame(sp, payload.gameId());
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleSelectGame(sp, payload.gameId());
+                }
             }
         });
     }
@@ -199,9 +221,11 @@ public final class CoreNetworking {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer sp) {
                 var pos = payload.tablePos();
-                double distSq = sp.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-                if (distSq <= 36.0 && sp.level().getBlockState(pos).is(ModBlocks.CARD_TABLE.get())) {
-                    TableBlock.openTableForPlayer(sp.level(), pos, sp);
+                if (pos != null && sp.level().isLoaded(pos)) {
+                    double distSq = sp.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                    if (distSq <= 36.0 && sp.level().getBlockState(pos).is(ModBlocks.CARD_TABLE.get())) {
+                        TableBlock.openTableForPlayer(sp.level(), pos, sp);
+                    }
                 }
             }
         });
@@ -209,27 +233,33 @@ public final class CoreNetworking {
 
     private static void handleSendEmoteOnServer(TableSendEmotePayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleSendEmote(sp, payload.emoteId());
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleSendEmote(sp, payload.emoteId());
+                }
             }
         });
     }
 
     private static void handleSetMusicOnServer(TableSetMusicPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleSetMusic(sp, payload);
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleSetMusic(sp, payload);
+                }
             }
         });
     }
 
     private static void handleMusicControlOnServer(TableMusicControlPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleMusicControl(sp, payload);
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleMusicControl(sp, payload);
+                }
             }
         });
     }
@@ -256,27 +286,33 @@ public final class CoreNetworking {
 
     private static void handleRadioSetMusicOnServer(RadioSetMusicPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.radioPos()) instanceof RadioBlockEntity radioBe) {
-                radioBe.handleSetMusic(sp, payload);
+            if (context.player() instanceof ServerPlayer sp) {
+                RadioBlockEntity radioBe = getLoadedRadio(sp, payload.radioPos());
+                if (radioBe != null) {
+                    radioBe.handleSetMusic(sp, payload);
+                }
             }
         });
     }
 
     private static void handleRadioControlOnServer(RadioControlPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.radioPos()) instanceof RadioBlockEntity radioBe) {
-                radioBe.handleControl(sp, payload);
+            if (context.player() instanceof ServerPlayer sp) {
+                RadioBlockEntity radioBe = getLoadedRadio(sp, payload.radioPos());
+                if (radioBe != null) {
+                    radioBe.handleControl(sp, payload);
+                }
             }
         });
     }
 
     private static void handleRadioRequestSyncOnServer(RadioRequestSyncPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.radioPos()) instanceof RadioBlockEntity radioBe) {
-                radioBe.handleRequestSync(sp);
+            if (context.player() instanceof ServerPlayer sp) {
+                RadioBlockEntity radioBe = getLoadedRadio(sp, payload.radioPos());
+                if (radioBe != null) {
+                    radioBe.handleRequestSync(sp);
+                }
             }
         });
     }
@@ -291,7 +327,7 @@ public final class CoreNetworking {
 
     private static void handleRadioSetBackendOnServer(RadioSetBackendPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp && sp.getServer() != null) {
+            if (context.player() instanceof ServerPlayer sp && sp.getServer() != null && payload.backend() != null) {
                 RadioBackendSavedData.setBackend(sp.getServer(), payload.backend(), sp.getName().getString());
             }
         });
@@ -303,18 +339,22 @@ public final class CoreNetworking {
 
     private static void handleHandHoverOnServer(TableHandHoverC2SPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleHandHover(sp, payload.cardIndex());
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleHandHover(sp, payload.cardIndex());
+                }
             }
         });
     }
 
     private static void handleTakeBotSeatOnServer(TableTakeBotSeatPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer sp
-                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
-                tableBe.handleTakeBotSeat(sp, payload.seatIndex());
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleTakeBotSeat(sp, payload.seatIndex());
+                }
             }
         });
     }

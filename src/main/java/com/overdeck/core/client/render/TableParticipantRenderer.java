@@ -78,6 +78,10 @@ public final class TableParticipantRenderer {
     private TableParticipantRenderer() {
     }
 
+    public static void clearAll() {
+        ACTIVE_EMOTES.clear();
+    }
+
     public static void onEmoteReceived(BlockPos tablePos, UUID senderUuid, int emoteId) {
         if (emoteId < 0 || emoteId >= CardRenderer.EMOTE_COUNT) {
             return;

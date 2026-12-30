@@ -22,11 +22,17 @@ public final class DurakClientModule {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         ClientGameRegistry.register(DurakGameModule.GAME_ID, DurakTableView::new, new DurakWorldRenderer());
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> DurakCardFlightAnimator.clearAll());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> clearAllClientState());
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel().isClientSide()) {
-                DurakCardFlightAnimator.clearAll();
+                clearAllClientState();
             }
         });
+    }
+
+    private static void clearAllClientState() {
+        DurakCardFlightAnimator.clearAll();
+        DurakMagnifierRenderer.clear();
+        DurakTable3DInteraction.clearState();
     }
 }
