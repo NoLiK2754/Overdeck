@@ -996,35 +996,10 @@ public final class QosGameEngine implements TableGameEngine {
         QosPlayerSeatState viewerState = findPlayer(viewerUuid);
         boolean spectator = phase.isInMatch() ? (viewerState == null) : !canControlTable(viewerUuid);
 
-        List<Card> myHand = List.of();
-        if (viewerState != null) {
-            myHand = Collections.unmodifiableList(new ArrayList<>(viewerState.getHand()));
-        }
-
-        List<QosClientSnapshot.PlayerPublicInfo> publicPlayers = new ArrayList<>();
-        if (phase == QosPhase.LOBBY) {
-            for (SeatPlayerInfo seat : currentlySeated) {
-                QosPlayerSessionStats stats = sessionStats.getOrDefault(seat.uuid(), QosPlayerSessionStats.ZERO);
-                publicPlayers.add(new QosClientSnapshot.PlayerPublicInfo(
-                        seat.uuid(), seat.name(), seat.chairSlotIndex(), 0,
-                        BotIdentityRegistry.isBotUuid(seat.uuid()),
-                        Objects.equals(seat.uuid(), hostUuid),
-                        false, false, false, false, stats.wins(), stats.losses()));
-            }
-        } else {
-            for (QosPlayerSeatState ps : matchPlayers) {
-                QosPlayerSessionStats stats = sessionStats.getOrDefault(ps.getUuid(), QosPlayerSessionStats.ZERO);
-                publicPlayers.add(new QosClientSnapshot.PlayerPublicInfo(
-                        ps.getUuid(), ps.getName(), ps.getChairSlotIndex(), ps.getHand().size(),
-                        BotIdentityRegistry.isBotUuid(ps.getUuid()),
-                        Objects.equals(ps.getUuid(), hostUuid),
-                        ps.isSafe(),
-                        Objects.equals(ps.getUuid(), donorUuid),
-                        Objects.equals(ps.getUuid(), drawerUuid),
-                        ps.isLeftTable(),
-                        stats.wins(), stats.losses()));
-            }
-        }
+        List<Card> myHand = viewerState != null
+                ? Collections.unmodifiableList(new ArrayList<>(viewerState.getHand()))
+                : List.of();
+        List<QosClientSnapshot.PlayerPublicInfo> publicPlayers = buildPublicPlayerInfos(hostUuid, donorUuid, drawerUuid);
 
         boolean canControl = canControlTable(viewerUuid);
         boolean canEditSettings = (phase == QosPhase.LOBBY || phase == QosPhase.ROUND_END) && canControl;
@@ -1041,7 +1016,6 @@ public final class QosGameEngine implements TableGameEngine {
                 && Objects.equals(viewerUuid, donorUuid) && donor.getHand().size() > 1;
         boolean canDraw = phase == QosPhase.DRAWING && donor != null && donor.getHand().size() > 0
                 && Objects.equals(viewerUuid, drawerUuid);
-
         Card visibleDrawn = (Objects.equals(viewerUuid, drawerUuid) && phase == QosPhase.RESOLVE_PAIR)
                 ? lastDrawnCard : null;
 
@@ -1079,6 +1053,36 @@ public final class QosGameEngine implements TableGameEngine {
                 phase == QosPhase.PAUSED && canControl,
                 autoContinueTicks
         );
+    }
+
+    private List<QosClientSnapshot.PlayerPublicInfo> buildPublicPlayerInfos(UUID hostUuid,
+                                                                            UUID donorUuid,
+                                                                            UUID drawerUuid) {
+        List<QosClientSnapshot.PlayerPublicInfo> publicPlayers = new ArrayList<>();
+        if (phase == QosPhase.LOBBY) {
+            for (SeatPlayerInfo seat : currentlySeated) {
+                QosPlayerSessionStats stats = sessionStats.getOrDefault(seat.uuid(), QosPlayerSessionStats.ZERO);
+                publicPlayers.add(new QosClientSnapshot.PlayerPublicInfo(
+                        seat.uuid(), seat.name(), seat.chairSlotIndex(), 0,
+                        BotIdentityRegistry.isBotUuid(seat.uuid()),
+                        Objects.equals(seat.uuid(), hostUuid),
+                        false, false, false, false, stats.wins(), stats.losses()));
+            }
+            return publicPlayers;
+        }
+        for (QosPlayerSeatState ps : matchPlayers) {
+            QosPlayerSessionStats stats = sessionStats.getOrDefault(ps.getUuid(), QosPlayerSessionStats.ZERO);
+            publicPlayers.add(new QosClientSnapshot.PlayerPublicInfo(
+                    ps.getUuid(), ps.getName(), ps.getChairSlotIndex(), ps.getHand().size(),
+                    BotIdentityRegistry.isBotUuid(ps.getUuid()),
+                    Objects.equals(ps.getUuid(), hostUuid),
+                    ps.isSafe(),
+                    Objects.equals(ps.getUuid(), donorUuid),
+                    Objects.equals(ps.getUuid(), drawerUuid),
+                    ps.isLeftTable(),
+                    stats.wins(), stats.losses()));
+        }
+        return publicPlayers;
     }
 
     @Override

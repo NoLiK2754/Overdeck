@@ -143,21 +143,8 @@ final class DurakCardFlightAnimator {
         }
         tf.lastState = state;
 
-        // First-round trump proof reveal trigger
-        if (state.firstTurnProofCard() != null && state.firstTurnProofPlayerUuid() != null) {
-            boolean alreadyShowing = tf.proofReveal != null
-                    && Objects.equals(tf.proofReveal.card, state.firstTurnProofCard())
-                    && Objects.equals(tf.proofReveal.playerUuid, state.firstTurnProofPlayerUuid());
-            if (!alreadyShowing) {
-                DurakWorldRenderState.SeatVisual proofSeat = findSeatByUuid(state, state.firstTurnProofPlayerUuid());
-                StartPose start = computeSeatHandStartPose(tablePos, proofSeat, clientAngleDeg, partialTick, localSnap);
-                tf.proofReveal = new ProofReveal(
-                        state.firstTurnProofCard(), state.firstTurnProofPlayerUuid(),
-                        start.pos(), start.yawDeg(), nowNs);
-            }
-        }
+        observeProofReveal(tf, tablePos, state, clientAngleDeg, partialTick, localSnap, nowNs);
 
-        // 1. Dealing animation at start of match
         if (prev == null || !prev.isMatchActive()) {
             tf.active.clear();
             spawnDealFlights(tablePos, state, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
@@ -166,11 +153,42 @@ final class DurakCardFlightAnimator {
 
         List<DurakClientSnapshot.TableSlotView> curSlots = state.tableSlots();
         List<DurakClientSnapshot.TableSlotView> prevSlots = prev.tableSlots();
-        int curCount = curSlots.size();
-        int prevCount = prevSlots.size();
+        pruneAndAlignActiveFlights(tf.active, curSlots.size(), nowNs);
 
-        // Prune expired flights and keep in-flight slot destinations aligned
-        Iterator<FlyingCard> it = tf.active.iterator();
+        if (!prevSlots.isEmpty() && curSlots.isEmpty()) {
+            spawnBoutEndSweepFlights(tablePos, prev, state, prevSlots, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
+        } else if (DurakTable3DInteraction.isActiveBoutPhase(state.phase())) {
+            detectReturnedCards(tablePos, prev, state, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
+        }
+
+        if (state.deckCount() < prev.deckCount()) {
+            spawnDrawFlights(tablePos, prev, state, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
+        }
+        if (!curSlots.isEmpty()) {
+            spawnSlotPlayFlights(tablePos, prev, state, prevSlots, curSlots, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
+        }
+    }
+
+    private static void observeProofReveal(TableFlights tf, BlockPos tablePos, DurakWorldRenderState state,
+                                           float clientAngleDeg, float partialTick,
+                                           @Nullable DurakClientSnapshot localSnap, long nowNs) {
+        if (state.firstTurnProofCard() == null || state.firstTurnProofPlayerUuid() == null) {
+            return;
+        }
+        boolean alreadyShowing = tf.proofReveal != null
+                && Objects.equals(tf.proofReveal.card, state.firstTurnProofCard())
+                && Objects.equals(tf.proofReveal.playerUuid, state.firstTurnProofPlayerUuid());
+        if (!alreadyShowing) {
+            DurakWorldRenderState.SeatVisual proofSeat = findSeatByUuid(state, state.firstTurnProofPlayerUuid());
+            StartPose start = computeSeatHandStartPose(tablePos, proofSeat, clientAngleDeg, partialTick, localSnap);
+            tf.proofReveal = new ProofReveal(
+                    state.firstTurnProofCard(), state.firstTurnProofPlayerUuid(),
+                    start.pos(), start.yawDeg(), nowNs);
+        }
+    }
+
+    private static void pruneAndAlignActiveFlights(List<FlyingCard> active, int curCount, long nowNs) {
+        Iterator<FlyingCard> it = active.iterator();
         while (it.hasNext()) {
             FlyingCard fc = it.next();
             if (nowNs - fc.startTimeNs >= fc.delayNs + fc.durationNs) {
@@ -193,94 +211,95 @@ final class DurakCardFlightAnimator {
                 }
             }
         }
+    }
 
-        // 2. Bout end: cards sweep to discard or fly to defender's hand
-        if (!prevSlots.isEmpty() && curSlots.isEmpty()) {
-            boolean discarded = state.discardCount() > prev.discardCount();
-            DurakWorldRenderState.SeatVisual taker = discarded ? null : findDefenderSeat(prev, state);
-            StartPose takerPose = taker != null
-                    ? computeSeatHandStartPose(tablePos, taker, clientAngleDeg, partialTick, localSnap)
-                    : null;
-            Vec3 discardLocal = new Vec3(DurakTable3DInteraction.DISCARD_X, 0.015F, DurakTable3DInteraction.DISCARD_Z);
-            long idx = 0L;
-            for (int i = 0; i < prevCount; i++) {
-                DurakClientSnapshot.TableSlotView ps = prevSlots.get(i);
-                DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, prevCount);
-                if (ps.attackCard() != null) {
-                    Vec3 startWorldRel = TableClientTransform.rotateY(new Vec3(sp.x(), sp.y(), sp.z()), clientAngleDeg);
-                    Vec3 end = discarded ? discardLocal : takerPose.pos();
-                    float endYaw = discarded ? -18.0F : takerPose.yawDeg();
-                    tf.active.add(new FlyingCard(
-                            -1, false, discarded, ps.attackCard(),
-                            startWorldRel, clientAngleDeg + sp.rotYDeg(),
-                            end, endYaw, !discarded,
-                            nowNs, idx * SWEEP_STAGGER_NS, SWEEP_DURATION_NS));
-                    idx++;
-                }
-                if (ps.defenseCard() != null) {
-                    Vec3 startLocal = new Vec3(
-                            sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
-                            sp.y() + 0.008F,
-                            sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z);
-                    Vec3 startWorldRel = TableClientTransform.rotateY(startLocal, clientAngleDeg);
-                    Vec3 end = discarded ? discardLocal : takerPose.pos();
-                    float endYaw = discarded ? -18.0F : takerPose.yawDeg();
-                    tf.active.add(new FlyingCard(
-                            -1, true, discarded, ps.defenseCard(),
-                            startWorldRel, clientAngleDeg + sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG,
-                            end, endYaw, !discarded,
-                            nowNs, idx * SWEEP_STAGGER_NS, SWEEP_DURATION_NS));
-                    idx++;
-                }
+    private static void spawnBoutEndSweepFlights(BlockPos tablePos,
+                                                 DurakWorldRenderState prev,
+                                                 DurakWorldRenderState state,
+                                                 List<DurakClientSnapshot.TableSlotView> prevSlots,
+                                                 float clientAngleDeg,
+                                                 float partialTick,
+                                                 @Nullable DurakClientSnapshot localSnap,
+                                                 long nowNs,
+                                                 List<FlyingCard> active) {
+        boolean discarded = state.discardCount() > prev.discardCount();
+        DurakWorldRenderState.SeatVisual taker = discarded ? null : findDefenderSeat(prev, state);
+        StartPose takerPose = taker != null
+                ? computeSeatHandStartPose(tablePos, taker, clientAngleDeg, partialTick, localSnap)
+                : null;
+        Vec3 discardLocal = new Vec3(DurakTable3DInteraction.DISCARD_X, 0.015F, DurakTable3DInteraction.DISCARD_Z);
+        int prevCount = prevSlots.size();
+        long idx = 0L;
+        for (int i = 0; i < prevCount; i++) {
+            DurakClientSnapshot.TableSlotView ps = prevSlots.get(i);
+            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, prevCount);
+            Vec3 end = discarded ? discardLocal : takerPose.pos();
+            float endYaw = discarded ? -18.0F : takerPose.yawDeg();
+            if (ps.attackCard() != null) {
+                Vec3 startWorldRel = TableClientTransform.rotateY(new Vec3(sp.x(), sp.y(), sp.z()), clientAngleDeg);
+                active.add(new FlyingCard(
+                        -1, false, discarded, ps.attackCard(),
+                        startWorldRel, clientAngleDeg + sp.rotYDeg(),
+                        end, endYaw, !discarded,
+                        nowNs, idx++ * SWEEP_STAGGER_NS, SWEEP_DURATION_NS));
             }
-        } else if (state.phase() == DurakGamePhase.ATTACKING
-                || state.phase() == DurakGamePhase.DEFENDING
-                || state.phase() == DurakGamePhase.TAKING_THROW_IN
-                || state.phase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
-            // 3. Detect bluff-returned cards (removed mid-bout from tableSlots back to player hands)
-            detectReturnedCards(tablePos, prev, state, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
+            if (ps.defenseCard() != null) {
+                Vec3 startLocal = new Vec3(
+                        sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
+                        sp.y() + 0.008F,
+                        sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z);
+                Vec3 startWorldRel = TableClientTransform.rotateY(startLocal, clientAngleDeg);
+                active.add(new FlyingCard(
+                        -1, true, discarded, ps.defenseCard(),
+                        startWorldRel, clientAngleDeg + sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG,
+                        end, endYaw, !discarded,
+                        nowNs, idx++ * SWEEP_STAGGER_NS, SWEEP_DURATION_NS));
+            }
         }
+    }
 
-        // 4. Deck draw flights
-        if (state.deckCount() < prev.deckCount()) {
-            spawnDrawFlights(tablePos, prev, state, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
-        }
+    private static void spawnSlotPlayFlights(BlockPos tablePos,
+                                             DurakWorldRenderState prev,
+                                             DurakWorldRenderState state,
+                                             List<DurakClientSnapshot.TableSlotView> prevSlots,
+                                             List<DurakClientSnapshot.TableSlotView> curSlots,
+                                             float clientAngleDeg,
+                                             float partialTick,
+                                             @Nullable DurakClientSnapshot localSnap,
+                                             long nowNs,
+                                             List<FlyingCard> active) {
+        DurakWorldRenderState.SeatVisual attackerSeat = findAttackActor(prev, state);
+        DurakWorldRenderState.SeatVisual defenderSeat = findDefenderSeat(state, prev);
+        int curCount = curSlots.size();
+        int prevCount = prevSlots.size();
 
-        // 5. Attack / defense / throw-in / transfer flights onto tabletop slots
-        if (curCount > 0) {
-            DurakWorldRenderState.SeatVisual attackerSeat = findAttackActor(prev, state);
-            DurakWorldRenderState.SeatVisual defenderSeat = findDefenderSeat(state, prev);
+        for (int i = 0; i < curCount; i++) {
+            DurakClientSnapshot.TableSlotView curSlot = curSlots.get(i);
+            DurakClientSnapshot.TableSlotView prevSlot = i < prevCount ? prevSlots.get(i) : null;
+            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, curCount);
 
-            for (int i = 0; i < curCount; i++) {
-                DurakClientSnapshot.TableSlotView curSlot = curSlots.get(i);
-                DurakClientSnapshot.TableSlotView prevSlot = i < prevCount ? prevSlots.get(i) : null;
-                DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, curCount);
+            if (curSlot.attackCard() != null
+                    && (prevSlot == null || !Objects.equals(prevSlot.attackCard(), curSlot.attackCard()))) {
+                StartPose start = computeSeatHandStartPose(tablePos, attackerSeat, clientAngleDeg, partialTick, localSnap);
+                replaceSlotFlight(active, new FlyingCard(
+                        i, false, false, curSlot.attackCard(),
+                        start.pos(), start.yawDeg(),
+                        new Vec3(sp.x(), sp.y(), sp.z()), sp.rotYDeg(), false,
+                        nowNs, 0L, FLIGHT_DURATION_NS));
+            }
 
-                if (curSlot.attackCard() != null
-                        && (prevSlot == null || !Objects.equals(prevSlot.attackCard(), curSlot.attackCard()))) {
-                    StartPose start = computeSeatHandStartPose(tablePos, attackerSeat, clientAngleDeg, partialTick, localSnap);
-                    Vec3 localEnd = new Vec3(sp.x(), sp.y(), sp.z());
-                    replaceSlotFlight(tf.active, new FlyingCard(
-                            i, false, false, curSlot.attackCard(),
-                            start.pos(), start.yawDeg(),
-                            localEnd, sp.rotYDeg(), false,
-                            nowNs, 0L, FLIGHT_DURATION_NS));
-                }
-
-                if (curSlot.defenseCard() != null
-                        && (prevSlot == null || !Objects.equals(prevSlot.defenseCard(), curSlot.defenseCard()))) {
-                    StartPose start = computeSeatHandStartPose(tablePos, defenderSeat, clientAngleDeg, partialTick, localSnap);
-                    Vec3 localEnd = new Vec3(
-                            sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
-                            sp.y() + 0.008F,
-                            sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z);
-                    float localEndYaw = sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG;
-                    replaceSlotFlight(tf.active, new FlyingCard(
-                            i, true, false, curSlot.defenseCard(),
-                            start.pos(), start.yawDeg(),
-                            localEnd, localEndYaw, false,
-                            nowNs, 0L, FLIGHT_DURATION_NS));
-                }
+            if (curSlot.defenseCard() != null
+                    && (prevSlot == null || !Objects.equals(prevSlot.defenseCard(), curSlot.defenseCard()))) {
+                StartPose start = computeSeatHandStartPose(tablePos, defenderSeat, clientAngleDeg, partialTick, localSnap);
+                Vec3 localEnd = new Vec3(
+                        sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
+                        sp.y() + 0.008F,
+                        sp.z() + DurakTable3DInteraction.DEFENSE_OFFSET_Z);
+                replaceSlotFlight(active, new FlyingCard(
+                        i, true, false, curSlot.defenseCard(),
+                        start.pos(), start.yawDeg(),
+                        localEnd, sp.rotYDeg() + DurakTable3DInteraction.DEFENSE_ROT_DEG, false,
+                        nowNs, 0L, FLIGHT_DURATION_NS));
             }
         }
     }
@@ -452,8 +471,17 @@ final class DurakCardFlightAnimator {
         if (tf == null) {
             return;
         }
+        renderActiveFlightCards(tf.active, clientAngleDeg, nowNs, poseStack, bufferSource, packedLight);
+        renderProofRevealCard(tf, clientAngleDeg, nowNs, poseStack, bufferSource);
+    }
 
-        Iterator<FlyingCard> it = tf.active.iterator();
+    private static void renderActiveFlightCards(List<FlyingCard> active,
+                                                float clientAngleDeg,
+                                                long nowNs,
+                                                PoseStack poseStack,
+                                                MultiBufferSource bufferSource,
+                                                int packedLight) {
+        Iterator<FlyingCard> it = active.iterator();
         while (it.hasNext()) {
             FlyingCard fc = it.next();
             long elapsed = nowNs - fc.startTimeNs - fc.delayNs;
@@ -478,8 +506,7 @@ final class DurakCardFlightAnimator {
             float z = (float) Mth.lerp(ease, fc.startPos.z, endWorldRel.z);
 
             float targetYaw = fc.endIsWorldRel ? fc.endYawDeg : (clientAngleDeg + fc.endYawDeg);
-            float deltaYaw = Mth.wrapDegrees(targetYaw - fc.startYawDeg);
-            float yaw = fc.startYawDeg + deltaYaw * ease;
+            float yaw = fc.startYawDeg + Mth.wrapDegrees(targetYaw - fc.startYawDeg) * ease;
 
             ResourceLocation tex;
             ResourceLocation emissiveTex;
@@ -506,90 +533,88 @@ final class DurakCardFlightAnimator {
                 poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
                 poseStack.mulPose(Axis.ZP.rotationDegrees(flipRollDeg));
                 TableBlockEntityRenderer.renderCardQuad3D(
-                        poseStack,
-                        bufferSource,
-                        tex,
-                        emissiveTex,
-                        DurakTable3DInteraction.PLAY_CARD_W,
-                        DurakTable3DInteraction.PLAY_CARD_H,
-                        packedLight,
-                        255, 255, 255, 255);
+                        poseStack, bufferSource, tex, emissiveTex,
+                        DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                        packedLight, 255, 255, 255, 255);
                 poseStack.popPose();
             } else {
                 TableBlockEntityRenderer.renderFlatCard(
-                        poseStack,
-                        bufferSource,
-                        tex,
-                        emissiveTex,
-                        x, y, z,
-                        DurakTable3DInteraction.PLAY_CARD_W,
-                        DurakTable3DInteraction.PLAY_CARD_H,
-                        yaw,
-                        packedLight);
+                        poseStack, bufferSource, tex, emissiveTex,
+                        x, y, z, DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                        yaw, packedLight);
             }
         }
+    }
 
-        // First-round trump proof card showcase
+    private static void renderProofRevealCard(TableFlights tf,
+                                              float clientAngleDeg,
+                                              long nowNs,
+                                              PoseStack poseStack,
+                                              MultiBufferSource bufferSource) {
         ProofReveal pr = tf.proofReveal;
-        if (pr != null) {
-            long elapsed = nowNs - pr.startTimeNs;
-            if (elapsed >= PROOF_TOTAL_NS) {
-                tf.proofReveal = null;
-            } else if (elapsed >= 0L) {
-                Vec3 showcasePos = new Vec3(0.0, 0.44, 0.0);
-                float x;
-                float y;
-                float z;
-                float scale;
-                float yawDeg;
-                float tiltXDeg;
-
-                if (elapsed < PROOF_LIFT_NS) {
-                    float u = elapsed / (float) PROOF_LIFT_NS;
-                    float ease = 1.0F - (1.0F - u) * (1.0F - u) * (1.0F - u);
-                    x = (float) Mth.lerp(ease, pr.handWorldRel.x, showcasePos.x);
-                    y = (float) Mth.lerp(ease, pr.handWorldRel.y, showcasePos.y);
-                    z = (float) Mth.lerp(ease, pr.handWorldRel.z, showcasePos.z);
-                    scale = Mth.lerp(ease, 0.9F, 1.45F);
-                    yawDeg = pr.handYawDeg + Mth.wrapDegrees(clientAngleDeg - pr.handYawDeg) * ease;
-                    tiltXDeg = Mth.lerp(ease, 0.0F, 35.0F);
-                } else if (elapsed < PROOF_LIFT_NS + PROOF_HOLD_NS) {
-                    float bob = (float) Math.sin((elapsed - PROOF_LIFT_NS) / 180_000_000.0) * 0.02F;
-                    x = (float) showcasePos.x;
-                    y = (float) showcasePos.y + bob;
-                    z = (float) showcasePos.z;
-                    scale = 1.45F;
-                    yawDeg = clientAngleDeg;
-                    tiltXDeg = 35.0F;
-                } else {
-                    float u = (elapsed - PROOF_LIFT_NS - PROOF_HOLD_NS) / (float) PROOF_RETURN_NS;
-                    float ease = u * u * u;
-                    x = (float) Mth.lerp(ease, showcasePos.x, pr.handWorldRel.x);
-                    y = (float) Mth.lerp(ease, showcasePos.y, pr.handWorldRel.y);
-                    z = (float) Mth.lerp(ease, showcasePos.z, pr.handWorldRel.z);
-                    scale = Mth.lerp(ease, 1.45F, 0.9F);
-                    yawDeg = clientAngleDeg + Mth.wrapDegrees(pr.handYawDeg - clientAngleDeg) * ease;
-                    tiltXDeg = Mth.lerp(ease, 35.0F, 0.0F);
-                }
-
-                float w = DurakTable3DInteraction.PLAY_CARD_W * scale;
-                float h = DurakTable3DInteraction.PLAY_CARD_H * scale;
-                poseStack.pushPose();
-                poseStack.translate(x, y, z);
-                poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
-                poseStack.mulPose(Axis.XP.rotationDegrees(tiltXDeg));
-                // Subtle golden glow border behind the demonstrated trump card
-                poseStack.pushPose();
-                poseStack.translate(0.0F, -0.002F, 0.0F);
-                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                        w + 0.04F, h + 0.04F, LightTexture.FULL_BRIGHT, 255, 215, 90, 200);
-                poseStack.popPose();
-                TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                        CardRenderer.getCardTexture(pr.card), CardRenderer.getCardEmissiveTexture(pr.card),
-                        w, h, LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
-                poseStack.popPose();
-            }
+        if (pr == null) {
+            return;
         }
+        long elapsed = nowNs - pr.startTimeNs;
+        if (elapsed >= PROOF_TOTAL_NS) {
+            tf.proofReveal = null;
+            return;
+        }
+        if (elapsed < 0L) {
+            return;
+        }
+
+        Vec3 showcasePos = new Vec3(0.0, 0.44, 0.0);
+        float x;
+        float y;
+        float z;
+        float scale;
+        float yawDeg;
+        float tiltXDeg;
+
+        if (elapsed < PROOF_LIFT_NS) {
+            float u = elapsed / (float) PROOF_LIFT_NS;
+            float ease = 1.0F - (1.0F - u) * (1.0F - u) * (1.0F - u);
+            x = (float) Mth.lerp(ease, pr.handWorldRel.x, showcasePos.x);
+            y = (float) Mth.lerp(ease, pr.handWorldRel.y, showcasePos.y);
+            z = (float) Mth.lerp(ease, pr.handWorldRel.z, showcasePos.z);
+            scale = Mth.lerp(ease, 0.9F, 1.45F);
+            yawDeg = pr.handYawDeg + Mth.wrapDegrees(clientAngleDeg - pr.handYawDeg) * ease;
+            tiltXDeg = Mth.lerp(ease, 0.0F, 35.0F);
+        } else if (elapsed < PROOF_LIFT_NS + PROOF_HOLD_NS) {
+            float bob = (float) Math.sin((elapsed - PROOF_LIFT_NS) / 180_000_000.0) * 0.02F;
+            x = (float) showcasePos.x;
+            y = (float) showcasePos.y + bob;
+            z = (float) showcasePos.z;
+            scale = 1.45F;
+            yawDeg = clientAngleDeg;
+            tiltXDeg = 35.0F;
+        } else {
+            float u = (elapsed - PROOF_LIFT_NS - PROOF_HOLD_NS) / (float) PROOF_RETURN_NS;
+            float ease = u * u * u;
+            x = (float) Mth.lerp(ease, showcasePos.x, pr.handWorldRel.x);
+            y = (float) Mth.lerp(ease, showcasePos.y, pr.handWorldRel.y);
+            z = (float) Mth.lerp(ease, showcasePos.z, pr.handWorldRel.z);
+            scale = Mth.lerp(ease, 1.45F, 0.9F);
+            yawDeg = clientAngleDeg + Mth.wrapDegrees(pr.handYawDeg - clientAngleDeg) * ease;
+            tiltXDeg = Mth.lerp(ease, 35.0F, 0.0F);
+        }
+
+        float w = DurakTable3DInteraction.PLAY_CARD_W * scale;
+        float h = DurakTable3DInteraction.PLAY_CARD_H * scale;
+        poseStack.pushPose();
+        poseStack.translate(x, y, z);
+        poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
+        poseStack.mulPose(Axis.XP.rotationDegrees(tiltXDeg));
+        poseStack.pushPose();
+        poseStack.translate(0.0F, -0.002F, 0.0F);
+        TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                w + 0.04F, h + 0.04F, LightTexture.FULL_BRIGHT, 255, 215, 90, 200);
+        poseStack.popPose();
+        TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
+                CardRenderer.getCardTexture(pr.card), CardRenderer.getCardEmissiveTexture(pr.card),
+                w, h, LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
+        poseStack.popPose();
     }
 
     static void clear(BlockPos tablePos) {

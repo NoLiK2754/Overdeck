@@ -1007,53 +1007,66 @@ public final class DurakGameEngine implements TableGameEngine {
 
         DurakBluffManager.InspectionOutcome outcome = bluffManager.inspectAuthorizedWithMagnifier(
                 matchPlayers, defenderIndex, tableSlots, trumpSuit, inspectorUuid, slotIndex, isDefenseCard);
+        if (outcome.result().caught()) {
+            return handleMagnifierBluffCaught(inspectorUuid, slotIndex, isDefenseCard, outcome);
+        }
+        return handleMagnifierMiss(inspectorUuid, inspectorSeat, slotIndex, isDefenseCard);
+    }
+
+    private MagnifierInspectResult handleMagnifierBluffCaught(UUID inspectorUuid,
+                                                              int slotIndex,
+                                                              boolean isDefenseCard,
+                                                              DurakBluffManager.InspectionOutcome outcome) {
         BluffCheckResult result = outcome.result();
-        if (result.caught()) {
-            boolean wasFinalBluffCheck = (phase == DurakGamePhase.FINAL_BLUFF_CHECK);
-            boolean wasDefenderTaking = pendingFinalBoutDefenderTook;
-            if (wasFinalBluffCheck) {
-                clearFinalBluffCheckState();
-            }
-            session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
-            int blufferSeat = resolveSeatIndexForPlayer(result.blufferUuid());
-            if (blufferSeat >= 0) {
-                magnifierManager.incrementCaughtBluffsForSeat(blufferSeat);
-            }
-            DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
-            DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(matchPlayers, result.blufferUuid());
-            if (outcome.rolledBack()) {
-                boutAttackerOrder.removeIf(uuid -> {
-                    for (DurakTableSlot s : tableSlots) {
-                        if (Objects.equals(s.getAttackerUuid(), uuid)) {
-                            return false;
-                        }
-                    }
-                    return true;
-                });
-                if (tableSlots.isEmpty() || DurakMoveValidator.countUndefended(tableSlots) == 0) {
-                    phase = DurakGamePhase.ATTACKING;
-                    passedPlayers.clear();
-                } else if (wasFinalBluffCheck ? wasDefenderTaking : (phase == DurakGamePhase.TAKING_THROW_IN)) {
-                    phase = DurakGamePhase.TAKING_THROW_IN;
-                    passedPlayers.clear();
-                } else {
-                    phase = DurakGamePhase.DEFENDING;
-                    passedPlayers.clear();
+        boolean wasFinalBluffCheck = (phase == DurakGamePhase.FINAL_BLUFF_CHECK);
+        boolean wasDefenderTaking = pendingFinalBoutDefenderTook;
+        if (wasFinalBluffCheck) {
+            clearFinalBluffCheckState();
+        }
+        session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
+        int blufferSeat = resolveSeatIndexForPlayer(result.blufferUuid());
+        if (blufferSeat >= 0) {
+            magnifierManager.incrementCaughtBluffsForSeat(blufferSeat);
+        }
+        if (outcome.rolledBack()) {
+            restorePhaseAfterBluffRollback(wasFinalBluffCheck, wasDefenderTaking);
+        }
+        DurakPlayerSeatState inspector = DurakMoveValidator.findPlayer(matchPlayers, inspectorUuid);
+        DurakPlayerSeatState bluffer = DurakMoveValidator.findPlayer(matchPlayers, result.blufferUuid());
+        setStatus("gui.overdeck.status.bluff_caught",
+                inspector != null ? inspector.getName() : "",
+                bluffer != null ? bluffer.getName() : "");
+        magnifierManager.enqueueEvent(new DurakEvent.BluffCaught(
+                slotIndex, result.blufferUuid(), inspectorUuid, isDefenseCard));
+        persistenceDirty = true;
+        return new MagnifierInspectResult(
+                MagnifierInspectOutcome.BLUFF_CAUGHT, slotIndex, isDefenseCard,
+                result.blufferUuid(), getMagnifierMissesThisGame(inspectorUuid), false);
+    }
+
+    private void restorePhaseAfterBluffRollback(boolean wasFinalBluffCheck, boolean wasDefenderTaking) {
+        boutAttackerOrder.removeIf(uuid -> {
+            for (DurakTableSlot s : tableSlots) {
+                if (Objects.equals(s.getAttackerUuid(), uuid)) {
+                    return false;
                 }
             }
-            setStatus("gui.overdeck.status.bluff_caught",
-                    inspector != null ? inspector.getName() : "",
-                    bluffer != null ? bluffer.getName() : "");
-            magnifierManager.enqueueEvent(new DurakEvent.BluffCaught(
-                    slotIndex, result.blufferUuid(), inspectorUuid, isDefenseCard));
-            persistenceDirty = true;
-            int currentMisses = getMagnifierMissesThisGame(inspectorUuid);
-            return new MagnifierInspectResult(
-                    MagnifierInspectOutcome.BLUFF_CAUGHT, slotIndex, isDefenseCard,
-                    result.blufferUuid(), currentMisses, false);
+            return true;
+        });
+        if (tableSlots.isEmpty() || DurakMoveValidator.countUndefended(tableSlots) == 0) {
+            phase = DurakGamePhase.ATTACKING;
+        } else if (wasFinalBluffCheck ? wasDefenderTaking : (phase == DurakGamePhase.TAKING_THROW_IN)) {
+            phase = DurakGamePhase.TAKING_THROW_IN;
+        } else {
+            phase = DurakGamePhase.DEFENDING;
         }
+        passedPlayers.clear();
+    }
 
-        // Honest card or already-covered/legalized bluff -> increment seat & personal miss counter
+    private MagnifierInspectResult handleMagnifierMiss(UUID inspectorUuid,
+                                                       int inspectorSeat,
+                                                       int slotIndex,
+                                                       boolean isDefenseCard) {
         int missesNow = inspectorSeat >= 0
                 ? magnifierManager.incrementMissesForSeat(inspectorSeat)
                 : session.getOrCreateStats(inspectorUuid).incrementMagnifierMissesThisGame();

@@ -590,47 +590,57 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
         if (reservedSlotToParticipant.isEmpty()) {
-            // Pass 0: honor authoritative chairSlotIndex assigned by the engine (humans & bots clockwise)
-            Map<UUID, Integer> engineSlots = definition.getParticipantSlots(engine);
-            for (UUID pid : participants) {
-                Integer slotIdx = engineSlots.get(pid);
-                if (slotIdx != null && slotIdx >= 0 && slotIdx < tableSlots.size()
-                        && !reservedSlotToParticipant.containsKey(slotIdx)) {
-                    reservedSlotToParticipant.put(slotIdx, pid);
-                    participantToReservedSlot.put(pid, slotIdx);
-                }
-            }
-            // Pass 1: fallback to physical human seat angles if any participant had no slot index
-            for (UUID pid : participants) {
-                if (participantToReservedSlot.containsKey(pid)) {
-                    continue;
-                }
-                Float ang = humanSeatAngles.get(pid);
-                if (ang != null && Float.isFinite(ang)) {
-                    int slotIdx = TableChairSlots.findClosestSlotToAngle(tableSlots, ang).index();
-                    if (!reservedSlotToParticipant.containsKey(slotIdx)) {
-                        reservedSlotToParticipant.put(slotIdx, pid);
-                        participantToReservedSlot.put(pid, slotIdx);
-                    }
-                }
-            }
-            // Pass 2: assign any remaining participants to free slots deterministically
-            for (UUID pid : participants) {
-                if (participantToReservedSlot.containsKey(pid)) {
-                    continue;
-                }
-                for (TableChairSlots.Slot slot : tableSlots) {
-                    if (!reservedSlotToParticipant.containsKey(slot.index())) {
-                        reservedSlotToParticipant.put(slot.index(), pid);
-                        participantToReservedSlot.put(pid, slot.index());
-                        break;
-                    }
-                }
-            }
+            assignInitialMatchSeats(participants, tableSlots);
             setChanged();
             return;
         }
+        remapSubstitutedMatchSeats(participants);
+    }
 
+    @SuppressWarnings("unchecked")
+    private void assignInitialMatchSeats(List<UUID> participants, List<TableChairSlots.Slot> tableSlots) {
+        // Pass 0: honor authoritative chairSlotIndex assigned by the engine (humans & bots clockwise)
+        Map<UUID, Integer> engineSlots = definition.getParticipantSlots(engine);
+        for (UUID pid : participants) {
+            Integer slotIdx = engineSlots.get(pid);
+            if (slotIdx != null && slotIdx >= 0 && slotIdx < tableSlots.size()
+                    && !reservedSlotToParticipant.containsKey(slotIdx)) {
+                bindReservedSeat(slotIdx, pid);
+            }
+        }
+        // Pass 1: fallback to physical human seat angles if any participant had no slot index
+        for (UUID pid : participants) {
+            if (participantToReservedSlot.containsKey(pid)) {
+                continue;
+            }
+            Float ang = humanSeatAngles.get(pid);
+            if (ang != null && Float.isFinite(ang)) {
+                int slotIdx = TableChairSlots.findClosestSlotToAngle(tableSlots, ang).index();
+                if (!reservedSlotToParticipant.containsKey(slotIdx)) {
+                    bindReservedSeat(slotIdx, pid);
+                }
+            }
+        }
+        // Pass 2: assign any remaining participants to free slots deterministically
+        for (UUID pid : participants) {
+            if (participantToReservedSlot.containsKey(pid)) {
+                continue;
+            }
+            for (TableChairSlots.Slot slot : tableSlots) {
+                if (!reservedSlotToParticipant.containsKey(slot.index())) {
+                    bindReservedSeat(slot.index(), pid);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void bindReservedSeat(int slotIdx, UUID participantId) {
+        reservedSlotToParticipant.put(slotIdx, participantId);
+        participantToReservedSlot.put(participantId, slotIdx);
+    }
+
+    private void remapSubstitutedMatchSeats(List<UUID> participants) {
         // Preserve existing bindings; if a participant UUID was replaced (e.g. pause bot substitution),
         // remap the exact same slot index to the new UUID.
         Set<UUID> currentSet = new HashSet<>(participants);
@@ -646,22 +656,23 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 newParticipants.add(pid);
             }
         }
-        if (!orphanedSlots.isEmpty() && !newParticipants.isEmpty()) {
-            int count = Math.min(orphanedSlots.size(), newParticipants.size());
-            for (int i = 0; i < count; i++) {
-                int slotIdx = orphanedSlots.get(i);
-                UUID newId = newParticipants.get(i);
-                UUID oldId = reservedSlotToParticipant.put(slotIdx, newId);
-                if (oldId != null) {
-                    participantToReservedSlot.remove(oldId);
-                }
-                participantToReservedSlot.put(newId, slotIdx);
-                if (BotIdentityRegistry.isBotUuid(newId)) {
-                    seatRegistry.replacePlayerWithBot(slotIdx, newId, "");
-                }
-            }
-            setChanged();
+        if (orphanedSlots.isEmpty() || newParticipants.isEmpty()) {
+            return;
         }
+        int count = Math.min(orphanedSlots.size(), newParticipants.size());
+        for (int i = 0; i < count; i++) {
+            int slotIdx = orphanedSlots.get(i);
+            UUID newId = newParticipants.get(i);
+            UUID oldId = reservedSlotToParticipant.put(slotIdx, newId);
+            if (oldId != null) {
+                participantToReservedSlot.remove(oldId);
+            }
+            participantToReservedSlot.put(newId, slotIdx);
+            if (BotIdentityRegistry.isBotUuid(newId)) {
+                seatRegistry.replacePlayerWithBot(slotIdx, newId, "");
+            }
+        }
+        setChanged();
     }
 
     public boolean hasLockedSeatAssignments() {

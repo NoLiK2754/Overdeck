@@ -103,7 +103,19 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         this.topPos = 0;
 
         geometry.recompute(this.width, this.height);
+        initChromeWidgets();
+        initTakeBotButtons();
+        this.musicOverlay.init(geometry, this.font, this::addRenderableWidget, this::addWidget);
+        initGameView();
 
+        TableGameSnapshot initialSnap = menu.getLatestSnapshotFor(this.activeViewGameId);
+        TableCameraManager.onTableScreenOpened(menu.getTablePos(), initialSnap != null && !initialSnap.isLobby());
+        updateChromeAndViewStates(initialSnap);
+        PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
+        TableMusicManager.ensurePlaying();
+    }
+
+    private void initChromeWidgets() {
         this.cameraButton = new TableButton(
                 geometry.cameraBtnX, geometry.cameraBtnY, geometry.cameraBtnW, geometry.cameraBtnH,
                 getCameraButtonLabel(),
@@ -165,7 +177,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 },
                 TableButton.Style.WOOD_GOLD);
         this.addRenderableWidget(this.emoteButton);
+    }
 
+    private void initTakeBotButtons() {
         int botBtnX = 8;
         int botBtnYStart = geometry.cameraBtnY + geometry.cameraBtnH + 22;
         int botBtnW = 116;
@@ -186,51 +200,46 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             takeBotButtons[i].active = false;
             this.addRenderableWidget(takeBotButtons[i]);
         }
+    }
 
-        this.musicOverlay.init(geometry, this.font, this::addRenderableWidget, this::addWidget);
-
-        if (this.gameView != null) {
-            TableGameView.Context ctx = new TableGameView.Context() {
-                @Override
-                public net.minecraft.core.BlockPos tablePos() {
-                    return menu.getTablePos();
-                }
-
-                @Override
-                public void sendAction(TableGameAction action) {
-                    PacketDistributor.sendToServer(new TableActionPayload(
-                            menu.getTablePos(), menu.getGameId(), action));
-                }
-
-                @Override
-                public void selectGame(net.minecraft.resources.ResourceLocation gameId) {
-                    PacketDistributor.sendToServer(new TableSelectGamePayload(
-                            menu.getTablePos(), gameId));
-                }
-
-                @Override
-                public TableGeometry geometry() {
-                    return geometry;
-                }
-
-                @Override
-                public void addBaseWidget(AbstractWidget widget) {
-                    addRenderableWidget(widget);
-                }
-
-                @Override
-                public void addOverlayWidget(AbstractWidget widget) {
-                    addWidget(widget);
-                }
-            };
-            this.gameView.init(ctx, this.font);
+    private void initGameView() {
+        if (this.gameView == null) {
+            return;
         }
+        TableGameView.Context ctx = new TableGameView.Context() {
+            @Override
+            public net.minecraft.core.BlockPos tablePos() {
+                return menu.getTablePos();
+            }
 
-        TableGameSnapshot initialSnap = menu.getLatestSnapshotFor(this.activeViewGameId);
-        TableCameraManager.onTableScreenOpened(menu.getTablePos(), initialSnap != null && !initialSnap.isLobby());
-        updateChromeAndViewStates(initialSnap);
-        PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
-        TableMusicManager.ensurePlaying();
+            @Override
+            public void sendAction(TableGameAction action) {
+                PacketDistributor.sendToServer(new TableActionPayload(
+                        menu.getTablePos(), menu.getGameId(), action));
+            }
+
+            @Override
+            public void selectGame(net.minecraft.resources.ResourceLocation gameId) {
+                PacketDistributor.sendToServer(new TableSelectGamePayload(
+                        menu.getTablePos(), gameId));
+            }
+
+            @Override
+            public TableGeometry geometry() {
+                return geometry;
+            }
+
+            @Override
+            public void addBaseWidget(AbstractWidget widget) {
+                addRenderableWidget(widget);
+            }
+
+            @Override
+            public void addOverlayWidget(AbstractWidget widget) {
+                addWidget(widget);
+            }
+        };
+        this.gameView.init(ctx, this.font);
     }
 
     private boolean canToggleCamera(@Nullable TableGameSnapshot snap) {
@@ -492,7 +501,6 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         return false;
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         if (volumeSlider != null) {
@@ -502,78 +510,67 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         graphics.flush();
 
-        // Layer 1 (Z=220): Emote picker popup
-        if (emoteController.isPickerOpen() && !musicOverlay.isModalOpen() && snap != null && !snap.isLobby()) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(0.0F, 0.0F, 220.0F);
-            emoteController.drawPicker(graphics, geometry, mouseX, mouseY);
-            graphics.flush();
-            graphics.pose().popPose();
-        }
+        renderLayeredOverlays(graphics, snap, mouseX, mouseY, partialTick);
+        renderTooltipsIfAllowed(graphics, snap, mouseX, mouseY);
+    }
 
-        // Layer 2 (Z=320): Game overlays (e.g., Pause / voting modal)
-        if (gameView != null && !musicOverlay.isModalOpen()) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(0.0F, 0.0F, 320.0F);
-            gameView.renderTopOverlays(graphics, this.font, snap, mouseX, mouseY, partialTick);
-            graphics.flush();
-            graphics.pose().popPose();
+    @SuppressWarnings("unchecked")
+    private void renderLayeredOverlays(GuiGraphics graphics, @Nullable TableGameSnapshot snap,
+                                       int mouseX, int mouseY, float partialTick) {
+        boolean musicOpen = musicOverlay.isModalOpen();
+        if (emoteController.isPickerOpen() && !musicOpen && snap != null && !snap.isLobby()) {
+            renderAtZ(graphics, 220.0F, () -> emoteController.drawPicker(graphics, geometry, mouseX, mouseY));
         }
-
-        // Layer 2.5 (Z=380): Always-on top-right Menu button and dropdown above game overlays
-        if (!musicOverlay.isModalOpen() && menuButton != null && menuButton.visible) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(0.0F, 0.0F, 380.0F);
-            menuButton.render(graphics, mouseX, mouseY, partialTick);
-            if (menuToLobbyButton != null && menuToLobbyButton.visible) {
-                menuToLobbyButton.render(graphics, mouseX, mouseY, partialTick);
-            }
-            if (menuNewGameButton != null && menuNewGameButton.visible) {
-                menuNewGameButton.render(graphics, mouseX, mouseY, partialTick);
-            }
-            graphics.flush();
-            graphics.pose().popPose();
+        if (gameView != null && !musicOpen) {
+            renderAtZ(graphics, 320.0F, () -> gameView.renderTopOverlays(graphics, this.font, snap, mouseX, mouseY, partialTick));
         }
-
-        // Layer 2.8 (Z=420): Deck style picker modal
-        if (deckStyleOverlay.isOpen() && !musicOverlay.isModalOpen()) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(0.0F, 0.0F, 420.0F);
-            deckStyleOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY);
-            graphics.flush();
-            graphics.pose().popPose();
+        if (!musicOpen && menuButton != null && menuButton.visible) {
+            renderAtZ(graphics, 380.0F, () -> {
+                menuButton.render(graphics, mouseX, mouseY, partialTick);
+                if (menuToLobbyButton != null && menuToLobbyButton.visible) {
+                    menuToLobbyButton.render(graphics, mouseX, mouseY, partialTick);
+                }
+                if (menuNewGameButton != null && menuNewGameButton.visible) {
+                    menuNewGameButton.render(graphics, mouseX, mouseY, partialTick);
+                }
+            });
         }
-
-        // Layer 3 (Z=450): Music modal
-        if (musicOverlay.isModalOpen()) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(0.0F, 0.0F, 450.0F);
-            musicOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY, partialTick);
-            graphics.flush();
-            graphics.pose().popPose();
+        if (deckStyleOverlay.isOpen() && !musicOpen) {
+            renderAtZ(graphics, 420.0F, () -> deckStyleOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY));
         }
+        if (musicOpen) {
+            renderAtZ(graphics, 450.0F, () -> musicOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY, partialTick));
+        }
+    }
 
+    private static void renderAtZ(GuiGraphics graphics, float zOffset, Runnable drawAction) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, zOffset);
+        drawAction.run();
+        graphics.flush();
+        graphics.pose().popPose();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void renderTooltipsIfAllowed(GuiGraphics graphics, @Nullable TableGameSnapshot snap, int mouseX, int mouseY) {
         boolean blockTooltips = musicOverlay.isModalOpen()
                 || deckStyleOverlay.isOpen()
                 || emoteController.isPickerOpen()
                 || (gameView != null && gameView.blocksChromeTooltips(snap));
-        if (!blockTooltips) {
-            boolean renderedBotTooltip = false;
-            for (TableButton btn : takeBotButtons) {
-                if (btn != null && btn.visible && !btn.active && btn.isMouseOver(mouseX, mouseY)) {
-                    graphics.renderTooltip(this.font,
-                            Component.translatable("gui.overdeck.tooltip.need_chair_for_bot"), mouseX, mouseY);
-                    renderedBotTooltip = true;
-                    break;
-                }
+        if (blockTooltips) {
+            return;
+        }
+        for (TableButton btn : takeBotButtons) {
+            if (btn != null && btn.visible && !btn.active && btn.isMouseOver(mouseX, mouseY)) {
+                graphics.renderTooltip(this.font,
+                        Component.translatable("gui.overdeck.tooltip.need_chair_for_bot"), mouseX, mouseY);
+                return;
             }
-            if (!renderedBotTooltip) {
-                if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
-                    deckStyleOverlay.renderButtonTooltip(graphics, this.font, mouseX, mouseY);
-                } else if (gameView != null) {
-                    gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
-                }
-            }
+        }
+        if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
+            deckStyleOverlay.renderButtonTooltip(graphics, this.font, mouseX, mouseY);
+        } else if (gameView != null) {
+            gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
         }
     }
 
@@ -589,21 +586,8 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             updateChromeAndViewStates(snap);
             return true;
         }
-        if (menuButton != null && menuButton.visible && menuButton.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(menuButton);
+        if (handleTopMenuClick(snap, mouseX, mouseY, button)) {
             return true;
-        }
-        if (menuToLobbyButton != null && menuToLobbyButton.visible && menuToLobbyButton.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(menuToLobbyButton);
-            return true;
-        }
-        if (menuNewGameButton != null && menuNewGameButton.visible && menuNewGameButton.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(menuNewGameButton);
-            return true;
-        }
-        if (topMenuOpen) {
-            topMenuOpen = false;
-            updateChromeAndViewStates(snap);
         }
         if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).mouseClickedModal(snap, mouseX, mouseY, button, this::setFocused)) {
             return true;
@@ -621,19 +605,44 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 return true;
             }
         }
-        if (button == 0 && snap != null && !snap.spectator()) {
-            if (emoteController.handlePickerClick(mouseX, mouseY, geometry,
-                    id -> PacketDistributor.sendToServer(new TableSendEmotePayload(menu.getTablePos(), id)))) {
-                return true;
-            }
-            boolean showBar = gameView != null && gameView.shouldShowBottomMusicBar(snap);
-            if (musicOverlay.mouseClickedBottomBar(geometry, mouseX, mouseY, showBar)) {
-                return true;
-            }
+        if (button == 0 && snap != null && !snap.spectator() && handleBottomChromeClick(snap, mouseX, mouseY)) {
+            return true;
         }
         if (gameView != null && gameView.mouseClicked(snap, mouseX, mouseY, button)) {
             return true;
         }
+        if (handleMouseShortcuts(snap, mouseX, mouseY, button)) {
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    private boolean handleTopMenuClick(@Nullable TableGameSnapshot snap, double mouseX, double mouseY, int button) {
+        TableButton[] menuButtons = {menuButton, menuToLobbyButton, menuNewGameButton};
+        for (TableButton btn : menuButtons) {
+            if (btn != null && btn.visible && btn.mouseClicked(mouseX, mouseY, button)) {
+                this.setFocused(btn);
+                return true;
+            }
+        }
+        if (topMenuOpen) {
+            topMenuOpen = false;
+            updateChromeAndViewStates(snap);
+        }
+        return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean handleBottomChromeClick(TableGameSnapshot snap, double mouseX, double mouseY) {
+        if (emoteController.handlePickerClick(mouseX, mouseY, geometry,
+                id -> PacketDistributor.sendToServer(new TableSendEmotePayload(menu.getTablePos(), id)))) {
+            return true;
+        }
+        boolean showBar = gameView != null && gameView.shouldShowBottomMusicBar(snap);
+        return musicOverlay.mouseClickedBottomBar(geometry, mouseX, mouseY, showBar);
+    }
+
+    private boolean handleMouseShortcuts(@Nullable TableGameSnapshot snap, double mouseX, double mouseY, int button) {
         if (!musicOverlay.isModalOpen()
                 && ModKeyMappings.matchesMouse(ModKeyMappings.TOGGLE_POV.get(), button)
                 && canToggleCamera(snap)) {
@@ -654,7 +663,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             Minecraft.getInstance().setScreen(null);
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return false;
     }
 
     @SuppressWarnings("unchecked")

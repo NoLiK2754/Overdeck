@@ -29,6 +29,7 @@ import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -539,5 +540,109 @@ public final class TableParticipantRenderer {
                     textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         }
         poseStack.popPose();
+    }
+
+    /** Resolved world-local anchor position for a participant's nametag / floating icon. */
+    public record ParticipantAnchor(float x, float headY, float z) {
+    }
+
+    /** Resolves the chair yaw angle in radians for a slot, preferring the placed ChairBlock facing if present. */
+    public static float resolveChairYawRad(Level level, BlockPos tablePos, TableChairSlots.Slot slot) {
+        Direction chairFacing = slot.facing();
+        BlockState chairState = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
+        if (chairState.getBlock() instanceof ChairBlock) {
+            chairFacing = chairState.getValue(ChairBlock.FACING);
+        }
+        return TableChairSlots.yawRadForFacing(chairFacing);
+    }
+
+    /** Renders a ghost bot villager, its chair, its 3D hand fan, and any active floating emote. */
+    public static ParticipantAnchor renderBotSeat(Level level,
+                                                  BlockPos tablePos,
+                                                  TableChairSlots.Slot slot,
+                                                  UUID botUuid,
+                                                  int cardCount,
+                                                  float chairYawRad,
+                                                  long nowNs,
+                                                  PoseStack poseStack,
+                                                  MultiBufferSource bufferSource,
+                                                  int packedLight,
+                                                  int packedOverlay) {
+        renderGhostBotAndChair(level, tablePos, slot, poseStack, bufferSource, packedLight, packedOverlay);
+        float bx = slot.dx();
+        float bz = slot.dz();
+        if (cardCount > 0) {
+            poseStack.pushPose();
+            poseStack.translate(bx, 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y, bz);
+            poseStack.mulPose(Axis.YP.rotation(chairYawRad));
+            poseStack.translate(0.0F, 0.0F, -0.40F);
+            renderHandFanInHands(tablePos, slot.index(), poseStack, bufferSource, packedLight, cardCount, nowNs);
+            poseStack.popPose();
+        }
+        float headTopY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
+        renderFloatingEmoteIfActive(tablePos, botUuid, poseStack, bufferSource, bx, headTopY + 0.42F, bz);
+        return new ParticipantAnchor(bx, headTopY, bz);
+    }
+
+    /** Renders a human participant's 3D hand fan (or armrest stack) and any active floating emote. */
+    public static ParticipantAnchor renderHumanSeat(Level level,
+                                                    BlockPos tablePos,
+                                                    TableChairSlots.Slot slot,
+                                                    UUID playerUuid,
+                                                    @Nullable UUID viewerUuid,
+                                                    int cardCount,
+                                                    boolean leftTable,
+                                                    boolean isLocal,
+                                                    boolean hideOwnFan,
+                                                    boolean isActiveOpenTable,
+                                                    float chairYawRad,
+                                                    float partialTick,
+                                                    long nowNs,
+                                                    PoseStack poseStack,
+                                                    MultiBufferSource bufferSource,
+                                                    int packedLight) {
+        double tableCenterX = tablePos.getX() + 0.5D;
+        double tableTopY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
+        double tableCenterZ = tablePos.getZ() + 0.5D;
+
+        Player remote = level.getPlayerByUUID(playerUuid);
+        float px;
+        float pz;
+        float handY;
+        float headY;
+        if (remote != null && !leftTable) {
+            double wx = Mth.lerp(partialTick, remote.xo, remote.getX());
+            double wy = Mth.lerp(partialTick, remote.yo, remote.getY());
+            double wz = Mth.lerp(partialTick, remote.zo, remote.getZ());
+            px = (float) (wx - tableCenterX);
+            pz = (float) (wz - tableCenterZ);
+            handY = Math.max(0.06F, (float) ((wy + 0.92D) - tableTopY));
+            headY = (float) ((wy + remote.getBbHeight() + 0.55D) - tableTopY);
+        } else {
+            px = slot.dx();
+            pz = slot.dz();
+            handY = 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y;
+            headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
+        }
+
+        boolean cardsOnArmrest = leftTable || (isLocal && (TableCameraManager.isFreeLookActive() || !isActiveOpenTable));
+        if (cardCount > 0) {
+            if (cardsOnArmrest) {
+                poseStack.pushPose();
+                poseStack.translate(slot.dx(), 0.926F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
+                poseStack.mulPose(Axis.YP.rotation(chairYawRad));
+                renderArmrestCards(poseStack, bufferSource, packedLight, cardCount);
+                poseStack.popPose();
+            } else if (!(hideOwnFan && viewerUuid != null && viewerUuid.equals(playerUuid))) {
+                poseStack.pushPose();
+                poseStack.translate(px, handY, pz);
+                poseStack.mulPose(Axis.YP.rotation(chairYawRad));
+                poseStack.translate(0.0F, 0.0F, -0.38F);
+                renderHandFanInHands(tablePos, slot.index(), poseStack, bufferSource, packedLight, cardCount, nowNs);
+                poseStack.popPose();
+            }
+        }
+        renderFloatingEmoteIfActive(tablePos, playerUuid, poseStack, bufferSource, px, headY + 0.42F, pz);
+        return new ParticipantAnchor(px, headY, pz);
     }
 }

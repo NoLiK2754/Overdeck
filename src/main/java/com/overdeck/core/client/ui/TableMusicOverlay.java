@@ -88,11 +88,15 @@ public final class TableMusicOverlay {
         int mpw = TableGeometry.MUSIC_MODAL_W;
         int pad = 12;
 
-        // Top-right backend dropdown trigger pill & menu items
         this.backendPillBox = RadioDeckChrome.computeBackendPillBox(mpx, mpy, mpw);
         this.backendDropdownItems = RadioDeckChrome.computeBackendDropdownItemBoxes(this.backendPillBox);
 
-        // Transport + Inline Volume row (mpy + 105)
+        initTransportAndVolumeRow(mpx, mpy, pad, overlayWidgetAdder);
+        initUrlRow(font, mpx, mpy, mpw, pad, overlayWidgetAdder);
+        initFooterButtons(mpx, mpy, mpw, pad, overlayWidgetAdder);
+    }
+
+    private void initTransportAndVolumeRow(int mpx, int mpy, int pad, Consumer<AbstractWidget> overlayWidgetAdder) {
         int transportY = mpy + 105;
         this.musicBackButton = new TableButton(
                 mpx + pad, transportY, 34, 18,
@@ -116,14 +120,14 @@ public final class TableMusicOverlay {
                 TableButton.Style.RADIO_DARK);
         overlayWidgetAdder.accept(this.musicForwardButton);
 
-        // Inline Volume control on the right half of the transport row
         this.speakerBox = new TableGeometry.RectHitBox(mpx + 162, transportY + 3, 13, 12);
         this.volTrackX = mpx + 178;
         this.volTrackY = transportY + 7;
         this.volTrackW = 114;
         this.volTrackH = 4;
+    }
 
-        // URL input + Play row (mpy + 131)
+    private void initUrlRow(Font font, int mpx, int mpy, int mpw, int pad, Consumer<AbstractWidget> overlayWidgetAdder) {
         int urlRowY = mpy + 131;
         int urlRowH = 20;
         int playW = 70;
@@ -154,8 +158,9 @@ public final class TableMusicOverlay {
                 b -> submitUrl(),
                 TableButton.Style.RADIO_PRIMARY);
         overlayWidgetAdder.accept(this.musicApplyButton);
+    }
 
-        // Footer right: Stop + Default buttons (mpy + 164)
+    private void initFooterButtons(int mpx, int mpy, int mpw, int pad, Consumer<AbstractWidget> overlayWidgetAdder) {
         int resetW = 78;
         int stopW = 54;
         int resetX = mpx + mpw - pad - resetW;
@@ -167,12 +172,7 @@ public final class TableMusicOverlay {
                 b -> {
                     invalidWarning = false;
                     TableMusicManager.stopAllEnginesLocally();
-                    suppressEditClear = true;
-                    try {
-                        musicUrlBox.setValue("");
-                    } finally {
-                        suppressEditClear = false;
-                    }
+                    clearUrlBoxSilently();
                     updateApplyButtonState();
                     onMusicControl.accept(TableMusicControlPayload.ControlAction.STOP, 0L);
                 },
@@ -185,16 +185,20 @@ public final class TableMusicOverlay {
                 b -> {
                     invalidWarning = false;
                     TableMusicManager.clearPlaybackError();
-                    suppressEditClear = true;
-                    try {
-                        musicUrlBox.setValue("");
-                    } finally {
-                        suppressEditClear = false;
-                    }
+                    clearUrlBoxSilently();
                     onSetMusic.accept("");
                 },
                 TableButton.Style.RADIO_DARK);
         overlayWidgetAdder.accept(this.musicResetButton);
+    }
+
+    private void clearUrlBoxSilently() {
+        suppressEditClear = true;
+        try {
+            musicUrlBox.setValue("");
+        } finally {
+            suppressEditClear = false;
+        }
     }
 
     private void clearUrlBox() {
@@ -336,8 +340,28 @@ public final class TableMusicOverlay {
         if (!modalOpen) {
             return false;
         }
+        if (handleBackendDropdownClick(mouseX, mouseY, button, focusSetter)) {
+            return true;
+        }
+        if (handleSliderAndAudioClick(geo, mouseX, mouseY, button, focusSetter)) {
+            return true;
+        }
+        if (handleUrlBoxClick(mouseX, mouseY, button, focusSetter)) {
+            return true;
+        }
+        if (handleModalButtonsClick(mouseX, mouseY, button, focusSetter)) {
+            return true;
+        }
 
-        // If backend dropdown is open, handle item selection or dismiss it first
+        boolean inside = mouseX >= geo.musicModalX && mouseX < geo.musicModalX + TableGeometry.MUSIC_MODAL_W
+                && mouseY >= geo.musicModalY && mouseY < geo.musicModalY + TableGeometry.MUSIC_MODAL_H;
+        if (!inside && button == 0) {
+            closeModal();
+        }
+        return true;
+    }
+
+    private boolean handleBackendDropdownClick(double mouseX, double mouseY, int button, Consumer<GuiEventListener> focusSetter) {
         if (backendDropdownOpen) {
             if (button == 0 && backendDropdownItems != null) {
                 for (int i = 0; i < RadioDeckChrome.DROPDOWN_ORDER.length && i < backendDropdownItems.length; i++) {
@@ -351,15 +375,19 @@ public final class TableMusicOverlay {
             backendDropdownOpen = false;
             return true;
         }
-
         if (button == 0 && backendPillBox != null && backendPillBox.contains(mouseX, mouseY)) {
             backendDropdownOpen = true;
             focusSetter.accept(null);
             return true;
         }
+        return false;
+    }
 
-        // Progress bar scrubbing
-        if (button == 0 && TableMusicManager.isTrackReady() && TableMusicManager.canSeekCurrentTrack()
+    private boolean handleSliderAndAudioClick(TableGeometry geo, double mouseX, double mouseY, int button, Consumer<GuiEventListener> focusSetter) {
+        if (button != 0) {
+            return false;
+        }
+        if (TableMusicManager.isTrackReady() && TableMusicManager.canSeekCurrentTrack()
                 && mouseX >= geo.modalBarX - 2 && mouseX < geo.modalBarX + geo.modalBarW + 2
                 && mouseY >= geo.modalBarY - 5 && mouseY < geo.modalBarY + geo.modalBarH + 5) {
             focusSetter.accept(null);
@@ -367,9 +395,7 @@ public final class TableMusicOverlay {
             dragRatio = computeBarRatio(mouseX, geo.modalBarX, geo.modalBarW);
             return true;
         }
-
-        // Speaker mute/unmute click
-        if (button == 0 && speakerBox != null && speakerBox.contains(mouseX, mouseY)) {
+        if (speakerBox != null && speakerBox.contains(mouseX, mouseY)) {
             float current = TableMusicManager.getVolume();
             if (current > 0.005F) {
                 lastNonZeroVolume = current;
@@ -379,10 +405,7 @@ public final class TableMusicOverlay {
             }
             return true;
         }
-
-        // Inline Volume slider click & drag
-        if (button == 0
-                && mouseX >= volTrackX - 3 && mouseX < volTrackX + volTrackW + 3
+        if (mouseX >= volTrackX - 3 && mouseX < volTrackX + volTrackW + 3
                 && mouseY >= volTrackY - 5 && mouseY < volTrackY + volTrackH + 5) {
             focusSetter.accept(null);
             draggingVolumeBar = true;
@@ -393,54 +416,37 @@ public final class TableMusicOverlay {
             TableMusicManager.setVolume(vol);
             return true;
         }
+        return false;
+    }
 
-        // Subtle inline clear [✕] inside URL input frame
+    private boolean handleUrlBoxClick(double mouseX, double mouseY, int button, Consumer<GuiEventListener> focusSetter) {
         if (button == 0 && urlClearBox != null && musicUrlBox != null
                 && !musicUrlBox.getValue().isEmpty() && urlClearBox.contains(mouseX, mouseY)) {
             clearUrlBox();
             focusSetter.accept(musicUrlBox);
             return true;
         }
-
-        // Clicking anywhere in the custom URL frame focuses the borderless EditBox
         if (urlFrameBox != null && urlFrameBox.contains(mouseX, mouseY) && musicUrlBox != null && musicUrlBox.visible) {
             musicUrlBox.mouseClicked(mouseX, mouseY, button);
             musicUrlBox.setFocused(true);
             focusSetter.accept(musicUrlBox);
             return true;
         }
+        return false;
+    }
 
-        if (musicBackButton != null && musicBackButton.visible && musicBackButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicBackButton);
-            return true;
+    private boolean handleModalButtonsClick(double mouseX, double mouseY, int button, Consumer<GuiEventListener> focusSetter) {
+        TableButton[] buttons = {
+                musicBackButton, musicTogglePauseButton, musicForwardButton,
+                musicApplyButton, musicStopButton, musicResetButton
+        };
+        for (TableButton btn : buttons) {
+            if (btn != null && btn.visible && btn.mouseClicked(mouseX, mouseY, button)) {
+                focusSetter.accept(btn);
+                return true;
+            }
         }
-        if (musicTogglePauseButton != null && musicTogglePauseButton.visible && musicTogglePauseButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicTogglePauseButton);
-            return true;
-        }
-        if (musicForwardButton != null && musicForwardButton.visible && musicForwardButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicForwardButton);
-            return true;
-        }
-        if (musicApplyButton != null && musicApplyButton.visible && musicApplyButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicApplyButton);
-            return true;
-        }
-        if (musicStopButton != null && musicStopButton.visible && musicStopButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicStopButton);
-            return true;
-        }
-        if (musicResetButton != null && musicResetButton.visible && musicResetButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicResetButton);
-            return true;
-        }
-
-        boolean inside = mouseX >= geo.musicModalX && mouseX < geo.musicModalX + TableGeometry.MUSIC_MODAL_W
-                && mouseY >= geo.musicModalY && mouseY < geo.musicModalY + TableGeometry.MUSIC_MODAL_H;
-        if (!inside && button == 0) {
-            closeModal();
-        }
-        return true;
+        return false;
     }
 
     public boolean mouseClickedBottomBar(TableGeometry geo, double mouseX, double mouseY, boolean showBar) {
@@ -567,6 +573,9 @@ public final class TableMusicOverlay {
                 -1);
     }
 
+    private record StatusText(String text, int color) {
+    }
+
     public void renderModal(GuiGraphics graphics, Font font, TableGeometry geo, int mouseX, int mouseY, float partialTick) {
         if (!modalOpen) {
             return;
@@ -584,6 +593,17 @@ public final class TableMusicOverlay {
                 Component.literal("♪ ").append(Component.translatable("gui.overdeck.music.title")),
                 backendPillBox, backendDropdownOpen, mouseX, mouseY);
 
+        renderNowPlayingSection(graphics, font, geo, px, py, pw, mouseX, mouseY);
+        renderVolumeAndUrlChrome(graphics, font, px, py, pw, mouseX, mouseY);
+        renderModalWidgets(graphics, mouseX, mouseY, partialTick);
+
+        if (backendDropdownOpen) {
+            RadioDeckChrome.drawBackendDropdownMenu(graphics, font, backendPillBox, backendDropdownItems, mouseX, mouseY);
+        }
+    }
+
+    private void renderNowPlayingSection(GuiGraphics graphics, Font font, TableGeometry geo,
+                                         int px, int py, int pw, int mouseX, int mouseY) {
         String syncedUrl = TableMusicManager.getSyncedUrl();
         YoutubeMusicPlayer.Status ytStatus = TableMusicManager.getYoutubeStatus();
         boolean isBuiltIn = syncedUrl.isEmpty();
@@ -594,71 +614,14 @@ public final class TableMusicOverlay {
         boolean isPlaying = !isPaused && !isLoading && !isError
                 && (isBuiltIn || ytStatus == YoutubeMusicPlayer.Status.PLAYING);
 
-        // Primary title line
-        String statusLine;
-        int statusColor;
-        if (invalidWarning) {
-            statusLine = Component.translatable("gui.overdeck.music.invalid_url").getString();
-            statusColor = 0xFFFF7A7A;
-        } else if (TableMusicManager.isLimitRejected()) {
-            statusLine = Component.translatable("gui.overdeck.music.err.limit_reached").getString();
-            statusColor = 0xFFFF6B6B;
-        } else if (isBuiltIn) {
-            if (isPaused) {
-                statusLine = Component.translatable("gui.overdeck.music.default_paused").getString();
-                statusColor = 0xFFFFE082;
-            } else {
-                statusLine = Component.translatable("gui.overdeck.music.now_default").getString();
-                statusColor = 0xFFFFFFFF;
-            }
-        } else if (!YoutubeMusicPlayer.isBackendAvailable()) {
-            statusLine = RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA
-                    ? Component.translatable("gui.overdeck.music.need_watermedia").getString()
-                    : Component.translatable("gui.overdeck.radio.backend.unavailable").getString();
-            statusColor = 0xFFFFC266;
-        } else if (ytStatus == YoutubeMusicPlayer.Status.LOADING || ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
-            statusLine = Component.translatable("gui.overdeck.music.now_loading").getString();
-            statusColor = 0xFFFFE082;
-        } else if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
-            statusLine = Component.translatable("gui.overdeck.music.now_error").getString();
-            statusColor = 0xFFFF6B6B;
-        } else {
-            String title = TableMusicManager.getYoutubeTitle();
-            if (title.isEmpty()) title = syncedUrl;
-            statusLine = isPaused
-                    ? Component.translatable("gui.overdeck.music.now_paused", title).getString()
-                    : title;
-            statusColor = isPaused ? 0xFFFFE082 : 0xFFFFFFFF;
-        }
-
-        // Secondary line (error details / retry status / "Set by: Player" / missing WM hint)
-        String subtitle = "";
-        int subtitleColor = 0xFF8FA896;
-        if (!isBuiltIn && YoutubeMusicPlayer.isBackendAvailable() && ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
-            int attempt = Math.max(2, Math.min(3, TableMusicManager.getPlaybackAttempt()));
-            subtitle = Component.translatable("gui.overdeck.music.status.retrying", attempt).getString();
-            subtitleColor = 0xFFFFE066;
-        } else if (!isBuiltIn && YoutubeMusicPlayer.isBackendAvailable()
-                && ytStatus == YoutubeMusicPlayer.Status.ERROR && TableMusicManager.isPlaybackErrorVisible()) {
-            AudioErrorClassifier.ErrorKind kind = TableMusicManager.getPlaybackErrorKind();
-            String key = (kind != null && !kind.translationKey().isEmpty())
-                    ? kind.translationKey()
-                    : "gui.overdeck.music.err.generic";
-            subtitle = Component.translatable(key).getString();
-            subtitleColor = 0xFFFF8888;
-        } else if (!invalidWarning && !syncedUrl.isEmpty() && !TableMusicManager.getSyncedSetBy().isEmpty()) {
-            subtitle = Component.translatable("gui.overdeck.music.set_by", TableMusicManager.getSyncedSetBy()).getString();
-        } else if (!invalidWarning && !RadioBackendState.isWaterMediaAvailable()
-                && RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA) {
-            subtitle = Component.translatable("gui.overdeck.radio.backend.wm_missing_hint").getString();
-            subtitleColor = 0xFFFFC266;
-        }
+        StatusText primary = resolvePrimaryStatus(syncedUrl, ytStatus, isBuiltIn, isPaused);
+        StatusText subtitle = resolveSubtitleStatus(syncedUrl, ytStatus, isBuiltIn);
 
         RadioDeckChrome.drawNowPlayingCard(
                 graphics, font,
                 px + 12, py + 32, pw - 24, 66,
-                statusLine, statusColor,
-                subtitle, subtitleColor,
+                primary.text(), primary.color(),
+                subtitle.text(), subtitle.color(),
                 isPlaying, isLoading, isError,
                 TableMusicManager.hasMusicBarTrack(),
                 geo.modalBarX, geo.modalBarY, geo.modalBarW, geo.modalBarH,
@@ -669,8 +632,66 @@ public final class TableMusicOverlay {
                 isPaused,
                 draggingModalBar ? dragRatio : null,
                 mouseX, mouseY);
+    }
 
-        // Inline Volume control in the transport row
+    private StatusText resolvePrimaryStatus(String syncedUrl, YoutubeMusicPlayer.Status ytStatus,
+                                            boolean isBuiltIn, boolean isPaused) {
+        if (invalidWarning) {
+            return new StatusText(Component.translatable("gui.overdeck.music.invalid_url").getString(), 0xFFFF7A7A);
+        }
+        if (TableMusicManager.isLimitRejected()) {
+            return new StatusText(Component.translatable("gui.overdeck.music.err.limit_reached").getString(), 0xFFFF6B6B);
+        }
+        if (isBuiltIn) {
+            return isPaused
+                    ? new StatusText(Component.translatable("gui.overdeck.music.default_paused").getString(), 0xFFFFE082)
+                    : new StatusText(Component.translatable("gui.overdeck.music.now_default").getString(), 0xFFFFFFFF);
+        }
+        if (!YoutubeMusicPlayer.isBackendAvailable()) {
+            String key = RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA
+                    ? "gui.overdeck.music.need_watermedia"
+                    : "gui.overdeck.radio.backend.unavailable";
+            return new StatusText(Component.translatable(key).getString(), 0xFFFFC266);
+        }
+        if (ytStatus == YoutubeMusicPlayer.Status.LOADING || ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
+            return new StatusText(Component.translatable("gui.overdeck.music.now_loading").getString(), 0xFFFFE082);
+        }
+        if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
+            return new StatusText(Component.translatable("gui.overdeck.music.now_error").getString(), 0xFFFF6B6B);
+        }
+        String title = TableMusicManager.getYoutubeTitle();
+        if (title.isEmpty()) {
+            title = syncedUrl;
+        }
+        return isPaused
+                ? new StatusText(Component.translatable("gui.overdeck.music.now_paused", title).getString(), 0xFFFFE082)
+                : new StatusText(title, 0xFFFFFFFF);
+    }
+
+    private StatusText resolveSubtitleStatus(String syncedUrl, YoutubeMusicPlayer.Status ytStatus, boolean isBuiltIn) {
+        if (!isBuiltIn && YoutubeMusicPlayer.isBackendAvailable() && ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
+            int attempt = Math.max(2, Math.min(3, TableMusicManager.getPlaybackAttempt()));
+            return new StatusText(Component.translatable("gui.overdeck.music.status.retrying", attempt).getString(), 0xFFFFE066);
+        }
+        if (!isBuiltIn && YoutubeMusicPlayer.isBackendAvailable()
+                && ytStatus == YoutubeMusicPlayer.Status.ERROR && TableMusicManager.isPlaybackErrorVisible()) {
+            AudioErrorClassifier.ErrorKind kind = TableMusicManager.getPlaybackErrorKind();
+            String key = (kind != null && !kind.translationKey().isEmpty())
+                    ? kind.translationKey()
+                    : "gui.overdeck.music.err.generic";
+            return new StatusText(Component.translatable(key).getString(), 0xFFFF8888);
+        }
+        if (!invalidWarning && !syncedUrl.isEmpty() && !TableMusicManager.getSyncedSetBy().isEmpty()) {
+            return new StatusText(Component.translatable("gui.overdeck.music.set_by", TableMusicManager.getSyncedSetBy()).getString(), 0xFF8FA896);
+        }
+        if (!invalidWarning && !RadioBackendState.isWaterMediaAvailable()
+                && RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA) {
+            return new StatusText(Component.translatable("gui.overdeck.radio.backend.wm_missing_hint").getString(), 0xFFFFC266);
+        }
+        return new StatusText("", 0xFF8FA896);
+    }
+
+    private void renderVolumeAndUrlChrome(GuiGraphics graphics, Font font, int px, int py, int pw, int mouseX, int mouseY) {
         float vol = TableMusicManager.getVolume();
         int volPct = Math.round(vol * 100.0F);
         boolean volHovered = draggingVolumeBar
@@ -681,7 +702,6 @@ public final class TableMusicOverlay {
         String pctText = volPct + "%";
         graphics.drawString(font, pctText, px + pw - 12 - font.width(pctText), volTrackY - 2, 0xFFD9E8DC, false);
 
-        // Custom dark emerald URL input frame
         boolean hasUrlText = musicUrlBox != null && !musicUrlBox.getValue().isEmpty();
         RadioDeckChrome.drawUrlInputFrame(
                 graphics, font,
@@ -690,7 +710,6 @@ public final class TableMusicOverlay {
                 hasUrlText,
                 hasUrlText && urlClearBox != null && urlClearBox.contains(mouseX, mouseY));
 
-        // Footer left: Gold sync status text
         String syncedHint = Component.translatable("gui.overdeck.radio.backend.synced_hint").getString();
         String changedBy = RadioBackendState.getChangedBy();
         if (!changedBy.isEmpty()) {
@@ -699,34 +718,18 @@ public final class TableMusicOverlay {
         graphics.drawString(font,
                 RadioDeckChrome.clipText(font, syncedHint, pw - 168),
                 px + 12, py + 169, 0xFFD4B86A, false);
+    }
 
-        // Render child widgets
+    private void renderModalWidgets(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.flush();
-        if (musicBackButton != null && musicBackButton.visible) {
-            musicBackButton.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (musicTogglePauseButton != null && musicTogglePauseButton.visible) {
-            musicTogglePauseButton.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (musicForwardButton != null && musicForwardButton.visible) {
-            musicForwardButton.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (musicUrlBox != null && musicUrlBox.visible) {
-            musicUrlBox.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (musicApplyButton != null && musicApplyButton.visible) {
-            musicApplyButton.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (musicStopButton != null && musicStopButton.visible) {
-            musicStopButton.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (musicResetButton != null && musicResetButton.visible) {
-            musicResetButton.render(graphics, mouseX, mouseY, partialTick);
-        }
-
-        // Render floating backend dropdown menu on top of everything
-        if (backendDropdownOpen) {
-            RadioDeckChrome.drawBackendDropdownMenu(graphics, font, backendPillBox, backendDropdownItems, mouseX, mouseY);
+        AbstractWidget[] widgets = {
+                musicBackButton, musicTogglePauseButton, musicForwardButton,
+                musicUrlBox, musicApplyButton, musicStopButton, musicResetButton
+        };
+        for (AbstractWidget w : widgets) {
+            if (w != null && w.visible) {
+                w.render(graphics, mouseX, mouseY, partialTick);
+            }
         }
     }
 

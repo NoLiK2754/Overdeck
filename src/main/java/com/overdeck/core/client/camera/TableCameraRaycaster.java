@@ -102,6 +102,60 @@ public final class TableCameraRaycaster {
         return -1.0;
     }
 
+    /**
+     * Intersects a local-space ray with an oriented card quad placed at {@code (x, y, z)}
+     * and rotated by {@code rotateY(yawDeg)} then {@code rotateX(tiltXDeg)} (matching pose stack order).
+     * Avoids allocating {@link Matrix4f} or {@link Vec3} objects in hot hover/render paths.
+     *
+     * @return positive ray distance {@code t} on hit, or {@code -1.0} if missed.
+     */
+    public static double intersectCardQuad(Ray ray,
+                                           float x,
+                                           float y,
+                                           float z,
+                                           float yawDeg,
+                                           float tiltXDeg,
+                                           double halfW,
+                                           double halfH) {
+        double yawRad = Math.toRadians(yawDeg);
+        double tiltRad = Math.toRadians(tiltXDeg);
+        double cosY = Math.cos(yawRad);
+        double sinY = Math.sin(yawRad);
+        double cosT = Math.cos(tiltRad);
+        double sinT = Math.sin(tiltRad);
+
+        // Normal = Ry(yaw) * Rx(tilt) * (0, 1, 0)
+        double nx = sinT * sinY;
+        double ny = cosT;
+        double nz = sinT * cosY;
+
+        double denom = ray.dir.x * nx + ray.dir.y * ny + ray.dir.z * nz;
+        if (Math.abs(denom) < 1e-6) {
+            return -1.0;
+        }
+        double t = ((x - ray.origin.x) * nx + (y - ray.origin.y) * ny + (z - ray.origin.z) * nz) / denom;
+        if (t <= 0.0) {
+            return -1.0;
+        }
+
+        double hx = ray.origin.x + ray.dir.x * t - x;
+        double hy = ray.origin.y + ray.dir.y * t - y;
+        double hz = ray.origin.z + ray.dir.z * t - z;
+
+        // AxisU = Ry(yaw) * (1, 0, 0) = (cosY, 0, -sinY)
+        double u = hx * cosY - hz * sinY;
+        if (Math.abs(u) > halfW) {
+            return -1.0;
+        }
+
+        // AxisV = Ry(yaw) * Rx(tilt) * (0, 0, 1) = (cosT * sinY, -sinT, cosT * cosY)
+        double v = hx * (cosT * sinY) - hy * sinT + hz * (cosT * cosY);
+        if (Math.abs(v) > halfH) {
+            return -1.0;
+        }
+        return t;
+    }
+
     public static void reset() {
         valid = false;
         lastCameraPos = Vec3.ZERO;

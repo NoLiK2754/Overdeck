@@ -448,149 +448,140 @@ final class DurakMagnifierRenderer {
                                             int packedLight,
                                             long nowNs) {
         for (HolderAnim ha : holderAnims.values()) {
-            boolean isLocal = Objects.equals(ha.uuid, localUuid);
-            int damageStage = isLocal ? localDamageStage : 0; // Others ALWAYS see undamaged stage 0
+            renderSingleFlyingHolder(tablePos, state, clientAngle, localUuid, localDamageStage,
+                    hoveringAllowedCard, hoveringForeignCard, ha, poseStack, bufferSource, packedLight, nowNs);
+        }
+    }
 
-            float pickupP = Mth.clamp((nowNs - ha.pickupStartNs) / 180_000_000.0F, 0.0F, 1.0F);
-            float easePickup = easeOutBack(pickupP);
+    private static void renderSingleFlyingHolder(BlockPos tablePos,
+                                                 DurakWorldRenderState state,
+                                                 float clientAngle,
+                                                 @Nullable UUID localUuid,
+                                                 int localDamageStage,
+                                                 boolean hoveringAllowedCard,
+                                                 boolean hoveringForeignCard,
+                                                 HolderAnim ha,
+                                                 PoseStack poseStack,
+                                                 MultiBufferSource bufferSource,
+                                                 int packedLight,
+                                                 long nowNs) {
+        boolean isLocal = Objects.equals(ha.uuid, localUuid);
+        int damageStage = isLocal ? localDamageStage : 0; // Others ALWAYS see undamaged stage 0
 
-            float dropP = ha.dropping ? Mth.clamp((nowNs - ha.dropStartNs) / 150_000_000.0F, 0.0F, 1.0F) : 0.0F;
-            float easeDrop = dropP * dropP; // easeInQuad
+        float pickupP = Mth.clamp((nowNs - ha.pickupStartNs) / 180_000_000.0F, 0.0F, 1.0F);
+        float easePickup = easeOutBack(pickupP);
+        float dropP = ha.dropping ? Mth.clamp((nowNs - ha.dropStartNs) / 150_000_000.0F, 0.0F, 1.0F) : 0.0F;
+        float easeDrop = dropP * dropP;
 
-            float scale = ha.dropping ? Mth.lerp(easeDrop, 1.0F, 0.6F) : Mth.lerp(pickupP, 0.85F, 1.0F);
-            float alpha = ha.dropping ? (1.0F - easeDrop) : 1.0F;
+        float scale = ha.dropping ? Mth.lerp(easeDrop, 1.0F, 0.6F) : Mth.lerp(pickupP, 0.85F, 1.0F);
+        float alpha = ha.dropping ? (1.0F - easeDrop) : 1.0F;
 
-            // Base hovering height + pickup +0.12 Y hop + seatIndex * 0.015 anti-z-fighting + 1.5s gentle bob
-            float bob = (float) Math.sin((nowNs / 1_500_000_000.0) * Math.PI * 2.0 + ha.seatIndex) * 0.008F;
-            float y = 0.14F + (float) Math.sin(pickupP * Math.PI) * 0.12F + ha.seatIndex * 0.015F + bob;
-            if (ha.dropping) {
-                y = Mth.lerp(easeDrop, y, 0.02F);
-            }
+        float bob = (float) Math.sin((nowNs / 1_500_000_000.0) * Math.PI * 2.0 + ha.seatIndex) * 0.008F;
+        float y = 0.14F + (float) Math.sin(pickupP * Math.PI) * 0.12F + ha.seatIndex * 0.015F + bob;
+        if (ha.dropping) {
+            y = Mth.lerp(easeDrop, y, 0.02F);
+        }
+        if (isLocal && !ha.dropping && hoveringAllowedCard) {
+            y -= 0.03F;
+            scale *= 1.10F;
+        }
 
-            // Focus lower (-0.03 Y, +10% scale) when local holder hovers allowed card
-            if (isLocal && !ha.dropping && hoveringAllowedCard) {
-                y -= 0.03F;
-                scale *= 1.10F;
-            }
-
-            // Stamp dip (-0.04 Y over 60 ms) and bounce (1.25x) on bluff caught
-            float stampAgeMs = (nowNs - ha.stampStartNs) / 1_000_000.0F;
-            if (ha.stampStartNs > 0L && stampAgeMs >= 0.0F && stampAgeMs < 240.0F) {
-                if (stampAgeMs < 60.0F) {
-                    float t = stampAgeMs / 60.0F;
-                    y -= 0.04F * t;
-                } else {
-                    float t = (stampAgeMs - 60.0F) / 180.0F;
-                    float bounce = (float) Math.sin(t * Math.PI);
-                    y += 0.045F * bounce;
-                    scale *= 1.0F + 0.25F * bounce;
-                }
-            }
-
-            // Stage 4 subtle nervous micro-tremor (owner only)
-            float jitterX = 0.0F;
-            float jitterZ = 0.0F;
-            if (isLocal && !ha.dropping && damageStage == 4) {
-                jitterX = (float) Math.sin(nowNs / 22_000_000.0) * 0.0032F;
-                jitterZ = (float) Math.cos(nowNs / 19_000_000.0) * 0.0032F;
-            }
-
-            // Foreign-pair lock horizontal shake (180 ms, amp 0.02, 2 oscillations)
-            float lockShakeX = 0.0F;
-            boolean lockOrangeFlash = false;
-            if (isLocal && lockShakeStartNs > 0L) {
-                float p = (nowNs - lockShakeStartNs) / 180_000_000.0F;
-                if (p >= 0.0F && p < 1.0F) {
-                    lockShakeX = (float) Math.sin(p * Math.PI * 4.0) * 0.02F * (1.0F - p);
-                    lockOrangeFlash = p < 0.65F;
-                }
-            }
-
-            // Miss shake (140 ms or 180 ms, owner only)
-            float missShakeX = 0.0F;
-            if (isLocal && missShakeStartNs > 0L) {
-                float p = (nowNs - missShakeStartNs) / (float) missShakeDurationNs;
-                if (p >= 0.0F && p < 1.0F) {
-                    float amp = (missShakeDurationNs > 150_000_000L) ? 0.032F : 0.022F;
-                    missShakeX = (float) Math.sin(p * Math.PI * 5.0) * amp * (1.0F - p);
-                }
-            }
-
-            float renderX = ha.x + jitterX + lockShakeX + missShakeX;
-            float renderZ = ha.z + jitterZ;
-
-            int[] seatRgb = getSeatColor(ha.seatIndex);
-
-            // Soft seat-colored contour/highlight under lens on the tabletop (visible to all participants)
-            if (!ha.dropping) {
-                renderSeatContourUnderLens(poseStack, bufferSource, renderX, renderZ, ha.seatIndex,
-                        seatRgb, ha.isBot, alpha);
-            }
-
-            // Soft circular light spot under lens when hovering allowed card (dimmer/ragged on stages 3-4)
-            if (isLocal && !ha.dropping && hoveringAllowedCard) {
-                float spotAlpha = (damageStage >= 3) ? 0.42F : 0.72F;
-                float spotRadius = (damageStage >= 3) ? 0.145F : 0.175F;
-                renderLightSpot(poseStack, bufferSource, renderX, renderZ, spotRadius, spotAlpha, damageStage >= 3);
-            }
-
-            // Orient handle (+Z local axis) directly toward the owner's seat (with clientAngle transform)
-            Vec3 seatWorld = resolveSeatWorldOffset(tablePos, state, ha.seatIndex);
-            Vec3 seatLocal = TableClientTransform.worldDirToLocal(seatWorld, clientAngle);
-            float toSeatX = (float) seatLocal.x - renderX;
-            float toSeatZ = (float) seatLocal.z - renderZ;
-            float handleYawRad = (toSeatX * toSeatX + toSeatZ * toSeatZ > 1e-4F)
-                    ? (float) Math.atan2(toSeatX, toSeatZ)
-                    : 0.0F;
-
-            // Inertial handle tilt in the oriented handle frame (up to ±12 deg)
-            float cosY = (float) Math.cos(-handleYawRad);
-            float sinY = (float) Math.sin(-handleYawRad);
-            float localVx = ha.vx * cosY + ha.vz * sinY;
-            float localVz = -ha.vx * sinY + ha.vz * cosY;
-            float tiltZ = Mth.clamp(-localVx * 6.5F, -12.0F, 12.0F);
-            float tiltX = 35.0F * easePickup + Mth.clamp(localVz * 6.5F, -12.0F, 12.0F);
-
-            float greenGlint = 0.0F;
-            if (isLocal && ha.greenGlintStartNs > 0L) {
-                float gp = (nowNs - ha.greenGlintStartNs) / 250_000_000.0F;
-                if (gp >= 0.0F && gp < 1.0F) {
-                    greenGlint = 1.0F - gp;
-                }
-            }
-            float crackFlash = 0.0F;
-            if (isLocal && crackFlashStartNs > 0L) {
-                float cp = (nowNs - crackFlashStartNs) / 200_000_000.0F;
-                if (cp >= 0.0F && cp < 1.0F) {
-                    crackFlash = 1.0F - cp;
-                }
-            }
-
-            poseStack.pushPose();
-            poseStack.translate(renderX, y, renderZ);
-            poseStack.mulPose(Axis.YP.rotation(handleYawRad));
-            poseStack.scale(scale, scale, scale);
-            poseStack.mulPose(Axis.XP.rotationDegrees(tiltX));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(tiltZ));
-
-            boolean dimLens = isLocal && !ha.dropping && hoveringForeignCard;
-            renderMagnifierModel(poseStack, bufferSource, packedLight, damageStage, alpha,
-                    seatRgb, true, ha.isBot, false, dimLens, greenGlint, crackFlash, nowNs);
-
-            poseStack.popPose();
-
-            // Small gray 2D lock icon when hovering foreign pair (strictly local to holder)
-            if (isLocal && !ha.dropping && lockFadeAlpha > 0.02F) {
-                renderLockBillboard(poseStack, bufferSource, clientAngle,
-                        renderX, y + 0.13F, renderZ, lockFadeAlpha, lockOrangeFlash);
-            }
-
-            // Compact horizontal owner badge directly below the magnifier (always readable for viewer)
-            if (!ha.dropping && ha.name != null && !ha.name.isBlank()) {
-                renderOwnerBadgeHorizontal(poseStack, bufferSource, ha.name, ha.isBot, seatRgb,
-                        renderX, 0.024F + ha.seatIndex * 0.0025F, renderZ + 0.145F);
+        float stampAgeMs = (nowNs - ha.stampStartNs) / 1_000_000.0F;
+        if (ha.stampStartNs > 0L && stampAgeMs >= 0.0F && stampAgeMs < 240.0F) {
+            if (stampAgeMs < 60.0F) {
+                y -= 0.04F * (stampAgeMs / 60.0F);
+            } else {
+                float bounce = (float) Math.sin(((stampAgeMs - 60.0F) / 180.0F) * Math.PI);
+                y += 0.045F * bounce;
+                scale *= 1.0F + 0.25F * bounce;
             }
         }
+
+        float jitterX = (isLocal && !ha.dropping && damageStage == 4)
+                ? (float) Math.sin(nowNs / 22_000_000.0) * 0.0032F : 0.0F;
+        float jitterZ = (isLocal && !ha.dropping && damageStage == 4)
+                ? (float) Math.cos(nowNs / 19_000_000.0) * 0.0032F : 0.0F;
+
+        float lockShakeX = 0.0F;
+        boolean lockOrangeFlash = false;
+        if (isLocal && lockShakeStartNs > 0L) {
+            float p = (nowNs - lockShakeStartNs) / 180_000_000.0F;
+            if (p >= 0.0F && p < 1.0F) {
+                lockShakeX = (float) Math.sin(p * Math.PI * 4.0) * 0.02F * (1.0F - p);
+                lockOrangeFlash = p < 0.65F;
+            }
+        }
+        float missShakeX = computeMissShakeX(isLocal, nowNs);
+
+        float renderX = ha.x + jitterX + lockShakeX + missShakeX;
+        float renderZ = ha.z + jitterZ;
+        int[] seatRgb = getSeatColor(ha.seatIndex);
+
+        if (!ha.dropping) {
+            renderSeatContourUnderLens(poseStack, bufferSource, renderX, renderZ, ha.seatIndex, seatRgb, ha.isBot, alpha);
+        }
+        if (isLocal && !ha.dropping && hoveringAllowedCard) {
+            renderLightSpot(poseStack, bufferSource, renderX, renderZ,
+                    damageStage >= 3 ? 0.145F : 0.175F,
+                    damageStage >= 3 ? 0.42F : 0.72F,
+                    damageStage >= 3);
+        }
+
+        Vec3 seatWorld = resolveSeatWorldOffset(tablePos, state, ha.seatIndex);
+        Vec3 seatLocal = TableClientTransform.worldDirToLocal(seatWorld, clientAngle);
+        float toSeatX = (float) seatLocal.x - renderX;
+        float toSeatZ = (float) seatLocal.z - renderZ;
+        float handleYawRad = (toSeatX * toSeatX + toSeatZ * toSeatZ > 1e-4F) ? (float) Math.atan2(toSeatX, toSeatZ) : 0.0F;
+
+        float cosY = (float) Math.cos(-handleYawRad);
+        float sinY = (float) Math.sin(-handleYawRad);
+        float localVx = ha.vx * cosY + ha.vz * sinY;
+        float localVz = -ha.vx * sinY + ha.vz * cosY;
+        float tiltZ = Mth.clamp(-localVx * 6.5F, -12.0F, 12.0F);
+        float tiltX = 35.0F * easePickup + Mth.clamp(localVz * 6.5F, -12.0F, 12.0F);
+
+        float greenGlint = computePulseDecay(isLocal, ha.greenGlintStartNs, 250_000_000.0F, nowNs);
+        float crackFlash = computePulseDecay(isLocal, crackFlashStartNs, 200_000_000.0F, nowNs);
+
+        poseStack.pushPose();
+        poseStack.translate(renderX, y, renderZ);
+        poseStack.mulPose(Axis.YP.rotation(handleYawRad));
+        poseStack.scale(scale, scale, scale);
+        poseStack.mulPose(Axis.XP.rotationDegrees(tiltX));
+        poseStack.mulPose(Axis.ZP.rotationDegrees(tiltZ));
+        renderMagnifierModel(poseStack, bufferSource, packedLight, damageStage, alpha,
+                seatRgb, true, ha.isBot, false, isLocal && !ha.dropping && hoveringForeignCard,
+                greenGlint, crackFlash, nowNs);
+        poseStack.popPose();
+
+        if (isLocal && !ha.dropping && lockFadeAlpha > 0.02F) {
+            renderLockBillboard(poseStack, bufferSource, clientAngle,
+                    renderX, y + 0.13F, renderZ, lockFadeAlpha, lockOrangeFlash);
+        }
+        if (!ha.dropping && ha.name != null && !ha.name.isBlank()) {
+            renderOwnerBadgeHorizontal(poseStack, bufferSource, ha.name, ha.isBot, seatRgb,
+                    renderX, 0.024F + ha.seatIndex * 0.0025F, renderZ + 0.145F);
+        }
+    }
+
+    private static float computeMissShakeX(boolean isLocal, long nowNs) {
+        if (!isLocal || missShakeStartNs <= 0L) {
+            return 0.0F;
+        }
+        float p = (nowNs - missShakeStartNs) / (float) missShakeDurationNs;
+        if (p < 0.0F || p >= 1.0F) {
+            return 0.0F;
+        }
+        float amp = (missShakeDurationNs > 150_000_000L) ? 0.032F : 0.022F;
+        return (float) Math.sin(p * Math.PI * 5.0) * amp * (1.0F - p);
+    }
+
+    private static float computePulseDecay(boolean isLocal, long startNs, float durationNs, long nowNs) {
+        if (!isLocal || startNs <= 0L) {
+            return 0.0F;
+        }
+        float p = (nowNs - startNs) / durationNs;
+        return (p >= 0.0F && p < 1.0F) ? (1.0F - p) : 0.0F;
     }
 
     /**
@@ -615,9 +606,6 @@ final class DurakMagnifierRenderer {
             return;
         }
         boolean broken = damageStage >= 5;
-        int light = LightTexture.FULL_BRIGHT;
-
-        // Rim & handle palette (bots get a subtle cool ghostly sheen on the rim)
         int rimR = broken ? (redLockedGlint ? 190 : 120) : (damageStage == 4 ? 195 : 214);
         int rimG = broken ? (redLockedGlint ? 54 : 114) : (damageStage == 4 ? 118 : 174);
         int rimB = broken ? (redLockedGlint ? 54 : 116) : (damageStage == 4 ? 86 : 78);
@@ -628,150 +616,85 @@ final class DurakMagnifierRenderer {
             rimB = Math.round(Mth.lerp(ghostPulse, rimB, TableParticipantRenderer.GHOST_B * 255.0F));
         }
 
-        int handleR = broken ? 95 : 112;
-        int handleG = broken ? 92 : 66;
-        int handleB = broken ? 92 : 38;
-
         VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
         Matrix4f mat = poseStack.last().pose();
-
-        // 1. Octagonal/ring brass rim around lens centered at (0, 0, -0.05)
         float lensZ = -0.05F;
-        float rOuter = 0.092F;
-        float rInner = 0.072F;
+
+        renderMagnifierRim(poseStack, vc, lensZ, rimR, rimG, rimB, a, packedLight, damageStage, broken, seatRgb);
+        renderMagnifierHandleAndGrip(vc, mat, rimR, rimG, rimB, a, packedLight, broken, showHandIcon, isBot, seatRgb);
+        renderMagnifierLens(poseStack, vc, mat, lensZ, a, packedLight, damageStage, broken,
+                redLockedGlint, dimLens, greenGlint, crackFlash);
+    }
+
+    private static void renderMagnifierRim(PoseStack poseStack, VertexConsumer vc, float lensZ,
+                                           int rimR, int rimG, int rimB, int a, int packedLight,
+                                           int damageStage, boolean broken, @Nullable int[] seatRgb) {
+        float rMid = (0.092F + 0.072F) * 0.5F;
         int segs = 12;
+        float segLen = 0.044F;
+        float segThick = 0.018F;
         for (int i = 0; i < segs; i++) {
-            double a0 = (Math.PI * 2.0 * i) / segs;
-            double a1 = (Math.PI * 2.0 * (i + 1)) / segs;
-            float cx = (float) Math.cos((a0 + a1) * 0.5) * ((rOuter + rInner) * 0.5F);
-            float cz = lensZ + (float) Math.sin((a0 + a1) * 0.5) * ((rOuter + rInner) * 0.5F);
-            float segLen = 0.044F;
-            float segThick = 0.018F;
+            double aMid = (Math.PI * 2.0 * (i + 0.5)) / segs;
+            float cx = (float) Math.cos(aMid) * rMid;
+            float cz = lensZ + (float) Math.sin(aMid) * rMid;
             poseStack.pushPose();
             poseStack.translate(cx, 0.0F, cz);
-            poseStack.mulPose(Axis.YP.rotation((float) -((a0 + a1) * 0.5)));
-            drawBox(vc, poseStack.last().pose(),
-                    -segThick * 0.5F, -0.008F, -segLen * 0.5F,
-                    segThick * 0.5F, 0.012F, segLen * 0.5F,
-                    rimR, rimG, rimB, a, packedLight);
-            // Dark-red outer contour on stage 5 (LOCKED) or warning rim on stage 4
+            poseStack.mulPose(Axis.YP.rotation((float) -aMid));
+            Matrix4f segMat = poseStack.last().pose();
+            drawBox(vc, segMat, -segThick * 0.5F, -0.008F, -segLen * 0.5F,
+                    segThick * 0.5F, 0.012F, segLen * 0.5F, rimR, rimG, rimB, a, packedLight);
             if (broken || damageStage == 4) {
-                int wR = broken ? 175 : 220;
-                int wG = broken ? 36 : 70;
-                int wB = broken ? 36 : 58;
-                int wA = Math.round(a * (broken ? 0.90F : 0.65F));
-                drawBox(vc, poseStack.last().pose(),
-                        segThick * 0.35F, -0.009F, -segLen * 0.52F,
+                drawBox(vc, segMat, segThick * 0.35F, -0.009F, -segLen * 0.52F,
                         segThick * 0.65F, 0.013F, segLen * 0.52F,
-                        wR, wG, wB, wA, light);
+                        broken ? 175 : 220, broken ? 36 : 70, broken ? 36 : 58,
+                        Math.round(a * (broken ? 0.90F : 0.65F)), LightTexture.FULL_BRIGHT);
             }
-            // Seat color identification rim glow for flying copies
             if (seatRgb != null) {
-                drawBox(vc, poseStack.last().pose(),
-                        segThick * 0.35F, -0.004F, -segLen * 0.52F,
+                drawBox(vc, segMat, segThick * 0.35F, -0.004F, -segLen * 0.52F,
                         segThick * 0.72F, 0.008F, segLen * 0.52F,
-                        seatRgb[0], seatRgb[1], seatRgb[2], Math.round(a * 0.88F), light);
+                        seatRgb[0], seatRgb[1], seatRgb[2], Math.round(a * 0.88F), LightTexture.FULL_BRIGHT);
             }
             poseStack.popPose();
         }
+    }
 
-        // 2. Wooden handle + brass ferrule + optional mini hand grip icon
-        drawBox(vc, mat, -0.016F, -0.007F, 0.040F, 0.016F, 0.009F, 0.068F,
-                rimR, rimG, rimB, a, packedLight);
-        drawBox(vc, mat, -0.018F, -0.009F, 0.068F, 0.018F, 0.011F, 0.210F,
-                handleR, handleG, handleB, a, packedLight);
-        drawBox(vc, mat, -0.020F, -0.010F, 0.205F, 0.020F, 0.012F, 0.222F,
-                rimR, rimG, rimB, a, packedLight);
+    private static void renderMagnifierHandleAndGrip(VertexConsumer vc, Matrix4f mat,
+                                                     int rimR, int rimG, int rimB, int a, int packedLight,
+                                                     boolean broken, boolean showHandIcon, boolean isBot,
+                                                     @Nullable int[] seatRgb) {
+        int handleR = broken ? 95 : 112;
+        int handleG = broken ? 92 : 66;
+        int handleB = broken ? 92 : 38;
+        drawBox(vc, mat, -0.016F, -0.007F, 0.040F, 0.016F, 0.009F, 0.068F, rimR, rimG, rimB, a, packedLight);
+        drawBox(vc, mat, -0.018F, -0.009F, 0.068F, 0.018F, 0.011F, 0.210F, handleR, handleG, handleB, a, packedLight);
+        drawBox(vc, mat, -0.020F, -0.010F, 0.205F, 0.020F, 0.012F, 0.222F, rimR, rimG, rimB, a, packedLight);
 
-        if (showHandIcon && seatRgb != null) {
-            if (isBot) {
-                // Translucent ghostly hand in the style of the ghost villager bots + seat-colored spectral cuff
-                int ghostA = Math.round(a * 0.58F);
-                int gR = Math.round(TableParticipantRenderer.GHOST_R * 255.0F);
-                int gG = Math.round(TableParticipantRenderer.GHOST_G * 255.0F);
-                int gB = Math.round(TableParticipantRenderer.GHOST_B * 255.0F);
-                drawBox(vc, mat, -0.027F, -0.014F, 0.112F, 0.027F, 0.017F, 0.168F,
-                        gR, gG, gB, ghostA, light);
-                // Spectral outer glow aura on bot hand
-                drawBox(vc, mat, -0.031F, -0.016F, 0.108F, 0.031F, 0.019F, 0.172F,
-                        180, 232, 255, Math.round(a * 0.24F), light);
-                // Seat-colored translucent cuff
-                drawBox(vc, mat, -0.029F, -0.015F, 0.162F, 0.029F, 0.018F, 0.186F,
-                        seatRgb[0], seatRgb[1], seatRgb[2], Math.round(a * 0.78F), light);
-            } else {
-                // Compact stylized player hand in skin tone + seat-colored cuff gripping the handle
-                drawBox(vc, mat, -0.026F, -0.013F, 0.115F, 0.026F, 0.016F, 0.168F,
-                        236, 204, 174, a, light);
-                drawBox(vc, mat, -0.028F, -0.014F, 0.162F, 0.028F, 0.017F, 0.184F,
-                        seatRgb[0], seatRgb[1], seatRgb[2], a, light);
-            }
+        if (!showHandIcon || seatRgb == null) {
+            return;
         }
-
-        // 3. Lens glass (stages 0..4) OR jagged empty-frame shards (stage 5)
-        if (!broken) {
-            int glassR = dimLens ? 120 : (damageStage >= 3 ? 168 : (damageStage == 2 ? 186 : 196));
-            int glassG = dimLens ? 132 : (damageStage >= 3 ? 196 : (damageStage == 2 ? 222 : 240));
-            int glassB = dimLens ? 148 : (damageStage >= 3 ? 212 : (damageStage == 2 ? 240 : 255));
-            int glassA = Math.round(a * (dimLens ? 0.36F : (damageStage >= 3 ? 0.56F : 0.44F)));
-            if (greenGlint > 0.01F) {
-                glassR = Math.round(Mth.lerp(greenGlint, glassR, 120));
-                glassG = Math.round(Mth.lerp(greenGlint, glassG, 255));
-                glassB = Math.round(Mth.lerp(greenGlint, glassB, 150));
-                glassA = Math.min(255, Math.round(glassA + 95 * greenGlint));
-            }
-            if (crackFlash > 0.01F) {
-                glassR = Math.round(Mth.lerp(crackFlash, glassR, 255));
-                glassG = Math.round(Mth.lerp(crackFlash, glassG, 255));
-                glassB = Math.round(Mth.lerp(crackFlash, glassB, 255));
-                glassA = Math.min(255, Math.round(glassA + 110 * crackFlash));
-            }
-
-            // Glass disc (octagonal approximation)
-            drawBox(vc, mat, -0.068F, 0.000F, lensZ - 0.056F, 0.068F, 0.005F, lensZ + 0.056F,
-                    glassR, glassG, glassB, glassA, light);
-            drawBox(vc, mat, -0.056F, 0.000F, lensZ - 0.068F, 0.056F, 0.005F, lensZ + 0.068F,
-                    glassR, glassG, glassB, glassA, light);
-
-            // Stage 0..2 clean specular highlight glint
-            if (damageStage <= 2 && !dimLens) {
-                float glintA = (damageStage == 0 ? 0.55F : (damageStage == 1 ? 0.42F : 0.25F));
-                drawBox(vc, mat, -0.044F, 0.0055F, lensZ - 0.042F, -0.012F, 0.0065F, lensZ - 0.022F,
-                        255, 255, 255, Math.round(a * glintA), light);
-            }
-
-            // Progressive crack lines (stages 1..4)
-            if (damageStage >= 1) {
-                int cR = crackFlash > 0.05F ? 255 : 235;
-                int cG = crackFlash > 0.05F ? 255 : 244;
-                int cB = crackFlash > 0.05F ? 255 : 252;
-                int cA = Math.round(a * (0.78F + 0.22F * crackFlash));
-                // Stage 1: single small chip / short edge crack
-                drawCrackLine(poseStack, vc, 0.045F, lensZ - 0.048F, 0.020F, lensZ - 0.024F, 0.004F, cR, cG, cB, cA, light);
-                if (damageStage >= 2) {
-                    // Stage 2: 2-3 branching cracks toward center
-                    drawCrackLine(poseStack, vc, 0.020F, lensZ - 0.024F, -0.008F, lensZ + 0.002F, 0.0042F, cR, cG, cB, cA, light);
-                    drawCrackLine(poseStack, vc, 0.020F, lensZ - 0.024F, 0.036F, lensZ + 0.008F, 0.0036F, cR, cG, cB, cA, light);
-                    drawCrackLine(poseStack, vc, -0.048F, lensZ + 0.030F, -0.010F, lensZ + 0.005F, 0.0038F, cR, cG, cB, cA, light);
-                }
-                if (damageStage >= 3) {
-                    // Stage 3: prominent crack network + chipped corner dark gap
-                    drawCrackLine(poseStack, vc, -0.008F, lensZ + 0.002F, -0.042F, lensZ - 0.034F, 0.0044F, cR, cG, cB, cA, light);
-                    drawCrackLine(poseStack, vc, -0.008F, lensZ + 0.002F, 0.018F, lensZ + 0.052F, 0.0040F, cR, cG, cB, cA, light);
-                    drawCrackLine(poseStack, vc, -0.030F, lensZ - 0.018F, 0.006F, lensZ - 0.054F, 0.0036F, cR, cG, cB, cA, light);
-                    // Small chipped corner
-                    drawBox(vc, mat, 0.038F, 0.0052F, lensZ - 0.054F, 0.060F, 0.0068F, lensZ - 0.032F,
-                            24, 34, 28, Math.round(a * 0.85F), packedLight);
-                }
-                if (damageStage >= 4) {
-                    // Stage 4: dense spiderweb across entire lens
-                    drawCrackLine(poseStack, vc, -0.056F, lensZ - 0.005F, 0.056F, lensZ + 0.016F, 0.0045F, cR, cG, cB, cA, light);
-                    drawCrackLine(poseStack, vc, -0.022F, lensZ - 0.058F, 0.014F, lensZ + 0.058F, 0.0045F, cR, cG, cB, cA, light);
-                    drawCrackLine(poseStack, vc, -0.038F, lensZ + 0.044F, 0.044F, lensZ - 0.012F, 0.0040F, cR, cG, cB, cA, light);
-                    drawCrackLine(poseStack, vc, -0.050F, lensZ - 0.028F, 0.036F, lensZ + 0.042F, 0.0038F, cR, cG, cB, cA, light);
-                }
-            }
+        int light = LightTexture.FULL_BRIGHT;
+        if (isBot) {
+            drawBox(vc, mat, -0.027F, -0.014F, 0.112F, 0.027F, 0.017F, 0.168F,
+                    Math.round(TableParticipantRenderer.GHOST_R * 255.0F),
+                    Math.round(TableParticipantRenderer.GHOST_G * 255.0F),
+                    Math.round(TableParticipantRenderer.GHOST_B * 255.0F),
+                    Math.round(a * 0.58F), light);
+            drawBox(vc, mat, -0.031F, -0.016F, 0.108F, 0.031F, 0.019F, 0.172F,
+                    180, 232, 255, Math.round(a * 0.24F), light);
+            drawBox(vc, mat, -0.029F, -0.015F, 0.162F, 0.029F, 0.018F, 0.186F,
+                    seatRgb[0], seatRgb[1], seatRgb[2], Math.round(a * 0.78F), light);
         } else {
-            // Stage 5 (LOCKED): empty frame with sharp jagged glass shards sticking out from inner rim
+            drawBox(vc, mat, -0.026F, -0.013F, 0.115F, 0.026F, 0.016F, 0.168F, 236, 204, 174, a, light);
+            drawBox(vc, mat, -0.028F, -0.014F, 0.162F, 0.028F, 0.017F, 0.184F,
+                    seatRgb[0], seatRgb[1], seatRgb[2], a, light);
+        }
+    }
+
+    private static void renderMagnifierLens(PoseStack poseStack, VertexConsumer vc, Matrix4f mat, float lensZ,
+                                            int a, int packedLight, int damageStage, boolean broken,
+                                            boolean redLockedGlint, boolean dimLens, float greenGlint, float crackFlash) {
+        int light = LightTexture.FULL_BRIGHT;
+        if (broken) {
             int sR = redLockedGlint ? 255 : 210;
             int sG = redLockedGlint ? 115 : 225;
             int sB = redLockedGlint ? 115 : 235;
@@ -781,6 +704,64 @@ final class DurakMagnifierRenderer {
             drawCrackLine(poseStack, vc, -0.018F, lensZ - 0.064F, -0.008F, lensZ - 0.038F, 0.010F, sR, sG, sB, sA, light);
             drawCrackLine(poseStack, vc, 0.020F, lensZ + 0.062F, 0.006F, lensZ + 0.036F, 0.010F, sR, sG, sB, sA, light);
             drawCrackLine(poseStack, vc, -0.050F, lensZ - 0.044F, -0.030F, lensZ - 0.026F, 0.009F, sR, sG, sB, sA, light);
+            return;
+        }
+
+        int glassR = dimLens ? 120 : (damageStage >= 3 ? 168 : (damageStage == 2 ? 186 : 196));
+        int glassG = dimLens ? 132 : (damageStage >= 3 ? 196 : (damageStage == 2 ? 222 : 240));
+        int glassB = dimLens ? 148 : (damageStage >= 3 ? 212 : (damageStage == 2 ? 240 : 255));
+        int glassA = Math.round(a * (dimLens ? 0.36F : (damageStage >= 3 ? 0.56F : 0.44F)));
+        if (greenGlint > 0.01F) {
+            glassR = Math.round(Mth.lerp(greenGlint, glassR, 120));
+            glassG = Math.round(Mth.lerp(greenGlint, glassG, 255));
+            glassB = Math.round(Mth.lerp(greenGlint, glassB, 150));
+            glassA = Math.min(255, Math.round(glassA + 95 * greenGlint));
+        }
+        if (crackFlash > 0.01F) {
+            glassR = Math.round(Mth.lerp(crackFlash, glassR, 255));
+            glassG = Math.round(Mth.lerp(crackFlash, glassG, 255));
+            glassB = Math.round(Mth.lerp(crackFlash, glassB, 255));
+            glassA = Math.min(255, Math.round(glassA + 110 * crackFlash));
+        }
+
+        drawBox(vc, mat, -0.068F, 0.000F, lensZ - 0.056F, 0.068F, 0.005F, lensZ + 0.056F, glassR, glassG, glassB, glassA, light);
+        drawBox(vc, mat, -0.056F, 0.000F, lensZ - 0.068F, 0.056F, 0.005F, lensZ + 0.068F, glassR, glassG, glassB, glassA, light);
+
+        if (damageStage <= 2 && !dimLens) {
+            float glintA = (damageStage == 0 ? 0.55F : (damageStage == 1 ? 0.42F : 0.25F));
+            drawBox(vc, mat, -0.044F, 0.0055F, lensZ - 0.042F, -0.012F, 0.0065F, lensZ - 0.022F,
+                    255, 255, 255, Math.round(a * glintA), light);
+        }
+        if (damageStage >= 1) {
+            renderMagnifierCracks(poseStack, vc, mat, lensZ, a, packedLight, damageStage, crackFlash);
+        }
+    }
+
+    private static void renderMagnifierCracks(PoseStack poseStack, VertexConsumer vc, Matrix4f mat, float lensZ,
+                                              int a, int packedLight, int damageStage, float crackFlash) {
+        int light = LightTexture.FULL_BRIGHT;
+        int cR = crackFlash > 0.05F ? 255 : 235;
+        int cG = crackFlash > 0.05F ? 255 : 244;
+        int cB = crackFlash > 0.05F ? 255 : 252;
+        int cA = Math.round(a * (0.78F + 0.22F * crackFlash));
+        drawCrackLine(poseStack, vc, 0.045F, lensZ - 0.048F, 0.020F, lensZ - 0.024F, 0.004F, cR, cG, cB, cA, light);
+        if (damageStage >= 2) {
+            drawCrackLine(poseStack, vc, 0.020F, lensZ - 0.024F, -0.008F, lensZ + 0.002F, 0.0042F, cR, cG, cB, cA, light);
+            drawCrackLine(poseStack, vc, 0.020F, lensZ - 0.024F, 0.036F, lensZ + 0.008F, 0.0036F, cR, cG, cB, cA, light);
+            drawCrackLine(poseStack, vc, -0.048F, lensZ + 0.030F, -0.010F, lensZ + 0.005F, 0.0038F, cR, cG, cB, cA, light);
+        }
+        if (damageStage >= 3) {
+            drawCrackLine(poseStack, vc, -0.008F, lensZ + 0.002F, -0.042F, lensZ - 0.034F, 0.0044F, cR, cG, cB, cA, light);
+            drawCrackLine(poseStack, vc, -0.008F, lensZ + 0.002F, 0.018F, lensZ + 0.052F, 0.0040F, cR, cG, cB, cA, light);
+            drawCrackLine(poseStack, vc, -0.030F, lensZ - 0.018F, 0.006F, lensZ - 0.054F, 0.0036F, cR, cG, cB, cA, light);
+            drawBox(vc, mat, 0.038F, 0.0052F, lensZ - 0.054F, 0.060F, 0.0068F, lensZ - 0.032F,
+                    24, 34, 28, Math.round(a * 0.85F), packedLight);
+        }
+        if (damageStage >= 4) {
+            drawCrackLine(poseStack, vc, -0.056F, lensZ - 0.005F, 0.056F, lensZ + 0.016F, 0.0045F, cR, cG, cB, cA, light);
+            drawCrackLine(poseStack, vc, -0.022F, lensZ - 0.058F, 0.014F, lensZ + 0.058F, 0.0045F, cR, cG, cB, cA, light);
+            drawCrackLine(poseStack, vc, -0.038F, lensZ + 0.044F, 0.044F, lensZ - 0.012F, 0.0040F, cR, cG, cB, cA, light);
+            drawCrackLine(poseStack, vc, -0.050F, lensZ - 0.028F, 0.036F, lensZ + 0.042F, 0.0038F, cR, cG, cB, cA, light);
         }
     }
 

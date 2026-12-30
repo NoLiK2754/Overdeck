@@ -139,6 +139,10 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         }
     }
 
+    private record SeatBadgeStyle(int topColor, String bottomLine, int bottomColor,
+                                  String rimStatus, int rimStatusColor, boolean activeTurn) {
+    }
+
     private void renderParticipants(BlockPos tablePos, QosWorldRenderState state, UUID viewerUuid,
                                     float viewerAngle,
                                     boolean isActiveOpen, boolean hideOwnFan, float partialTick,
@@ -148,9 +152,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         Level level = mc.level;
         if (level == null) return;
         Player localPlayer = mc.player;
-        double cx = tablePos.getX() + 0.5D;
-        double topY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
-        double cz = tablePos.getZ() + 0.5D;
+        long nowNs = System.nanoTime();
         List<QueuedTag> tags = new ArrayList<>();
         List<TableChairSlots.Slot> allSlots = TableChairSlots.getSlotsForTable(level, tablePos);
         java.util.Set<Integer> humanOccupiedSlots = new java.util.HashSet<>();
@@ -166,124 +168,34 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             boolean isLocal = localPlayer != null && localPlayer.getUUID().equals(seat.playerUuid());
             String name = seat.playerName() != null ? seat.playerName() : "";
 
-            int topColor;
-            String bottom;
-            int bottomColor;
-            if (seat.safe()) {
-                topColor = 0xFF55CC88;
-                bottom = "✔ ВЫШЕЛ";
-                bottomColor = 0xFF55CC88;
-            } else if (seat.drawer() && state.phase() == QosPhase.RESOLVE_PAIR) {
-                topColor = 0xFFFFDD55;
-                bottom = "✦ СБРОС ПАРЫ";
-                bottomColor = 0xFFFFDD55;
-            } else if (seat.drawer()) {
-                topColor = 0xFF55FF55;
-                bottom = "➜ ТЯНЕТ";
-                bottomColor = 0xFF55FF55;
-            } else if (seat.donor()) {
-                topColor = 0xFFFFAA00;
-                bottom = "◈ ОТДАЁТ";
-                bottomColor = 0xFFFFAA00;
-            } else {
-                topColor = 0xFFDDDDDD;
-                bottom = state.phase() == QosPhase.INITIAL_DISCARD ? "✦ СБРОС ПАР" : "● В ИГРЕ";
-                bottomColor = 0xFFAAAAAA;
-            }
-
-            List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, tablePos);
             int slotIdx = seat.chairSlotIndex();
-            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < tableSlots.size())
-                    ? tableSlots.get(slotIdx)
-                    : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
+            TableChairSlots.Slot slot = (slotIdx >= 0 && slotIdx < allSlots.size())
+                    ? allSlots.get(slotIdx)
+                    : TableChairSlots.findClosestSlotToAngle(allSlots, seat.angleRad());
             if (isBot && humanOccupiedSlots.contains(slot.index())) {
-                // Hard safeguard: a bot model/fan/nametag is never drawn on a real player's chair.
                 continue;
             }
-            String rimStatus;
-            int rimStatusColor;
-            boolean isActiveTurn = false;
-            if (seat.safe()) {
-                rimStatus = I18n.get("gui.overdeck.rim.finished");
-                rimStatusColor = 0x55CC88;
-            } else if (seat.drawer() && state.phase() == QosPhase.RESOLVE_PAIR) {
-                rimStatus = I18n.get("gui.overdeck.rim.qos_discard");
-                rimStatusColor = 0xFFDD55;
-                isActiveTurn = true;
-            } else if (seat.drawer()) {
-                rimStatus = I18n.get("gui.overdeck.rim.qos_draws");
-                rimStatusColor = 0x66FF77;
-                isActiveTurn = true;
-            } else if (seat.donor()) {
-                rimStatus = I18n.get("gui.overdeck.rim.qos_gives");
-                rimStatusColor = 0xFFBB33;
-                isActiveTurn = true;
-            } else if (state.phase() == QosPhase.INITIAL_DISCARD) {
-                rimStatus = I18n.get("gui.overdeck.rim.qos_discard");
-                rimStatusColor = 0xFFDD55;
-            } else {
-                rimStatus = I18n.get("gui.overdeck.rim.waiting");
-                rimStatusColor = 0xB8B8B8;
-            }
+
+            SeatBadgeStyle style = resolveSeatBadgeStyle(seat, state.phase());
             TableParticipantRenderer.renderRimNameplate(
-                    poseStack, bufferSource, name, rimStatus, rimStatusColor,
-                    isLocal, isActiveTurn, slot, viewerAngle);
-            Direction facing = slot.facing();
-            BlockState cs = level.getBlockState(TableChairSlots.slotPos(tablePos, slot));
-            if (cs.getBlock() instanceof ChairBlock) {
-                facing = cs.getValue(ChairBlock.FACING);
-            }
-            float yawRad = TableChairSlots.yawRadForFacing(facing);
+                    poseStack, bufferSource, name, style.rimStatus(), style.rimStatusColor(),
+                    isLocal, style.activeTurn(), slot, viewerAngle);
+            float yawRad = TableParticipantRenderer.resolveChairYawRad(level, tablePos, slot);
 
             if (isBot) {
-                TableParticipantRenderer.renderGhostBotAndChair(level, tablePos, slot, poseStack, bufferSource, packedLight, packedOverlay);
-                if (seat.cardCount() > 0) {
-                    poseStack.pushPose();
-                    poseStack.translate(slot.dx(), 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
-                    poseStack.mulPose(Axis.YP.rotation(yawRad));
-                    poseStack.translate(0.0F, 0.0F, -0.40F);
-                    TableParticipantRenderer.renderHandFanInHands(
-                            tablePos, slot.index(), poseStack, bufferSource, packedLight, seat.cardCount(), System.nanoTime());
-                    poseStack.popPose();
-                }
-                float headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
-                TableParticipantRenderer.renderFloatingEmoteIfActive(tablePos, seat.playerUuid(), poseStack, bufferSource, slot.dx(), headY + 0.42F, slot.dz());
-                tags.add(new QueuedTag(name, topColor, bottom, bottomColor, slot.dx(), headY, slot.dz()));
+                TableParticipantRenderer.ParticipantAnchor anchor = TableParticipantRenderer.renderBotSeat(
+                        level, tablePos, slot, seat.playerUuid(), seat.cardCount(), yawRad, nowNs,
+                        poseStack, bufferSource, packedLight, packedOverlay);
+                tags.add(new QueuedTag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
+                        anchor.x(), anchor.headY(), anchor.z()));
             } else {
-                Player remote = level.getPlayerByUUID(seat.playerUuid());
-                float px, pz, handY, headY;
-                if (remote != null && !seat.leftTable()) {
-                    px = (float) (Mth.lerp(partialTick, remote.xo, remote.getX()) - cx);
-                    pz = (float) (Mth.lerp(partialTick, remote.zo, remote.getZ()) - cz);
-                    handY = Math.max(0.06F, (float) (Mth.lerp(partialTick, remote.yo, remote.getY()) + 0.92D - topY));
-                    headY = (float) (Mth.lerp(partialTick, remote.yo, remote.getY()) + remote.getBbHeight() + 0.55D - topY);
-                } else {
-                    px = slot.dx();
-                    pz = slot.dz();
-                    handY = 1.08F - TableBlockEntityRenderer.TABLE_TOP_Y;
-                    headY = 2.52F - TableBlockEntityRenderer.TABLE_TOP_Y;
-                }
-                boolean cardsOnArmrest = seat.leftTable() || (isLocal && (TableCameraManager.isFreeLookActive() || !isActiveOpen));
-                if (seat.cardCount() > 0) {
-                    if (cardsOnArmrest) {
-                        poseStack.pushPose();
-                        poseStack.translate(slot.dx(), 0.926F - TableBlockEntityRenderer.TABLE_TOP_Y, slot.dz());
-                        poseStack.mulPose(Axis.YP.rotation(yawRad));
-                        TableParticipantRenderer.renderArmrestCards(poseStack, bufferSource, packedLight, seat.cardCount());
-                        poseStack.popPose();
-                    } else if (!(hideOwnFan && viewerUuid != null && viewerUuid.equals(seat.playerUuid()))) {
-                        poseStack.pushPose();
-                        poseStack.translate(px, handY, pz);
-                        poseStack.mulPose(Axis.YP.rotation(yawRad));
-                        poseStack.translate(0.0F, 0.0F, -0.38F);
-                        TableParticipantRenderer.renderHandFanInHands(
-                                tablePos, slot.index(), poseStack, bufferSource, packedLight, seat.cardCount(), System.nanoTime());
-                        poseStack.popPose();
-                    }
-                }
-                TableParticipantRenderer.renderFloatingEmoteIfActive(tablePos, seat.playerUuid(), poseStack, bufferSource, px, headY + 0.42F, pz);
+                TableParticipantRenderer.ParticipantAnchor anchor = TableParticipantRenderer.renderHumanSeat(
+                        level, tablePos, slot, seat.playerUuid(), viewerUuid, seat.cardCount(),
+                        seat.leftTable(), isLocal, hideOwnFan, isActiveOpen, yawRad, partialTick, nowNs,
+                        poseStack, bufferSource, packedLight);
                 if (!(isLocal && !TableCameraManager.isTopDownActive())) {
-                    tags.add(new QueuedTag(name, topColor, bottom, bottomColor, px, headY, pz));
+                    tags.add(new QueuedTag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
+                            anchor.x(), anchor.headY(), anchor.z()));
                 }
             }
         }
@@ -297,6 +209,31 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                         t.top(), t.topColor(), t.bottom(), t.bottomColor(), t.x(), t.y(), t.z());
             }
         }
+    }
+
+    private static SeatBadgeStyle resolveSeatBadgeStyle(QosWorldRenderState.SeatVisual seat, QosPhase phase) {
+        if (seat.safe()) {
+            return new SeatBadgeStyle(0xFF55CC88, "✔ ВЫШЕЛ", 0xFF55CC88,
+                    I18n.get("gui.overdeck.rim.finished"), 0x55CC88, false);
+        }
+        if (seat.drawer() && phase == QosPhase.RESOLVE_PAIR) {
+            return new SeatBadgeStyle(0xFFFFDD55, "✦ СБРОС ПАРЫ", 0xFFFFDD55,
+                    I18n.get("gui.overdeck.rim.qos_discard"), 0xFFDD55, true);
+        }
+        if (seat.drawer()) {
+            return new SeatBadgeStyle(0xFF55FF55, "➜ ТЯНЕТ", 0xFF55FF55,
+                    I18n.get("gui.overdeck.rim.qos_draws"), 0x66FF77, true);
+        }
+        if (seat.donor()) {
+            return new SeatBadgeStyle(0xFFFFAA00, "◈ ОТДАЁТ", 0xFFFFAA00,
+                    I18n.get("gui.overdeck.rim.qos_gives"), 0xFFBB33, true);
+        }
+        if (phase == QosPhase.INITIAL_DISCARD) {
+            return new SeatBadgeStyle(0xFFDDDDDD, "✦ СБРОС ПАР", 0xFFAAAAAA,
+                    I18n.get("gui.overdeck.rim.qos_discard"), 0xFFDD55, false);
+        }
+        return new SeatBadgeStyle(0xFFDDDDDD, "● В ИГРЕ", 0xFFAAAAAA,
+                I18n.get("gui.overdeck.rim.waiting"), 0xB8B8B8, false);
     }
 
     private void renderDiscardPile(QosWorldRenderState state, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
