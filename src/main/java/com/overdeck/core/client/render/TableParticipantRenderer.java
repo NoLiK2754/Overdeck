@@ -223,8 +223,7 @@ public final class TableParticipantRenderer {
 
         BlockPos chairPos = TableChairSlots.slotPos(tablePos, slot);
         BlockState chairState = level.getBlockState(chairPos);
-        boolean needGhostChair = !(chairState.getBlock() instanceof ChairBlock)
-                || chairState.getValue(ChairBlock.GHOST_OCCUPIED);
+        boolean needGhostChair = !(chairState.getBlock() instanceof ChairBlock);
         if (needGhostChair) {
             renderGhostChair(poseStack, bufferSource, bx, floorY, bz, yawRad, GHOST_A, packedLight, packedOverlay);
         }

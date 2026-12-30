@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -22,6 +23,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -75,7 +77,7 @@ public class ChairBlock extends HorizontalDirectionalBlock {
 
     @Override
     protected RenderShape getRenderShape(BlockState state) {
-        return state.getValue(GHOST_OCCUPIED) ? RenderShape.INVISIBLE : RenderShape.MODEL;
+        return RenderShape.MODEL;
     }
 
     @Override
@@ -146,6 +148,7 @@ public class ChairBlock extends HorizontalDirectionalBlock {
         int seatIndex = -1;
         if (tablePos != null) {
             if (tableBe != null) {
+                tableBe.ensurePostLoadCleanup();
                 tableBe.reconcileSeatedPlayers();
                 TableChairSlots.Slot clickedSlot = TableChairSlots.findSlotForTable(level, tablePos, pos);
                 if (clickedSlot != null
@@ -174,23 +177,32 @@ public class ChairBlock extends HorizontalDirectionalBlock {
                 return false;
             }
             seatIndex = slot.index();
-            // Never sit on a slot owned by a bot or by another (seated or reserved) player.
-            if (tableBe != null && tableBe.isSlotOccupiedByOther(seatIndex, player.getUUID())) {
+            // Never sit on a slot owned by another player or an active match bot.
+            if (tableBe != null && tableBe.isSlotBlockedForSitting(seatIndex, player.getUUID())) {
                 return false;
             }
         }
 
+        if (state.getValue(GHOST_OCCUPIED)) {
+            state = state.setValue(GHOST_OCCUPIED, false);
+            level.setBlock(targetPos, state, Block.UPDATE_ALL);
+        }
+
         List<SeatEntity> existing = getSeatsAt(level, targetPos);
         for (SeatEntity seat : existing) {
-            if (seat.isVehicle()) {
+            Entity rider = seat.getFirstPassenger();
+            if (isActivePassenger(rider)) {
                 if (seat.hasPassenger(player)) {
                     return true;
                 }
-                // Never eject someone already sitting there.
+                // Never eject a live, connected rider already sitting there.
                 return false;
             }
         }
         for (SeatEntity seat : existing) {
+            if (seat.isVehicle()) {
+                seat.ejectPassengers();
+            }
             seat.discard();
         }
 
@@ -221,9 +233,16 @@ public class ChairBlock extends HorizontalDirectionalBlock {
         return true;
     }
 
+    public static boolean isActivePassenger(@Nullable Entity rider) {
+        if (rider == null || !rider.isAlive() || rider.isRemoved()) {
+            return false;
+        }
+        return !(rider instanceof ServerPlayer sp) || !sp.hasDisconnected();
+    }
+
     public static boolean isChairOccupied(Level level, BlockPos pos) {
         for (SeatEntity seat : getSeatsAt(level, pos)) {
-            if (seat.isVehicle()) {
+            if (isActivePassenger(seat.getFirstPassenger())) {
                 return true;
             }
         }

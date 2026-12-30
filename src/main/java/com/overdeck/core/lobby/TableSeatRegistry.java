@@ -148,6 +148,40 @@ public final class TableSeatRegistry {
         return slot.hasPlayer() && !slot.playerUuid.equals(playerUuid);
     }
 
+    /**
+     * Lobby sitting check: only another seated human blocks sitting on this chair.
+     * Lobby bots do not block a human from sitting down (the bot is relocated on reconcile).
+     */
+    public boolean isSlotBlockedForLobbySitting(int seatIndex, UUID playerUuid) {
+        if (!isValidIndex(seatIndex)) {
+            return true;
+        }
+        SeatSlot slot = slots[seatIndex];
+        return slot.hasPlayer() && !slot.playerUuid.equals(playerUuid);
+    }
+
+    /**
+     * Self-healing during an active match: removes any player or bot entry whose UUID is not
+     * present in the engine's authoritative active participant set.
+     */
+    public boolean pruneInvalidMatchOccupants(Set<UUID> activeParticipants) {
+        Set<UUID> valid = activeParticipants != null ? activeParticipants : Collections.emptySet();
+        boolean changed = false;
+        for (int i = 0; i < SEAT_COUNT; i++) {
+            SeatSlot slot = slots[i];
+            if (slot.hasPlayer() && !valid.contains(slot.playerUuid)) {
+                slot.clearPlayer();
+                changed = true;
+            }
+            if (slot.hasBot() && !valid.contains(slot.bot.uuid())) {
+                slot.setBot(null);
+                changed = true;
+            }
+        }
+        assertInvariants();
+        return changed;
+    }
+
     public boolean hasPlayer(int seatIndex) {
         return isValidIndex(seatIndex) && slots[seatIndex].hasPlayer();
     }

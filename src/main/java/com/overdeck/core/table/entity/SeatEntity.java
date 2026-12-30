@@ -33,6 +33,7 @@ public class SeatEntity extends Entity {
     private BlockPos chairPos = BlockPos.ZERO;
     private UUID lastPassengerUuid;
     private int idleTicks = 0;
+    private boolean loadedFromDisk = false;
 
     public SeatEntity(EntityType<? extends SeatEntity> entityType, Level level) {
         super(entityType, level);
@@ -84,6 +85,7 @@ public class SeatEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
+        this.loadedFromDisk = true;
         if (tag.contains("ChairX")) {
             this.chairPos = new BlockPos(tag.getInt("ChairX"), tag.getInt("ChairY"), tag.getInt("ChairZ"));
         }
@@ -130,13 +132,21 @@ public class SeatEntity extends Entity {
 
         if (isVehicle()) {
             Entity first = getFirstPassenger();
-            if (first != null) {
-                lastPassengerUuid = first.getUUID();
+            if (!ChairBlock.isActivePassenger(first)) {
+                UUID rider = first != null ? first.getUUID() : lastPassengerUuid;
+                ejectPassengers();
+                if (rider != null) {
+                    TableBlockEntity.notifyNearbyTables(level(), pos, rider);
+                }
+                lastPassengerUuid = null;
+                discard();
+                return;
             }
+            lastPassengerUuid = first.getUUID();
             idleTicks = 0;
         } else {
             idleTicks++;
-            if (idleTicks >= 2) {
+            if (loadedFromDisk || idleTicks >= 2) {
                 if (lastPassengerUuid != null) {
                     TableBlockEntity.notifyNearbyTables(level(), pos, lastPassengerUuid);
                     lastPassengerUuid = null;

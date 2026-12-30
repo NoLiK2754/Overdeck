@@ -868,4 +868,44 @@ class CoreModulesTest {
         state.autoSort(List.of(), null);
         assertTrue(state.syncAndOrder(List.of()).isEmpty());
     }
+
+    @Test
+    void seatRegistry_lobbySittingAllowsDisplacingLobbyBot_andBlocksOtherHuman() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        assertTrue(registry.seatPlayer(0, alice, "Alice", false));
+        int botSlot = registry.addBot(idx -> idx != 0);
+        assertEquals(1, botSlot);
+
+        // Another human is blocked from Alice's chair, but NOT blocked from a lobby bot's chair
+        assertTrue(registry.isSlotBlockedForLobbySitting(0, bob));
+        assertFalse(registry.isSlotBlockedForLobbySitting(0, alice));
+        assertFalse(registry.isSlotBlockedForLobbySitting(botSlot, bob));
+        assertFalse(registry.isSlotBlockedForLobbySitting(2, bob));
+    }
+
+    @Test
+    void seatRegistry_pruneInvalidMatchOccupants_clearsStaleBotsAndPlayers() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID alice = UUID.randomUUID();
+        UUID stalePlayer = UUID.randomUUID();
+        assertTrue(registry.seatPlayer(0, alice, "Alice", false));
+        assertTrue(registry.seatPlayer(2, stalePlayer, "Ghost", false));
+        int botSlot = registry.addBot(idx -> idx != 0 && idx != 2);
+        assertEquals(1, botSlot);
+
+        // Only Alice is actually in the active match; stalePlayer and the bot must be pruned
+        assertTrue(registry.pruneInvalidMatchOccupants(Set.of(alice)));
+        assertTrue(registry.hasPlayer(0));
+        assertEquals(alice, registry.getSlot(0).getPlayerUuid());
+        assertTrue(registry.isSlotFree(1));
+        assertTrue(registry.isSlotFree(2));
+        assertFalse(registry.isSlotOccupiedByOther(1, stalePlayer));
+        assertFalse(registry.isSlotOccupiedByOther(2, stalePlayer));
+
+        // Second call is a no-op
+        assertFalse(registry.pruneInvalidMatchOccupants(Set.of(alice)));
+        registry.assertInvariants();
+    }
 }

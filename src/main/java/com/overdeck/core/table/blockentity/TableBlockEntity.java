@@ -56,6 +56,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
@@ -95,6 +96,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private int tickCounter = 0;
     private int botActionCooldown = 0;
     private int emptyTableMusicTicks = 0;
+    private boolean needsPostLoadCleanup = false;
 
     // Client-side public visual snapshot for 3D BlockEntityRenderer
     private TableWorldState clientRenderState;
@@ -105,6 +107,72 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         this.definition = TableGameRegistry.getOrThrow(this.gameId);
         this.engine = this.definition.createEngine();
         this.clientRenderState = this.definition.emptyWorldState();
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level != null && !level.isClientSide) {
+            this.needsPostLoadCleanup = true;
+        }
+    }
+
+    /**
+     * Runs once after a server-side chunk/world load so unfinished matches, reserved seats,
+     * bots, orphaned {@link SeatEntity} instances, and legacy {@code ghost_occupied} chair states
+     * are never carried over across world restarts.
+     */
+    public void ensurePostLoadCleanup() {
+        if (!needsPostLoadCleanup || level == null || level.isClientSide) {
+            return;
+        }
+        needsPostLoadCleanup = false;
+        resetTransientStateForCurrentGame();
+        discardStaleSeatsAroundTable();
+        clearBotGhostedChairs();
+        setChanged();
+        broadcastStateToViewers();
+    }
+
+    private void resetTransientStateForCurrentGame() {
+        this.autoContinue.cancel(this.engine);
+        this.engine = this.definition.createEngine();
+        this.clientRenderState = this.definition.emptyWorldState();
+        this.humanSeatAngles.clear();
+        this.matchHumanSeatAngles.clear();
+        this.reservedSlotToParticipant.clear();
+        this.participantToReservedSlot.clear();
+        this.seatRegistry.clearAll();
+        this.physicallySeated.clear();
+        this.hoverTracker.clearAll();
+        this.syncedMusicStampByPlayer.clear();
+        this.botActionCooldown = 0;
+        this.emptyTableMusicTicks = 0;
+    }
+
+    private void discardStaleSeatsAroundTable() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        for (TableChairSlots.Slot slot : tableSlots()) {
+            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
+            if (!level.isLoaded(chairPos)) {
+                continue;
+            }
+            for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
+                if (seat.isVehicle()) {
+                    seat.ejectPassengers();
+                }
+                seat.discard();
+            }
+        }
+        AABB box = new AABB(worldPosition).inflate(SEAT_RADIUS, 1.5, SEAT_RADIUS);
+        for (SeatEntity seat : level.getEntitiesOfClass(SeatEntity.class, box, s -> s.isBoundToTable(worldPosition))) {
+            if (seat.isVehicle()) {
+                seat.ejectPassengers();
+            }
+            seat.discard();
+        }
     }
 
     public ResourceLocation getGameId() {
@@ -182,6 +250,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level == null || level.isClientSide || player == null || !player.isAlive() || player.hasDisconnected()) {
             return false;
         }
+        ensurePostLoadCleanup();
         if (!isPlayerInInteractRange(player) || !isMatchActiveForSeats()) {
             return false;
         }
@@ -230,7 +299,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             seat.discard();
         }
         if (chairState.getValue(ChairBlock.GHOST_OCCUPIED)) {
-            level.setBlock(chairPos, chairState.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_CLIENTS);
+            level.setBlock(chairPos, chairState.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_ALL);
         }
 
         refreshSeatedPlayers();
@@ -261,6 +330,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level == null || level.isClientSide) {
             return;
         }
+        ensurePostLoadCleanup();
         physicallySeated.clear();
         humanSeatAngles.clear();
         Map<Integer, SeatPlayerInfo> bySlot = new HashMap<>();
@@ -374,6 +444,44 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         return false;
     }
 
+    /**
+     * Self-healing occupancy check used when a player right-clicks a physical chair.
+     * In lobby, only another physically seated human blocks sitting (lobby bots relocate);
+     * in an active match, stale non-participant entries are pruned before checking ownership.
+     */
+    public boolean isSlotBlockedForSitting(int seatIndex, UUID playerUuid) {
+        ensurePostLoadCleanup();
+        reconcileSeatedPlayers();
+        if (!isMatchActiveForSeats()) {
+            if (engine.isLobby()) {
+                reservedSlotToParticipant.clear();
+                participantToReservedSlot.clear();
+            }
+            syncLobbyBotsWithEngine(new ArrayList<>(physicallySeated));
+            return seatRegistry.isSlotBlockedForLobbySitting(seatIndex, playerUuid);
+        }
+        pruneStaleMatchOccupants();
+        return isSlotOccupiedByOther(seatIndex, playerUuid);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void pruneStaleMatchOccupants() {
+        Set<UUID> activeParticipants = new HashSet<>(definition.getParticipantOrder(engine));
+        boolean changed = seatRegistry.pruneInvalidMatchOccupants(activeParticipants);
+        var it = reservedSlotToParticipant.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, UUID> entry = it.next();
+            if (!activeParticipants.contains(entry.getValue())) {
+                participantToReservedSlot.remove(entry.getValue());
+                it.remove();
+                changed = true;
+            }
+        }
+        if (changed) {
+            setChanged();
+        }
+    }
+
     public boolean isChairPhysicallyEmpty(int seatIndex) {
         if (level == null) {
             return true;
@@ -414,6 +522,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, TableBlockEntity be) {
+        be.ensurePostLoadCleanup();
         be.tickCounter++;
         if (be.tickCounter % 10 == 0) {
             if (be.refreshSeatedPlayers()) {
@@ -498,6 +607,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         BlockPos tablePos = TableChairSlots.findTablePosForChair(level, origin);
         if (tablePos != null && level.getBlockEntity(tablePos) instanceof TableBlockEntity tableBe) {
+            tableBe.ensurePostLoadCleanup();
             tableBe.refreshSeatedPlayers();
             tableBe.broadcastStateToViewers();
         }
@@ -527,8 +637,12 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level.isClientSide) {
             return;
         }
+        if (level.getServer() != null && !level.getServer().isRunning()) {
+            return;
+        }
         BlockPos tablePos = TableChairSlots.findTablePosForChair(level, origin);
         if (tablePos != null && level.getBlockEntity(tablePos) instanceof TableBlockEntity tableBe) {
+            tableBe.ensurePostLoadCleanup();
             if (playerUuid != null) {
                 tableBe.seatRegistry.onPlayerStandUp(playerUuid, tableBe.isMatchActiveForSeats());
                 int seatIdx = tableBe.engine.getSeatIndexForPlayer(playerUuid);
@@ -1063,37 +1177,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
     }
 
-    @SuppressWarnings("unchecked")
     public void syncBotGhostedChairs() {
-        if (level == null || level.isClientSide) {
-            return;
-        }
-        Set<Integer> ghostSlotIndices = new HashSet<>();
-        List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
-        if (!engine.isLobby()) {
-            // Authoritative bot seat indices (same index space as seats[0..5]); never angle-guessing.
-            Map<UUID, Integer> participantSlots = definition.getParticipantSlots(engine);
-            Set<UUID> active = new HashSet<>(definition.getParticipantOrder(engine));
-            for (Map.Entry<UUID, Integer> entry : participantSlots.entrySet()) {
-                Integer idx = entry.getValue();
-                if (BotIdentityRegistry.isBotUuid(entry.getKey()) && active.contains(entry.getKey())
-                        && idx != null && idx >= 0 && idx < tableSlots.size()) {
-                    ghostSlotIndices.add(idx);
-                }
-            }
-            // A chair with a real rider is never ghosted.
-            ghostSlotIndices.removeIf(idx -> !isChairPhysicallyEmpty(idx));
-        }
-        for (TableChairSlots.Slot slot : tableSlots) {
-            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
-            BlockState cs = level.getBlockState(chairPos);
-            if (cs.getBlock() instanceof ChairBlock) {
-                boolean shouldGhost = ghostSlotIndices.contains(slot.index());
-                if (cs.getValue(ChairBlock.GHOST_OCCUPIED) != shouldGhost) {
-                    level.setBlock(chairPos, cs.setValue(ChairBlock.GHOST_OCCUPIED, shouldGhost), Block.UPDATE_CLIENTS);
-                }
-            }
-        }
+        clearBotGhostedChairs();
     }
 
     public void clearBotGhostedChairs() {
@@ -1102,9 +1187,12 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         for (TableChairSlots.Slot slot : TableChairSlots.getSlotsForTable(level, worldPosition)) {
             BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
+            if (!level.isLoaded(chairPos)) {
+                continue;
+            }
             BlockState cs = level.getBlockState(chairPos);
             if (cs.getBlock() instanceof ChairBlock && cs.getValue(ChairBlock.GHOST_OCCUPIED)) {
-                level.setBlock(chairPos, cs.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_CLIENTS);
+                level.setBlock(chairPos, cs.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_ALL);
             }
         }
     }
@@ -1158,25 +1246,13 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         return ClientboundBlockEntityDataPacket.create(this);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
+        // Only persist long-lived table configuration (selected gameId).
+        // Active matches, seated players, bots, and reserved seats are intentionally transient
+        // and reset cleanly to an empty lobby on every world restart.
         tag.putString("GameId", gameId.toString());
-        CompoundTag gameData = new CompoundTag();
-        definition.saveNbt(engine, gameData);
-        tag.put("GameData", gameData);
-        if (!reservedSlotToParticipant.isEmpty()) {
-            ListTag reservedTag = new ListTag();
-            for (Map.Entry<Integer, UUID> entry : reservedSlotToParticipant.entrySet()) {
-                CompoundTag st = new CompoundTag();
-                st.putInt("Slot", entry.getKey());
-                st.putUUID("Id", entry.getValue());
-                reservedTag.add(st);
-            }
-            tag.put("ReservedSeats", reservedTag);
-        }
-        tag.put("SeatSlots", writeSeatSlotsTag());
     }
 
     private ListTag writeSeatSlotsTag() {
@@ -1212,7 +1288,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
@@ -1230,35 +1305,19 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             this.clientRenderState = this.definition.emptyWorldState();
         }
 
-        if (tag.contains("GameData", Tag.TAG_COMPOUND)) {
-            definition.loadNbt(engine, tag.getCompound("GameData"));
-        } else {
-            // Backwards compatibility for pre-refactor saved Durak tables storing keys at NBT root
-            definition.loadNbt(engine, tag);
-        }
-
-        reservedSlotToParticipant.clear();
-        participantToReservedSlot.clear();
-        if (tag.contains("ReservedSeats", Tag.TAG_LIST)) {
-            ListTag reservedTag = tag.getList("ReservedSeats", Tag.TAG_COMPOUND);
-            for (int i = 0; i < reservedTag.size(); i++) {
-                CompoundTag st = reservedTag.getCompound(i);
-                int slotIdx = st.getInt("Slot");
-                if (st.hasUUID("Id") && slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
-                    UUID pid = st.getUUID("Id");
-                    reservedSlotToParticipant.put(slotIdx, pid);
-                    participantToReservedSlot.put(pid, slotIdx);
-                }
-            }
-        }
-
-        if (tag.contains("SeatSlots", Tag.TAG_LIST)) {
-            readSeatSlotsTag(tag.getList("SeatSlots", Tag.TAG_COMPOUND));
-        }
-
         if (tag.contains("WorldView", Tag.TAG_COMPOUND)) {
+            // Client-side sync packet from getUpdateTag / getUpdatePacket.
+            if (tag.contains("SeatSlots", Tag.TAG_LIST)) {
+                readSeatSlotsTag(tag.getList("SeatSlots", Tag.TAG_COMPOUND));
+            }
             this.clientRenderState = readWorldViewTag(tag.getCompound("WorldView"));
+            return;
         }
+
+        // Server-side load from disk (including legacy saves that persisted GameData / ReservedSeats / SeatSlots):
+        // always reset into a fresh empty lobby for the saved gameId.
+        resetTransientStateForCurrentGame();
+        this.needsPostLoadCleanup = true;
     }
 
     @Override

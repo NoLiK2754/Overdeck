@@ -170,6 +170,7 @@ public class TableBlock extends BaseEntityBlock {
         // Reconcile physical riders with seats[0..5] BEFORE opening the menu.
         // Standing players remain strict spectators (never auto-seated/teleported onto a chair
         // when right-clicking the table); already-seated players are never moved either.
+        tableBe.ensurePostLoadCleanup();
         tableBe.reconcileSeatedPlayers();
         tableBe.refreshSeatedPlayers();
         serverPlayer.openMenu(tableBe, buf -> {

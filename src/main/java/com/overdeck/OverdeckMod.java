@@ -58,8 +58,14 @@ public class OverdeckMod {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer sp && sp.getVehicle() instanceof SeatEntity seat) {
                 BlockPos chairPos = seat.getChairPos();
+                boolean serverStopping = sp.server != null && !sp.server.isRunning();
                 sp.stopRiding();
-                TableBlockEntity.notifyNearbyTables(sp.level(), chairPos, sp.getUUID());
+                if (!seat.isVehicle()) {
+                    seat.discard();
+                }
+                if (!serverStopping) {
+                    TableBlockEntity.notifyNearbyTables(sp.level(), chairPos, sp.getUUID());
+                }
             }
         });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
