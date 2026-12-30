@@ -73,15 +73,24 @@ public final class LobbyGameShowcasePanel {
     @Nullable
     private Component startDisabledReason;
 
-    private void computeLayout(TableGeometry geo) {
+    public static TableGeometry.RectHitBox computePanelBounds(TableGeometry geo) {
         int safeTop = 36;
         int safeBottom = Math.max(safeTop + 170, geo.bottomMusicY - 4);
         int availH = safeBottom - safeTop;
 
-        pw = Mth.clamp(geo.screenW - 32, 300, 440);
-        ph = Mth.clamp(availH, 196, 286);
-        px = geo.centerX - pw / 2;
-        py = safeTop + Math.max(0, (availH - ph) / 2);
+        int panelW = Mth.clamp(geo.screenW - 32, 300, 440);
+        int panelH = Mth.clamp(availH, 196, 286);
+        int panelX = geo.centerX - panelW / 2;
+        int panelY = safeTop + Math.max(0, (availH - panelH) / 2);
+        return new TableGeometry.RectHitBox(panelX, panelY, panelW, panelH);
+    }
+
+    private void computeLayout(TableGeometry geo) {
+        TableGeometry.RectHitBox bounds = computePanelBounds(geo);
+        pw = bounds.w();
+        ph = bounds.h();
+        px = bounds.x();
+        py = bounds.y();
 
         int pad = 9;
         int innerW = pw - pad * 2;

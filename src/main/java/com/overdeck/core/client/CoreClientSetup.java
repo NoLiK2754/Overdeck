@@ -6,6 +6,7 @@ import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.radio.StandaloneRadioManager;
+import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.client.ui.RadioMusicScreen;
 import com.overdeck.core.network.ClientPacketRouter;
@@ -75,6 +76,8 @@ public final class CoreClientSetup {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
+        DeckStyleRegistry.registerDefaults();
+        OverdeckClientConfig.load();
         ClientPacketRouter.registerHandler(new ClientPacketHandler());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             TableMusicManager.releaseAll();

@@ -274,5 +274,8 @@
   "gui.overdeck.magnifier.honest_miss": "Честная карта · %s/%s",
   "gui.overdeck.magnifier.honest_broken": "Честная карта · %s/%s · Лупа разбита",
   "gui.overdeck.magnifier.tooltip_attempts": "Лупа · Осталось попыток: %s/%s",
-  "gui.overdeck.magnifier.tooltip_broken": "Лупа разбита до конца игры"
+  "gui.overdeck.magnifier.tooltip_broken": "Лупа разбита до конца игры",
+  "gui.overdeck.deck.title": "Стиль колоды",
+  "gui.overdeck.deck.button_tooltip": "Стиль колоды: %s",
+  "gui.overdeck.deck.classic": "Классическая"
 }

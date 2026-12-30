@@ -25,10 +25,10 @@ com.overdeck
 │   │   └── payload/                     # Общие пакеты C2S/S2C (action, state, event, sync, emote, music)
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModSounds и др.)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
-│                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings
+│                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, HandFanLayout, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
-│       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, DeckStyle, DeckStyleRegistry, HandFanLayout, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
+│       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay, TableDeckStyleOverlay, LobbyGameShowcasePanel, GameInfoModal
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen
 ├── games/                               # Изолированные модули конкретных игр (знают только core.*)

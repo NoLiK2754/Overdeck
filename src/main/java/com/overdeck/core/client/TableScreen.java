@@ -8,6 +8,7 @@ import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.render.TableBackdropRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.TableButton;
+import com.overdeck.core.client.ui.TableDeckStyleOverlay;
 import com.overdeck.core.client.ui.TableEmoteController;
 import com.overdeck.core.client.ui.TableMusicOverlay;
 import com.overdeck.core.client.ui.TableVolumeSlider;
@@ -27,12 +28,14 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -43,6 +46,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private final TableGeometry geometry = new TableGeometry();
     private final TableEmoteController emoteController = new TableEmoteController();
     private final TableMusicOverlay musicOverlay;
+    private final TableDeckStyleOverlay deckStyleOverlay;
     @SuppressWarnings("rawtypes")
     @Nullable
     private TableGameView gameView;
@@ -63,10 +67,26 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 url -> PacketDistributor.sendToServer(new TableSetMusicPayload(menu.getTablePos(), url)),
                 (action, val) -> PacketDistributor.sendToServer(
                         new TableMusicControlPayload(menu.getTablePos(), action, val)),
-                emoteController::closePicker
+                this::onOpeningMusicModal
         );
+        this.deckStyleOverlay = new TableDeckStyleOverlay(this::onOpeningDeckStyleOverlay);
         this.activeViewGameId = menu.getGameId();
         this.gameView = ClientGameRegistry.createView(this.activeViewGameId);
+    }
+
+    private void onOpeningMusicModal() {
+        emoteController.closePicker();
+        deckStyleOverlay.close();
+    }
+
+    private void onOpeningDeckStyleOverlay() {
+        emoteController.closePicker();
+        topMenuOpen = false;
+        musicOverlay.closeModal();
+    }
+
+    public List<Rect2i> getDeckStyleExtraAreas() {
+        return deckStyleOverlay.getExtraAreas();
     }
 
     @Override
@@ -135,6 +155,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 Component.translatable("gui.overdeck.button.emotes"),
                 b -> {
                     musicOverlay.closeModal();
+                    deckStyleOverlay.close();
                     emoteController.togglePicker();
                 },
                 TableButton.Style.WOOD_GOLD);
@@ -212,7 +233,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (cameraButton == null) {
             return;
         }
-        boolean show = canToggleCamera(snap) && !musicOverlay.isModalOpen();
+        boolean show = canToggleCamera(snap) && !musicOverlay.isModalOpen() && !deckStyleOverlay.isOpen();
         cameraButton.visible = show;
         cameraButton.active = show;
         if (show) {
@@ -280,10 +301,20 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @SuppressWarnings("unchecked")
     private void updateChromeAndViewStates(@Nullable TableGameSnapshot snap) {
-        boolean modalOpen = musicOverlay.isModalOpen();
+        boolean musicModalOpen = musicOverlay.isModalOpen();
+        boolean deckModalOpen = deckStyleOverlay.isOpen();
+        boolean modalOpen = musicModalOpen || deckModalOpen;
         boolean seatedParticipant = isLocalSeatedParticipant();
         boolean allowMusic = snap != null && snap.allowMusicControls() && seatedParticipant;
         boolean allowEmotes = snap != null && snap.allowEmotes() && !modalOpen && seatedParticipant;
+
+        boolean inLobby = snap != null && snap.isLobby();
+        boolean showDeckBtn = snap != null
+                && !musicModalOpen
+                && !snap.isPaused()
+                && !snap.isFinished()
+                && (inLobby || !deckModalOpen);
+        deckStyleOverlay.updateLayout(geometry, inLobby, showDeckBtn);
 
         if (snap == null || snap.isLobby()) {
             if (TableCameraManager.isTopDownActive()) {
@@ -314,7 +345,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             menuNewGameButton.visible = showMenuItems;
             menuNewGameButton.active = showMenuItems;
         }
-        musicOverlay.updateState(allowMusic);
+        musicOverlay.updateState(allowMusic && !deckModalOpen);
         if (emoteButton != null) {
             emoteButton.visible = allowEmotes;
             emoteButton.active = allowEmotes;
@@ -346,7 +377,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         emoteController.pruneFinished(now);
         TableRadioInteraction.updateFromScreenMouse(
                 menu.getTablePos(), mouseX, mouseY,
-                musicOverlay.isModalOpen() || emoteController.isPickerOpen());
+                musicOverlay.isModalOpen() || deckStyleOverlay.isOpen() || emoteController.isPickerOpen());
 
         boolean festive = FestiveSeason.isNewYearSeason();
 
@@ -361,6 +392,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         boolean allowEdgePan = TableCameraManager.isTopDownActive()
                 && !musicOverlay.isModalOpen()
+                && !deckStyleOverlay.isOpen()
                 && !emoteController.isPickerOpen()
                 && snap != null
                 && !snap.isLobby()
@@ -376,9 +408,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 musicOverlay.renderBottomBar(graphics, this.font, geometry, snap.allowMusicControls(), mouseX, mouseY);
             }
         }
+        boolean allowDeckBtnHover = !musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && (gameView == null || !gameView.blocksChromeTooltips(snap));
+        deckStyleOverlay.renderButton(graphics, mouseX, mouseY, allowDeckBtnHover);
     }
 
     private boolean isCursorOverInteractiveHud(TableGameSnapshot snap, double mouseX, double mouseY) {
+        if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
+            return true;
+        }
         for (GuiEventListener child : this.children()) {
             if (child instanceof AbstractWidget widget && widget.visible && widget.isMouseOver(mouseX, mouseY)) {
                 return true;
@@ -436,6 +475,15 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             graphics.pose().popPose();
         }
 
+        // Layer 2.8 (Z=420): Deck style picker modal
+        if (deckStyleOverlay.isOpen() && !musicOverlay.isModalOpen()) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 420.0F);
+            deckStyleOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY);
+            graphics.flush();
+            graphics.pose().popPose();
+        }
+
         // Layer 3 (Z=450): Music modal
         if (musicOverlay.isModalOpen()) {
             graphics.pose().pushPose();
@@ -446,10 +494,15 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
 
         boolean blockTooltips = musicOverlay.isModalOpen()
+                || deckStyleOverlay.isOpen()
                 || emoteController.isPickerOpen()
                 || (gameView != null && gameView.blocksChromeTooltips(snap));
-        if (!blockTooltips && gameView != null) {
-            gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
+        if (!blockTooltips) {
+            if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
+                deckStyleOverlay.renderButtonTooltip(graphics, this.font, mouseX, mouseY);
+            } else if (gameView != null) {
+                gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
+            }
         }
     }
 
@@ -458,6 +511,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         if (musicOverlay.mouseClickedModal(geometry, mouseX, mouseY, button, this::setFocused)) {
+            return true;
+        }
+        if (deckStyleOverlay.isOpen()) {
+            deckStyleOverlay.mouseClicked(mouseX, mouseY, button);
+            updateChromeAndViewStates(snap);
             return true;
         }
         if (menuButton != null && menuButton.visible && menuButton.mouseClicked(mouseX, mouseY, button)) {
@@ -477,6 +535,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             updateChromeAndViewStates(snap);
         }
         if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).mouseClickedModal(snap, mouseX, mouseY, button, this::setFocused)) {
+            return true;
+        }
+        if (!emoteController.isPickerOpen() && deckStyleOverlay.mouseClicked(mouseX, mouseY, button)) {
+            updateChromeAndViewStates(snap);
             return true;
         }
         for (GuiEventListener child : this.children()) {
@@ -526,6 +588,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (deckStyleOverlay.isOpen()) {
+            return true;
+        }
         if (musicOverlay.mouseDragged(geometry, mouseX, button)) {
             return true;
         }
@@ -541,6 +606,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
+        if (deckStyleOverlay.isOpen()) {
+            return true;
+        }
         if (musicOverlay.mouseReleased(geometry, mouseX, button)) {
             return true;
         }
@@ -559,6 +627,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         if (musicOverlay.isModalOpen()) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        if (deckStyleOverlay.mouseScrolled(mouseX, mouseY, scrollY)) {
+            return true;
         }
         if (gameView != null
                 && ((TableGameView<TableGameSnapshot>) gameView).mouseScrolled(
@@ -583,6 +654,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (musicOverlay.isModalOpen()) {
                 musicOverlay.closeModal();
+            } else if (deckStyleOverlay.isOpen()) {
+                deckStyleOverlay.close();
+                updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
             } else if (topMenuOpen) {
                 topMenuOpen = false;
                 updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
@@ -595,6 +669,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             return true;
         }
         if (musicOverlay.handleKeyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        if (deckStyleOverlay.isOpen()) {
             return true;
         }
         if (!musicOverlay.isModalOpen()

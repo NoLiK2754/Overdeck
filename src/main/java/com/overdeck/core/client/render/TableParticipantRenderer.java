@@ -344,7 +344,8 @@ public final class TableParticipantRenderer {
                         cw + 0.016F, ch + 0.016F, LightTexture.FULL_BRIGHT, 245, 212, 118, 175);
                 poseStack.popPose();
             }
-            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.MYSTERY_CARD,
+            TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
+                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
                     cw, ch, isHovered ? LightTexture.FULL_BRIGHT : packedLight, 255, 255, 255, 255);
             poseStack.popPose();
         }
@@ -364,7 +365,8 @@ public final class TableParticipantRenderer {
             float jitterRot = -10.0F + ((i % 3) - 1) * 3.5F;
             float jx = ((i % 2 == 0) ? -0.004F : 0.004F);
             float jz = ((i % 3 == 0) ? 0.003F : -0.003F);
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.CARD_BACK,
+            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
+                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
                     jx, i * 0.0045F, jz, 0.16F, 0.23F, jitterRot, packedLight);
         }
         poseStack.popPose();

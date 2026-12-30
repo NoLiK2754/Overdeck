@@ -9,6 +9,7 @@ import mezz.jei.api.registration.IGuiHandlerRegistration;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -30,7 +31,10 @@ public final class TableJeiPlugin implements IModPlugin {
         registration.addGuiContainerHandler(TableScreen.class, new IGuiContainerHandler<>() {
             @Override
             public List<Rect2i> getGuiExtraAreas(TableScreen screen) {
-                return List.of(new Rect2i(0, 0, screen.width, screen.height));
+                List<Rect2i> areas = new ArrayList<>();
+                areas.add(new Rect2i(0, 0, screen.width, screen.height));
+                areas.addAll(screen.getDeckStyleExtraAreas());
+                return areas;
             }
         });
     }

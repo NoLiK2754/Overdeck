@@ -7,36 +7,27 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.Map;
 
 /**
  * Neutral playing-card, card-back, suit-icon, emote-sticker, and border renderer shared across games.
+ * Resolves card face, card back, and optional emissive textures dynamically from {@link DeckStyleRegistry}.
  */
 public final class CardRenderer {
-    public static final int TEX_WIDTH = 128;
-    public static final int TEX_HEIGHT = 192;
     public static final int GAME_ICON_TEX_SIZE = 128;
     public static final int EMOTE_COUNT = 16;
     public static final int EMOTE_TEX_SIZE = 128;
 
-    public static final ResourceLocation CARD_BACK =
-            ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/card_back.png");
-    public static final ResourceLocation MYSTERY_CARD = CARD_BACK;
     public static final ResourceLocation TRUMP_BADGE =
             ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/trump_crown.png");
 
-    private static final ResourceLocation[] CARD_TEXTURES = new ResourceLocation[Card.TOTAL_CARDS];
     private static final Map<Suit, ResourceLocation> SUIT_TEXTURES = new EnumMap<>(Suit.class);
     private static final ResourceLocation[] EMOTE_TEXTURES = new ResourceLocation[EMOTE_COUNT];
 
     static {
-        for (int id = 0; id < Card.TOTAL_CARDS; id++) {
-            Card c = Card.fromId(id);
-            CARD_TEXTURES[id] = ResourceLocation.fromNamespaceAndPath(
-                    OverdeckMod.MOD_ID, "textures/gui/cards/" + c.getTextureName() + ".png");
-        }
         for (Suit suit : Suit.values()) {
             SUIT_TEXTURES.put(suit, ResourceLocation.fromNamespaceAndPath(
                     OverdeckMod.MOD_ID, "textures/gui/suits/" + suit.getTextureKey() + ".png"));
@@ -51,7 +42,21 @@ public final class CardRenderer {
     }
 
     public static ResourceLocation getCardTexture(Card card) {
-        return CARD_TEXTURES[card.getId()];
+        return DeckStyleRegistry.getActive().getCardTexture(card);
+    }
+
+    @Nullable
+    public static ResourceLocation getCardEmissiveTexture(Card card) {
+        return DeckStyleRegistry.getActive().getCardEmissiveTexture(card);
+    }
+
+    public static ResourceLocation getCardBackTexture() {
+        return DeckStyleRegistry.getActive().cardBackTexture();
+    }
+
+    @Nullable
+    public static ResourceLocation getCardBackEmissiveTexture() {
+        return DeckStyleRegistry.getActive().cardBackEmissiveTexture();
     }
 
     public static ResourceLocation getSuitTexture(Suit suit) {
@@ -63,39 +68,68 @@ public final class CardRenderer {
         return EMOTE_TEXTURES[clamped];
     }
 
+    /**
+     * Draws a full-texture 2D card sprite (independent of source PNG resolution) with optional emissive overlay.
+     */
+    public static void drawFullTexture(GuiGraphics graphics,
+                                       ResourceLocation texture,
+                                       @Nullable ResourceLocation emissiveTexture,
+                                       int x, int y, int width, int height,
+                                       float brightness) {
+        RenderSystem.enableBlend();
+        RenderSystem.setShaderColor(brightness, brightness, brightness, 1.0F);
+        graphics.blit(texture, x, y, width, height, 0.0F, 0.0F, 1, 1, 1, 1);
+        if (emissiveTexture != null) {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            graphics.blit(emissiveTexture, x, y, width, height, 0.0F, 0.0F, 1, 1, 1, 1);
+        }
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
     public static void drawCard(GuiGraphics graphics, Card card, int x, int y, int width, int height) {
         drawCard(graphics, card, x, y, width, height, 1.0F);
     }
 
     public static void drawCard(GuiGraphics graphics, Card card, int x, int y, int width, int height, float brightness) {
         graphics.fill(x + 2, y + 2, x + width + 2, y + height + 2, 0x55000000);
-        RenderSystem.enableBlend();
-        RenderSystem.setShaderColor(brightness, brightness, brightness, 1.0F);
-        graphics.blit(getCardTexture(card), x, y, width, height, 0.0F, 0.0F, TEX_WIDTH, TEX_HEIGHT, TEX_WIDTH, TEX_HEIGHT);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        drawFullTexture(graphics, getCardTexture(card), getCardEmissiveTexture(card), x, y, width, height, brightness);
     }
 
     public static void drawCardBack(GuiGraphics graphics, int x, int y, int width, int height) {
         graphics.fill(x + 1, y + 2, x + width + 1, y + height + 2, 0x44000000);
-        RenderSystem.enableBlend();
-        graphics.blit(CARD_BACK, x, y, width, height, 0.0F, 0.0F, TEX_WIDTH, TEX_HEIGHT, TEX_WIDTH, TEX_HEIGHT);
+        drawFullTexture(graphics, getCardBackTexture(), getCardBackEmissiveTexture(), x, y, width, height, 1.0F);
+    }
+
+    public static void drawDeckStyleBack(GuiGraphics graphics, DeckStyle style, int x, int y, int width, int height) {
+        graphics.fill(x + 1, y + 2, x + width + 1, y + height + 2, 0x44000000);
+        drawFullTexture(graphics, style.cardBackTexture(), style.cardBackEmissiveTexture(), x, y, width, height, 1.0F);
+    }
+
+    public static void drawDeckStylePreviewFace(GuiGraphics graphics, DeckStyle style, int x, int y, int width, int height) {
+        graphics.fill(x + 1, y + 2, x + width + 1, y + height + 2, 0x44000000);
+        drawFullTexture(graphics, style.previewFaceTexture(), style.previewFaceEmissiveTexture(), x, y, width, height, 1.0F);
     }
 
     public static void drawCardRotated(GuiGraphics graphics, Card card, float centerX, float centerY,
                                        int cardW, int cardH, float angleDeg, float scale) {
-        drawTextureRotated(graphics, getCardTexture(card), centerX, centerY, cardW, cardH, angleDeg, scale);
+        drawTextureRotated(graphics, getCardTexture(card), getCardEmissiveTexture(card),
+                centerX, centerY, cardW, cardH, angleDeg, scale);
     }
 
     public static void drawCardBackRotated(GuiGraphics graphics, float centerX, float centerY,
                                            int cardW, int cardH, float angleDeg, float scale) {
-        drawTextureRotated(graphics, CARD_BACK, centerX, centerY, cardW, cardH, angleDeg, scale);
+        drawTextureRotated(graphics, getCardBackTexture(), getCardBackEmissiveTexture(),
+                centerX, centerY, cardW, cardH, angleDeg, scale);
     }
 
     public static void drawCardRotated90(GuiGraphics graphics, Card card, int centerX, int centerY, int cardW, int cardH) {
-        drawTextureRotated(graphics, getCardTexture(card), centerX, centerY, cardW, cardH, 90.0F, 1.0F);
+        drawTextureRotated(graphics, getCardTexture(card), getCardEmissiveTexture(card),
+                centerX, centerY, cardW, cardH, 90.0F, 1.0F);
     }
 
-    private static void drawTextureRotated(GuiGraphics graphics, ResourceLocation tex,
+    private static void drawTextureRotated(GuiGraphics graphics,
+                                           ResourceLocation tex,
+                                           @Nullable ResourceLocation emissiveTex,
                                            float centerX, float centerY, int cardW, int cardH,
                                            float angleDeg, float scale) {
         graphics.pose().pushPose();
@@ -108,8 +142,10 @@ public final class CardRenderer {
         }
         RenderSystem.enableBlend();
         graphics.fill(-cardW / 2 + 2, -cardH / 2 + 2, cardW / 2 + 2, cardH / 2 + 2, 0x55000000);
-        graphics.blit(tex, -cardW / 2, -cardH / 2, cardW, cardH,
-                0.0F, 0.0F, TEX_WIDTH, TEX_HEIGHT, TEX_WIDTH, TEX_HEIGHT);
+        graphics.blit(tex, -cardW / 2, -cardH / 2, cardW, cardH, 0.0F, 0.0F, 1, 1, 1, 1);
+        if (emissiveTex != null) {
+            graphics.blit(emissiveTex, -cardW / 2, -cardH / 2, cardW, cardH, 0.0F, 0.0F, 1, 1, 1, 1);
+        }
         graphics.pose().popPose();
     }
 

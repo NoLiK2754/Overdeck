@@ -304,17 +304,20 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         float topY = 0.004F;
         for (int i = 0; i < layers; i++) {
             float rot = -10.0F + ((i % 3) - 1) * 3.5F;
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.CARD_BACK,
+            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
+                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
                     QosTable3DInteraction.DISCARD_X, topY, QosTable3DInteraction.DISCARD_Z,
                     QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, rot, packedLight);
             topY += 0.005F;
         }
         List<Card> pair = state.lastDiscardedPair();
         if (pair.size() == 2) {
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.getCardTexture(pair.get(0)),
+            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
+                    CardRenderer.getCardTexture(pair.get(0)), CardRenderer.getCardEmissiveTexture(pair.get(0)),
                     QosTable3DInteraction.DISCARD_X - 0.14F, topY + 0.005F, QosTable3DInteraction.DISCARD_Z,
                     QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, -12.0F, packedLight);
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.getCardTexture(pair.get(1)),
+            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
+                    CardRenderer.getCardTexture(pair.get(1)), CardRenderer.getCardEmissiveTexture(pair.get(1)),
                     QosTable3DInteraction.DISCARD_X + 0.14F, topY + 0.011F, QosTable3DInteraction.DISCARD_Z + 0.02F,
                     QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, 10.0F, packedLight);
         }
@@ -348,7 +351,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                         LightTexture.FULL_BRIGHT, 255, 220, 105, 220);
                 poseStack.translate(0.0F, 0.002F, 0.0F);
             }
-            TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.MYSTERY_CARD,
+            TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
+                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
                     QosTable3DInteraction.DONOR_CARD_W, QosTable3DInteraction.DONOR_CARD_H, packedLight, 255, 255, 255, 255);
             poseStack.popPose();
         }
@@ -363,7 +367,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 QosTable3DInteraction.PLAY_CARD_W * 1.55F, QosTable3DInteraction.PLAY_CARD_H * 1.48F,
                 LightTexture.FULL_BRIGHT, 165, 92, 235, Math.round(110 + 90 * pulse));
         poseStack.translate(0.0F, 0.004F, 0.0F);
-        TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.getCardTexture(queen),
+        TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
+                CardRenderer.getCardTexture(queen), CardRenderer.getCardEmissiveTexture(queen),
                 QosTable3DInteraction.PLAY_CARD_W * 1.38F, QosTable3DInteraction.PLAY_CARD_H * 1.38F,
                 LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
         poseStack.popPose();
@@ -409,7 +414,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                     LightTexture.FULL_BRIGHT, 255, 248, 210, 150);
             poseStack.translate(0.0F, 0.002F, 0.0F);
         }
-        TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource, CardRenderer.getCardTexture(c),
+        TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
+                CardRenderer.getCardTexture(c), CardRenderer.getCardEmissiveTexture(c),
                 w, h, packedLight, 255, 255, 255, 255);
         poseStack.popPose();
     }

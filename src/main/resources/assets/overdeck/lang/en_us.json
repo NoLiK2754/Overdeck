@@ -274,5 +274,8 @@
   "gui.overdeck.magnifier.honest_miss": "Honest card · %s/%s",
   "gui.overdeck.magnifier.honest_broken": "Honest card · %s/%s · Magnifier broken",
   "gui.overdeck.magnifier.tooltip_attempts": "Magnifier · Attempts left: %s/%s",
-  "gui.overdeck.magnifier.tooltip_broken": "Magnifier broken until end of game"
+  "gui.overdeck.magnifier.tooltip_broken": "Magnifier broken until end of game",
+  "gui.overdeck.deck.title": "Deck Style",
+  "gui.overdeck.deck.button_tooltip": "Deck Style: %s",
+  "gui.overdeck.deck.classic": "Classic"
 }

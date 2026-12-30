@@ -224,13 +224,15 @@ public final class TableVisualSyncState {
             float yLeft = baseY + lift + i * 0.005F + Math.max(0.0F, riffle) * 0.035F * splitEnv;
             float xLeft = x - halfOffset + ((i % 2 == 0) ? -0.004F : 0.004F);
             float rotLeft = -10.0F * splitEnv + riffle * 6.0F * splitEnv;
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.CARD_BACK,
+            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
+                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
                     xLeft, yLeft, z, TableBlockEntityRenderer.CARD_W, TableBlockEntityRenderer.CARD_H, rotLeft, packedLight);
 
             float yRight = baseY + lift + i * 0.005F + Math.max(0.0F, -riffle) * 0.035F * splitEnv;
             float xRight = x + halfOffset + ((i % 2 == 0) ? 0.004F : -0.004F);
             float rotRight = 10.0F * splitEnv - riffle * 6.0F * splitEnv;
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource, CardRenderer.CARD_BACK,
+            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
+                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
                     xRight, yRight, z, TableBlockEntityRenderer.CARD_W, TableBlockEntityRenderer.CARD_H, rotRight, packedLight);
         }
     }
