@@ -21,8 +21,8 @@ public final class TableGeometry {
     public static final int FELT_INNER = 0xFF226B3B;
     public static final int GOLD_TRIM = 0xFFCFA24A;
 
-    public static final int MUSIC_MODAL_W = 284;
-    public static final int MUSIC_MODAL_H = 176;
+    public static final int MUSIC_MODAL_W = 336;
+    public static final int MUSIC_MODAL_H = 216;
 
     public static final int EMOTE_COLS = 4;
     public static final int EMOTE_ROWS = 4;
@@ -131,10 +131,10 @@ public final class TableGeometry {
         this.musicModalX = this.centerX - MUSIC_MODAL_W / 2;
         this.musicModalY = this.centerY - MUSIC_MODAL_H / 2;
 
-        this.modalBarX = this.musicModalX + 46;
-        this.modalBarY = this.musicModalY + 51;
-        this.modalBarW = MUSIC_MODAL_W - 92;
-        this.modalBarH = 8;
+        this.modalBarX = this.musicModalX + 52;
+        this.modalBarY = this.musicModalY + 67;
+        this.modalBarW = MUSIC_MODAL_W - 104;
+        this.modalBarH = 7;
 
         this.bottomMusicW = Mth.clamp(screenWidth - 172, 160, 290);
         this.bottomMusicH = 20;

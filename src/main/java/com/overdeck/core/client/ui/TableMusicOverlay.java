@@ -1,12 +1,16 @@
 package com.overdeck.core.client.ui;
 
+import com.overdeck.core.client.audio.RadioBackendState;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.audio.YoutubeMusicPlayer;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.media.AudioErrorClassifier;
+import com.overdeck.core.media.RadioAudioBackend;
 import com.overdeck.core.media.YoutubeUrlValidator;
+import com.overdeck.core.network.payload.RadioSetBackendPayload;
 import com.overdeck.core.network.payload.TableMusicControlPayload;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -15,7 +19,7 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -23,7 +27,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * Shared synchronized music UI overlay (button, YouTube modal, and bottom mini-player bar with scrubbing).
+ * Shared synchronized tabletop music UI overlay (button, redesigned retro-casino radio deck modal
+ * with server-synced backend selector, and bottom mini-player bar with scrubbing).
  */
 public final class TableMusicOverlay {
     private final Consumer<String> onSetMusic;
@@ -32,12 +37,21 @@ public final class TableMusicOverlay {
 
     private TableButton musicButton;
     private EditBox musicUrlBox;
+    private TableButton pasteButton;
+    private TableButton clearButton;
     private TableButton musicApplyButton;
     private TableButton musicResetButton;
     private TableButton musicCloseButton;
     private TableButton musicBackButton;
     private TableButton musicTogglePauseButton;
     private TableButton musicForwardButton;
+
+    private TableGeometry.RectHitBox closeBox;
+    private int backendStripX;
+    private int backendStripY;
+    private int backendStripW;
+    private int backendStripH;
+    private TableGeometry.RectHitBox[] backendSegments;
 
     private boolean modalOpen = false;
     private boolean invalidWarning = false;
@@ -71,52 +85,34 @@ public final class TableMusicOverlay {
 
         int mpx = geo.musicModalX;
         int mpy = geo.musicModalY;
+        int mpw = TableGeometry.MUSIC_MODAL_W;
+        int pad = 12;
+        int innerW = mpw - pad * 2;
+
+        this.closeBox = new TableGeometry.RectHitBox(mpx + mpw - 22, mpy + 7, 14, 13);
+
+        // Transport row (mpy + 85)
+        int transportY = mpy + 85;
+        int totalTransportW = 44 + 4 + 78 + 4 + 74 + 4 + 44;
+        int tx = geo.centerX - totalTransportW / 2;
 
         this.musicBackButton = new TableButton(
-                geo.centerX - 78, mpy + 66, 46, 16,
+                tx, transportY, 44, 18,
                 Component.translatable("gui.overdeck.music.back10"),
                 b -> seekByDelta(-10_000L),
                 TableButton.Style.WOOD_GOLD);
         overlayWidgetAdder.accept(this.musicBackButton);
 
         this.musicTogglePauseButton = new TableButton(
-                geo.centerX - 28, mpy + 66, 56, 16,
+                tx + 48, transportY, 78, 18,
                 Component.translatable("gui.overdeck.music.pause_btn"),
                 b -> onMusicControl.accept(TableMusicControlPayload.ControlAction.TOGGLE_PAUSE,
                         TableMusicManager.getDisplayTimeMs()),
                 TableButton.Style.EMERALD);
         overlayWidgetAdder.accept(this.musicTogglePauseButton);
 
-        this.musicForwardButton = new TableButton(
-                geo.centerX + 32, mpy + 66, 46, 16,
-                Component.translatable("gui.overdeck.music.fwd10"),
-                b -> seekByDelta(10_000L),
-                TableButton.Style.WOOD_GOLD);
-        overlayWidgetAdder.accept(this.musicForwardButton);
-
-        this.musicUrlBox = new EditBox(font, mpx + 14, mpy + 88, TableGeometry.MUSIC_MODAL_W - 28, 18,
-                Component.translatable("gui.overdeck.music.placeholder"));
-        this.musicUrlBox.setMaxLength(256);
-        this.musicUrlBox.setHint(Component.translatable("gui.overdeck.music.placeholder"));
-        this.musicUrlBox.setVisible(false);
-        this.musicUrlBox.setResponder(v -> {
-            if (!suppressEditClear) {
-                invalidWarning = false;
-                TableMusicManager.clearPlaybackError();
-            }
-            updateApplyButtonState();
-        });
-        overlayWidgetAdder.accept(this.musicUrlBox);
-
-        this.musicApplyButton = new TableButton(
-                mpx + 14, mpy + 142, 88, 20,
-                Component.translatable("gui.overdeck.music.play"),
-                b -> submitUrl(),
-                TableButton.Style.EMERALD);
-        overlayWidgetAdder.accept(this.musicApplyButton);
-
         this.musicResetButton = new TableButton(
-                mpx + 108, mpy + 142, 86, 20,
+                tx + 130, transportY, 74, 18,
                 Component.translatable("gui.overdeck.music.reset"),
                 b -> {
                     invalidWarning = false;
@@ -132,12 +128,93 @@ public final class TableMusicOverlay {
                 TableButton.Style.WOOD_GOLD);
         overlayWidgetAdder.accept(this.musicResetButton);
 
+        this.musicForwardButton = new TableButton(
+                tx + 208, transportY, 44, 18,
+                Component.translatable("gui.overdeck.music.fwd10"),
+                b -> seekByDelta(10_000L),
+                TableButton.Style.WOOD_GOLD);
+        overlayWidgetAdder.accept(this.musicForwardButton);
+
+        // URL input + Paste + Clear + Play row (mpy + 109)
+        int urlRowY = mpy + 109;
+        int playW = 62;
+        int clearW = 18;
+        int pasteW = 36;
+        int urlW = innerW - playW - clearW - pasteW - 9;
+
+        this.musicUrlBox = new EditBox(font, mpx + pad, urlRowY, urlW, 18,
+                Component.translatable("gui.overdeck.music.placeholder"));
+        this.musicUrlBox.setMaxLength(256);
+        this.musicUrlBox.setHint(Component.translatable("gui.overdeck.music.placeholder"));
+        this.musicUrlBox.setVisible(false);
+        this.musicUrlBox.setResponder(v -> {
+            if (!suppressEditClear) {
+                invalidWarning = false;
+                TableMusicManager.clearPlaybackError();
+            }
+            updateApplyButtonState();
+        });
+        overlayWidgetAdder.accept(this.musicUrlBox);
+
+        int pasteX = mpx + pad + urlW + 3;
+        this.pasteButton = new TableButton(
+                pasteX, urlRowY, pasteW, 18,
+                Component.translatable("gui.overdeck.radio.paste"),
+                b -> pasteFromClipboard(),
+                TableButton.Style.WOOD_GOLD);
+        overlayWidgetAdder.accept(this.pasteButton);
+
+        int clearX = pasteX + pasteW + 3;
+        this.clearButton = new TableButton(
+                clearX, urlRowY, clearW, 18,
+                Component.translatable("gui.overdeck.radio.clear"),
+                b -> clearUrlBox(),
+                TableButton.Style.CRIMSON);
+        overlayWidgetAdder.accept(this.clearButton);
+
+        int playX = clearX + clearW + 3;
+        this.musicApplyButton = new TableButton(
+                playX, urlRowY, playW, 18,
+                Component.translatable("gui.overdeck.music.play"),
+                b -> submitUrl(),
+                TableButton.Style.EMERALD);
+        overlayWidgetAdder.accept(this.musicApplyButton);
+
+        // Server-synchronized backend selector strip (mpy + 153)
+        this.backendStripX = mpx + pad;
+        this.backendStripY = mpy + 153;
+        this.backendStripW = innerW;
+        this.backendStripH = 24;
+        this.backendSegments = RadioDeckChrome.computeBackendSegments(
+                backendStripX, backendStripY, backendStripW, backendStripH);
+
+        // Footer Close button (mpy + 185)
         this.musicCloseButton = new TableButton(
-                mpx + 200, mpy + 142, 68, 20,
+                mpx + mpw - pad - 68, mpy + 185, 68, 18,
                 Component.translatable("gui.overdeck.music.close"),
                 b -> closeModal(),
                 TableButton.Style.CRIMSON);
         overlayWidgetAdder.accept(this.musicCloseButton);
+    }
+
+    private void pasteFromClipboard() {
+        Minecraft mc = Minecraft.getInstance();
+        String clip = mc.keyboardHandler.getClipboard();
+        if (clip != null && !clip.isBlank()) {
+            invalidWarning = false;
+            TableMusicManager.clearPlaybackError();
+            musicUrlBox.setValue(clip.trim());
+            musicUrlBox.setFocused(true);
+            updateApplyButtonState();
+        }
+    }
+
+    private void clearUrlBox() {
+        invalidWarning = false;
+        TableMusicManager.clearPlaybackError();
+        musicUrlBox.setValue("");
+        musicUrlBox.setFocused(true);
+        updateApplyButtonState();
     }
 
     public void updateState(boolean allowMusicControls) {
@@ -150,7 +227,6 @@ public final class TableMusicOverlay {
         musicButton.visible = allowMusicControls;
         musicButton.active = allowMusicControls;
 
-        boolean ytAvailable = YoutubeMusicPlayer.isBackendAvailable();
         boolean hasBar = TableMusicManager.hasMusicBarTrack();
         boolean loading = TableMusicManager.isLoadingCurrentTrack();
         boolean ready = TableMusicManager.isTrackReady();
@@ -159,7 +235,11 @@ public final class TableMusicOverlay {
         boolean canSeek = ready && TableMusicManager.canSeekCurrentTrack();
 
         musicUrlBox.setVisible(modalOpen);
-        musicUrlBox.active = modalOpen && ytAvailable;
+        musicUrlBox.active = modalOpen;
+        pasteButton.visible = modalOpen;
+        pasteButton.active = modalOpen;
+        clearButton.visible = modalOpen;
+        clearButton.active = modalOpen && !musicUrlBox.getValue().isEmpty();
         musicApplyButton.visible = modalOpen;
         updateApplyButtonState();
         musicResetButton.visible = modalOpen;
@@ -167,14 +247,14 @@ public final class TableMusicOverlay {
         musicCloseButton.visible = modalOpen;
         musicCloseButton.active = modalOpen;
 
-        musicBackButton.visible = modalOpen && hasBar;
-        musicBackButton.active = modalOpen && canSeek;
-        musicTogglePauseButton.visible = modalOpen && hasBar;
+        musicBackButton.visible = modalOpen;
+        musicBackButton.active = modalOpen && hasBar && canSeek;
+        musicTogglePauseButton.visible = modalOpen;
         musicTogglePauseButton.active = modalOpen && hasBar && !loading && !isError;
         musicTogglePauseButton.setMessage(Component.translatable(
                 TableMusicManager.isSyncedPaused() ? "gui.overdeck.music.resume_btn" : "gui.overdeck.music.pause_btn"));
-        musicForwardButton.visible = modalOpen && hasBar;
-        musicForwardButton.active = modalOpen && canSeek;
+        musicForwardButton.visible = modalOpen;
+        musicForwardButton.active = modalOpen && hasBar && canSeek;
     }
 
     private void updateApplyButtonState() {
@@ -266,6 +346,19 @@ public final class TableMusicOverlay {
         if (!modalOpen) {
             return false;
         }
+        if (button == 0 && closeBox != null && closeBox.contains(mouseX, mouseY)) {
+            closeModal();
+            return true;
+        }
+        if (button == 0 && backendSegments != null) {
+            RadioAudioBackend[] values = RadioAudioBackend.values();
+            for (int i = 0; i < values.length && i < backendSegments.length; i++) {
+                if (backendSegments[i].contains(mouseX, mouseY)) {
+                    PacketDistributor.sendToServer(new RadioSetBackendPayload(values[i]));
+                    return true;
+                }
+            }
+        }
         if (button == 0 && TableMusicManager.isTrackReady() && TableMusicManager.canSeekCurrentTrack()
                 && mouseX >= geo.modalBarX - 2 && mouseX < geo.modalBarX + geo.modalBarW + 2
                 && mouseY >= geo.modalBarY - 3 && mouseY < geo.modalBarY + geo.modalBarH + 3) {
@@ -282,6 +375,10 @@ public final class TableMusicOverlay {
             focusSetter.accept(musicTogglePauseButton);
             return true;
         }
+        if (musicResetButton != null && musicResetButton.visible && musicResetButton.mouseClicked(mouseX, mouseY, button)) {
+            focusSetter.accept(musicResetButton);
+            return true;
+        }
         if (musicForwardButton != null && musicForwardButton.visible && musicForwardButton.mouseClicked(mouseX, mouseY, button)) {
             focusSetter.accept(musicForwardButton);
             return true;
@@ -290,12 +387,16 @@ public final class TableMusicOverlay {
             focusSetter.accept(musicUrlBox);
             return true;
         }
-        if (musicApplyButton != null && musicApplyButton.visible && musicApplyButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicApplyButton);
+        if (pasteButton != null && pasteButton.visible && pasteButton.mouseClicked(mouseX, mouseY, button)) {
+            focusSetter.accept(pasteButton);
             return true;
         }
-        if (musicResetButton != null && musicResetButton.visible && musicResetButton.mouseClicked(mouseX, mouseY, button)) {
-            focusSetter.accept(musicResetButton);
+        if (clearButton != null && clearButton.visible && clearButton.mouseClicked(mouseX, mouseY, button)) {
+            focusSetter.accept(clearButton);
+            return true;
+        }
+        if (musicApplyButton != null && musicApplyButton.visible && musicApplyButton.mouseClicked(mouseX, mouseY, button)) {
+            focusSetter.accept(musicApplyButton);
             return true;
         }
         if (musicCloseButton != null && musicCloseButton.visible && musicCloseButton.mouseClicked(mouseX, mouseY, button)) {
@@ -401,7 +502,7 @@ public final class TableMusicOverlay {
                 paused ? 0xFFFFE082 : 0xFF8CFFAE);
         drawMiniTransportBtn(graphics, font, geo.bottomFwdBtn, "»", canSeek, mouseX, mouseY, 0xFFE8E4CC);
 
-        drawProgressTrack(
+        RadioDeckChrome.drawProgressTrack(
                 graphics, font,
                 geo.bottomBarX, geo.bottomBarY, geo.bottomBarW, geo.bottomBarH,
                 TableMusicManager.getDisplayTimeMs(),
@@ -409,6 +510,7 @@ public final class TableMusicOverlay {
                 loading,
                 TableMusicManager.isLiveCurrentTrack(),
                 canSeek,
+                paused,
                 draggingBottomBar ? dragRatio : null,
                 mouseX, mouseY,
                 -1);
@@ -425,24 +527,34 @@ public final class TableMusicOverlay {
         int pw = TableGeometry.MUSIC_MODAL_W;
         int ph = TableGeometry.MUSIC_MODAL_H;
 
-        graphics.fill(px + 2, py + 3, px + pw + 2, py + ph + 3, 0x88000000);
-        graphics.fill(px, py, px + pw, py + ph, 0xF60B2214);
-        CardRenderer.drawBorder(graphics, px, py, pw, ph, 2, TableGeometry.GOLD_TRIM);
+        RadioDeckChrome.drawChassis(graphics, px, py, pw, ph);
+        RadioDeckChrome.drawHeader(
+                graphics, font, px, py, pw,
+                Component.literal("♪ ").append(Component.translatable("gui.overdeck.music.title")),
+                TableMusicManager.getActiveEngineId(),
+                closeBox != null && closeBox.contains(mouseX, mouseY),
+                closeBox);
 
-        graphics.drawCenteredString(font, Component.translatable("gui.overdeck.music.title"),
-                geo.centerX, py + 9, 0xFFFFE599);
+        String syncedUrl = TableMusicManager.getSyncedUrl();
+        YoutubeMusicPlayer.Status ytStatus = TableMusicManager.getYoutubeStatus();
+        boolean isBuiltIn = syncedUrl.isEmpty();
+        boolean isPaused = TableMusicManager.isSyncedPaused();
+        boolean isLoading = TableMusicManager.isLoadingCurrentTrack();
+        boolean isError = invalidWarning || TableMusicManager.isLimitRejected()
+                || (!isBuiltIn && ytStatus == YoutubeMusicPlayer.Status.ERROR);
+        boolean isPlaying = !isPaused && !isLoading && !isError
+                && (isBuiltIn || ytStatus == YoutubeMusicPlayer.Status.PLAYING);
 
         String statusLine;
         int statusColor;
-        String syncedUrl = TableMusicManager.getSyncedUrl();
         if (invalidWarning) {
             statusLine = Component.translatable("gui.overdeck.music.invalid_url").getString();
             statusColor = 0xFFFF7A7A;
         } else if (TableMusicManager.isLimitRejected()) {
             statusLine = Component.translatable("gui.overdeck.music.err.limit_reached").getString();
             statusColor = 0xFFFF6B6B;
-        } else if (syncedUrl.isEmpty()) {
-            if (TableMusicManager.isSyncedPaused()) {
+        } else if (isBuiltIn) {
+            if (isPaused) {
                 statusLine = Component.translatable("gui.overdeck.music.default_paused").getString();
                 statusColor = 0xFFFFE082;
             } else {
@@ -450,58 +562,77 @@ public final class TableMusicOverlay {
                 statusColor = 0xFF8CFFAE;
             }
         } else if (!YoutubeMusicPlayer.isBackendAvailable()) {
-            statusLine = Component.translatable("gui.overdeck.music.need_watermedia").getString();
+            statusLine = RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA
+                    ? Component.translatable("gui.overdeck.music.need_watermedia").getString()
+                    : Component.translatable("gui.overdeck.radio.backend.unavailable").getString();
             statusColor = 0xFFFFC266;
+        } else if (ytStatus == YoutubeMusicPlayer.Status.LOADING || ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
+            statusLine = Component.translatable("gui.overdeck.music.now_loading").getString();
+            statusColor = 0xFFFFE082;
+        } else if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
+            statusLine = Component.translatable("gui.overdeck.music.now_error").getString();
+            statusColor = 0xFFFF6B6B;
+        } else if (isPaused) {
+            String title = TableMusicManager.getYoutubeTitle();
+            if (title.isEmpty()) title = syncedUrl;
+            statusLine = Component.translatable("gui.overdeck.music.now_paused", title).getString();
+            statusColor = 0xFFFFE082;
+        } else if (ytStatus == YoutubeMusicPlayer.Status.PLAYING) {
+            String title = TableMusicManager.getYoutubeTitle();
+            if (title.isEmpty()) title = syncedUrl;
+            statusLine = Component.translatable("gui.overdeck.music.now_playing", title).getString();
+            statusColor = 0xFF8CFFAE;
         } else {
-            YoutubeMusicPlayer.Status ytStatus = TableMusicManager.getYoutubeStatus();
-            if (ytStatus == YoutubeMusicPlayer.Status.LOADING || ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
-                statusLine = Component.translatable("gui.overdeck.music.now_loading").getString();
-                statusColor = 0xFFFFE082;
-            } else if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
-                statusLine = Component.translatable("gui.overdeck.music.now_error").getString();
-                statusColor = 0xFFFF6B6B;
-            } else if (TableMusicManager.isSyncedPaused()) {
-                String title = TableMusicManager.getYoutubeTitle();
-                if (title.isEmpty()) title = syncedUrl;
-                statusLine = Component.translatable("gui.overdeck.music.now_paused", title).getString();
-                statusColor = 0xFFFFE082;
-            } else if (ytStatus == YoutubeMusicPlayer.Status.PLAYING) {
-                String title = TableMusicManager.getYoutubeTitle();
-                if (title.isEmpty()) title = syncedUrl;
-                statusLine = Component.translatable("gui.overdeck.music.now_playing", title).getString();
-                statusColor = 0xFF8CFFAE;
-            } else {
-                statusLine = syncedUrl;
-                statusColor = 0xFFBFDDC6;
-            }
+            statusLine = syncedUrl;
+            statusColor = 0xFFBFDDC6;
         }
-        String clipped = font.width(statusLine) > pw - 20
-                ? font.plainSubstrByWidth(statusLine, pw - 28) + "..."
-                : statusLine;
-        graphics.drawCenteredString(font, clipped, geo.centerX, py + 23, statusColor);
 
         String setBy = TableMusicManager.getSyncedSetBy();
-        if (!invalidWarning && syncedUrl.isEmpty() && !YoutubeMusicPlayer.isBackendAvailable()) {
-            graphics.drawCenteredString(font, Component.translatable("gui.overdeck.music.need_watermedia"),
-                    geo.centerX, py + 34, 0xFFFFC266);
-        } else if (!invalidWarning && !syncedUrl.isEmpty() && !setBy.isEmpty()) {
-            graphics.drawCenteredString(font, Component.translatable("gui.overdeck.music.set_by", setBy),
-                    geo.centerX, py + 34, 0xFF9EBBA6);
+        String subtitle = "";
+        int subtitleColor = 0xFF8FA896;
+        if (!invalidWarning && !syncedUrl.isEmpty() && !setBy.isEmpty()) {
+            subtitle = Component.translatable("gui.overdeck.music.set_by", setBy).getString();
+        } else if (!invalidWarning && !RadioBackendState.isWaterMediaAvailable()
+                && RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA) {
+            subtitle = Component.translatable("gui.overdeck.radio.backend.wm_missing_hint").getString();
+            subtitleColor = 0xFFFFC266;
         }
 
+        RadioDeckChrome.drawDisplayPanel(
+                graphics, font,
+                px + 12, py + 31, pw - 24, 48,
+                statusLine, statusColor,
+                subtitle, subtitleColor,
+                isPlaying, isLoading, isError);
+
         if (TableMusicManager.hasMusicBarTrack()) {
-            drawProgressTrack(
+            RadioDeckChrome.drawProgressTrack(
                     graphics, font,
                     geo.modalBarX, geo.modalBarY, geo.modalBarW, geo.modalBarH,
                     TableMusicManager.getDisplayTimeMs(),
                     TableMusicManager.getDisplayDurationMs(),
-                    TableMusicManager.isLoadingCurrentTrack(),
+                    isLoading,
                     TableMusicManager.isLiveCurrentTrack(),
                     TableMusicManager.canSeekCurrentTrack(),
+                    isPaused,
                     draggingModalBar ? dragRatio : null,
                     mouseX, mouseY,
                     0);
         }
+
+        RadioDeckChrome.drawBackendSelector(
+                graphics, font,
+                backendStripX, backendStripY, backendStripW, backendStripH,
+                backendSegments, mouseX, mouseY);
+
+        String syncedHint = Component.translatable("gui.overdeck.radio.backend.synced_hint").getString();
+        String changedBy = RadioBackendState.getChangedBy();
+        if (!changedBy.isEmpty()) {
+            syncedHint = syncedHint + " · " + changedBy;
+        }
+        graphics.drawString(font,
+                RadioDeckChrome.clipText(font, syncedHint, pw - 104),
+                px + 14, py + 190, 0xFF6F8F79, false);
 
         graphics.flush();
         if (musicBackButton != null && musicBackButton.visible) {
@@ -510,23 +641,29 @@ public final class TableMusicOverlay {
         if (musicTogglePauseButton != null && musicTogglePauseButton.visible) {
             musicTogglePauseButton.render(graphics, mouseX, mouseY, partialTick);
         }
+        if (musicResetButton != null && musicResetButton.visible) {
+            musicResetButton.render(graphics, mouseX, mouseY, partialTick);
+        }
         if (musicForwardButton != null && musicForwardButton.visible) {
             musicForwardButton.render(graphics, mouseX, mouseY, partialTick);
         }
         if (musicUrlBox != null && musicUrlBox.visible) {
             musicUrlBox.render(graphics, mouseX, mouseY, partialTick);
         }
+        if (pasteButton != null && pasteButton.visible) {
+            pasteButton.render(graphics, mouseX, mouseY, partialTick);
+        }
+        if (clearButton != null && clearButton.visible) {
+            clearButton.render(graphics, mouseX, mouseY, partialTick);
+        }
         if (musicApplyButton != null && musicApplyButton.visible) {
             musicApplyButton.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (musicResetButton != null && musicResetButton.visible) {
-            musicResetButton.render(graphics, mouseX, mouseY, partialTick);
         }
         if (musicCloseButton != null && musicCloseButton.visible) {
             musicCloseButton.render(graphics, mouseX, mouseY, partialTick);
         }
 
-        renderInputFeedback(graphics, font, px + 14, py + 111, pw - 28, syncedUrl);
+        renderInputFeedback(graphics, font, px + 14, py + 131, pw - 28, syncedUrl);
     }
 
     private void renderInputFeedback(GuiGraphics graphics,
@@ -544,6 +681,11 @@ public final class TableMusicOverlay {
         } else if (TableMusicManager.isLimitRejected()) {
             msg = Component.translatable("gui.overdeck.music.err.limit_reached");
             color = 0xFFFF6B6B;
+        } else if (!syncedUrl.isEmpty() && !YoutubeMusicPlayer.isBackendAvailable()) {
+            msg = RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA
+                    ? Component.translatable("gui.overdeck.music.need_watermedia")
+                    : Component.translatable("gui.overdeck.radio.backend.unavailable");
+            color = 0xFFFFC266;
         } else if (!syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable()) {
             YoutubeMusicPlayer.Status st = TableMusicManager.getYoutubeStatus();
             if (st == YoutubeMusicPlayer.Status.LOADING) {
@@ -603,17 +745,6 @@ public final class TableMusicOverlay {
         return (float) Math.max(0.0, Math.min(1.0, (mouseX - barX) / (double) barW));
     }
 
-    private static String formatTime(long ms) {
-        long totalSec = Math.max(0L, ms / 1000L);
-        long hours = totalSec / 3600L;
-        long mins = (totalSec % 3600L) / 60L;
-        long secs = totalSec % 60L;
-        if (hours > 0L) {
-            return String.format("%d:%02d:%02d", hours, mins, secs);
-        }
-        return String.format("%02d:%02d", mins, secs);
-    }
-
     private static void drawMiniTransportBtn(GuiGraphics graphics,
                                              Font font,
                                              TableGeometry.RectHitBox box,
@@ -628,79 +759,5 @@ public final class TableMusicOverlay {
         graphics.fill(box.x(), box.y(), box.x() + box.w(), box.y() + box.h(), bg);
         CardRenderer.drawBorder(graphics, box.x(), box.y(), box.w(), box.h(), 1, brd);
         graphics.drawCenteredString(font, label, box.x() + box.w() / 2, box.y() + 3, enabled ? textColor : 0xFF777777);
-    }
-
-    private static void drawProgressTrack(GuiGraphics graphics,
-                                          Font font,
-                                          int barX,
-                                          int barY,
-                                          int barW,
-                                          int barH,
-                                          long timeMs,
-                                          long durationMs,
-                                          boolean loading,
-                                          boolean live,
-                                          boolean canSeek,
-                                          @Nullable Float dragRatio,
-                                          int mouseX,
-                                          int mouseY,
-                                          int timeOffsetY) {
-        if (loading) {
-            String placeholder = "--:--";
-            graphics.drawString(font, placeholder, barX - font.width(placeholder) - 4, barY + timeOffsetY, 0xFF8FA896, false);
-            graphics.drawString(font, placeholder, barX + barW + 4, barY + timeOffsetY, 0xFF8FA896, false);
-            graphics.fill(barX, barY, barX + barW, barY + barH, 0xEE07180E);
-            CardRenderer.drawBorder(graphics, barX, barY, barW, barH, 1, 0x66CFA24A);
-
-            int pulseW = Math.max(12, barW / 4);
-            float t = ((System.nanoTime() / 1_000_000L) % 1400L) / 1400.0F;
-            int start = barX + Math.round((barW - pulseW) * (0.5F - 0.5F * (float) Math.cos(t * Math.PI * 2.0)));
-            graphics.fill(start, barY, Math.min(barX + barW, start + pulseW), barY + barH, 0xBBFFC857);
-            return;
-        }
-
-        float ratio;
-        long shownTimeMs;
-        if (live) {
-            ratio = 1.0F;
-            shownTimeMs = timeMs;
-        } else if (durationMs > 0L) {
-            if (dragRatio != null) {
-                ratio = Math.max(0.0F, Math.min(1.0F, dragRatio));
-                shownTimeMs = Math.round(ratio * durationMs);
-            } else {
-                shownTimeMs = Math.max(0L, Math.min(timeMs, durationMs));
-                ratio = (float) shownTimeMs / (float) durationMs;
-            }
-        } else {
-            ratio = 0.0F;
-            shownTimeMs = timeMs;
-        }
-
-        String leftTime = formatTime(shownTimeMs);
-        graphics.drawString(font, leftTime, barX - font.width(leftTime) - 4, barY + timeOffsetY, 0xFFD9E6C8, false);
-        if (live) {
-            graphics.drawString(font, Component.translatable("gui.overdeck.music.live"),
-                    barX + barW + 4, barY + timeOffsetY, 0xFFFF6666, false);
-        } else {
-            String rightTime = durationMs > 0L ? formatTime(durationMs) : "--:--";
-            graphics.drawString(font, rightTime, barX + barW + 4, barY + timeOffsetY, 0xFFBFDDC6, false);
-        }
-
-        boolean hovered = canSeek && mouseX >= barX - 2 && mouseX < barX + barW + 2
-                && mouseY >= barY - 3 && mouseY < barY + barH + 3;
-        graphics.fill(barX, barY, barX + barW, barY + barH, 0xEE07180E);
-        CardRenderer.drawBorder(graphics, barX, barY, barW, barH, 1, hovered ? 0xFFFFE599 : 0x88CFA24A);
-
-        int fillW = Math.round(barW * ratio);
-        if (fillW > 0) {
-            int fillCol = live ? 0xFFE63946 : (TableMusicManager.isSyncedPaused() ? 0xFFCFA24A : 0xFF4BE880);
-            graphics.fill(barX, barY, barX + fillW, barY + barH, fillCol);
-        }
-        if (canSeek) {
-            int knobX = Math.max(barX + 1, Math.min(barX + barW - 2, barX + fillW));
-            int knobCol = (hovered || dragRatio != null) ? 0xFFFFFFFF : 0xFFFFE599;
-            graphics.fill(knobX - 2, barY - 2, knobX + 2, barY + barH + 2, knobCol);
-        }
     }
 }

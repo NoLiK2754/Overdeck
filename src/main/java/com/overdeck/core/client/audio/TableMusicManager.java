@@ -96,6 +96,10 @@ public final class TableMusicManager {
         return YoutubeMusicPlayer.getCurrentTitle();
     }
 
+    public static String getActiveEngineId() {
+        return isBuiltInTrackActive() ? "builtin" : YoutubeMusicPlayer.getActiveEngineId();
+    }
+
     public static int getPlaybackAttempt() {
         return YoutubeMusicPlayer.getAttemptNumber();
     }

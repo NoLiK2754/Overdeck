@@ -118,6 +118,11 @@ public final class StandaloneRadioManager {
         return e != null ? e.player.getCurrentTitle() : "";
     }
 
+    public static String getActiveEngineId(BlockPos pos) {
+        Entry e = getEntry(pos);
+        return e != null ? e.player.getActiveEngineId() : "";
+    }
+
     public static int getAttempt(BlockPos pos) {
         Entry e = getEntry(pos);
         return e != null ? e.player.getAttemptNumber() : 0;
