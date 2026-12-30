@@ -10,6 +10,7 @@ import com.overdeck.core.lobby.TableHandHoverTracker;
 import com.overdeck.core.lobby.TableSeatRegistry;
 import com.overdeck.core.media.AudioErrorClassifier;
 import com.overdeck.core.media.DirectStreamResolver;
+import com.overdeck.core.media.RadioAudioBackend;
 import com.overdeck.core.media.RadioSlotTracker;
 import com.overdeck.core.media.YoutubeUrlValidator;
 import com.overdeck.core.util.ApproximateCardCount;
@@ -826,5 +827,24 @@ class CoreModulesTest {
         assertFalse(registry.isValidSeatedPlayer(human, false, false, 1));
         assertEquals(0, registry.getHumanCount());
         registry.assertInvariants();
+    }
+
+    @Test
+    void radioAudioBackend_defaultsToLavaplayerAndRoundTrips() {
+        assertEquals(RadioAudioBackend.LAVAPLAYER, RadioAudioBackend.DEFAULT);
+        for (RadioAudioBackend backend : RadioAudioBackend.values()) {
+            assertEquals(backend, RadioAudioBackend.fromId(backend.id()));
+            assertEquals(backend, RadioAudioBackend.fromId(backend.id().toUpperCase()));
+            assertEquals(backend, RadioAudioBackend.fromOrdinal(backend.ordinal()));
+            assertFalse(backend.translationKey().isBlank());
+        }
+        assertEquals(RadioAudioBackend.DEFAULT, RadioAudioBackend.fromId(null));
+        assertEquals(RadioAudioBackend.DEFAULT, RadioAudioBackend.fromId("unknown"));
+        assertEquals(RadioAudioBackend.DEFAULT, RadioAudioBackend.fromOrdinal(-1));
+        assertEquals(RadioAudioBackend.DEFAULT, RadioAudioBackend.fromOrdinal(99));
+
+        assertEquals(RadioAudioBackend.AUTO, RadioAudioBackend.LAVAPLAYER.next());
+        assertEquals(RadioAudioBackend.WATERMEDIA, RadioAudioBackend.AUTO.next());
+        assertEquals(RadioAudioBackend.LAVAPLAYER, RadioAudioBackend.WATERMEDIA.next());
     }
 }

@@ -1,5 +1,6 @@
 package com.overdeck.core.network;
 
+import com.overdeck.core.network.payload.RadioBackendSyncPayload;
 import com.overdeck.core.network.payload.RadioLimitRejectedPayload;
 import com.overdeck.core.network.payload.RadioOpenScreenPayload;
 import com.overdeck.core.network.payload.RadioSyncPayload;
@@ -31,6 +32,9 @@ public final class ClientPacketRouter {
         void onRadioSync(RadioSyncPayload payload);
 
         void onRadioOpenScreen(RadioOpenScreenPayload payload);
+
+        default void onRadioBackendSync(RadioBackendSyncPayload payload) {
+        }
 
         default void onHandHover(TableHandHoverS2CPayload payload) {
         }
@@ -98,6 +102,13 @@ public final class ClientPacketRouter {
         Handler h = handler;
         if (h != null) {
             h.onRadioOpenScreen(payload);
+        }
+    }
+
+    static void dispatchRadioBackendSync(RadioBackendSyncPayload payload) {
+        Handler h = handler;
+        if (h != null) {
+            h.onRadioBackendSync(payload);
         }
     }
 

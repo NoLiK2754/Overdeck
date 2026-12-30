@@ -1,9 +1,11 @@
 package com.overdeck.core.network;
 
+import com.overdeck.core.network.payload.RadioBackendSyncPayload;
 import com.overdeck.core.network.payload.RadioControlPayload;
 import com.overdeck.core.network.payload.RadioLimitRejectedPayload;
 import com.overdeck.core.network.payload.RadioOpenScreenPayload;
 import com.overdeck.core.network.payload.RadioRequestSyncPayload;
+import com.overdeck.core.network.payload.RadioSetBackendPayload;
 import com.overdeck.core.network.payload.RadioSetMusicPayload;
 import com.overdeck.core.network.payload.RadioSyncPayload;
 import com.overdeck.core.network.payload.TableActionPayload;
@@ -22,6 +24,7 @@ import com.overdeck.core.network.payload.TableSendEmotePayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
 import com.overdeck.core.network.payload.TableStateSyncPayload;
 import com.overdeck.core.network.payload.TableTakeBotSeatPayload;
+import com.overdeck.core.radio.RadioBackendSavedData;
 import com.overdeck.core.radio.RadioBlockEntity;
 import com.overdeck.core.registry.ModBlocks;
 import com.overdeck.core.table.block.TableBlock;
@@ -93,6 +96,11 @@ public final class CoreNetworking {
                 CoreNetworking::handleRadioRequestSyncOnServer
         );
         registrar.playToServer(
+                RadioSetBackendPayload.TYPE,
+                RadioSetBackendPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioSetBackendOnServer
+        );
+        registrar.playToServer(
                 TableHandHoverC2SPayload.TYPE,
                 TableHandHoverC2SPayload.STREAM_CODEC,
                 CoreNetworking::handleHandHoverOnServer
@@ -152,6 +160,11 @@ public final class CoreNetworking {
                 RadioOpenScreenPayload.TYPE,
                 RadioOpenScreenPayload.STREAM_CODEC,
                 CoreNetworking::handleRadioOpenScreenOnClient
+        );
+        registrar.playToClient(
+                RadioBackendSyncPayload.TYPE,
+                RadioBackendSyncPayload.STREAM_CODEC,
+                CoreNetworking::handleRadioBackendSyncOnClient
         );
     }
 
@@ -274,6 +287,18 @@ public final class CoreNetworking {
 
     private static void handleRadioOpenScreenOnClient(RadioOpenScreenPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ClientPacketRouter.dispatchRadioOpenScreen(payload));
+    }
+
+    private static void handleRadioSetBackendOnServer(RadioSetBackendPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp && sp.getServer() != null) {
+                RadioBackendSavedData.setBackend(sp.getServer(), payload.backend(), sp.getName().getString());
+            }
+        });
+    }
+
+    private static void handleRadioBackendSyncOnClient(RadioBackendSyncPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchRadioBackendSync(payload));
     }
 
     private static void handleHandHoverOnServer(TableHandHoverC2SPayload payload, IPayloadContext context) {

@@ -3,6 +3,7 @@ package com.overdeck;
 import com.overdeck.core.catalog.GameCatalogRegistry;
 import com.overdeck.core.network.CoreNetworking;
 import com.overdeck.core.radio.ActiveRadioManager;
+import com.overdeck.core.radio.RadioBackendSavedData;
 import com.overdeck.core.registry.ModBlockEntities;
 import com.overdeck.core.registry.ModBlocks;
 import com.overdeck.core.registry.ModCreativeTabs;
@@ -49,6 +50,11 @@ public class OverdeckMod {
 
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> ActiveRadioManager.clear());
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> ActiveRadioManager.clear());
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer sp) {
+                RadioBackendSavedData.syncToPlayer(sp);
+            }
+        });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer sp && sp.getVehicle() instanceof SeatEntity seat) {
                 BlockPos chairPos = seat.getChairPos();
