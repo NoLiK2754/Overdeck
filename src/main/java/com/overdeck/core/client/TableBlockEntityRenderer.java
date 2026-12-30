@@ -193,6 +193,25 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
     }
 
+    /**
+     * Renders Minecraft's animated enchantment glint directly over an already-rendered 3D card quad.
+     * Uses {@link RenderType#entityGlint()} (EQUAL depth test), so the shimmer automatically clips
+     * to the exact opaque silhouette of the card (including rounded corners).
+     */
+    public static void renderEnchantmentGlint3D(PoseStack poseStack,
+                                                MultiBufferSource bufferSource,
+                                                float w, float h) {
+        Matrix4f mat = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityGlint());
+        float hw = w * 0.5F;
+        float hh = h * 0.5F;
+
+        vc.addVertex(mat, -hw, 0.0F, -hh).setUv(0.0F, 0.0F);
+        vc.addVertex(mat, -hw, 0.0F, hh).setUv(0.0F, 1.0F);
+        vc.addVertex(mat, hw, 0.0F, hh).setUv(1.0F, 1.0F);
+        vc.addVertex(mat, hw, 0.0F, -hh).setUv(1.0F, 0.0F);
+    }
+
     public static void renderQuad3D(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,
                                     float w, float h, int packedLight, int r, int g, int b, int a) {
         int cardLight = boostCardLight(packedLight);

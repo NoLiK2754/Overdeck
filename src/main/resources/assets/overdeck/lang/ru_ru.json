@@ -277,5 +277,8 @@
   "gui.overdeck.magnifier.tooltip_broken": "Лупа разбита до конца игры",
   "gui.overdeck.deck.title": "Стиль колоды",
   "gui.overdeck.deck.button_tooltip": "Стиль колоды: %s",
-  "gui.overdeck.deck.classic": "Классическая"
+  "gui.overdeck.deck.classic": "Классическая",
+  "gui.overdeck.deck.obsidian": "Obsidian",
+  "gui.overdeck.deck.gemstone": "Gemstone",
+  "gui.overdeck.deck.error": "Error"
 }
