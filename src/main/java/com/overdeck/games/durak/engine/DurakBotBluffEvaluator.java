@@ -41,6 +41,8 @@ public final class DurakBotBluffEvaluator {
 
     public static final double MIN_BLUFF_CHANCE = 0.25;
     public static final double MAX_BLUFF_CHANCE = 0.95;
+    public static final double MIN_BLUFF_CATCH_CHANCE = 0.35;
+    public static final double MAX_BLUFF_CATCH_CHANCE = 0.92;
     public static final double MAX_HONEST_MISTAKE_CHANCE = 0.12;
     public static final double MIN_ATTENTION_FACTOR = 0.85;
     public static final double MAX_ATTENTION_FACTOR = 1.15;
@@ -208,6 +210,63 @@ public final class DurakBotBluffEvaluator {
         double fakeHoverChance = (cardsPlayedInRound > 0 && cardsPlayedInRound <= EARLY_CARDS_WINDOW)
                 ? EARLY_CARDS_FAKE_HOVER_CHANCE : FAKE_HOVER_CHANCE;
         if (random.nextDouble() < fakeHoverChance) {
+            return EvaluationAction.FAKE_HOVER;
+        }
+        return EvaluationAction.IGNORE;
+    }
+
+    /**
+     * Separate probability that a bot inspecting a real uncovered bluff card during
+     * {@link DurakGamePhase#FINAL_BLUFF_CHECK} actually catches/exposes the bluff.
+     * Distinct from {@link #computeBluffInspectChance} (the probability of choosing to inspect).
+     */
+    public static double computeBluffCatchChance(BluffCategory category,
+                                                 int pairsOnTable,
+                                                 int offenderCaughtBluffs,
+                                                 int remainingAttempts,
+                                                 double botAttentionFactor) {
+        if (remainingAttempts <= 0 || category == null) {
+            return 0.0;
+        }
+        double base = switch (category) {
+            case OBVIOUS_DEFENSE -> 0.88;
+            case WRONG_COLOR_DEFENSE -> 0.80;
+            case THROW_IN_CLEAN_TABLE -> 0.82;
+            case THROW_IN_MEDIUM_TABLE -> 0.70;
+            case CLOSE_RANK_DEFENSE -> 0.65;
+            case THROW_IN_BUSY_TABLE -> 0.58;
+            case SAME_COLOR_DEFENSE -> 0.52;
+        };
+        double clutterPenalty = Math.min(0.15, Math.max(0, pairsOnTable - 1) * 0.04);
+        double suspicionBonus = Math.min(0.18, Math.max(0, offenderCaughtBluffs) * 0.08);
+        double clampedAttention = Math.max(MIN_ATTENTION_FACTOR, Math.min(MAX_ATTENTION_FACTOR, botAttentionFactor));
+        double raw = (base - clutterPenalty + suspicionBonus) * clampedAttention;
+        return Math.max(MIN_BLUFF_CATCH_CHANCE, Math.min(MAX_BLUFF_CATCH_CHANCE, raw));
+    }
+
+    /**
+     * Evaluates a real uncovered bluff card during {@link DurakGamePhase#FINAL_BLUFF_CHECK}.
+     * Honest cards are never passed here (strict target rule).
+     * Decides whether the bot will {@link EvaluationAction#INSPECT}, {@link EvaluationAction#FAKE_HOVER},
+     * or {@link EvaluationAction#IGNORE}.
+     */
+    public static EvaluationAction evaluateFinalBluffCheckAction(BluffCategory bluffCategory,
+                                                                 int pairsOnTable,
+                                                                 int ownerCaughtBluffs,
+                                                                 int remainingAttempts,
+                                                                 double botAttentionFactor,
+                                                                 int cardsPlayedInRound,
+                                                                 Random random) {
+        if (remainingAttempts <= 0 || bluffCategory == null) {
+            return EvaluationAction.IGNORE;
+        }
+        double inspectChance = computeBluffInspectChance(
+                bluffCategory, pairsOnTable, ownerCaughtBluffs,
+                remainingAttempts, botAttentionFactor, cardsPlayedInRound);
+        if (random.nextDouble() < inspectChance) {
+            return EvaluationAction.INSPECT;
+        }
+        if (random.nextDouble() < FAKE_HOVER_CHANCE) {
             return EvaluationAction.FAKE_HOVER;
         }
         return EvaluationAction.IGNORE;

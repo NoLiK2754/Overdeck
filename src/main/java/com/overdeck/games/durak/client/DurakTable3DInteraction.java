@@ -267,7 +267,8 @@ final class DurakTable3DInteraction {
     static boolean isActiveBoutPhase(DurakGamePhase phase) {
         return phase == DurakGamePhase.ATTACKING
                 || phase == DurakGamePhase.DEFENDING
-                || phase == DurakGamePhase.TAKING_THROW_IN;
+                || phase == DurakGamePhase.TAKING_THROW_IN
+                || phase == DurakGamePhase.FINAL_BLUFF_CHECK;
     }
 
     static boolean canViewerPickUpMagnifier(@Nullable DurakClientSnapshot snap) {
@@ -524,8 +525,9 @@ final class DurakTable3DInteraction {
 
         boolean holdingMag = snap.holdingMagnifier() && snap.bluffEnabled() && isActiveBoutPhase(snap.phase());
         boolean showMagBase = snap.bluffEnabled() && isActiveBoutPhase(snap.phase());
+        boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
 
-        // When holding magnifier, prioritize playfield cards -> base magnifier -> hand cards (matching LMB priority).
+        // When holding magnifier, prioritize playfield cards -> base magnifier -> hand cards (disabled in FINAL_BLUFF_CHECK).
         if (holdingMag) {
             hitTestTableSlots(localRay, snap);
             if (hoveredSlotIndex >= 0) {
@@ -535,14 +537,14 @@ final class DurakTable3DInteraction {
                 hoveredMagnifierBase = true;
                 return;
             }
-            if (!snap.spectator() && hitTestHandCards(localRay, snap)) {
+            if (!finalBluffCheck && !snap.spectator() && hitTestHandCards(localRay, snap)) {
                 return;
             }
             return;
         }
 
-        // 1. Test 3D hand cards and 3D Sort toggle button
-        if (!snap.spectator()) {
+        // 1. Test 3D hand cards and 3D Sort toggle button (blocked during FINAL_BLUFF_CHECK)
+        if (!finalBluffCheck && !snap.spectator()) {
             List<Card> orderedHand = getOrderedHand(snap);
             if (orderedHand.size() > 1 && HandSortButton3D.hitTest(localRay, computeSortButtonPose(orderedHand.size()))) {
                 hoveredSortButton3D = true;
@@ -577,7 +579,7 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        if (snap.spectator()) {
+        if (snap.spectator() || finalBluffCheck) {
             return;
         }
 

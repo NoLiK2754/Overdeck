@@ -131,7 +131,8 @@ final class DurakMagnifierManager {
         }
         if (phase != DurakGamePhase.ATTACKING
                 && phase != DurakGamePhase.DEFENDING
-                && phase != DurakGamePhase.TAKING_THROW_IN) {
+                && phase != DurakGamePhase.TAKING_THROW_IN
+                && phase != DurakGamePhase.FINAL_BLUFF_CHECK) {
             return false;
         }
         DurakPlayerSeatState ps = DurakMoveValidator.findPlayer(matchPlayers, playerUuid);

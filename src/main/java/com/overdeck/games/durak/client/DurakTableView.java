@@ -46,6 +46,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     private TableButton bitoPassButton;
     private TableButton takeButton;
     private TableButton transferButton;
+    private TableButton acceptFinalBluffButton;
     private TableButton continueButton;
     private TableButton newGameButton;
     private TableButton returnLobbyButton;
@@ -117,6 +118,13 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 },
                 TableButton.Style.ROYAL_BLUE);
         context.addBaseWidget(this.transferButton);
+
+        this.acceptFinalBluffButton = new TableButton(
+                layout.actionBtnX, layout.buttonsStartY, layout.actionBtnW, layout.actionBtnH,
+                Component.translatable("gui.overdeck.button.accept_final_check"),
+                b -> context.sendAction(DurakAction.acceptFinalBluffCheck()),
+                TableButton.Style.EMERALD);
+        context.addBaseWidget(this.acceptFinalBluffButton);
 
         // Finished bar buttons
         this.continueButton = new TableButton(
@@ -224,29 +232,35 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         boolean inMatch = snap.phase().isInMatch();
         boolean paused = snap.phase() == DurakGamePhase.PAUSED;
         boolean finished = snap.phase() == DurakGamePhase.FINISHED;
+        boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
         if (!lobby || !spectator) spectatorPreviewCatalogIndex = -1;
 
-        boolean canAutoSort = inMatch && !paused && !spectator && snap.myHand().size() > 1;
+        boolean canAutoSort = inMatch && !paused && !finalBluffCheck && !spectator && snap.myHand().size() > 1;
         autoSortButton.visible = canAutoSort;
         autoSortButton.active = canAutoSort;
 
-        bitoPassButton.visible = inMatch && !paused && !spectator && snap.phase() != DurakGamePhase.DRAWING;
-        bitoPassButton.active = !spectator && snap.canBitoOrPass();
+        bitoPassButton.visible = inMatch && !paused && !finalBluffCheck && !spectator && snap.phase() != DurakGamePhase.DRAWING;
+        bitoPassButton.active = !spectator && !finalBluffCheck && snap.canBitoOrPass();
         bitoPassButton.setMessage(Component.translatable(
                 snap.phase() == DurakGamePhase.ATTACKING ? "gui.overdeck.button.bito" : "gui.overdeck.button.pass"));
 
-        takeButton.visible = inMatch && !paused && !spectator && snap.phase() != DurakGamePhase.DRAWING;
-        takeButton.active = !spectator && snap.canTake();
+        takeButton.visible = inMatch && !paused && !finalBluffCheck && !spectator && snap.phase() != DurakGamePhase.DRAWING;
+        takeButton.active = !spectator && !finalBluffCheck && snap.canTake();
 
         boolean isDefending = snap.phase() == DurakGamePhase.DEFENDING && Objects.equals(snap.viewerUuid(), snap.defenderUuid());
         boolean noDefendedCards = snap.tableSlots().stream().noneMatch(DurakClientSnapshot.TableSlotView::isDefended);
-        boolean showTransfer = inMatch && !paused && !spectator
+        boolean showTransfer = inMatch && !paused && !finalBluffCheck && !spectator
                 && snap.mode() == DurakGameMode.PEREVODNOY
                 && isDefending
                 && noDefendedCards
                 && selectedCardId >= 0;
         transferButton.visible = showTransfer;
         transferButton.active = showTransfer;
+
+        boolean showAcceptFinal = finalBluffCheck && !spectator
+                && snap.canAcceptFinalBluffCheck() && !snap.hasAcceptedFinalBluffCheck();
+        acceptFinalBluffButton.visible = showAcceptFinal;
+        acceptFinalBluffButton.active = showAcceptFinal;
 
         continueButton.visible = finished && !spectator;
         continueButton.active = !spectator && snap.canContinueSession();
@@ -275,6 +289,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         bitoPassButton.visible = visible;
         takeButton.visible = visible;
         transferButton.visible = visible;
+        acceptFinalBluffButton.visible = visible;
         continueButton.visible = visible;
         newGameButton.visible = visible;
         returnLobbyButton.visible = visible;
@@ -435,11 +450,13 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         DurakTable3DInteraction.setLatestSnapshot(snap);
         DurakTable3DInteraction.updateHover(mouseX, mouseY, false);
 
-        if (DurakTable3DInteraction.isHoveredSortButton3D()) {
+        boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
+
+        if (!finalBluffCheck && DurakTable3DInteraction.isHoveredSortButton3D()) {
             toggleHandSortMode(snap);
             return true;
         }
-        if (DurakTable3DInteraction.isSortModeActive()) {
+        if (!finalBluffCheck && DurakTable3DInteraction.isSortModeActive()) {
             int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();
             if (hoveredHandId >= 0 && DurakTable3DInteraction.beginHandDrag(hoveredHandId)) {
                 animController.playSfx(ModSounds.CARD_SELECT.get(), 1.1F, 0.65F);
@@ -450,7 +467,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         // LMB priority when holding the 3D magnifier:
         // 1. Playfield card (allowed -> InspectCardWithMagnifier; foreign -> local lock shake + SFX)
         // 2. Base magnifier -> drop (pickup = false)
-        // 3. Own hand card -> auto-drop + immediately pass click to standard hand card handling
+        // 3. Own hand card -> auto-drop + immediately pass click to standard hand card handling (disabled in FINAL_BLUFF_CHECK)
         // 4. Table rim / empty space -> drop (pickup = false)
         if (snap.holdingMagnifier() && snap.bluffEnabled() && DurakTable3DInteraction.isActiveBoutPhase(snap.phase())) {
             int hoveredSlot = DurakTable3DInteraction.getHoveredSlotIndex();
@@ -469,7 +486,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 return true;
             }
             int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();
-            if (hoveredHandId >= 0) {
+            if (hoveredHandId >= 0 && !finalBluffCheck) {
                 context.sendAction(DurakAction.toggleMagnifier(false));
                 handleHandCardClick(snap, hoveredHandId);
                 return true;
@@ -478,7 +495,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             return true;
         }
 
-        if (snap.canDrawFromDeck() && DurakTable3DInteraction.isHoveredDeck()) {
+        if (!finalBluffCheck && snap.canDrawFromDeck() && DurakTable3DInteraction.isHoveredDeck()) {
             context.sendAction(DurakAction.simple(DurakAction.ActionType.DRAW_CARD));
             return true;
         }
@@ -500,6 +517,10 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 }
                 return true;
             }
+        }
+
+        if (finalBluffCheck) {
+            return false;
         }
 
         int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();
@@ -576,6 +597,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     public boolean toggleHandSortMode(@Nullable DurakClientSnapshot snap) {
         if (snap == null || isEffectiveSpectator(snap) || !snap.phase().isInMatch()
                 || snap.phase() == DurakGamePhase.PAUSED || snap.phase() == DurakGamePhase.FINISHED
+                || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK
                 || snap.myHand().size() <= 1) {
             return false;
         }

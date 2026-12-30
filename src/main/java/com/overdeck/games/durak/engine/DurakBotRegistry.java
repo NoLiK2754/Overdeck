@@ -42,7 +42,7 @@ final class DurakBotRegistry {
                                        int defenderIndex,
                                        UUID currentDrawerUuid,
                                        Predicate<UUID> isBusyWithMagnifier) {
-        if (!phase.isInMatch() || phase == DurakGamePhase.PAUSED) {
+        if (!phase.isInMatch() || phase == DurakGamePhase.PAUSED || phase == DurakGamePhase.FINAL_BLUFF_CHECK) {
             return null;
         }
 

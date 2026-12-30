@@ -59,6 +59,8 @@ public final class DurakGameEngine implements TableGameEngine {
     public static final int INITIAL_BOUT_LIMIT = 5;
     public static final int STANDARD_BOUT_LIMIT = 6;
     public static final int MAX_MAGNIFIER_MISSES_PER_GAME = 5;
+    public static final int FINAL_BLUFF_CHECK_BASE_TICKS = 100;      // 5.0 s
+    public static final int FINAL_BLUFF_CHECK_HARD_CAP_TICKS = 240;  // 12.0 s
 
     private final Random random;
     private final DurakSessionState session = new DurakSessionState();
@@ -106,6 +108,12 @@ public final class DurakGameEngine implements TableGameEngine {
     private boolean persistenceDirty = false;
     private boolean deckShufflePending = false;
     private int autoContinueTicks = 0;
+
+    private boolean pendingFinalBoutDefenderTook = false;
+    private int finalBluffCheckBaseTicksRemaining = 0;
+    private int finalBluffCheckHardCapTicksRemaining = 0;
+    private boolean finalBluffCheckLastPaused = false;
+    private final Set<UUID> finalBluffCheckAccepted = new HashSet<>();
 
     public DurakGameEngine() {
         this(new Random());
@@ -184,6 +192,57 @@ public final class DurakGameEngine implements TableGameEngine {
     public Card getFirstTurnProofCard() { return firstTurnRevealTicks > 0 ? firstTurnProofCard : null; }
     public UUID getFirstTurnProofPlayerUuid() { return firstTurnRevealTicks > 0 ? firstTurnProofPlayerUuid : null; }
     public boolean isFirstTurnRevealActive() { return firstTurnRevealTicks > 0; }
+    public boolean isFinalBluffCheckActive() { return phase == DurakGamePhase.FINAL_BLUFF_CHECK; }
+    public int getFinalBluffCheckRemainingTicks() {
+        return phase == DurakGamePhase.FINAL_BLUFF_CHECK ? finalBluffCheckBaseTicksRemaining : 0;
+    }
+    public int getFinalBluffCheckHardCapRemainingTicks() {
+        return phase == DurakGamePhase.FINAL_BLUFF_CHECK ? finalBluffCheckHardCapTicksRemaining : 0;
+    }
+    public boolean isPendingFinalBoutDefenderTook() { return pendingFinalBoutDefenderTook; }
+    public boolean isFinalBluffCheckPaused() {
+        if (phase != DurakGamePhase.FINAL_BLUFF_CHECK) {
+            return false;
+        }
+        for (DurakPlayerSeatState ps : matchPlayers) {
+            UUID id = ps.getUuid();
+            if (ps.isActive()
+                    && !finalBluffCheckAccepted.contains(id)
+                    && isEligibleFinalBluffInspector(id)
+                    && magnifierManager.isHolding(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    public boolean canAcceptFinalBluffCheck(UUID playerUuid) {
+        return phase == DurakGamePhase.FINAL_BLUFF_CHECK
+                && playerUuid != null
+                && !finalBluffCheckAccepted.contains(playerUuid)
+                && isEligibleFinalBluffInspector(playerUuid);
+    }
+    public boolean hasAcceptedFinalBluffCheck(UUID playerUuid) {
+        return phase == DurakGamePhase.FINAL_BLUFF_CHECK
+                && playerUuid != null
+                && finalBluffCheckAccepted.contains(playerUuid);
+    }
+    public boolean acceptFinalBluffCheck(UUID actorUuid) {
+        if (!canAcceptFinalBluffCheck(actorUuid)) {
+            return false;
+        }
+        finalBluffCheckAccepted.add(actorUuid);
+        magnifierManager.drop(actorUuid);
+        if (areAllEligibleInspectorsDone()) {
+            completeDeferredFinalBout();
+        }
+        persistenceDirty = true;
+        return true;
+    }
+    public void completeDeferredFinalBoutIfActive() {
+        if (phase == DurakGamePhase.FINAL_BLUFF_CHECK) {
+            completeDeferredFinalBout();
+        }
+    }
     public boolean canPlayerThrowIn(int playerIdx) { return DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx); }
     public boolean hasPassedThisBout(UUID uuid) { return passedPlayers.contains(uuid); }
     public UUID getCurrentDrawerUuid() { return phase == DurakGamePhase.DRAWING ? drawManager.getCurrentDrawerUuid() : null; }
@@ -258,6 +317,29 @@ public final class DurakGameEngine implements TableGameEngine {
         if (firstTurnRevealTicks == 0 && botMagnifierController.tick(this, magnifierManager, random)) {
             changed = true;
         }
+        if (phase == DurakGamePhase.FINAL_BLUFF_CHECK) {
+            if (areAllEligibleInspectorsDone()) {
+                completeDeferredFinalBout();
+                changed = true;
+            } else {
+                boolean paused = isFinalBluffCheckPaused();
+                finalBluffCheckHardCapTicksRemaining = Math.max(0, finalBluffCheckHardCapTicksRemaining - 1);
+                if (!paused) {
+                    finalBluffCheckBaseTicksRemaining = Math.max(0, finalBluffCheckBaseTicksRemaining - 1);
+                }
+                if (finalBluffCheckHardCapTicksRemaining <= 0 || finalBluffCheckBaseTicksRemaining <= 0) {
+                    completeDeferredFinalBout();
+                    changed = true;
+                } else {
+                    if (paused != finalBluffCheckLastPaused
+                            || finalBluffCheckBaseTicksRemaining % 2 == 0
+                            || finalBluffCheckHardCapTicksRemaining % 20 == 0) {
+                        changed = true;
+                    }
+                    finalBluffCheckLastPaused = paused;
+                }
+            }
+        }
         if (magnifierManager.consumePositionDirty()) {
             changed = true;
         }
@@ -320,6 +402,7 @@ public final class DurakGameEngine implements TableGameEngine {
                         actorUuid, durakAction.targetSlotIndex(), durakAction.flag());
                 yield res.caught() || res.locked();
             }
+            case ACCEPT_FINAL_BLUFF_CHECK -> acceptFinalBluffCheck(actorUuid);
         };
 
         if (prevMode != mode
@@ -658,12 +741,22 @@ public final class DurakGameEngine implements TableGameEngine {
         firstTurnProofPlayerUuid = null;
         firstTurnRevealTicks = 0;
         autoContinueTicks = 0;
+        clearFinalBluffCheckState();
+    }
+
+    private void clearFinalBluffCheckState() {
+        pendingFinalBoutDefenderTook = false;
+        finalBluffCheckBaseTicksRemaining = 0;
+        finalBluffCheckHardCapTicksRemaining = 0;
+        finalBluffCheckLastPaused = false;
+        finalBluffCheckAccepted.clear();
     }
 
     // ---- Core Gameplay Actions ----
 
     public boolean playAttackCard(UUID playerUuid, Card card) {
-        if (!phase.isInMatch() || phase == DurakGamePhase.DRAWING || phase == DurakGamePhase.PAUSED || card == null) return false;
+        if (!phase.isInMatch() || phase == DurakGamePhase.DRAWING || phase == DurakGamePhase.PAUSED
+                || phase == DurakGamePhase.FINAL_BLUFF_CHECK || card == null) return false;
         int playerIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, playerUuid);
         if (playerIdx == -1 || playerIdx == defenderIndex) return false;
         DurakPlayerSeatState player = matchPlayers.get(playerIdx);
@@ -804,6 +897,14 @@ public final class DurakGameEngine implements TableGameEngine {
         botMagnifierController.setAttentionFactorForTest(seatIndex, factor);
     }
 
+    void setForcedFinalCheckActionForTest(DurakBotBluffEvaluator.EvaluationAction action) {
+        botMagnifierController.setForcedFinalCheckActionForTest(action);
+    }
+
+    void setForcedFinalCheckCatchForTest(Boolean catchOutcome) {
+        botMagnifierController.setForcedFinalCheckCatchForTest(catchOutcome);
+    }
+
     boolean hasBotMagnifierTaskForSeat(int seatIndex) {
         return botMagnifierController.hasActiveTaskForSeat(seatIndex);
     }
@@ -908,6 +1009,11 @@ public final class DurakGameEngine implements TableGameEngine {
                 matchPlayers, defenderIndex, tableSlots, trumpSuit, inspectorUuid, slotIndex, isDefenseCard);
         BluffCheckResult result = outcome.result();
         if (result.caught()) {
+            boolean wasFinalBluffCheck = (phase == DurakGamePhase.FINAL_BLUFF_CHECK);
+            boolean wasDefenderTaking = pendingFinalBoutDefenderTook;
+            if (wasFinalBluffCheck) {
+                clearFinalBluffCheckState();
+            }
             session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
             int blufferSeat = resolveSeatIndexForPlayer(result.blufferUuid());
             if (blufferSeat >= 0) {
@@ -927,7 +1033,10 @@ public final class DurakGameEngine implements TableGameEngine {
                 if (tableSlots.isEmpty() || DurakMoveValidator.countUndefended(tableSlots) == 0) {
                     phase = DurakGamePhase.ATTACKING;
                     passedPlayers.clear();
-                } else if (phase != DurakGamePhase.TAKING_THROW_IN) {
+                } else if (wasFinalBluffCheck ? wasDefenderTaking : (phase == DurakGamePhase.TAKING_THROW_IN)) {
+                    phase = DurakGamePhase.TAKING_THROW_IN;
+                    passedPlayers.clear();
+                } else {
                     phase = DurakGamePhase.DEFENDING;
                     passedPlayers.clear();
                 }
@@ -952,6 +1061,9 @@ public final class DurakGameEngine implements TableGameEngine {
         boolean locked = missesNow >= MAX_MAGNIFIER_MISSES_PER_GAME;
         if (locked) {
             magnifierManager.drop(inspectorUuid);
+            if (phase == DurakGamePhase.FINAL_BLUFF_CHECK && areAllEligibleInspectorsDone()) {
+                completeDeferredFinalBout();
+            }
         }
         persistenceDirty = true;
         // Bot misses are strictly private (silent on server; indistinguishable from FAKE_HOVER to observers).
@@ -1044,9 +1156,11 @@ public final class DurakGameEngine implements TableGameEngine {
     // ---- Bout Resolution & Match End ----
 
     private boolean checkAutoFinishBout() {
+        boolean wouldBitoEnd = wouldFinishBoutEndGame(false);
+        boolean wouldTakeEnd = wouldFinishBoutEndGame(true);
         DurakBoutResolver.AutoFinishOutcome outcome = boutResolver.checkAutoFinish(
                 phase, matchPlayers, mainAttackerIndex, defenderIndex, tableSlots, passedPlayers,
-                getMaxBoutCards(), getDefenderNextEpoletRank());
+                getMaxBoutCards(), getDefenderNextEpoletRank(), wouldBitoEnd, wouldTakeEnd);
         if (outcome == DurakBoutResolver.AutoFinishOutcome.BITO) {
             finishBout(false);
             return true;
@@ -1058,7 +1172,108 @@ public final class DurakGameEngine implements TableGameEngine {
         return false;
     }
 
+    private boolean wouldFinishBoutEndGame(boolean defenderTook) {
+        if (!deck.isEmpty()) {
+            return false;
+        }
+        int remainingActive = 0;
+        for (int i = 0; i < matchPlayers.size(); i++) {
+            DurakPlayerSeatState ps = matchPlayers.get(i);
+            if (!ps.isActive()) {
+                continue;
+            }
+            boolean willHaveCards = !ps.getHand().isEmpty()
+                    || (defenderTook && i == defenderIndex && !tableSlots.isEmpty());
+            if (willHaveCards) {
+                remainingActive++;
+            }
+        }
+        return remainingActive <= 1;
+    }
+
+    private boolean isEligibleFinalBluffInspector(UUID playerUuid) {
+        if (!bluffEnabled || playerUuid == null || tableSlots.isEmpty()) {
+            return false;
+        }
+        int playerIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, playerUuid);
+        if (playerIdx == -1) {
+            return false;
+        }
+        DurakPlayerSeatState ps = matchPlayers.get(playerIdx);
+        if (!ps.isActive()) {
+            return false;
+        }
+        if (getMagnifierMissesThisGame(playerUuid) >= MAX_MAGNIFIER_MISSES_PER_GAME) {
+            return false;
+        }
+        if (playerIdx == defenderIndex) {
+            for (DurakTableSlot slot : tableSlots) {
+                if (!slot.isDefended() && !Objects.equals(slot.getAttackerUuid(), playerUuid)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        int playerSeat = resolveSeatIndex(playerIdx);
+        for (DurakTableSlot slot : tableSlots) {
+            if (slot.isDefended()) {
+                boolean owns = playerUuid.equals(slot.getAttackerUuid())
+                        || (slot.getAttackerSeatIndex() >= 0 && slot.getAttackerSeatIndex() == playerSeat);
+                if (owns) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean hasAnyEligibleFinalBluffInspector() {
+        for (DurakPlayerSeatState ps : matchPlayers) {
+            if (ps.isActive() && isEligibleFinalBluffInspector(ps.getUuid())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean areAllEligibleInspectorsDone() {
+        for (DurakPlayerSeatState ps : matchPlayers) {
+            UUID id = ps.getUuid();
+            if (ps.isActive() && isEligibleFinalBluffInspector(id) && !finalBluffCheckAccepted.contains(id)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void enterFinalBluffCheck(boolean defenderTook) {
+        phase = DurakGamePhase.FINAL_BLUFF_CHECK;
+        pendingFinalBoutDefenderTook = defenderTook;
+        finalBluffCheckBaseTicksRemaining = FINAL_BLUFF_CHECK_BASE_TICKS;
+        finalBluffCheckHardCapTicksRemaining = FINAL_BLUFF_CHECK_HARD_CAP_TICKS;
+        finalBluffCheckLastPaused = false;
+        finalBluffCheckAccepted.clear();
+        botMagnifierController.onEnterFinalBluffCheck(magnifierManager);
+        setStatus("gui.overdeck.status.final_bluff_check", "", "");
+        persistenceDirty = true;
+    }
+
+    private void completeDeferredFinalBout() {
+        boolean defenderTook = pendingFinalBoutDefenderTook;
+        clearFinalBluffCheckState();
+        executeFinishBout(defenderTook);
+        persistenceDirty = true;
+    }
+
     private void finishBout(boolean defenderTook) {
+        if (bluffEnabled && deck.isEmpty() && wouldFinishBoutEndGame(defenderTook) && hasAnyEligibleFinalBluffInspector()) {
+            enterFinalBluffCheck(defenderTook);
+            return;
+        }
+        executeFinishBout(defenderTook);
+    }
+
+    private void executeFinishBout(boolean defenderTook) {
         discardCount += boutResolver.applyBoutFinish(defenderTook, matchPlayers.get(defenderIndex), tableSlots);
         bluffManager.clearPlayHistory();
         magnifierManager.clearHolders();
@@ -1167,6 +1382,9 @@ public final class DurakGameEngine implements TableGameEngine {
             session.setLastLoserUuid(res.updatedLastLoserUuid());
             for (DurakPauseController.SeatSubstitution sub : res.substitutions()) {
                 magnifierManager.drop(sub.oldUuid());
+                if (finalBluffCheckAccepted.remove(sub.oldUuid())) {
+                    finalBluffCheckAccepted.add(sub.newBotUuid());
+                }
                 int inheritedMisses = magnifierManager.getMissesForSeat(sub.seatIndex());
                 DurakPlayerSessionStats oldStats = session.getStats(sub.oldUuid());
                 if (oldStats != null) {
@@ -1240,6 +1458,9 @@ public final class DurakGameEngine implements TableGameEngine {
         if (passedPlayers.remove(botUuid)) {
             passedPlayers.add(playerUuid);
         }
+        if (finalBluffCheckAccepted.remove(botUuid)) {
+            finalBluffCheckAccepted.add(playerUuid);
+        }
         drawManager.remapUuid(botUuid, playerUuid);
         if (Objects.equals(session.getLastLoserUuid(), botUuid)) {
             session.setLastLoserUuid(playerUuid);
@@ -1299,7 +1520,12 @@ public final class DurakGameEngine implements TableGameEngine {
                 session.isLastMatchEpoletsAwarded(), session.getLastMatchEpoletsLevel(),
                 bluffEnabled, epoletsEnabled, selectedCatalogIndex,
                 statusKey, statusArg1, statusArg2,
-                autoContinueTicks);
+                autoContinueTicks,
+                isFinalBluffCheckActive(),
+                getFinalBluffCheckRemainingTicks(),
+                isFinalBluffCheckPaused(),
+                canAcceptFinalBluffCheck(viewerUuid),
+                hasAcceptedFinalBluffCheck(viewerUuid));
     }
 
     private void updateDrawingStatus() {

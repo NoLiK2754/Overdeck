@@ -48,36 +48,60 @@ final class DurakBoutResolver {
                                       List<DurakTableSlot> tableSlots,
                                       Set<UUID> passedPlayers,
                                       int maxBoutCards,
-                                      Rank defenderEpoletTargetRank) {
+                                      Rank defenderEpoletTargetRank,
+                                      boolean wouldBitoEndGame,
+                                      boolean wouldTakeEndGame) {
         if (tableSlots.isEmpty()) {
             return AutoFinishOutcome.NONE;
         }
         DurakPlayerSeatState defender = matchPlayers.get(defenderIndex);
 
         if (phase == DurakGamePhase.ATTACKING && DurakMoveValidator.countUndefended(tableSlots) == 0) {
-            boolean defenseBluffedOnTable = DurakMoveValidator.hasDefenseBluffedSlot(tableSlots);
+            boolean defenseBluffedOnTable = !wouldBitoEndGame && DurakMoveValidator.hasDefenseBluffedSlot(tableSlots);
             boolean limitHit = !defenseBluffedOnTable && tableSlots.size() >= maxBoutCards;
             boolean defenderEmpty = !defenseBluffedOnTable && defender.getHand().isEmpty();
-            boolean allAttackersDone = DurakMoveValidator.allActiveNonDefendersDone(
-                    matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
+            boolean allAttackersDone = wouldBitoEndGame
+                    ? allActiveNonDefendersEmptyOrPassed(matchPlayers, defenderIndex, passedPlayers)
+                    : DurakMoveValidator.allActiveNonDefendersDone(
+                            matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
             if (limitHit || defenderEmpty || allAttackersDone) {
                 return AutoFinishOutcome.BITO;
             }
         } else if (phase == DurakGamePhase.TAKING_THROW_IN) {
-            boolean attackBluffedOnTable = DurakMoveValidator.hasUnexposedAttackBluffedSlot(tableSlots);
+            boolean attackBluffedOnTable = !wouldTakeEndGame && DurakMoveValidator.hasUnexposedAttackBluffedSlot(tableSlots);
             boolean allowMoreEpolets = DurakMoveValidator.canAnyAttackerHangMoreEpoletCards(
                     matchPlayers, defenderIndex, tableSlots, passedPlayers, defenderEpoletTargetRank);
             boolean limitHit = !attackBluffedOnTable && tableSlots.size() >= maxBoutCards;
             boolean defenderHandLimitHit = !attackBluffedOnTable
                     && !allowMoreEpolets
                     && DurakMoveValidator.countUndefended(tableSlots) >= defender.getHand().size();
-            boolean allAttackersDone = DurakMoveValidator.allActiveNonDefendersDone(
-                    matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
+            boolean allAttackersDone = wouldTakeEndGame
+                    ? allActiveNonDefendersEmptyOrPassed(matchPlayers, defenderIndex, passedPlayers)
+                    : DurakMoveValidator.allActiveNonDefendersDone(
+                            matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
             if (limitHit || defenderHandLimitHit || allAttackersDone) {
                 return AutoFinishOutcome.DEFENDER_TOOK;
             }
         }
         return AutoFinishOutcome.NONE;
+    }
+
+    private static boolean allActiveNonDefendersEmptyOrPassed(List<DurakPlayerSeatState> players,
+                                                              int defenderIndex,
+                                                              Set<UUID> passedPlayers) {
+        for (int i = 0; i < players.size(); i++) {
+            if (!DurakMoveValidator.isThrowInEligible(players, defenderIndex, i)) {
+                continue;
+            }
+            DurakPlayerSeatState ps = players.get(i);
+            if (!ps.isActive() || passedPlayers.contains(ps.getUuid())) {
+                continue;
+            }
+            if (!ps.getHand().isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -148,6 +172,7 @@ final class DurakBoutResolver {
                     : new StatusLine("gui.overdeck.status.attack_throw_in", attackerName, defenderName);
             case DEFENDING -> new StatusLine("gui.overdeck.status.defending", defenderName, "");
             case TAKING_THROW_IN -> new StatusLine("gui.overdeck.status.taking_throw_in", defenderName, "");
+            case FINAL_BLUFF_CHECK -> new StatusLine("gui.overdeck.status.final_bluff_check", "", "");
             default -> null;
         };
     }

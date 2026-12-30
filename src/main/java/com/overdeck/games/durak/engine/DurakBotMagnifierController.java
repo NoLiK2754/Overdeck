@@ -37,6 +37,10 @@ final class DurakBotMagnifierController {
     static final int RETURN_MIN_TICKS = 6;          // 0.3 s
     static final int RETURN_MAX_TICKS = 10;         // 0.5 s
     static final int MAX_HOLD_TICKS = 96;           // 4.8 s safety timeout while holding
+    static final int FINAL_ACCEPT_MIN_TICKS = 8;    // 0.4 s natural delay before auto-accept
+    static final int FINAL_ACCEPT_MAX_TICKS = 16;   // 0.8 s natural delay before auto-accept
+    static final int FINAL_AWARENESS_MIN_TICKS = 8; // 0.4 s quick reaction in FINAL_BLUFF_CHECK
+    static final int FINAL_AWARENESS_MAX_TICKS = 20;// 1.0 s quick reaction in FINAL_BLUFF_CHECK
     private static final double DECOY_HOVER_CHANCE = 0.20;
 
     enum Phase {
@@ -59,6 +63,8 @@ final class DurakBotMagnifierController {
         final long targetSlotUid;
         final boolean isDefenseCard;
         final DurakBotBluffEvaluator.EvaluationAction action;
+        final boolean isFinalBluffCheck;
+        final double bluffCatchChance;
         final float offsetX;
         final float offsetZ;
 
@@ -66,6 +72,7 @@ final class DurakBotMagnifierController {
         int phaseTicks;
         int phaseDuration;
         int holdTicks;
+        boolean acceptFinalAfterReturn;
 
         float startX;
         float startZ;
@@ -81,6 +88,8 @@ final class DurakBotMagnifierController {
                 long targetSlotUid,
                 boolean isDefenseCard,
                 DurakBotBluffEvaluator.EvaluationAction action,
+                boolean isFinalBluffCheck,
+                double bluffCatchChance,
                 float offsetX,
                 float offsetZ,
                 int awarenessTicks,
@@ -96,12 +105,15 @@ final class DurakBotMagnifierController {
             this.targetSlotUid = targetSlotUid;
             this.isDefenseCard = isDefenseCard;
             this.action = action;
+            this.isFinalBluffCheck = isFinalBluffCheck;
+            this.bluffCatchChance = bluffCatchChance;
             this.offsetX = offsetX;
             this.offsetZ = offsetZ;
             this.phase = awarenessTicks > 0 ? Phase.AWARENESS : Phase.MOVING;
             this.phaseTicks = 0;
             this.phaseDuration = awarenessTicks > 0 ? awarenessTicks : flightTicks;
             this.holdTicks = 0;
+            this.acceptFinalAfterReturn = false;
             this.startX = DurakMagnifierManager.BASE_X;
             this.startZ = DurakMagnifierManager.BASE_Z;
             this.hasDecoy = hasDecoy;
@@ -117,18 +129,41 @@ final class DurakBotMagnifierController {
     private final Set<EvaluatedTargetKey> evaluatedTargets = new HashSet<>();
     private final Map<Integer, BotTask> activeTasksBySeat = new HashMap<>();
     private final Map<Integer, Integer> lookAroundTicksBySeat = new HashMap<>();
+    private final Set<Integer> finalBluffEvaluatedSeats = new HashSet<>();
+    private final Map<Integer, Integer> finalBluffAcceptDelayBySeat = new HashMap<>();
+
+    private DurakBotBluffEvaluator.EvaluationAction forcedFinalCheckActionForTest = null;
+    private Boolean forcedFinalCheckCatchForTest = null;
 
     void resetForNewGame() {
         attentionFactorBySeat.clear();
         evaluatedTargets.clear();
         activeTasksBySeat.clear();
         lookAroundTicksBySeat.clear();
+        finalBluffEvaluatedSeats.clear();
+        finalBluffAcceptDelayBySeat.clear();
     }
 
     void resetForNewBout() {
         evaluatedTargets.clear();
         activeTasksBySeat.clear();
         lookAroundTicksBySeat.clear();
+        finalBluffEvaluatedSeats.clear();
+        finalBluffAcceptDelayBySeat.clear();
+    }
+
+    void onEnterFinalBluffCheck(DurakMagnifierManager magnifierManager) {
+        cancelAll(magnifierManager);
+        finalBluffEvaluatedSeats.clear();
+        finalBluffAcceptDelayBySeat.clear();
+    }
+
+    void setForcedFinalCheckActionForTest(DurakBotBluffEvaluator.EvaluationAction action) {
+        this.forcedFinalCheckActionForTest = action;
+    }
+
+    void setForcedFinalCheckCatchForTest(Boolean catchOutcome) {
+        this.forcedFinalCheckCatchForTest = catchOutcome;
     }
 
     double getOrCreateAttentionFactor(int seatIndex, Random random) {
@@ -163,6 +198,8 @@ final class DurakBotMagnifierController {
     void onPlayerReplacedByBot(int seatIndex, Random random) {
         activeTasksBySeat.remove(seatIndex);
         evaluatedTargets.removeIf(k -> k.seatIndex() == seatIndex);
+        finalBluffEvaluatedSeats.remove(seatIndex);
+        finalBluffAcceptDelayBySeat.remove(seatIndex);
         int delay = LOOK_AROUND_MIN_TICKS + random.nextInt(LOOK_AROUND_MAX_TICKS - LOOK_AROUND_MIN_TICKS + 1);
         lookAroundTicksBySeat.put(seatIndex, delay);
     }
@@ -171,6 +208,8 @@ final class DurakBotMagnifierController {
         activeTasksBySeat.remove(seatIndex);
         lookAroundTicksBySeat.remove(seatIndex);
         evaluatedTargets.removeIf(k -> k.seatIndex() == seatIndex);
+        finalBluffEvaluatedSeats.remove(seatIndex);
+        finalBluffAcceptDelayBySeat.remove(seatIndex);
         if (botUuid != null) {
             magnifierManager.drop(botUuid);
         }
@@ -196,11 +235,14 @@ final class DurakBotMagnifierController {
         boolean activeBout = engine.isBluffEnabled()
                 && (phase == DurakGamePhase.ATTACKING
                 || phase == DurakGamePhase.DEFENDING
-                || phase == DurakGamePhase.TAKING_THROW_IN);
+                || phase == DurakGamePhase.TAKING_THROW_IN
+                || phase == DurakGamePhase.FINAL_BLUFF_CHECK);
 
         if (!activeBout) {
-            if (!activeTasksBySeat.isEmpty()) {
+            if (!activeTasksBySeat.isEmpty() || !finalBluffAcceptDelayBySeat.isEmpty()) {
                 cancelAll(magnifierManager);
+                finalBluffEvaluatedSeats.clear();
+                finalBluffAcceptDelayBySeat.clear();
                 return true;
             }
             return false;
@@ -241,7 +283,15 @@ final class DurakBotMagnifierController {
             }
         }
 
-        // 3. Evaluate newly appeared inspectable cards for idle bots (strictly once per card per bout)
+        // 3. Special handling for FINAL_BLUFF_CHECK vs normal bouts
+        if (engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+            if (tickFinalBluffCheckBots(engine, magnifierManager, justLookedAroundSeats, random)) {
+                changed = true;
+            }
+            return changed;
+        }
+
+        // Normal bout: evaluate newly appeared inspectable cards for idle bots (strictly once per card per bout)
         List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
         List<DurakTableSlot> slots = engine.getTableSlotsView();
         if (!slots.isEmpty()) {
@@ -268,6 +318,174 @@ final class DurakBotMagnifierController {
         }
 
         return changed;
+    }
+
+    private boolean tickFinalBluffCheckBots(DurakGameEngine engine,
+                                            DurakMagnifierManager magnifierManager,
+                                            Set<Integer> justLookedAroundSeats,
+                                            Random random) {
+        boolean changed = false;
+        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
+
+        // Advance scheduled auto-accept delays (~0.4-0.8s)
+        if (!finalBluffAcceptDelayBySeat.isEmpty()) {
+            List<Integer> delayedSeats = new ArrayList<>(finalBluffAcceptDelayBySeat.keySet());
+            for (int seatIdx : delayedSeats) {
+                if (engine.getPhase() != DurakGamePhase.FINAL_BLUFF_CHECK) {
+                    return changed;
+                }
+                Integer ticksLeft = finalBluffAcceptDelayBySeat.get(seatIdx);
+                if (ticksLeft == null) {
+                    continue;
+                }
+                int next = ticksLeft - 1;
+                if (next <= 0) {
+                    finalBluffAcceptDelayBySeat.remove(seatIdx);
+                    UUID botUuid = findBotUuidAtSeat(engine, players, seatIdx);
+                    if (botUuid != null && engine.acceptFinalBluffCheck(botUuid)) {
+                        changed = true;
+                    }
+                } else {
+                    finalBluffAcceptDelayBySeat.put(seatIdx, next);
+                }
+            }
+        }
+
+        if (engine.getPhase() != DurakGamePhase.FINAL_BLUFF_CHECK) {
+            return changed;
+        }
+
+        List<DurakTableSlot> slots = engine.getTableSlotsView();
+        int defenderMatchIdx = DurakMoveValidator.findPlayerIndex(players, engine.getDefenderUuid());
+        Suit trumpSuit = engine.getTrumpSuit();
+
+        for (int matchIdx = 0; matchIdx < players.size(); matchIdx++) {
+            if (engine.getPhase() != DurakGamePhase.FINAL_BLUFF_CHECK) {
+                break;
+            }
+            DurakPlayerSeatState ps = players.get(matchIdx);
+            UUID botUuid = ps.getUuid();
+            if (!ps.isActive() || !DurakBotRegistry.isBotUuid(botUuid)) {
+                continue;
+            }
+            if (!engine.canAcceptFinalBluffCheck(botUuid)) {
+                continue;
+            }
+            int seatIndex = engine.resolveSeatIndex(matchIdx);
+            if (activeTasksBySeat.containsKey(seatIndex)
+                    || finalBluffAcceptDelayBySeat.containsKey(seatIndex)
+                    || lookAroundTicksBySeat.containsKey(seatIndex)
+                    || finalBluffEvaluatedSeats.contains(seatIndex)) {
+                continue;
+            }
+
+            finalBluffEvaluatedSeats.add(seatIndex);
+            int remainingAttempts = DurakGameEngine.MAX_MAGNIFIER_MISSES_PER_GAME
+                    - engine.getMagnifierMissesThisGame(botUuid);
+            if (remainingAttempts <= 0) {
+                scheduleFinalAutoAccept(seatIndex, random);
+                continue;
+            }
+
+            boolean isDefender = matchIdx == defenderMatchIdx;
+            List<CandidateTarget> allInspectable = collectInspectableTargets(
+                    engine, players, slots, matchIdx, seatIndex, botUuid, isDefender);
+
+            // Strict target rule: ONLY consider real uncovered bluff cards (never honest cards).
+            CandidateTarget bluffTarget = null;
+            DurakBotBluffEvaluator.BluffCategory bluffCategory = null;
+            for (CandidateTarget candidate : allInspectable) {
+                DurakTableSlot slot = slots.get(candidate.slotIndex());
+                boolean isRealBluff;
+                DurakBotBluffEvaluator.BluffCategory cat = null;
+                if (candidate.isDefenseCard()) {
+                    isRealBluff = slot.isDefenseBluffed()
+                            || (slot.isDefended() && !DurakMoveValidator.canBeat(slot.getDefenseCard(), slot.getAttackCard(), trumpSuit));
+                    if (isRealBluff) {
+                        cat = DurakBotBluffEvaluator.classifyDefenseBluff(
+                                slot.getAttackCard(), slot.getDefenseCard(), trumpSuit);
+                    }
+                } else {
+                    isRealBluff = slot.isAttackBluffed() && !slot.isDefended() && !slot.isAttackBluffExposed();
+                    if (isRealBluff) {
+                        Set<Rank> existingRanks = collectExistingTableRanks(slots, candidate.slotIndex());
+                        cat = DurakBotBluffEvaluator.classifyThrowInBluff(slot.getAttackCard(), existingRanks);
+                    }
+                }
+                if (isRealBluff) {
+                    bluffTarget = candidate;
+                    bluffCategory = cat;
+                    break;
+                }
+            }
+
+            if (bluffTarget == null) {
+                // No available bluff card -> auto-accept after short natural delay (~0.4-0.8s)
+                scheduleFinalAutoAccept(seatIndex, random);
+                continue;
+            }
+
+            double attentionFactor = getOrCreateAttentionFactor(seatIndex, random);
+            int ownerCaughtBluffs = magnifierManager.getCaughtBluffsForSeat(bluffTarget.ownerSeatIndex());
+
+            // Step 1: separate probability for deciding whether to inspect vs FAKE_HOVER vs IGNORE
+            DurakBotBluffEvaluator.EvaluationAction action = forcedFinalCheckActionForTest != null
+                    ? forcedFinalCheckActionForTest
+                    : DurakBotBluffEvaluator.evaluateFinalBluffCheckAction(
+                            bluffCategory, slots.size(), ownerCaughtBluffs,
+                            remainingAttempts, attentionFactor, engine.getCardsPlayedInRound(), random);
+
+            if (action == DurakBotBluffEvaluator.EvaluationAction.IGNORE) {
+                scheduleFinalAutoAccept(seatIndex, random);
+                continue;
+            }
+
+            // Step 2: separate probability for catching the bluff once inspection finishes
+            double catchChance = DurakBotBluffEvaluator.computeBluffCatchChance(
+                    bluffCategory, slots.size(), ownerCaughtBluffs, remainingAttempts, attentionFactor);
+
+            boolean skipAwareness = justLookedAroundSeats != null && justLookedAroundSeats.contains(seatIndex);
+            int awarenessTicks = skipAwareness ? 0
+                    : (FINAL_AWARENESS_MIN_TICKS + random.nextInt(FINAL_AWARENESS_MAX_TICKS - FINAL_AWARENESS_MIN_TICKS + 1));
+            int flightTicks = FLIGHT_MIN_TICKS + random.nextInt(FLIGHT_MAX_TICKS - FLIGHT_MIN_TICKS + 1);
+            int thinkTicks = THINK_MIN_TICKS + random.nextInt(THINK_MAX_TICKS - THINK_MIN_TICKS + 1);
+            int returnTicks = RETURN_MIN_TICKS + random.nextInt(RETURN_MAX_TICKS - RETURN_MIN_TICKS + 1);
+
+            float offX = (random.nextBoolean() ? 1.0F : -1.0F) * (0.02F + random.nextFloat() * 0.01F);
+            float offZ = (random.nextBoolean() ? 1.0F : -1.0F) * (0.02F + random.nextFloat() * 0.01F);
+
+            BotTask task = new BotTask(
+                    seatIndex, botUuid, bluffTarget.slotUid(), bluffTarget.isDefenseCard(), action,
+                    true, catchChance,
+                    offX, offZ, awarenessTicks, flightTicks,
+                    false, -1L, false, 0, thinkTicks, returnTicks);
+            activeTasksBySeat.put(seatIndex, task);
+
+            if (task.phase == Phase.MOVING) {
+                if (!engine.toggleMagnifier(botUuid, true)) {
+                    activeTasksBySeat.remove(seatIndex);
+                    scheduleFinalAutoAccept(seatIndex, random);
+                } else {
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private void scheduleFinalAutoAccept(int seatIndex, Random random) {
+        int delay = FINAL_ACCEPT_MIN_TICKS + random.nextInt(FINAL_ACCEPT_MAX_TICKS - FINAL_ACCEPT_MIN_TICKS + 1);
+        finalBluffAcceptDelayBySeat.put(seatIndex, delay);
+    }
+
+    private static UUID findBotUuidAtSeat(DurakGameEngine engine, List<DurakPlayerSeatState> players, int seatIndex) {
+        for (int i = 0; i < players.size(); i++) {
+            DurakPlayerSeatState ps = players.get(i);
+            if (ps.isActive() && DurakBotRegistry.isBotUuid(ps.getUuid()) && engine.resolveSeatIndex(i) == seatIndex) {
+                return ps.getUuid();
+            }
+        }
+        return null;
     }
 
     private boolean evaluateCandidatesForBot(DurakGameEngine engine,
@@ -330,6 +548,11 @@ final class DurakBotMagnifierController {
                     engine.getCardsPlayedInRound(),
                     random);
 
+            // Strict target rule: bots never inspect honest cards (only real uncovered bluffs)
+            if (!isRealUncoveredBluff && action == DurakBotBluffEvaluator.EvaluationAction.INSPECT) {
+                action = DurakBotBluffEvaluator.EvaluationAction.IGNORE;
+            }
+
             if (action == DurakBotBluffEvaluator.EvaluationAction.IGNORE) {
                 continue;
             }
@@ -367,6 +590,7 @@ final class DurakBotMagnifierController {
 
             BotTask task = new BotTask(
                     botSeatIndex, botUuid, candidate.slotUid(), candidate.isDefenseCard(), action,
+                    false, 1.0,
                     offX, offZ, awarenessTicks, flightTicks,
                     hasDecoy, decoyUid, decoyDef, decoyTicks, thinkTicks, returnTicks);
             activeTasksBySeat.put(botSeatIndex, task);
@@ -516,7 +740,31 @@ final class DurakBotMagnifierController {
                         // Drop without clicking — 0 attempts spent!
                         engine.toggleMagnifier(task.botUuid, false);
                         activeTasksBySeat.remove(task.seatIndex);
+                        if (task.isFinalBluffCheck && engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                            engine.acceptFinalBluffCheck(task.botUuid);
+                        }
                         changed = true;
+                    } else if (task.isFinalBluffCheck) {
+                        // Separate bluff-catch roll during FINAL_BLUFF_CHECK
+                        boolean caught = forcedFinalCheckCatchForTest != null
+                                ? forcedFinalCheckCatchForTest
+                                : (random.nextDouble() < task.bluffCatchChance);
+                        if (caught) {
+                            engine.inspectCardWithMagnifier(task.botUuid, targetSlotIdx, task.isDefenseCard);
+                        } else {
+                            task.acceptFinalAfterReturn = true;
+                        }
+                        changed = true;
+                        if (!engine.isHoldingMagnifier(task.botUuid)) {
+                            activeTasksBySeat.remove(task.seatIndex);
+                            if (task.acceptFinalAfterReturn && engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                                engine.acceptFinalBluffCheck(task.botUuid);
+                            }
+                        } else {
+                            task.phase = Phase.RETURNING;
+                            task.phaseTicks = 0;
+                            task.phaseDuration = task.returnDuration;
+                        }
                     } else {
                         // Execute standard server inspection
                         engine.inspectCardWithMagnifier(task.botUuid, targetSlotIdx, task.isDefenseCard);
@@ -536,6 +784,9 @@ final class DurakBotMagnifierController {
                 if (task.phaseTicks >= task.phaseDuration) {
                     engine.toggleMagnifier(task.botUuid, false);
                     activeTasksBySeat.remove(task.seatIndex);
+                    if (task.acceptFinalAfterReturn && engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                        engine.acceptFinalBluffCheck(task.botUuid);
+                    }
                     changed = true;
                 }
             }

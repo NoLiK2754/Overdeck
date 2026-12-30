@@ -541,7 +541,7 @@ class DurakGameEngineTest {
                 int steps = 0;
                 while (engine.getPhase().isInMatch() && steps < 3000) {
                     steps++;
-                    if (engine.isFirstTurnRevealActive()) {
+                    if (engine.isFirstTurnRevealActive() || engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
                         engine.tickEngine();
                         continue;
                     }
@@ -600,6 +600,10 @@ class DurakGameEngineTest {
         // Fast-forward match with AI decisions until FINISHED
         int steps = 0;
         while (engine.getPhase().isInMatch() && steps++ < 2000) {
+            if (engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                engine.tickEngine();
+                continue;
+            }
             UUID actor = engine.getPhase() == DurakGamePhase.DRAWING
                     ? engine.getCurrentDrawerUuid()
                     : (engine.getPhase() == DurakGamePhase.DEFENDING ? engine.getDefenderUuid() : engine.getMainAttackerUuid());
@@ -636,6 +640,10 @@ class DurakGameEngineTest {
         // Finish round 2 before calling startNewSession
         steps = 0;
         while (engine.getPhase().isInMatch() && steps++ < 2000) {
+            if (engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                engine.tickEngine();
+                continue;
+            }
             UUID actor = engine.getPhase() == DurakGamePhase.DRAWING
                     ? engine.getCurrentDrawerUuid()
                     : (engine.getPhase() == DurakGamePhase.DEFENDING ? engine.getDefenderUuid() : engine.getMainAttackerUuid());
@@ -922,6 +930,10 @@ class DurakGameEngineTest {
         // Drain the deck artificially via a full bot match and verify final bout cards remain visible in FINISHED
         int steps = 0;
         while (engine.getPhase().isInMatch() && steps++ < 2000) {
+            if (engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                engine.tickEngine();
+                continue;
+            }
             UUID actor = engine.getPhase() == DurakGamePhase.DRAWING
                     ? engine.getCurrentDrawerUuid()
                     : (engine.getPhase() == DurakGamePhase.DEFENDING ? engine.getDefenderUuid() : engine.getMainAttackerUuid());
@@ -1023,6 +1035,8 @@ class DurakGameEngineTest {
         assertTrue(engine.playAttackCard(P1, new Card(Suit.SPADES, Rank.SIX)));
         assertTrue(engine.playAttackCard(P1, new Card(Suit.HEARTS, Rank.SIX)));
 
+        assertEquals(DurakGamePhase.FINAL_BLUFF_CHECK, engine.getPhase());
+        assertTrue(engine.acceptFinalBluffCheck(P2));
         assertEquals(DurakGamePhase.FINISHED, engine.getPhase());
         assertEquals(4, engine.getTableSlotsView().size());
         assertTrue(engine.buildSnapshotFor(P1).lastMatchEpoletsAwarded());
@@ -1078,6 +1092,8 @@ class DurakGameEngineTest {
             assertTrue(engine.playAttackCard(bot, dn.card()));
         }
 
+        assertEquals(DurakGamePhase.FINAL_BLUFF_CHECK, engine.getPhase());
+        assertTrue(engine.acceptFinalBluffCheck(P2));
         assertEquals(DurakGamePhase.FINISHED, engine.getPhase());
         assertEquals(3, engine.getTableSlotsView().size());
         assertTrue(engine.buildSnapshotFor(P2).lastMatchEpoletsAwarded());
@@ -1147,6 +1163,10 @@ class DurakGameEngineTest {
 
         int steps = 0;
         while (engine.getPhase().isInMatch() && steps++ < 2000) {
+            if (engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                engine.tickEngine();
+                continue;
+            }
             UUID actor = engine.getPhase() == DurakGamePhase.DRAWING
                     ? engine.getCurrentDrawerUuid()
                     : (engine.getPhase() == DurakGamePhase.DEFENDING ? engine.getDefenderUuid() : engine.getMainAttackerUuid());
@@ -1933,6 +1953,10 @@ class DurakGameEngineTest {
 
         int steps = 0;
         while (engine.getPhase().isInMatch() && steps++ < 2000) {
+            if (engine.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                engine.tickEngine();
+                continue;
+            }
             UUID actor = engine.getPhase() == DurakGamePhase.DRAWING
                     ? engine.getCurrentDrawerUuid()
                     : (engine.getPhase() == DurakGamePhase.DEFENDING ? engine.getDefenderUuid() : engine.getMainAttackerUuid());
@@ -1989,6 +2013,10 @@ class DurakGameEngineTest {
         engine2.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Alice"), new SeatPlayerInfo(P2, "Bob")));
         assertTrue(engine2.startGame(P1));
         while (engine2.getPhase().isInMatch()) {
+            if (engine2.getPhase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+                engine2.tickEngine();
+                continue;
+            }
             UUID actor = engine2.getPhase() == DurakGamePhase.DRAWING
                     ? engine2.getCurrentDrawerUuid()
                     : (engine2.getPhase() == DurakGamePhase.DEFENDING ? engine2.getDefenderUuid() : engine2.getMainAttackerUuid());

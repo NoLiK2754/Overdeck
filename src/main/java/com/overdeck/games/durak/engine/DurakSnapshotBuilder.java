@@ -54,7 +54,12 @@ final class DurakSnapshotBuilder {
                                       String statusKey,
                                       String statusArg1,
                                       String statusArg2,
-                                      int autoContinueTicks) {
+                                      int autoContinueTicks,
+                                      boolean finalBluffCheckActive,
+                                      int finalBluffCheckRemainingTicks,
+                                      boolean finalBluffCheckPaused,
+                                      boolean canAcceptFinalBluffCheck,
+                                      boolean hasAcceptedFinalBluffCheck) {
         int viewerMatchIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, viewerUuid);
         boolean seatedNow = humanSeated.stream().anyMatch(p -> p.uuid().equals(viewerUuid));
         boolean spectator = phase.isInMatch()
@@ -206,7 +211,12 @@ final class DurakSnapshotBuilder {
                 autoContinueTicks,
                 viewerMagnifierMisses,
                 DurakGameEngine.MAX_MAGNIFIER_MISSES_PER_GAME,
-                viewerHoldingMagnifier
+                viewerHoldingMagnifier,
+                finalBluffCheckActive,
+                finalBluffCheckRemainingTicks,
+                finalBluffCheckPaused,
+                canAcceptFinalBluffCheck,
+                hasAcceptedFinalBluffCheck
         );
     }
 }

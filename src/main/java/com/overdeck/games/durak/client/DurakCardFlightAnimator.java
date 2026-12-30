@@ -235,7 +235,8 @@ final class DurakCardFlightAnimator {
             }
         } else if (state.phase() == DurakGamePhase.ATTACKING
                 || state.phase() == DurakGamePhase.DEFENDING
-                || state.phase() == DurakGamePhase.TAKING_THROW_IN) {
+                || state.phase() == DurakGamePhase.TAKING_THROW_IN
+                || state.phase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
             // 3. Detect bluff-returned cards (removed mid-bout from tableSlots back to player hands)
             detectReturnedCards(tablePos, prev, state, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
         }

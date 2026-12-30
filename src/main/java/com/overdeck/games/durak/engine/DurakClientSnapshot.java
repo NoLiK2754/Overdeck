@@ -61,7 +61,12 @@ public record DurakClientSnapshot(
         int autoContinueTicks,
         int magnifierMissesThisGame,
         int maxMagnifierMisses,
-        boolean holdingMagnifier
+        boolean holdingMagnifier,
+        boolean finalBluffCheckActive,
+        int finalBluffCheckRemainingTicks,
+        boolean finalBluffCheckPaused,
+        boolean canAcceptFinalBluffCheck,
+        boolean hasAcceptedFinalBluffCheck
 ) implements TableGameSnapshot {
     @Override
     public boolean isLobby() {

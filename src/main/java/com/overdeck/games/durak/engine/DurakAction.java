@@ -40,7 +40,8 @@ public record DurakAction(
         SELECT_GAME,
         TOGGLE_MAGNIFIER,
         MOVE_MAGNIFIER,
-        INSPECT_CARD_WITH_MAGNIFIER;
+        INSPECT_CARD_WITH_MAGNIFIER,
+        ACCEPT_FINAL_BLUFF_CHECK;
 
         public static ActionType fromOrdinal(int ordinal) {
             ActionType[] values = values();
@@ -81,5 +82,9 @@ public record DurakAction(
 
     public static DurakAction inspectCardWithMagnifier(int slotIndex, boolean isDefenseCard) {
         return new DurakAction(ActionType.INSPECT_CARD_WITH_MAGNIFIER, -1, slotIndex, 0.0F, 0.0F, isDefenseCard);
+    }
+
+    public static DurakAction acceptFinalBluffCheck() {
+        return simple(ActionType.ACCEPT_FINAL_BLUFF_CHECK);
     }
 }

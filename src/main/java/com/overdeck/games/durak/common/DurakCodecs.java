@@ -179,9 +179,14 @@ public final class DurakCodecs {
                 | (s.lastMatchEpoletsAwarded() ? 4096 : 0)
                 | (s.viewerCanBluff() ? 8192 : 0)
                 | (s.bluffEnabled() ? 16384 : 0)
-                | (s.epoletsEnabled() ? 32768 : 0);
+                | (s.epoletsEnabled() ? 32768 : 0)
+                | (s.finalBluffCheckActive() ? 65536 : 0)
+                | (s.finalBluffCheckPaused() ? 131072 : 0)
+                | (s.canAcceptFinalBluffCheck() ? 262144 : 0)
+                | (s.hasAcceptedFinalBluffCheck() ? 524288 : 0);
         buf.writeVarInt(actionFlags);
         buf.writeVarInt(s.selectedCatalogIndex());
+        buf.writeVarInt(s.finalBluffCheckRemainingTicks());
 
         buf.writeVarInt(s.roundsPlayed());
         buf.writeUtf(s.pausedLeaverName(), 128);
@@ -269,6 +274,7 @@ public final class DurakCodecs {
 
         int actionFlags = buf.readVarInt();
         int selectedCatalogIndex = buf.readVarInt();
+        int finalBluffCheckRemainingTicks = buf.readVarInt();
         int roundsPlayed = buf.readVarInt();
         String pausedLeaverName = buf.readUtf(128);
         int replaceVotesHave = buf.readUnsignedByte();
@@ -314,7 +320,12 @@ public final class DurakCodecs {
                 autoContinueTicks,
                 magnifierMissesThisGame,
                 maxMagnifierMisses,
-                holdingMagnifier
+                holdingMagnifier,
+                (actionFlags & 65536) != 0,
+                finalBluffCheckRemainingTicks,
+                (actionFlags & 131072) != 0,
+                (actionFlags & 262144) != 0,
+                (actionFlags & 524288) != 0
         );
     }
 
@@ -362,6 +373,12 @@ public final class DurakCodecs {
         }
         if (!caughtBluffsTag.isEmpty()) {
             tag.put("CaughtBluffsBySeat", caughtBluffsTag);
+        }
+        if (engine.isFinalBluffCheckActive()) {
+            tag.putBoolean("FinalBluffCheckPending", true);
+            tag.putBoolean("FinalBluffCheckDefenderTook", engine.isPendingFinalBoutDefenderTook());
+            tag.putInt("FinalBluffCheckBaseTicks", engine.getFinalBluffCheckRemainingTicks());
+            tag.putInt("FinalBluffCheckHardCapTicks", engine.getFinalBluffCheckHardCapRemainingTicks());
         }
     }
 
@@ -415,6 +432,9 @@ public final class DurakCodecs {
                 CompoundTag cb = caughtBluffsTag.getCompound(i);
                 engine.setCaughtBluffsForSeat(cb.getInt("Seat"), cb.getInt("Count"));
             }
+        }
+        if (tag.getBoolean("FinalBluffCheckPending") && engine.isFinalBluffCheckActive()) {
+            engine.completeDeferredFinalBoutIfActive();
         }
     }
 

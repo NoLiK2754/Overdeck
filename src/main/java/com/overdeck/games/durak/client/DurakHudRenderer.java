@@ -8,6 +8,7 @@ import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.util.ApproximateCardCount;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakEpoletRank;
+import com.overdeck.games.durak.engine.DurakGameEngine;
 import com.overdeck.games.durak.engine.DurakGameMode;
 import com.overdeck.games.durak.engine.DurakGamePhase;
 import net.minecraft.ChatFormatting;
@@ -62,7 +63,38 @@ final class DurakHudRenderer {
 
         int barY = 21;
 
-        if (snap.phase() == DurakGamePhase.TAKING_THROW_IN) {
+        if (snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+            int remTicks = Math.max(0, snap.finalBluffCheckRemainingTicks());
+            int secs = Math.max(0, (remTicks + 19) / 20);
+            boolean paused = snap.finalBluffCheckPaused();
+            String checkText = Component.translatable(
+                    paused ? "gui.overdeck.banner.final_bluff_check_paused" : "gui.overdeck.banner.final_bluff_check",
+                    secs).getString();
+            float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 180_000_000.0);
+            int statusW = Math.max(150, font.width(checkText) + 22);
+            int statusH = 19;
+            int sx = geo.centerX - statusW / 2;
+            int bg = paused
+                    ? TableGeometry.pulseColor(0xFF4A330B, 0xFF6E4B10, pulse)
+                    : 0xFF102B1A;
+            int brd = paused
+                    ? TableGeometry.pulseColor(0xFFFFB830, 0xFFFFEA8A, pulse)
+                    : TableGeometry.pulseColor(0xFF4FD682, 0xFFE8C868, pulse);
+            graphics.fill(sx, barY, sx + statusW, barY + statusH, (0xE8 << 24) | (bg & 0x00FFFFFF));
+            CardRenderer.drawBorder(graphics, sx, barY, statusW, statusH, paused ? 2 : 1, brd);
+            graphics.drawCenteredString(font, checkText, geo.centerX, barY + 4, paused ? 0xFFFFF2B8 : 0xFFE8FFF0);
+
+            float frac = Math.max(0.0F, Math.min(1.0F,
+                    remTicks / (float) DurakGameEngine.FINAL_BLUFF_CHECK_BASE_TICKS));
+            int pBarX = sx + 4;
+            int pBarY = barY + statusH - 4;
+            int pBarW = statusW - 8;
+            graphics.fill(pBarX, pBarY, pBarX + pBarW, pBarY + 2, 0xFF0A1A10);
+            int fillW = Math.round(pBarW * frac);
+            if (fillW > 0) {
+                graphics.fill(pBarX, pBarY, pBarX + fillW, pBarY + 2, paused ? 0xFFFFCC44 : 0xFF66E699);
+            }
+        } else if (snap.phase() == DurakGamePhase.TAKING_THROW_IN) {
             String defName = findPlayerName(snap, snap.defenderUuid());
             String takeText = Component.translatable("gui.overdeck.banner.taking_alert", defName).getString();
             float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 160_000_000.0);
@@ -336,6 +368,9 @@ final class DurakHudRenderer {
 
     static void drawMyRoleBanner(GuiGraphics graphics, Font font, DurakTableLayout layout,
                                  DurakClientSnapshot snap, long nowNs) {
+        if (snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
+            return;
+        }
         TableGeometry geo = layout.geo;
         String text = null;
         int bg = 0;
