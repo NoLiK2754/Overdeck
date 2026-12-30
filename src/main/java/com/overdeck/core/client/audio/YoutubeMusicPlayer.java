@@ -3,6 +3,8 @@ package com.overdeck.core.client.audio;
 import com.overdeck.core.media.AudioErrorClassifier;
 import com.overdeck.core.media.RadioAudioBackend;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Client-side facade for streaming radio playback, delegating to the server-selected
@@ -19,6 +21,7 @@ public final class YoutubeMusicPlayer {
         ERROR
     }
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("overdeck-radio");
     private static final Instance DEFAULT_INSTANCE = new Instance();
 
     private YoutubeMusicPlayer() {
@@ -267,7 +270,8 @@ public final class YoutubeMusicPlayer {
             }
             try {
                 ch.setVolume(volume);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                LOGGER.debug("Radio channel setVolume failed: {}", t.getMessage());
             }
         }
 
@@ -278,7 +282,8 @@ public final class YoutubeMusicPlayer {
             }
             try {
                 ch.pauseLocal();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                LOGGER.debug("Radio channel pauseLocal failed: {}", t.getMessage());
             }
         }
 
@@ -289,7 +294,8 @@ public final class YoutubeMusicPlayer {
             }
             try {
                 ch.applyControl(paused, targetPosMs, isSeek);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                LOGGER.debug("Radio channel applyControl failed: {}", t.getMessage());
             }
         }
 
@@ -298,7 +304,8 @@ public final class YoutubeMusicPlayer {
             if (ch != null) {
                 try {
                     ch.stop();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    LOGGER.debug("Radio channel stop failed: {}", t.getMessage());
                 }
             }
             status = Status.IDLE;

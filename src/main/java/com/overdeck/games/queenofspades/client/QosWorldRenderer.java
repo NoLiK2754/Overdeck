@@ -217,26 +217,26 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
 
     private static SeatBadgeStyle resolveSeatBadgeStyle(QosWorldRenderState.SeatVisual seat, QosPhase phase) {
         if (seat.safe()) {
-            return new SeatBadgeStyle(0xFF55CC88, "✔ ВЫШЕЛ", 0xFF55CC88,
+            return new SeatBadgeStyle(0xFF55CC88, I18n.get("gui.overdeck.tag.qos.finished"), 0xFF55CC88,
                     I18n.get("gui.overdeck.rim.finished"), 0x55CC88, false);
         }
         if (seat.drawer() && phase == QosPhase.RESOLVE_PAIR) {
-            return new SeatBadgeStyle(0xFFFFDD55, "✦ СБРОС ПАРЫ", 0xFFFFDD55,
+            return new SeatBadgeStyle(0xFFFFDD55, I18n.get("gui.overdeck.tag.qos.discard_pair"), 0xFFFFDD55,
                     I18n.get("gui.overdeck.rim.qos_discard"), 0xFFDD55, true);
         }
         if (seat.drawer()) {
-            return new SeatBadgeStyle(0xFF55FF55, "➜ ТЯНЕТ", 0xFF55FF55,
+            return new SeatBadgeStyle(0xFF55FF55, I18n.get("gui.overdeck.tag.qos.draws"), 0xFF55FF55,
                     I18n.get("gui.overdeck.rim.qos_draws"), 0x66FF77, true);
         }
         if (seat.donor()) {
-            return new SeatBadgeStyle(0xFFFFAA00, "◈ ОТДАЁТ", 0xFFFFAA00,
+            return new SeatBadgeStyle(0xFFFFAA00, I18n.get("gui.overdeck.tag.qos.gives"), 0xFFFFAA00,
                     I18n.get("gui.overdeck.rim.qos_gives"), 0xFFBB33, true);
         }
         if (phase == QosPhase.INITIAL_DISCARD) {
-            return new SeatBadgeStyle(0xFFDDDDDD, "✦ СБРОС ПАР", 0xFFAAAAAA,
+            return new SeatBadgeStyle(0xFFDDDDDD, I18n.get("gui.overdeck.tag.qos.discard_pairs"), 0xFFAAAAAA,
                     I18n.get("gui.overdeck.rim.qos_discard"), 0xFFDD55, false);
         }
-        return new SeatBadgeStyle(0xFFDDDDDD, "● В ИГРЕ", 0xFFAAAAAA,
+        return new SeatBadgeStyle(0xFFDDDDDD, I18n.get("gui.overdeck.tag.qos.in_game"), 0xFFAAAAAA,
                 I18n.get("gui.overdeck.rim.waiting"), 0xB8B8B8, false);
     }
 

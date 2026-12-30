@@ -229,42 +229,42 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
     private static SeatBadgeStyle resolveSeatBadgeStyle(DurakWorldRenderState.SeatVisual seat, DurakGamePhase phase) {
         if (seat.finished()) {
-            return new SeatBadgeStyle(0xFF55CC88, "✔ Вышел", 0xFF55CC88,
+            return new SeatBadgeStyle(0xFF55CC88, I18n.get("gui.overdeck.tag.durak.finished"), 0xFF55CC88,
                     I18n.get("gui.overdeck.rim.finished"), 0x55CC88, false);
         }
         if (phase == DurakGamePhase.DRAWING) {
             if (seat.defender()) {
-                return new SeatBadgeStyle(0xFF55FFFF, "⛨ ЗАЩИТА", 0xFF55FFFF,
+                return new SeatBadgeStyle(0xFF55FFFF, I18n.get("gui.overdeck.tag.durak.defend"), 0xFF55FFFF,
                         I18n.get("gui.overdeck.rim.drawing"), 0x9EFFB8, false);
             }
             if (seat.mainAttacker()) {
-                return new SeatBadgeStyle(0xFFFFAA00, "⚔ ХОДИТ", 0xFFFFAA00,
+                return new SeatBadgeStyle(0xFFFFAA00, I18n.get("gui.overdeck.tag.durak.attack"), 0xFFFFAA00,
                         I18n.get("gui.overdeck.rim.drawing"), 0x9EFFB8, false);
             }
             if (seat.canThrowIn()) {
-                return new SeatBadgeStyle(0xFF55FF55, "✦ ПОДКИДЫВАНИЕ", 0xFF55FF55,
+                return new SeatBadgeStyle(0xFF55FF55, I18n.get("gui.overdeck.tag.durak.throw_in"), 0xFF55FF55,
                         I18n.get("gui.overdeck.rim.drawing"), 0x9EFFB8, false);
             }
-            return new SeatBadgeStyle(0xFFDDDDDD, "✕ Пас", 0xFFAAAAAA,
+            return new SeatBadgeStyle(0xFFDDDDDD, I18n.get("gui.overdeck.tag.durak.pass"), 0xFFAAAAAA,
                     I18n.get("gui.overdeck.rim.drawing"), 0x9EFFB8, false);
         }
         if (seat.defender() && phase == DurakGamePhase.TAKING_THROW_IN) {
-            return new SeatBadgeStyle(0xFFFF5555, "↓ БЕРЁТ", 0xFFFF5555,
+            return new SeatBadgeStyle(0xFFFF5555, I18n.get("gui.overdeck.tag.durak.taking"), 0xFFFF5555,
                     I18n.get("gui.overdeck.rim.taking"), 0xFF6666, true);
         }
         if (seat.defender()) {
-            return new SeatBadgeStyle(0xFF55FFFF, "⛨ ЗАЩИТА", 0xFF55FFFF,
+            return new SeatBadgeStyle(0xFF55FFFF, I18n.get("gui.overdeck.tag.durak.defend"), 0xFF55FFFF,
                     I18n.get("gui.overdeck.rim.defend"), 0x55FFFF, true);
         }
         if (seat.mainAttacker()) {
-            return new SeatBadgeStyle(0xFFFFAA00, "⚔ ХОДИТ", 0xFFFFAA00,
+            return new SeatBadgeStyle(0xFFFFAA00, I18n.get("gui.overdeck.tag.durak.attack"), 0xFFFFAA00,
                     I18n.get("gui.overdeck.rim.attack"), 0xFFBB33, true);
         }
         if (seat.canThrowIn()) {
-            return new SeatBadgeStyle(0xFF55FF55, "✦ ПОДКИДЫВАНИЕ", 0xFF55FF55,
+            return new SeatBadgeStyle(0xFF55FF55, I18n.get("gui.overdeck.tag.durak.throw_in"), 0xFF55FF55,
                     I18n.get("gui.overdeck.rim.throw_in"), 0x66FF77, true);
         }
-        return new SeatBadgeStyle(0xFFDDDDDD, "✕ Пас", 0xFFAAAAAA,
+        return new SeatBadgeStyle(0xFFDDDDDD, I18n.get("gui.overdeck.tag.durak.pass"), 0xFFAAAAAA,
                 I18n.get("gui.overdeck.rim.pass"), 0xB8B8B8, false);
     }
 
