@@ -3,6 +3,24 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.12.52] — 2026-12-30 (ветка `feat/radio-audio-backend`)
+
+### Добавлено
+- **Кнопка жёсткой остановки «■ Стоп» для настольного и standalone-радио (`TableMusicControlPayload`, `TableMusicState`, `TableBlockEntity`, `TableMusicManager`, `StandaloneRadioManager`, `TableMusicOverlay`, `StandaloneRadioScreen`, `TableButton`):**
+  - В `TableMusicControlPayload.ControlAction` добавлено действие `STOP`, в `TableMusicState` — метод `stop()`, а в `TableBlockEntity` — освобождение слота `ActiveRadioManager` и рассылка сброшенного состояния всем клиентам.
+  - В обоих менеджерах (`TableMusicManager`, `StandaloneRadioManager`) при остановке вызывается `resetChannel()` / `LocalOggMusicPlayer.stop()`, что полностью разрывает и уничтожает активные каналы LavaPlayer / AutoFallback / WATERMeDIA и сбрасывает радио в изначальное состояние.
+  - В футер настольного радио рядом с `↻ По умолч.` добавлена всегда активная кнопка `■ Стоп` (стиль `RADIO_STOP`); в standalone-радио кнопка `■ Стоп` также переведена на стиль `RADIO_STOP`, очищает поле URL и немедленно рвёт локальный движок.
+
+## [1.12.51] — 2026-12-30 (ветка `feat/radio-audio-backend`)
+
+### Изменено
+- **Редизайн интерфейса настольного и standalone-радио (`RadioDeckChrome`, `TableMusicOverlay`, `RadioMusicScreen`, `StandaloneRadioScreen`, `TableButton`, `TableGeometry`):**
+  - Обновлён корпус радио в стиле изумрудного сукна с двойной скошенной золотой рамкой и всплывающим вверх выпадающим списком выбора аудиодвижка (`WATERMeDIA` / `Авто` / `LavaPlayer`) в правом верхнем углу шапки.
+  - Карточка текущего трека дополнена вращающейся виниловой пластинкой, 12-полосным анимированным зелёным эквалайзером и тонкой шкалой перемотки с таймкодом под ней.
+  - В ряд управления (`-10с`, `⏸ Пауза` / `▶ Играть`, `+10с`) встроен тонкий ползунок громкости с кликабельной иконкой динамика (mute/unmute); в `RadioMusicScreen` убран дублирующий ползунок над окном.
+  - В `StandaloneRadioScreen` добавлена отдельная строка с тонким ползунком радиуса слышимости (`Радиус` / `N бл.`) и кнопка `■ Стоп` в футере; в настольном радио в футере размещена кнопка `↻ По умолч.`.
+  - Обновлены ключи локализации в `ru_ru.json` и `en_us.json`.
+
 ## [1.12.50] — 2026-12-30 (ветка `feat/radio-audio-backend`)
 
 ### Добавлено
