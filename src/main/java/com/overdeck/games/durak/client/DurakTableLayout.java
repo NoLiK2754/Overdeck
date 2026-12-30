@@ -43,7 +43,7 @@ final class DurakTableLayout {
         this.panelTop = geometry.centerY - LOBBY_PANEL_H / 2 + 6;
 
         // Place gameplay action buttons on the right edge above the Music button
-        this.actionBtnW = geometry.compactLayout ? 60 : 68;
+        this.actionBtnW = geometry.compactLayout ? 68 : 74;
         this.actionBtnH = 18;
         this.actionGap = 21;
         this.actionBtnX = geometry.screenW - this.actionBtnW - 10;

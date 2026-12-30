@@ -46,6 +46,14 @@ public final class ModKeyMappings {
             CATEGORY
     ));
 
+    public static final Lazy<KeyMapping> SORT_HAND = Lazy.of(() -> new KeyMapping(
+            "key.overdeck.sort_hand",
+            TABLE_CONTEXT,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_SPACE,
+            CATEGORY
+    ));
+
     private ModKeyMappings() {
     }
 
@@ -74,5 +82,9 @@ public final class ModKeyMappings {
 
     public static Component getTogglePovDisplayName() {
         return TOGGLE_POV.get().getTranslatedKeyMessage();
+    }
+
+    public static Component getSortHandDisplayName() {
+        return SORT_HAND.get().getTranslatedKeyMessage();
     }
 }

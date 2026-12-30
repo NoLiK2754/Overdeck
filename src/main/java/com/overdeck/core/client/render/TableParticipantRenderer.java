@@ -1,6 +1,7 @@
 package com.overdeck.core.client.render;
 
 import com.overdeck.core.client.TableBlockEntityRenderer;
+import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.registry.ModBlocks;
@@ -102,10 +103,35 @@ public final class TableParticipantRenderer {
             return;
         }
         float p = elapsedNs / (float) EMOTE_DURATION_NS;
-        float alpha = p < 0.15F ? (p / 0.15F) : (p > 0.65F ? (1.0F - (p - 0.65F) / 0.35F) : 1.0F);
-        alpha = Mth.clamp(alpha, 0.0F, 1.0F);
-        float scale = p < 0.15F ? Mth.lerp(p / 0.15F, 0.25F, 0.56F) : 0.52F;
-        float liftY = p * 0.65F;
+        boolean topDown = TableCameraManager.isTopDownActiveForTable(tablePos);
+        float alpha;
+        float scale;
+        float drawX;
+        float drawY;
+        float drawZ;
+
+        if (topDown) {
+            alpha = p < 0.15F ? (p / 0.15F) : (p > 0.68F ? (1.0F - (p - 0.68F) / 0.32F) : 1.0F);
+            alpha = Mth.clamp(alpha, 0.0F, 1.0F);
+            scale = p < 0.15F ? Mth.lerp(p / 0.15F, 0.22F, 0.50F) : 0.46F;
+
+            double horiz = Math.hypot(localX, localZ);
+            float ux = horiz > 1e-4 ? (float) (localX / horiz) : 0.0F;
+            float uz = horiz > 1e-4 ? (float) (localZ / horiz) : 1.0F;
+            float easeOut = 1.0F - (1.0F - p) * (1.0F - p);
+            float radius = Mth.lerp(easeOut, 1.16F, 0.72F);
+            drawX = ux * radius;
+            drawZ = uz * radius;
+            drawY = 0.14F + 0.16F * (float) Math.sin(Math.min(1.0F, p * 1.45F) * Math.PI * 0.5F);
+        } else {
+            alpha = p < 0.15F ? (p / 0.15F) : (p > 0.65F ? (1.0F - (p - 0.65F) / 0.35F) : 1.0F);
+            alpha = Mth.clamp(alpha, 0.0F, 1.0F);
+            scale = p < 0.15F ? Mth.lerp(p / 0.15F, 0.25F, 0.56F) : 0.52F;
+            float liftY = p * 0.65F;
+            drawX = localX;
+            drawY = localY + liftY;
+            drawZ = localZ;
+        }
 
         int alphaByte = Math.round(alpha * 255.0F);
         if (alphaByte <= 4) {
@@ -114,7 +140,7 @@ public final class TableParticipantRenderer {
 
         Minecraft mc = Minecraft.getInstance();
         poseStack.pushPose();
-        poseStack.translate(localX, localY + liftY, localZ);
+        poseStack.translate(drawX, drawY, drawZ);
         poseStack.mulPose(mc.getEntityRenderDispatcher().cameraOrientation());
         poseStack.scale(scale, scale, scale);
 

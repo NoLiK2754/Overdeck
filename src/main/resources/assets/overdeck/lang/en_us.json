@@ -7,6 +7,7 @@
   "key.categories.overdeck": "Overdeck",
   "key.overdeck.table_interact": "Table Interaction",
   "key.overdeck.toggle_pov": "Toggle POV",
+  "key.overdeck.sort_hand": "Sort Hand",
 
   "gui.overdeck.mode.podkidnoy": "Podkidnoy",
   "gui.overdeck.mode.perevodnoy": "Perevodnoy",
@@ -45,6 +46,11 @@
   "gui.overdeck.button.to_lobby": "To Lobby",
   "gui.overdeck.button.solo_menu": "Menu",
   "gui.overdeck.button.replace_with_bot": "Replace w/ Bot",
+  "gui.overdeck.button.continue_with_bot": "Continue w/ Bot",
+  "gui.overdeck.button.auto_sort": "Sort",
+  "gui.overdeck.button.sort_3d": "Sort",
+  "gui.overdeck.button.take_bot_seat": "Take: %s",
+  "gui.overdeck.tooltip.need_chair_for_bot": "Place a chair at this seat to take over",
   "gui.overdeck.button.abort_match": "End Match",
   "gui.overdeck.button.emotes": "Emotes",
   "gui.overdeck.button.music": "♪ Music",
@@ -144,6 +150,7 @@
   "gui.overdeck.pause.title": "Game Paused",
   "gui.overdeck.pause.leaver": "Left: %s",
   "gui.overdeck.pause.votes": "Bot votes: %s / %s",
+  "gui.overdeck.pause.continue_hint": "Any player can continue with a bot",
 
   "gui.overdeck.rank.none": "Unranked",
   "gui.overdeck.rank.private": "Private",

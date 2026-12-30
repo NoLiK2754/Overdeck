@@ -1,9 +1,11 @@
 package com.overdeck.games.durak.client;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.card.HandOrderState;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.overdeck.core.client.render.HandFanLayout;
+import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
@@ -77,7 +79,9 @@ final class DurakTable3DInteraction {
     private static boolean hoveredDeck = false;
     private static boolean hoveredDiscard = false;
     private static boolean hoveredMagnifierBase = false;
+    private static boolean hoveredSortButton3D = false;
     private static boolean hasCursorOnTable = false;
+    private static final HandOrderState handOrder = new HandOrderState();
     private static float cursorTableX = MAGNIFIER_BASE_X;
     private static float cursorTableZ = MAGNIFIER_BASE_Z;
     private static boolean interactionBlocked = false;
@@ -125,7 +129,9 @@ final class DurakTable3DInteraction {
         hoveredDeck = false;
         hoveredDiscard = false;
         hoveredMagnifierBase = false;
+        hoveredSortButton3D = false;
         hasCursorOnTable = false;
+        handOrder.reset();
         cursorTableX = MAGNIFIER_BASE_X;
         cursorTableZ = MAGNIFIER_BASE_Z;
         interactionBlocked = false;
@@ -149,6 +155,68 @@ final class DurakTable3DInteraction {
 
     static void setLatestSnapshot(@Nullable DurakClientSnapshot snapshot) {
         latestSnapshot = snapshot;
+        if (snapshot == null || !snapshot.phase().isInMatch() || snapshot.phase() == DurakGamePhase.FINISHED || snapshot.spectator()) {
+            handOrder.reset();
+        } else {
+            handOrder.syncAndOrder(snapshot.myHand());
+        }
+    }
+
+    static List<Card> getOrderedHand(@Nullable DurakClientSnapshot snap) {
+        if (snap == null) {
+            return List.of();
+        }
+        return handOrder.syncAndOrder(snap.myHand());
+    }
+
+    static boolean isSortModeActive() {
+        return handOrder.isSortModeActive();
+    }
+
+    static boolean toggleSortMode() {
+        return handOrder.toggleSortMode();
+    }
+
+    static void setSortModeActive(boolean active) {
+        handOrder.setSortModeActive(active);
+    }
+
+    static boolean isDraggingHandCard() {
+        return handOrder.isDragging();
+    }
+
+    static int getDraggingHandCardId() {
+        return handOrder.getDraggingCardId();
+    }
+
+    static boolean beginHandDrag(int cardId) {
+        return handOrder.beginDrag(cardId);
+    }
+
+    static boolean dragHandOver(int targetCardId) {
+        return handOrder.dragOver(targetCardId);
+    }
+
+    static void endHandDrag() {
+        handOrder.endDrag();
+    }
+
+    static void autoSortHand(@Nullable DurakClientSnapshot snap) {
+        if (snap != null) {
+            handOrder.autoSort(snap.myHand(), snap.trumpSuit());
+        }
+    }
+
+    static boolean isHoveredSortButton3D() {
+        return hoveredSortButton3D;
+    }
+
+    static HandSortButton3D.ButtonPose computeSortButtonPose(int handCount) {
+        return HandSortButton3D.computePose(
+                handCount, HAND_CARD_H,
+                currentHandBaseX, currentHandBaseY, currentHandBaseZ,
+                currentHandBaseYawDeg, currentHandTiltDeg, currentHandScale,
+                currentHandHideOffsetY);
     }
 
     @Nullable
@@ -373,7 +441,7 @@ final class DurakTable3DInteraction {
 
         int hoveredIndex = -1;
         if (!interactionBlocked && snap != null && hoveredHandCardId >= 0) {
-            List<Card> hand = snap.myHand();
+            List<Card> hand = getOrderedHand(snap);
             for (int i = 0; i < hand.size(); i++) {
                 if (hand.get(i).getId() == hoveredHandCardId) {
                     hoveredIndex = i;
@@ -385,7 +453,7 @@ final class DurakTable3DInteraction {
         java.util.Arrays.fill(handIndexByCardId, -1);
         int handSize = 0;
         if (snap != null) {
-            List<Card> hand = snap.myHand();
+            List<Card> hand = getOrderedHand(snap);
             handSize = hand.size();
             for (int i = 0; i < handSize; i++) {
                 int cid = hand.get(i).getId();
@@ -397,8 +465,9 @@ final class DurakTable3DInteraction {
 
         TableVisualSyncState.reportLocalHover(activeTablePos, hoveredIndex);
 
+        int draggingId = handOrder.getDraggingCardId();
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
-            boolean isSelected = (i == selectedCardId);
+            boolean isSelected = (i == selectedCardId) || (i == draggingId);
             boolean isHovered = (!interactionBlocked && i == hoveredHandCardId);
             float targetLift = isSelected ? 0.115F : (isHovered ? 0.085F : 0.0F);
             float targetFrontPop = isSelected ? 0.055F : (isHovered ? 0.050F : 0.0F);
@@ -421,6 +490,7 @@ final class DurakTable3DInteraction {
         hoveredDeck = false;
         hoveredDiscard = false;
         hoveredMagnifierBase = false;
+        hoveredSortButton3D = false;
         hasCursorOnTable = false;
 
         DurakClientSnapshot snap = latestSnapshot;
@@ -471,9 +541,16 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        // 1. Test 3D hand cards in strict reverse draw order (front-to-back) against base un-lifted bounds
-        if (!snap.spectator() && hitTestHandCards(localRay, snap)) {
-            return;
+        // 1. Test 3D hand cards and 3D Sort toggle button
+        if (!snap.spectator()) {
+            List<Card> orderedHand = getOrderedHand(snap);
+            if (orderedHand.size() > 1 && HandSortButton3D.hitTest(localRay, computeSortButtonPose(orderedHand.size()))) {
+                hoveredSortButton3D = true;
+                return;
+            }
+            if (hitTestHandCards(localRay, snap)) {
+                return;
+            }
         }
 
         // 2. Test base magnifier dispenser on the side of the table (only when bluff mode is enabled & active bout)
@@ -509,7 +586,7 @@ final class DurakTable3DInteraction {
     }
 
     private static boolean hitTestHandCards(TableCameraRaycaster.Ray localRay, DurakClientSnapshot snap) {
-        List<Card> hand = snap.myHand();
+        List<Card> hand = getOrderedHand(snap);
         for (int i = hand.size() - 1; i >= 0; i--) {
             Card card = hand.get(i);
             int cardId = card.getId();

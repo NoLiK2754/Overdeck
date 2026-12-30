@@ -366,10 +366,10 @@ class DurakGameEngineTest {
         assertEquals(6, engine.getMatchPlayersView().get(1).getHand().size());
         assertFalse(engine.playAttackCard(P1, engine.getMatchPlayersView().get(0).getHand().get(0)));
 
-        // Majority vote needed: 2 humans left -> (2/2)+1 = 2 votes
+        // Equal players (no host): any single remaining player can immediately continue with a bot
         assertTrue(engine.voteReplaceWithBot(P1));
-        assertEquals(DurakGamePhase.PAUSED, engine.getPhase());
-        assertTrue(engine.voteReplaceWithBot(P3));
+        // Race-condition guard: concurrent second click after resume returns false cleanly
+        assertFalse(engine.voteReplaceWithBot(P3));
 
         // Substituted bot takes over P2's exact 6 cards and resumes DEFENDING!
         assertEquals(DurakGamePhase.DEFENDING, engine.getPhase());
@@ -378,6 +378,19 @@ class DurakGameEngineTest {
         assertEquals(6, engine.getMatchPlayersView().get(1).getHand().size());
         assertTrue(engine.hasPendingBotMove());
         assertTrue(engine.tickBotStep());
+
+        // Mid-match bot seat takeover: P4 takes over the bot's seat seamlessly, while existing player P1 is rejected
+        UUID p4 = UUID.fromString("00000000-0000-0000-0000-000000000004");
+        int rawSlot = engine.getMatchPlayersView().get(1).getChairSlotIndex();
+        int botSlot = rawSlot >= 0 ? rawSlot : 1;
+        assertFalse(engine.replaceBotWithPlayer(botSlot, P1, "Alice"));
+        List<Card> botHandBefore = List.copyOf(engine.getMatchPlayersView().get(1).getHand());
+        assertTrue(engine.replaceBotWithPlayer(botSlot, p4, "Dave"));
+        // Race-condition guard: second player taking same slot is rejected
+        UUID p5 = UUID.fromString("00000000-0000-0000-0000-000000000005");
+        assertFalse(engine.replaceBotWithPlayer(botSlot, p5, "Eve"));
+        assertEquals(p4, engine.getMatchPlayersView().get(1).getUuid());
+        assertEquals(botHandBefore, engine.getMatchPlayersView().get(1).getHand());
     }
 
     @Test

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,9 +63,9 @@ public final class QosGameEngine implements TableGameEngine {
     private int botHoverDonorIndex = -1;
     private boolean botDonorShuffleRolled = false;
 
-    private UUID pausedMissingPlayerUuid = null;
-    private String pausedMissingPlayerName = "";
+    private final Set<UUID> pausedMissingPlayerUuids = new LinkedHashSet<>();
     private final Set<UUID> pauseReplaceVotes = new HashSet<>();
+    private int subBotCounter = 0;
 
     private String statusKey = "gui.overdeck.status.lobby_waiting";
     private String statusArg1 = "";
@@ -185,8 +186,7 @@ public final class QosGameEngine implements TableGameEngine {
         phaseTimerTicks = 0;
         botHoverDonorIndex = -1;
         botDonorShuffleRolled = false;
-        pausedMissingPlayerUuid = null;
-        pausedMissingPlayerName = "";
+        pausedMissingPlayerUuids.clear();
         pauseReplaceVotes.clear();
         setStatus("gui.overdeck.status.lobby_waiting", "", "");
         persistenceDirty = true;
@@ -268,52 +268,112 @@ public final class QosGameEngine implements TableGameEngine {
             changed = true;
         }
 
-        if (phase.isActivePlay()) {
+        if (phase.isActivePlay() || phase == QosPhase.PAUSED) {
             for (QosPlayerSeatState ps : matchPlayers) {
                 if (!BotIdentityRegistry.isBotUuid(ps.getUuid())) {
                     boolean seatedNow = seen.contains(ps.getUuid());
                     if (seatedNow && ps.isLeftTable()) {
                         ps.setLeftTable(false);
+                        pausedMissingPlayerUuids.remove(ps.getUuid());
                         changed = true;
                     }
                 }
             }
-        } else if (phase == QosPhase.PAUSED && pausedMissingPlayerUuid != null && seen.contains(pausedMissingPlayerUuid)) {
+            if (phase == QosPhase.PAUSED && pausedMissingPlayerUuids.isEmpty()) {
+                pauseReplaceVotes.clear();
+                phase = phaseBeforePause.isActivePlay() ? phaseBeforePause : QosPhase.DRAWING;
+                restoreActivePhaseStatus();
+                changed = true;
+            }
+            List<UUID> leftNow = new ArrayList<>();
             for (QosPlayerSeatState ps : matchPlayers) {
-                if (ps.getUuid().equals(pausedMissingPlayerUuid)) {
-                    ps.setLeftTable(false);
+                if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable() && !seen.contains(ps.getUuid())) {
+                    leftNow.add(ps.getUuid());
                 }
             }
-            pausedMissingPlayerUuid = null;
-            pausedMissingPlayerName = "";
-            pauseReplaceVotes.clear();
-            phase = phaseBeforePause.isActivePlay() ? phaseBeforePause : QosPhase.DRAWING;
-            changed = true;
+            for (UUID leftId : leftNow) {
+                if (handlePlayerLeftMidMatch(leftId)) {
+                    changed = true;
+                }
+                if (!phase.isInMatch()) break;
+            }
         }
         return changed;
     }
 
     @Override
     public boolean notifyPlayerLeft(UUID playerUuid) {
-        if (playerUuid == null) return false;
+        if (playerUuid == null || BotIdentityRegistry.isBotUuid(playerUuid)) return false;
         boolean removed = humanSeated.removeIf(p -> p.uuid().equals(playerUuid));
         rebuildEffectiveSeated();
-        if (phase.isActivePlay()) {
-            for (QosPlayerSeatState ps : matchPlayers) {
-                if (ps.getUuid().equals(playerUuid) && !ps.isLeftTable()) {
-                    ps.setLeftTable(true);
-                    phaseBeforePause = phase;
-                    pausedMissingPlayerUuid = ps.getUuid();
-                    pausedMissingPlayerName = ps.getName();
-                    pauseReplaceVotes.clear();
-                    phase = QosPhase.PAUSED;
-                    setStatus("gui.overdeck.status.paused_player_left", ps.getName(), "");
-                    persistenceDirty = true;
-                    return true;
-                }
+        if (phase.isActivePlay() || phase == QosPhase.PAUSED) {
+            if (handlePlayerLeftMidMatch(playerUuid)) {
+                return true;
             }
         }
         return removed;
+    }
+
+    private boolean handlePlayerLeftMidMatch(UUID playerUuid) {
+        QosPlayerSeatState leaver = findPlayer(playerUuid);
+        if (leaver == null || leaver.isLeftTable()) {
+            return false;
+        }
+        leaver.setLeftTable(true);
+        pausedMissingPlayerUuids.add(playerUuid);
+
+        int presentHumans = 0;
+        int totalHumans = 0;
+        int totalBots = 0;
+        for (QosPlayerSeatState ps : matchPlayers) {
+            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                totalBots++;
+            } else {
+                totalHumans++;
+                if (!ps.isLeftTable()) {
+                    presentHumans++;
+                }
+            }
+        }
+        if (presentHumans == 0 && !(totalHumans == 1 && totalBots > 0)) {
+            forceReturnToLobby();
+            return true;
+        }
+        if (phase != QosPhase.PAUSED) {
+            phaseBeforePause = phase;
+            pauseReplaceVotes.clear();
+        }
+        phase = QosPhase.PAUSED;
+        setStatus("gui.overdeck.status.paused_player_left", getPausedLeaverNames(), "");
+        persistenceDirty = true;
+        return true;
+    }
+
+    private String getPausedLeaverNames() {
+        if (pausedMissingPlayerUuids.isEmpty()) {
+            return "";
+        }
+        List<String> names = new ArrayList<>();
+        for (UUID uid : pausedMissingPlayerUuids) {
+            QosPlayerSeatState ps = findPlayer(uid);
+            if (ps != null) {
+                names.add(ps.getName());
+            }
+        }
+        return String.join(", ", names);
+    }
+
+    private void restoreActivePhaseStatus() {
+        if (phase == QosPhase.DRAWING) {
+            updateDrawingStatus();
+        } else if (phase == QosPhase.RESOLVE_PAIR) {
+            QosPlayerSeatState drawer = getDrawerState();
+            setStatus("gui.overdeck.qos.status.resolve_pair", drawer != null ? drawer.getName() : "", "");
+        } else if (phase == QosPhase.INITIAL_DISCARD) {
+            setStatus("gui.overdeck.qos.status.initial_discard", "", "");
+        } else if (phase == QosPhase.DEALING) {
+            setStatus("gui.overdeck.qos.status.dealing", "", "");
+        }
     }
 
     // ---- Actions ----
@@ -421,14 +481,11 @@ public final class QosGameEngine implements TableGameEngine {
             Collections.shuffle(deck, random);
         }
 
-        // Deal entire deck clockwise and sort each hand once (so subsequent manual shuffles preserve real order)
+        // Deal entire deck clockwise without auto-sorting hands
         int idx = 0;
         for (Card c : deck) {
             matchPlayers.get(idx % matchPlayers.size()).getHand().add(c);
             idx++;
-        }
-        for (QosPlayerSeatState ps : matchPlayers) {
-            ps.getHand().sort(Card.handDisplayComparator());
         }
         deckShufflePending = true;
 
@@ -441,8 +498,7 @@ public final class QosGameEngine implements TableGameEngine {
         finalHolderUuid = null;
         botHoverDonorIndex = -1;
         botDonorShuffleRolled = false;
-        pausedMissingPlayerUuid = null;
-        pausedMissingPlayerName = "";
+        pausedMissingPlayerUuids.clear();
         pauseReplaceVotes.clear();
 
         phase = QosPhase.DEALING;
@@ -789,17 +845,19 @@ public final class QosGameEngine implements TableGameEngine {
         };
     }
 
-    // ---- Pause handling ----
+    // ---- Pause handling & Mid-Match Bot Takeover ----
 
     public boolean voteReplaceBot(UUID actorUuid) {
-        if (phase != QosPhase.PAUSED || !canControlTable(actorUuid) || pausedMissingPlayerUuid == null) return false;
-        pauseReplaceVotes.add(actorUuid);
-        int needed = countRequiredVotes();
-        if (pauseReplaceVotes.size() >= needed) {
+        if (phase != QosPhase.PAUSED || pausedMissingPlayerUuids.isEmpty()) return false;
+        QosPlayerSeatState actor = findPlayer(actorUuid);
+        if (actor == null || BotIdentityRegistry.isBotUuid(actorUuid) || actor.isLeftTable()) {
+            return false;
+        }
+        for (UUID missingId : new ArrayList<>(pausedMissingPlayerUuids)) {
             for (int i = 0; i < matchPlayers.size(); i++) {
                 QosPlayerSeatState ps = matchPlayers.get(i);
-                if (ps.getUuid().equals(pausedMissingPlayerUuid)) {
-                    UUID subId = BotIdentityRegistry.getSubBotUuid(i);
+                if (ps.getUuid().equals(missingId)) {
+                    UUID subId = BotIdentityRegistry.getSubBotUuid(subBotCounter++);
                     QosPlayerSeatState replacement = new QosPlayerSeatState(
                             subId, BotIdentityRegistry.formatSubBotName(ps.getName()), ps.getChairSlotIndex());
                     replacement.getHand().addAll(ps.getHand());
@@ -809,12 +867,50 @@ public final class QosGameEngine implements TableGameEngine {
                     break;
                 }
             }
-            pausedMissingPlayerUuid = null;
-            pausedMissingPlayerName = "";
-            pauseReplaceVotes.clear();
-            phase = phaseBeforePause.isActivePlay() ? phaseBeforePause : QosPhase.DRAWING;
-            updateDrawingStatus();
         }
+        pausedMissingPlayerUuids.clear();
+        pauseReplaceVotes.clear();
+        phase = phaseBeforePause.isActivePlay() ? phaseBeforePause : QosPhase.DRAWING;
+        restoreActivePhaseStatus();
+        persistenceDirty = true;
+        return true;
+    }
+
+    @Override
+    public boolean replaceBotWithPlayer(int seatIndex, UUID playerUuid, String playerName) {
+        if (!phase.isInMatch() || phase == QosPhase.ROUND_END || playerUuid == null
+                || BotIdentityRegistry.isBotUuid(playerUuid)) {
+            return false;
+        }
+        if (findPlayer(playerUuid) != null) {
+            return false;
+        }
+        int matchIdx = -1;
+        for (int i = 0; i < matchPlayers.size(); i++) {
+            QosPlayerSeatState ps = matchPlayers.get(i);
+            if (ps.getChairSlotIndex() == seatIndex && BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                matchIdx = i;
+                break;
+            }
+        }
+        if (matchIdx == -1) {
+            return false;
+        }
+        QosPlayerSeatState oldBot = matchPlayers.get(matchIdx);
+        QosPlayerSeatState humanSeat = new QosPlayerSeatState(
+                playerUuid, playerName != null ? playerName : "", oldBot.getChairSlotIndex());
+        humanSeat.getHand().addAll(oldBot.getHand());
+        humanSeat.setSafe(oldBot.isSafe());
+        humanSeat.setShuffleCount(oldBot.getShuffleCount());
+        humanSeat.setLeftTable(false);
+        matchPlayers.set(matchIdx, humanSeat);
+
+        botHoverDonorIndex = -1;
+        botDonorShuffleRolled = false;
+        if (phase != QosPhase.PAUSED) {
+            restoreActivePhaseStatus();
+        }
+        persistenceDirty = true;
         return true;
     }
 
@@ -824,13 +920,7 @@ public final class QosGameEngine implements TableGameEngine {
     }
 
     private int countRequiredVotes() {
-        int presentHumans = 0;
-        for (QosPlayerSeatState ps : matchPlayers) {
-            if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
-                presentHumans++;
-            }
-        }
-        return Math.max(1, presentHumans);
+        return 1;
     }
 
     // ---- Helpers ----
@@ -972,7 +1062,7 @@ public final class QosGameEngine implements TableGameEngine {
                 botCount,
                 roundsPlayed,
                 statusKey, statusArg1, statusArg2,
-                pausedMissingPlayerName,
+                getPausedLeaverNames(),
                 pauseReplaceVotes.size(),
                 countRequiredVotes(),
                 canEditSettings,

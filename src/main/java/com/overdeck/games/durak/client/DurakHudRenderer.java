@@ -402,7 +402,7 @@ final class DurakHudRenderer {
         TableGeometry geo = layout.geo;
         graphics.fill(0, 0, geo.screenW, geo.screenH, 0x77000000);
 
-        int pw = 250;
+        int pw = 266;
         int ph = 98;
         int px = geo.centerX - pw / 2;
         int py = geo.centerY - ph / 2;
@@ -416,7 +416,7 @@ final class DurakHudRenderer {
                 Component.translatable("gui.overdeck.pause.leaver", snap.pausedLeaverName()),
                 geo.centerX, py + 26, 0xFFFFFFFF);
         graphics.drawCenteredString(font,
-                Component.translatable("gui.overdeck.pause.votes", snap.replaceVotesHave(), snap.replaceVotesNeeded()),
+                Component.translatable("gui.overdeck.pause.continue_hint"),
                 geo.centerX, py + 40, 0xFF9EFFB8);
     }
 

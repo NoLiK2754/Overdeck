@@ -158,6 +158,10 @@ public final class TableCameraManager {
         return topDownActive && cameraEntity != null;
     }
 
+    public static boolean isTopDownActiveForTable(@Nullable BlockPos tablePos) {
+        return isTopDownActive() && tablePos != null && tablePos.equals(activeTablePos);
+    }
+
     public static void onTableScreenOpened(BlockPos tablePos) {
         onTableScreenOpened(tablePos, false);
     }

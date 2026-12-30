@@ -61,12 +61,11 @@ final class DurakSnapshotBuilder {
                 ? (viewerMatchIdx == -1 || matchPlayers.get(viewerMatchIdx).isLeftTable())
                 : !seatedNow;
 
-        List<Card> mySortedHand = new ArrayList<>();
+        List<Card> myHand = new ArrayList<>();
         if (viewerMatchIdx != -1 && phase.isInMatch()) {
             DurakPlayerSeatState viewer = matchPlayers.get(viewerMatchIdx);
             if (!viewer.isLeftTable()) {
-                mySortedHand.addAll(viewer.getHand());
-                mySortedHand.sort(Card.handDisplayComparator());
+                myHand.addAll(viewer.getHand());
             }
         }
 
@@ -169,7 +168,7 @@ final class DurakSnapshotBuilder {
                 discardCount,
                 firstBitoHappened,
                 maxBoutCards,
-                mySortedHand,
+                myHand,
                 slotViews,
                 publicPlayers,
                 currentlySeated.size(),

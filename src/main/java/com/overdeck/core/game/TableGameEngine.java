@@ -91,4 +91,8 @@ public interface TableGameEngine {
     default boolean consumeDeckShuffleTrigger() {
         return false;
     }
+
+    default boolean replaceBotWithPlayer(int seatIndex, UUID playerUuid, String playerName) {
+        return false;
+    }
 }

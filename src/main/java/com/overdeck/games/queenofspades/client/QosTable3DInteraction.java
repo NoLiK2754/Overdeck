@@ -1,9 +1,11 @@
 package com.overdeck.games.queenofspades.client;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.card.HandOrderState;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.overdeck.core.client.render.HandFanLayout;
+import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.games.queenofspades.engine.QosClientSnapshot;
@@ -56,6 +58,8 @@ final class QosTable3DInteraction {
     private static int hoveredHandCardId = -1;
     private static int hoveredDonorIndex = -1;
     private static boolean hoveredDiscard = false;
+    private static boolean hoveredSortButton3D = false;
+    private static final HandOrderState handOrder = new HandOrderState();
     private static long shuffleAnimUntilNs = 0L;
     private static int lastObservedShuffleCount = -1;
 
@@ -97,6 +101,8 @@ final class QosTable3DInteraction {
         hoveredHandCardId = -1;
         hoveredDonorIndex = -1;
         hoveredDiscard = false;
+        hoveredSortButton3D = false;
+        handOrder.reset();
         lastObservedShuffleCount = -1;
         shuffleAnimUntilNs = 0L;
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
@@ -116,6 +122,68 @@ final class QosTable3DInteraction {
             lastObservedShuffleCount = snap.donorShuffleCount();
         }
         latestSnapshot = snap;
+        if (snap == null || !snap.phase().isInMatch() || snap.phase() == QosPhase.ROUND_END || snap.spectator()) {
+            handOrder.reset();
+        } else {
+            handOrder.syncAndOrder(snap.myHand());
+        }
+    }
+
+    static List<Card> getOrderedHand(@Nullable QosClientSnapshot snap) {
+        if (snap == null) {
+            return List.of();
+        }
+        return handOrder.syncAndOrder(snap.myHand());
+    }
+
+    static boolean isSortModeActive() {
+        return handOrder.isSortModeActive();
+    }
+
+    static boolean toggleSortMode() {
+        return handOrder.toggleSortMode();
+    }
+
+    static void setSortModeActive(boolean active) {
+        handOrder.setSortModeActive(active);
+    }
+
+    static boolean isDraggingHandCard() {
+        return handOrder.isDragging();
+    }
+
+    static int getDraggingHandCardId() {
+        return handOrder.getDraggingCardId();
+    }
+
+    static boolean beginHandDrag(int cardId) {
+        return handOrder.beginDrag(cardId);
+    }
+
+    static boolean dragHandOver(int targetCardId) {
+        return handOrder.dragOver(targetCardId);
+    }
+
+    static void endHandDrag() {
+        handOrder.endDrag();
+    }
+
+    static void autoSortHand(@Nullable QosClientSnapshot snap) {
+        if (snap != null) {
+            handOrder.autoSort(snap.myHand(), null);
+        }
+    }
+
+    static boolean isHoveredSortButton3D() {
+        return hoveredSortButton3D;
+    }
+
+    static HandSortButton3D.ButtonPose computeSortButtonPose(int handCount) {
+        return HandSortButton3D.computePose(
+                handCount, HAND_CARD_H,
+                currentHandBaseX, currentHandBaseY, currentHandBaseZ,
+                currentHandBaseYawDeg, currentHandTiltDeg, currentHandScale,
+                0.0F);
     }
 
     @Nullable
@@ -229,7 +297,7 @@ final class QosTable3DInteraction {
         java.util.Arrays.fill(handIndexByCardId, -1);
         int handSize = 0;
         if (latestSnapshot != null) {
-            List<Card> hand = latestSnapshot.myHand();
+            List<Card> hand = getOrderedHand(latestSnapshot);
             handSize = hand.size();
             for (int i = 0; i < handSize; i++) {
                 int cid = hand.get(i).getId();
@@ -244,8 +312,9 @@ final class QosTable3DInteraction {
 
         TableVisualSyncState.reportLocalHover(activeTablePos, hoveredIndex);
 
+        int draggingId = handOrder.getDraggingCardId();
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
-            boolean isSelected = (i == selectedCardId);
+            boolean isSelected = (i == selectedCardId) || (i == draggingId);
             boolean isHovered = (i == hoveredHandCardId);
             float tHand = isSelected ? 0.115F : (isHovered ? 0.085F : 0.0F);
             float tPop = isSelected ? 0.055F : (isHovered ? 0.050F : 0.0F);
@@ -266,6 +335,7 @@ final class QosTable3DInteraction {
         hoveredHandCardId = -1;
         hoveredDonorIndex = -1;
         hoveredDiscard = false;
+        hoveredSortButton3D = false;
         if (blocked || activeTablePos == null || latestSnapshot == null) {
             return;
         }
@@ -284,8 +354,14 @@ final class QosTable3DInteraction {
         long nowNs = System.nanoTime();
 
         if (!snap.spectator()) {
+            List<Card> orderedHand = getOrderedHand(snap);
+            if (orderedHand.size() > 1 && HandSortButton3D.hitTest(
+                    new TableCameraRaycaster.Ray(localOrigin, localDir), computeSortButtonPose(orderedHand.size()))) {
+                hoveredSortButton3D = true;
+                return;
+            }
             // 1. Check interactive donor fan if viewer is the drawer (reverse draw order, un-lifted bounds)
-            if (snap.canDrawFromDonor() && snap.donorCardCount() > 0) {
+            if (!handOrder.isSortModeActive() && snap.canDrawFromDonor() && snap.donorCardCount() > 0) {
                 int n = snap.donorCardCount();
                 for (int i = n - 1; i >= 0; i--) {
                     CardPose pose = computeBaseDonorCardPose(i, n, nowNs);
@@ -298,10 +374,9 @@ final class QosTable3DInteraction {
             }
 
             // 2. Check local hand (strict reverse draw order, un-lifted base bounds)
-            List<Card> hand = snap.myHand();
-            for (int i = hand.size() - 1; i >= 0; i--) {
-                int cid = hand.get(i).getId();
-                CardPose pose = computeBaseHandPose(i, hand.size());
+            for (int i = orderedHand.size() - 1; i >= 0; i--) {
+                int cid = orderedHand.get(i).getId();
+                CardPose pose = computeBaseHandPose(i, orderedHand.size());
                 float hit = raycastCardQuad(localOrigin, localDir, pose, HAND_CARD_W * pose.scale(), HAND_CARD_H * pose.scale());
                 if (hit >= 0.0F) {
                     hoveredHandCardId = cid;

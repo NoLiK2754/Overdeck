@@ -88,6 +88,17 @@ public record QosClientSnapshot(
     }
 
     @Override
+    public List<BotSeatOption> availableBotSeats() {
+        if (!phase.isInMatch() || phase == QosPhase.ROUND_END) {
+            return List.of();
+        }
+        return players.stream()
+                .filter(p -> p.bot() && p.chairSlotIndex() >= 0)
+                .map(p -> new BotSeatOption(p.chairSlotIndex(), p.name()))
+                .toList();
+    }
+
+    @Override
     public boolean allowMusicControls() {
         return !spectator;
     }

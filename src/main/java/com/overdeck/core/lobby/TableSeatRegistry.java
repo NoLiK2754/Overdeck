@@ -275,6 +275,32 @@ public final class TableSeatRegistry {
         return true;
     }
 
+    public boolean replaceBotWithPlayer(int seatIndex, UUID playerUuid, String playerName) {
+        if (!isValidIndex(seatIndex) || playerUuid == null || BotIdentityRegistry.isBotUuid(playerUuid)) {
+            return false;
+        }
+        if (findPlayerSeatIndex(playerUuid) >= 0) {
+            return false;
+        }
+        if (slots[seatIndex].hasPlayer()) {
+            return false;
+        }
+        slots[seatIndex].setBot(null);
+        slots[seatIndex].setPlayer(playerUuid, playerName);
+        assertInvariants();
+        return true;
+    }
+
+    public boolean replacePlayerWithBot(int seatIndex, UUID botUuid, String botName) {
+        if (!isValidIndex(seatIndex) || botUuid == null || !BotIdentityRegistry.isBotUuid(botUuid)) {
+            return false;
+        }
+        slots[seatIndex].clearPlayer();
+        slots[seatIndex].setBot(new SeatPlayerInfo(botUuid, botName != null ? botName : "", seatIndex));
+        assertInvariants();
+        return true;
+    }
+
     public boolean onPlayerStandUp(UUID playerUuid, boolean matchActive) {
         if (playerUuid == null) {
             return false;

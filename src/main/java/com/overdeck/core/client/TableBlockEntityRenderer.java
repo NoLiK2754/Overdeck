@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -217,21 +218,24 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
     /**
      * Renders Minecraft's animated enchantment glint directly over an already-rendered 3D card quad.
-     * Uses {@link RenderType#entityGlint()} (EQUAL depth test), so the shimmer automatically clips
-     * to the exact opaque silhouette of the card (including rounded corners).
+     * Uses {@code RENDERTYPE_ENTITY_GLINT_SHADER} with {@code LEQUAL_DEPTH_TEST} and a slight
+     * surface offset so the glint renders cleanly in both vanilla and Iris/Oculus shaderpacks.
      */
     public static void renderEnchantmentGlint3D(PoseStack poseStack,
                                                 MultiBufferSource bufferSource,
                                                 float w, float h) {
+        poseStack.pushPose();
+        poseStack.translate(0.0F, 0.0014F, 0.0F);
         Matrix4f mat = poseStack.last().pose();
-        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityGlint());
-        float hw = w * 0.5F;
-        float hh = h * 0.5F;
+        VertexConsumer vc = bufferSource.getBuffer(CardRenderTypes.cardGlint(ItemRenderer.ENCHANTED_GLINT_ITEM));
+        float hw = w * 0.485F;
+        float hh = h * 0.485F;
 
         vc.addVertex(mat, -hw, 0.0F, -hh).setUv(0.0F, 0.0F);
         vc.addVertex(mat, -hw, 0.0F, hh).setUv(0.0F, 1.0F);
         vc.addVertex(mat, hw, 0.0F, hh).setUv(1.0F, 1.0F);
         vc.addVertex(mat, hw, 0.0F, -hh).setUv(1.0F, 0.0F);
+        poseStack.popPose();
     }
 
     public static void renderQuad3D(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,

@@ -21,6 +21,7 @@ import com.overdeck.core.network.payload.TableSelectGamePayload;
 import com.overdeck.core.network.payload.TableSendEmotePayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
 import com.overdeck.core.network.payload.TableStateSyncPayload;
+import com.overdeck.core.network.payload.TableTakeBotSeatPayload;
 import com.overdeck.core.radio.RadioBlockEntity;
 import com.overdeck.core.registry.ModBlocks;
 import com.overdeck.core.table.block.TableBlock;
@@ -95,6 +96,11 @@ public final class CoreNetworking {
                 TableHandHoverC2SPayload.TYPE,
                 TableHandHoverC2SPayload.STREAM_CODEC,
                 CoreNetworking::handleHandHoverOnServer
+        );
+        registrar.playToServer(
+                TableTakeBotSeatPayload.TYPE,
+                TableTakeBotSeatPayload.STREAM_CODEC,
+                CoreNetworking::handleTakeBotSeatOnServer
         );
 
         registrar.playToClient(
@@ -275,6 +281,15 @@ public final class CoreNetworking {
             if (context.player() instanceof ServerPlayer sp
                     && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
                 tableBe.handleHandHover(sp, payload.cardIndex());
+            }
+        });
+    }
+
+    private static void handleTakeBotSeatOnServer(TableTakeBotSeatPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp
+                    && sp.level().getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+                tableBe.handleTakeBotSeat(sp, payload.seatIndex());
             }
         });
     }

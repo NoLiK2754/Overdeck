@@ -42,6 +42,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     private final LobbyGameShowcasePanel lobbyShowcase = new LobbyGameShowcasePanel();
     private final GameInfoModal gameInfoModal = new GameInfoModal();
 
+    private TableButton autoSortButton;
     private TableButton bitoPassButton;
     private TableButton takeButton;
     private TableButton transferButton;
@@ -79,6 +80,18 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         DurakTable3DInteraction.setActiveTable(context.tablePos());
 
         // In-match action buttons along the right edge above Music button
+        this.autoSortButton = new TableButton(
+                layout.actionBtnX, Math.max(26, layout.buttonsStartY - layout.actionGap), layout.actionBtnW, layout.actionBtnH,
+                Component.translatable("gui.overdeck.button.auto_sort"),
+                b -> {
+                    if (previousSnapshot != null) {
+                        DurakTable3DInteraction.autoSortHand(previousSnapshot);
+                        animController.playSfx(ModSounds.CARD_SELECT.get(), 1.2F, 0.7F);
+                    }
+                },
+                TableButton.Style.ROYAL_BLUE);
+        context.addBaseWidget(this.autoSortButton);
+
         this.bitoPassButton = new TableButton(
                 layout.actionBtnX, layout.buttonsStartY, layout.actionBtnW, layout.actionBtnH,
                 Component.translatable("gui.overdeck.button.bito"),
@@ -129,14 +142,14 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
         // Pause overlay buttons
         this.voteReplaceBotButton = new TableButton(
-                geo.centerX - 108, geo.centerY + 18, 106, 20,
-                Component.translatable("gui.overdeck.button.replace_with_bot"),
+                geo.centerX - 122, geo.centerY + 18, 120, 20,
+                Component.translatable("gui.overdeck.button.continue_with_bot"),
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.VOTE_REPLACE_BOT)),
                 TableButton.Style.EMERALD);
         context.addOverlayWidget(this.voteReplaceBotButton);
 
         this.abortPausedButton = new TableButton(
-                geo.centerX + 4, geo.centerY + 18, 104, 20,
+                geo.centerX + 4, geo.centerY + 18, 118, 20,
                 Component.translatable("gui.overdeck.button.abort_match"),
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.ABORT_PAUSED)),
                 TableButton.Style.CRIMSON);
@@ -213,6 +226,10 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         boolean finished = snap.phase() == DurakGamePhase.FINISHED;
         if (!lobby || !spectator) spectatorPreviewCatalogIndex = -1;
 
+        boolean canAutoSort = inMatch && !paused && !spectator && snap.myHand().size() > 1;
+        autoSortButton.visible = canAutoSort;
+        autoSortButton.active = canAutoSort;
+
         bitoPassButton.visible = inMatch && !paused && !spectator && snap.phase() != DurakGamePhase.DRAWING;
         bitoPassButton.active = !spectator && snap.canBitoOrPass();
         bitoPassButton.setMessage(Component.translatable(
@@ -254,6 +271,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     }
 
     private void setAllButtonsVisible(boolean visible) {
+        autoSortButton.visible = visible;
         bitoPassButton.visible = visible;
         takeButton.visible = visible;
         transferButton.visible = visible;
@@ -417,6 +435,18 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         DurakTable3DInteraction.setLatestSnapshot(snap);
         DurakTable3DInteraction.updateHover(mouseX, mouseY, false);
 
+        if (DurakTable3DInteraction.isHoveredSortButton3D()) {
+            toggleHandSortMode(snap);
+            return true;
+        }
+        if (DurakTable3DInteraction.isSortModeActive()) {
+            int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();
+            if (hoveredHandId >= 0 && DurakTable3DInteraction.beginHandDrag(hoveredHandId)) {
+                animController.playSfx(ModSounds.CARD_SELECT.get(), 1.1F, 0.65F);
+            }
+            return true;
+        }
+
         // LMB priority when holding the 3D magnifier:
         // 1. Playfield card (allowed -> InspectCardWithMagnifier; foreign -> local lock shake + SFX)
         // 2. Base magnifier -> drop (pickup = false)
@@ -500,9 +530,31 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     }
 
     @Override
+    public boolean mouseDragged(@Nullable DurakClientSnapshot snap, double mouseX, double mouseY, int button,
+                                double dragX, double dragY) {
+        if (button != 0 || snap == null || isEffectiveSpectator(snap) || !DurakTable3DInteraction.isDraggingHandCard()) {
+            return false;
+        }
+        DurakTable3DInteraction.setLatestSnapshot(snap);
+        DurakTable3DInteraction.updateHover(mouseX, mouseY, false);
+        int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();
+        if (hoveredHandId >= 0 && DurakTable3DInteraction.dragHandOver(hoveredHandId)) {
+            animController.playSfx(ModSounds.CARD_SELECT.get(), 1.25F, 0.45F);
+        }
+        return true;
+    }
+
+    @Override
     public boolean mouseReleased(@Nullable DurakClientSnapshot snap, double mouseX, double mouseY, int button) {
+        if (button == 0 && DurakTable3DInteraction.isDraggingHandCard()) {
+            DurakTable3DInteraction.endHandDrag();
+            return true;
+        }
         if (button != 0 || snap == null || snap.spectator()) {
             return false;
+        }
+        if (DurakTable3DInteraction.isSortModeActive()) {
+            return true;
         }
         if (selectedCardId >= 0 && snap.phase() == DurakGamePhase.DEFENDING
                 && Objects.equals(snap.viewerUuid(), snap.defenderUuid())) {
@@ -520,22 +572,27 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         return false;
     }
 
+    @Override
+    public boolean toggleHandSortMode(@Nullable DurakClientSnapshot snap) {
+        if (snap == null || isEffectiveSpectator(snap) || !snap.phase().isInMatch()
+                || snap.phase() == DurakGamePhase.PAUSED || snap.phase() == DurakGamePhase.FINISHED
+                || snap.myHand().size() <= 1) {
+            return false;
+        }
+        boolean active = DurakTable3DInteraction.toggleSortMode();
+        if (active) {
+            setSelectedCardId(-1);
+        }
+        animController.playSfx(ModSounds.CARD_SELECT.get(), active ? 1.25F : 0.95F, 0.7F);
+        updateButtonStates(snap, chromeModalOpen);
+        return true;
+    }
+
     private void handleHandCardClick(DurakClientSnapshot snap, int cardId) {
         boolean isDefender = Objects.equals(snap.viewerUuid(), snap.defenderUuid());
 
         if (snap.phase() == DurakGamePhase.DEFENDING && isDefender) {
-            int undefendedCount = 0;
-            int singleUndefendedIdx = -1;
-            for (int i = 0; i < snap.tableSlots().size(); i++) {
-                if (!snap.tableSlots().get(i).isDefended()) {
-                    undefendedCount++;
-                    singleUndefendedIdx = i;
-                }
-            }
             if (selectedCardId == cardId) {
-                if (undefendedCount == 1) {
-                    context.sendAction(DurakAction.defend(cardId, singleUndefendedIdx));
-                }
                 setSelectedCardId(-1);
             } else {
                 setSelectedCardId(cardId);
@@ -567,6 +624,10 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
     @Override
     public boolean keyPressed(@Nullable DurakClientSnapshot snap, int keyCode, int scanCode, int modifiers) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE && DurakTable3DInteraction.isSortModeActive()) {
+            DurakTable3DInteraction.setSortModeActive(false);
+            return true;
+        }
         return gameInfoModal.keyPressed(keyCode);
     }
 

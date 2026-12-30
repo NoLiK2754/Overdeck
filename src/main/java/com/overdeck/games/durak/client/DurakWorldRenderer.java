@@ -6,6 +6,7 @@ import com.overdeck.core.client.TableGameWorldRenderer;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
+import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
@@ -381,7 +382,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     CardRenderer.getCardTexture(state.bottomTrumpCard()),
                     CardRenderer.getCardEmissiveTexture(state.bottomTrumpCard()),
                     deckX + 0.14F, 0.002F + trumpLift, deckZ,
-                    DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H, 90.0F, packedLight);
+                    DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H, -90.0F, packedLight);
             if (state.deckCount() > 1) {
                 int layers = Math.min(10, Math.max(1, (state.deckCount() - 1) / 3 + 1));
                 for (int i = 0; i < layers; i++) {
@@ -606,26 +607,36 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                        PoseStack poseStack,
                                        MultiBufferSource bufferSource,
                                        int packedLight) {
-        List<Card> hand = snap.myHand();
+        List<Card> hand = DurakTable3DInteraction.getOrderedHand(snap);
         int count = hand.size();
         if (count == 0) {
             return;
         }
+        boolean sortMode = DurakTable3DInteraction.isSortModeActive();
+        int draggingId = DurakTable3DInteraction.getDraggingHandCardId();
         int selectedId = DurakTable3DInteraction.getSelectedCardId();
         int hoveredId = DurakTable3DInteraction.getHoveredHandCardId();
         var trumpSuit = snap.trumpSuit();
 
-        int hoveredIdx = -1;
+        int topIdx = -1;
         for (int i = 0; i < count; i++) {
             Card card = hand.get(i);
-            if (card.getId() == hoveredId) {
-                hoveredIdx = i;
+            if (card.getId() == draggingId || (draggingId < 0 && card.getId() == hoveredId)) {
+                topIdx = i;
                 continue;
             }
-            renderSingleHandCard(card, i, count, selectedId, hoveredId, trumpSuit, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(card, i, count, selectedId, hoveredId, draggingId, sortMode, trumpSuit, poseStack, bufferSource, packedLight);
         }
-        if (hoveredIdx >= 0) {
-            renderSingleHandCard(hand.get(hoveredIdx), hoveredIdx, count, selectedId, hoveredId, trumpSuit, poseStack, bufferSource, packedLight);
+        if (topIdx >= 0) {
+            renderSingleHandCard(hand.get(topIdx), topIdx, count, selectedId, hoveredId, draggingId, sortMode, trumpSuit, poseStack, bufferSource, packedLight);
+        }
+        if (count > 1) {
+            HandSortButton3D.render(
+                    poseStack, bufferSource,
+                    DurakTable3DInteraction.computeSortButtonPose(count),
+                    sortMode,
+                    DurakTable3DInteraction.isHoveredSortButton3D(),
+                    packedLight);
         }
     }
 
@@ -634,6 +645,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                       int count,
                                       int selectedId,
                                       int hoveredId,
+                                      int draggingId,
+                                      boolean sortMode,
                                       com.overdeck.core.card.Suit trumpSuit,
                                       PoseStack poseStack,
                                       MultiBufferSource bufferSource,
@@ -644,15 +657,25 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         float h = DurakTable3DInteraction.HAND_CARD_H * pose.scale();
         boolean isSelected = (cardId == selectedId);
         boolean isHovered = (cardId == hoveredId);
+        boolean isDragged = (cardId == draggingId);
         boolean isTrump = trumpSuit != null && card.suit() == trumpSuit;
-        int light = (isSelected || isHovered) ? LightTexture.FULL_BRIGHT : packedLight;
+        int light = (isSelected || isHovered || isDragged) ? LightTexture.FULL_BRIGHT : packedLight;
 
         poseStack.pushPose();
         poseStack.translate(pose.x(), pose.y(), pose.z());
         poseStack.mulPose(Axis.YP.rotationDegrees(pose.fanYawDeg()));
         poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
 
-        if (isSelected) {
+        if (sortMode) {
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.002F, 0.0F);
+            int outlineA = isDragged ? 235 : (isHovered ? 205 : 140);
+            float pad = isDragged ? 0.028F : (isHovered ? 0.022F : 0.016F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                    w + pad, h + pad, LightTexture.FULL_BRIGHT,
+                    isDragged ? 128 : 84, isDragged ? 255 : 226, isDragged ? 156 : 122, outlineA);
+            poseStack.popPose();
+        } else if (isSelected) {
             poseStack.pushPose();
             poseStack.translate(0.0F, -0.002F, 0.0F);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,

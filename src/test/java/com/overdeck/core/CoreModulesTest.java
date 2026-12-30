@@ -759,6 +759,55 @@ class CoreModulesTest {
     }
 
     @Test
+    void handOrderState_preservesManualOrder_appendsDrawnCards_andSupportsOneShotAutoSort() {
+        com.overdeck.core.card.HandOrderState state = new com.overdeck.core.card.HandOrderState();
+        Card c1 = new Card(com.overdeck.core.card.Suit.HEARTS, com.overdeck.core.card.Rank.ACE);
+        Card c2 = new Card(com.overdeck.core.card.Suit.SPADES, com.overdeck.core.card.Rank.SIX);
+        Card c3 = new Card(com.overdeck.core.card.Suit.CLUBS, com.overdeck.core.card.Rank.KING);
+        Card c4 = new Card(com.overdeck.core.card.Suit.DIAMONDS, com.overdeck.core.card.Rank.SEVEN);
+
+        assertEquals(List.of(c1, c2, c3), state.syncAndOrder(List.of(c1, c2, c3)));
+
+        assertFalse(state.beginDrag(c1.getId()));
+        assertTrue(state.toggleSortMode());
+        assertTrue(state.beginDrag(c1.getId()));
+        assertTrue(state.dragOver(c3.getId()));
+        state.endDrag();
+        assertEquals(List.of(c2, c3, c1), state.syncAndOrder(List.of(c1, c2, c3)));
+
+        assertEquals(List.of(c2, c3, c1, c4), state.syncAndOrder(List.of(c4, c1, c2, c3)));
+
+        state.autoSort(List.of(c2, c3, c1, c4), com.overdeck.core.card.Suit.SPADES);
+        // Rank-only ascending (7♦, K♣, A♥), with Durak trumps (6♠) on the right
+        assertEquals(List.of(c4, c3, c1, c2), state.syncAndOrder(List.of(c4, c1, c2, c3)));
+
+        // Without trump suit (QoS): strictly rank-only ascending across all suits (6♠, 7♦, K♣, A♥)
+        state.autoSort(List.of(c2, c3, c1, c4), null);
+        assertEquals(List.of(c2, c4, c3, c1), state.syncAndOrder(List.of(c4, c1, c2, c3)));
+    }
+
+    @Test
+    void seatRegistry_replaceBotWithPlayer_andReplacePlayerWithBot_maintainInvariants() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+        registry.seatPlayer(0, p1, "Alice", false);
+        int botSlot = registry.addBot(idx -> true);
+        assertEquals(1, botSlot);
+
+        assertFalse(registry.replaceBotWithPlayer(botSlot, p1, "Alice"));
+        assertTrue(registry.replaceBotWithPlayer(botSlot, p2, "Bob"));
+        assertEquals(p2, registry.getSlot(botSlot).getPlayerUuid());
+        assertFalse(registry.hasBot(botSlot));
+
+        UUID subBot = BotIdentityRegistry.getSubBotUuid(0);
+        assertTrue(registry.replacePlayerWithBot(botSlot, subBot, "Bot (Bob)"));
+        assertTrue(registry.hasBot(botSlot));
+        assertFalse(registry.hasPlayer(botSlot));
+        registry.assertInvariants();
+    }
+
+    @Test
     void accessControl_5_removingChairInLobbyFreesSlotAndInvalidatesOccupant() {
         TableSeatRegistry registry = new TableSeatRegistry();
         UUID human = UUID.randomUUID();

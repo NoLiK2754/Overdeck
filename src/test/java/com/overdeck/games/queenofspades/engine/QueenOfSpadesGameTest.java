@@ -410,4 +410,66 @@ class QueenOfSpadesGameTest {
                 controller.onStateChanged(engine, true));
         assertFalse(controller.isActive());
     }
+
+    @Test
+    void pauseContinueWithBot_singleClick_andMidMatchBotTakeover() {
+        QosGameEngine engine = new QosGameEngine(new Random(31));
+        engine.setAutoDiscardPairs(true);
+        engine.syncSeatedPlayers(seats(3));
+        assertTrue(engine.startGame(P1));
+        for (int i = 0; i < 300; i++) {
+            engine.tickEngine();
+            if (engine.getPhase() == QosPhase.DRAWING) break;
+        }
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+
+        // P2 leaves -> game pauses
+        assertTrue(engine.notifyPlayerLeft(P2));
+        assertEquals(QosPhase.PAUSED, engine.getPhase());
+
+        // Any single remaining player (P3) can continue with a bot immediately
+        List<Card> p2Hand = List.copyOf(engine.getMatchPlayersView().get(1).getHand());
+        int p2Slot = engine.getMatchPlayersView().get(1).getChairSlotIndex();
+        assertTrue(engine.voteReplaceBot(P3));
+        // Concurrent second click returns false
+        assertFalse(engine.voteReplaceBot(P1));
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+        assertTrue(com.overdeck.core.lobby.BotIdentityRegistry.isBotUuid(engine.getMatchPlayersView().get(1).getUuid()));
+        assertEquals(p2Hand, engine.getMatchPlayersView().get(1).getHand());
+
+        // P4 takes over the bot's seat seamlessly mid-match
+        UUID p4 = UUID.fromString("00000000-0000-0000-0000-000000000004");
+        assertFalse(engine.replaceBotWithPlayer(p2Slot, P1, "P1")); // already in match
+        assertTrue(engine.replaceBotWithPlayer(p2Slot, p4, "P4"));
+        assertFalse(engine.replaceBotWithPlayer(p2Slot, P2, "P2")); // race condition guard
+        assertEquals(p4, engine.getMatchPlayersView().get(1).getUuid());
+        assertEquals(p2Hand, engine.getMatchPlayersView().get(1).getHand());
+    }
+
+    @Test
+    void pauseLeaverReturnsBeforeReplacement_andAllHumansLeaveResetsToLobby() {
+        QosGameEngine engine = new QosGameEngine(new Random(37));
+        engine.setAutoDiscardPairs(true);
+        engine.syncSeatedPlayers(seats(2));
+        assertTrue(engine.startGame(P1));
+        for (int i = 0; i < 300; i++) {
+            engine.tickEngine();
+            if (engine.getPhase() == QosPhase.DRAWING) break;
+        }
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+
+        // P2 leaves -> paused
+        assertTrue(engine.notifyPlayerLeft(P2));
+        assertEquals(QosPhase.PAUSED, engine.getPhase());
+
+        // P2 returns before bot replacement -> resumes seamlessly
+        assertTrue(engine.syncSeatedPlayers(seats(2)));
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+
+        // Both humans leave -> resets cleanly to lobby (never stuck in PAUSED)
+        assertTrue(engine.notifyPlayerLeft(P2));
+        assertEquals(QosPhase.PAUSED, engine.getPhase());
+        assertTrue(engine.notifyPlayerLeft(P1));
+        assertEquals(QosPhase.LOBBY, engine.getPhase());
+    }
 }

@@ -6,6 +6,7 @@ import com.overdeck.core.client.TableGameWorldRenderer;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
+import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
@@ -375,35 +376,59 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
     }
 
     private void renderLocalHand(QosClientSnapshot snap, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
-        List<Card> hand = snap.myHand();
+        List<Card> hand = QosTable3DInteraction.getOrderedHand(snap);
+        if (hand.isEmpty()) {
+            return;
+        }
+        boolean sortMode = QosTable3DInteraction.isSortModeActive();
+        int draggingId = QosTable3DInteraction.getDraggingHandCardId();
         int selectedId = QosTable3DInteraction.getSelectedCardId();
         int hoveredId = QosTable3DInteraction.getHoveredHandCardId();
-        int hoveredIdx = -1;
+        int topIdx = -1;
         for (int i = 0; i < hand.size(); i++) {
             Card c = hand.get(i);
-            if (c.getId() == hoveredId) {
-                hoveredIdx = i;
+            if (c.getId() == draggingId || (draggingId < 0 && c.getId() == hoveredId)) {
+                topIdx = i;
                 continue;
             }
-            renderSingleHandCard(c, i, hand.size(), selectedId, hoveredId, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(c, i, hand.size(), selectedId, hoveredId, draggingId, sortMode, poseStack, bufferSource, packedLight);
         }
-        if (hoveredIdx >= 0) {
-            renderSingleHandCard(hand.get(hoveredIdx), hoveredIdx, hand.size(), selectedId, hoveredId, poseStack, bufferSource, packedLight);
+        if (topIdx >= 0) {
+            renderSingleHandCard(hand.get(topIdx), topIdx, hand.size(), selectedId, hoveredId, draggingId, sortMode, poseStack, bufferSource, packedLight);
+        }
+        if (hand.size() > 1) {
+            HandSortButton3D.render(
+                    poseStack, bufferSource,
+                    QosTable3DInteraction.computeSortButtonPose(hand.size()),
+                    sortMode,
+                    QosTable3DInteraction.isHoveredSortButton3D(),
+                    packedLight);
         }
     }
 
     private void renderSingleHandCard(Card c, int index, int count, int selectedId, int hoveredId,
+                                      int draggingId, boolean sortMode,
                                       PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         QosTable3DInteraction.CardPose pose = QosTable3DInteraction.computeHandPose(index, count, c.getId());
         float w = QosTable3DInteraction.HAND_CARD_W * pose.scale();
         float h = QosTable3DInteraction.HAND_CARD_H * pose.scale();
         boolean isSelected = (c.getId() == selectedId);
         boolean isHovered = (c.getId() == hoveredId);
+        boolean isDragged = (c.getId() == draggingId);
+        int light = (isSelected || isHovered || isDragged) ? LightTexture.FULL_BRIGHT : packedLight;
         poseStack.pushPose();
         poseStack.translate(pose.x(), pose.y(), pose.z());
         poseStack.mulPose(Axis.YP.rotationDegrees(pose.yawDeg()));
         poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
-        if (isSelected) {
+        if (sortMode) {
+            poseStack.translate(0.0F, -0.002F, 0.0F);
+            int outlineA = isDragged ? 235 : (isHovered ? 205 : 140);
+            float pad = isDragged ? 0.028F : (isHovered ? 0.022F : 0.016F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w + pad, h + pad,
+                    LightTexture.FULL_BRIGHT,
+                    isDragged ? 128 : 84, isDragged ? 255 : 226, isDragged ? 156 : 122, outlineA);
+            poseStack.translate(0.0F, 0.002F, 0.0F);
+        } else if (isSelected) {
             poseStack.translate(0.0F, -0.002F, 0.0F);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.11F, h * 1.10F,
                     LightTexture.FULL_BRIGHT, 242, 230, 180, 225);
@@ -416,7 +441,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         }
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
                 CardRenderer.getCardTexture(c), CardRenderer.getCardEmissiveTexture(c),
-                w, h, packedLight, 255, 255, 255, 255);
+                w, h, light, 255, 255, 255, 255);
         poseStack.popPose();
     }
 }

@@ -10,7 +10,7 @@
 com.overdeck
 ├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule) и core-реестры
 ├── core/                                # Переиспользуемое ядро (НЕ знает о games.*)
-│   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler
+│   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler, HandOrderState
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, BotIdentityRegistry, TableHandHoverTracker
 │   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState
 │   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier, RadioSlotTracker
@@ -22,12 +22,12 @@ com.overdeck
 │   │   ├── entity/                      # SeatEntity (сиденье стула)
 │   │   └── menu/                        # TableMenu (tablePos + gameId + TableGameSnapshot)
 │   ├── network/                         # Common MC: CoreNetworking, ClientPacketRouter (БЕЗ client.*)
-│   │   └── payload/                     # Общие пакеты C2S/S2C (action, state, event, sync, emote, music)
+│   │   └── payload/                     # Общие пакеты C2S/S2C (action, state, event, sync, emote, music, take_bot_seat)
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModSounds и др.)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay, TableDeckStyleOverlay, LobbyGameShowcasePanel, GameInfoModal
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen

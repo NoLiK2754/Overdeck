@@ -10,12 +10,17 @@ import com.overdeck.core.registry.ModEntities;
 import com.overdeck.core.registry.ModItems;
 import com.overdeck.core.registry.ModMenus;
 import com.overdeck.core.registry.ModSounds;
+import com.overdeck.core.table.blockentity.TableBlockEntity;
+import com.overdeck.core.table.entity.SeatEntity;
 import com.overdeck.games.durak.DurakGameModule;
 import com.overdeck.games.queenofspades.QueenOfSpadesGameModule;
 import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -44,6 +49,13 @@ public class OverdeckMod {
 
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> ActiveRadioManager.clear());
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> ActiveRadioManager.clear());
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer sp && sp.getVehicle() instanceof SeatEntity seat) {
+                BlockPos chairPos = seat.getChairPos();
+                sp.stopRiding();
+                TableBlockEntity.notifyNearbyTables(sp.level(), chairPos, sp.getUUID());
+            }
+        });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             if (e.getServer().getTickCount() % 40 == 0) {
                 ActiveRadioManager.validateAll(e.getServer());

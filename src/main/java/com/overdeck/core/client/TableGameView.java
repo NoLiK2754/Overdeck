@@ -63,7 +63,16 @@ public interface TableGameView<S extends TableGameSnapshot> {
 
     boolean mouseClicked(@Nullable S snapshot, double mouseX, double mouseY, int button);
 
+    default boolean mouseDragged(@Nullable S snapshot, double mouseX, double mouseY, int button,
+                                 double dragX, double dragY) {
+        return false;
+    }
+
     boolean mouseReleased(@Nullable S snapshot, double mouseX, double mouseY, int button);
+
+    default boolean toggleHandSortMode(@Nullable S snapshot) {
+        return false;
+    }
 
     default boolean mouseScrolled(@Nullable S snapshot, double mouseX, double mouseY, double scrollX, double scrollY) {
         return false;

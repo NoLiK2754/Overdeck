@@ -77,6 +77,17 @@ public record DurakClientSnapshot(
     public boolean isPaused() {
         return phase == DurakGamePhase.PAUSED;
     }
+
+    @Override
+    public List<BotSeatOption> availableBotSeats() {
+        if (!phase.isInMatch() || phase == DurakGamePhase.FINISHED) {
+            return List.of();
+        }
+        return players.stream()
+                .filter(p -> p.bot() && p.chairSlotIndex() >= 0)
+                .map(p -> new BotSeatOption(p.chairSlotIndex(), p.name()))
+                .toList();
+    }
     public record TableSlotView(Card attackCard, Card defenseCard, UUID attackerUuid) {
         public TableSlotView(Card attackCard, Card defenseCard) {
             this(attackCard, defenseCard, null);

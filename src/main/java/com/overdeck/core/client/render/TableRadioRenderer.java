@@ -62,11 +62,21 @@ public final class TableRadioRenderer {
         Vec3 localStart = TableClientTransform.worldToLocal(tablePos, worldStart, angle);
         Vec3 localEnd = TableClientTransform.worldToLocal(tablePos, worldEnd, angle);
 
-        Optional<Vec3> localHit = getLocalAabb().clip(localStart, localEnd);
-        if (localHit.isEmpty()) {
+        Vec3 radioStart = TableClientTransform.rotateY(
+                localStart.subtract(RADIO_X, 0.0, RADIO_Z), -RADIO_YAW_DEG);
+        Vec3 radioEnd = TableClientTransform.rotateY(
+                localEnd.subtract(RADIO_X, 0.0, RADIO_Z), -RADIO_YAW_DEG);
+
+        AABB bodyBox = new AABB(
+                -BODY_HALF_W - 0.01, 0.0, -BODY_HALF_D - 0.01,
+                BODY_HALF_W + 0.01, BODY_TOP_Y + 0.05, BODY_HALF_D + 0.01);
+        Optional<Vec3> radioHit = bodyBox.clip(radioStart, radioEnd);
+        if (radioHit.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(TableClientTransform.localToWorld(tablePos, localHit.get(), angle));
+        Vec3 localHit = TableClientTransform.rotateY(radioHit.get(), RADIO_YAW_DEG)
+                .add(RADIO_X, 0.0, RADIO_Z);
+        return Optional.of(TableClientTransform.localToWorld(tablePos, localHit, angle));
     }
 
     public static AABB getWorldAabb(BlockPos tablePos) {
@@ -179,20 +189,33 @@ public final class TableRadioRenderer {
         drawBox(antVc, am, -0.0035F, 0.115F, -0.0035F, 0.0035F, 0.215F, 0.0035F, 224, 232, 242, 255, packedLight);
         // Silver tip bead
         drawBox(antVc, am, -0.007F, 0.212F, -0.007F, 0.007F, 0.226F, 0.007F, 242, 246, 252, 255, packedLight);
-        poseStack.popPose();
-
-        poseStack.popPose();
-
-        // 4. Crisp white wireframe AABB outline when hovered
         if (hovered) {
-            AABB box = getLocalAabb().inflate(0.008);
+            VertexConsumer lineVc = bufferSource.getBuffer(RenderType.lines());
             LevelRenderer.renderLineBox(
-                    poseStack,
-                    bufferSource.getBuffer(RenderType.lines()),
-                    box.minX, box.minY, box.minZ,
-                    box.maxX, box.maxY, box.maxZ,
-                    1.0F, 1.0F, 1.0F, 1.0F);
+                    poseStack, lineVc,
+                    -0.011F, 0.0F, -0.011F,
+                    0.011F, 0.228F, 0.011F,
+                    1.0F, 1.0F, 1.0F, 0.95F);
         }
+        poseStack.popPose();
+
+        // 4. Crisp white wireframe outline strictly along the rotated radio body & handle contours
+        if (hovered) {
+            VertexConsumer lineVc = bufferSource.getBuffer(RenderType.lines());
+            float pad = 0.003F;
+            LevelRenderer.renderLineBox(
+                    poseStack, lineVc,
+                    -BODY_HALF_W - pad, BODY_BASE_Y - pad, -BODY_HALF_D - pad,
+                    BODY_HALF_W + pad, BODY_TOP_Y + pad, BODY_HALF_D + pad,
+                    1.0F, 1.0F, 1.0F, 1.0F);
+            LevelRenderer.renderLineBox(
+                    poseStack, lineVc,
+                    -0.118F - pad, BODY_TOP_Y + 0.028F - pad, -0.012F - pad,
+                    0.118F + pad, BODY_TOP_Y + 0.044F + pad, 0.012F + pad,
+                    1.0F, 1.0F, 1.0F, 0.95F);
+        }
+
+        poseStack.popPose();
     }
 
     private static void addQuad(VertexConsumer vc, Matrix4f m,

@@ -5,6 +5,7 @@ import com.overdeck.core.table.entity.SeatEntity;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -146,6 +147,15 @@ public class ChairBlock extends HorizontalDirectionalBlock {
         if (tablePos != null) {
             if (tableBe != null) {
                 tableBe.reconcileSeatedPlayers();
+                TableChairSlots.Slot clickedSlot = TableChairSlots.findSlotForTable(level, tablePos, pos);
+                if (clickedSlot != null
+                        && player instanceof ServerPlayer sp
+                        && tableBe.isMatchActiveForSeats()
+                        && tableBe.isBotOccupyingSlotInMatch(clickedSlot.index())
+                        && !tableBe.isPlayerSeatedOrReserved(sp.getUUID())
+                        && tableBe.getEngine().getSeatIndexForPlayer(sp.getUUID()) < 0) {
+                    return tableBe.tryTakeOverBotSeat(sp, clickedSlot.index());
+                }
             }
             BlockPos allowed = TableBlockEntity.resolveAllowedChairForPlayer(level, tablePos, pos, player);
             if (allowed == null) {

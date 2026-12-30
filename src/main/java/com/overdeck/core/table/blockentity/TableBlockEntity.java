@@ -155,8 +155,98 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         return seatRegistry;
     }
 
-    private boolean isMatchActiveForSeats() {
+    public boolean isMatchActiveForSeats() {
         return engine.isInMatch() && !engine.isFinished();
+    }
+
+    @SuppressWarnings("unchecked")
+    public boolean isBotOccupyingSlotInMatch(int seatIndex) {
+        if (!isMatchActiveForSeats() || seatIndex < 0) {
+            return false;
+        }
+        UUID reserved = reservedSlotToParticipant.get(seatIndex);
+        if (reserved != null) {
+            return BotIdentityRegistry.isBotUuid(reserved);
+        }
+        Map<UUID, Integer> participantSlots = definition.getParticipantSlots(engine);
+        for (Map.Entry<UUID, Integer> entry : participantSlots.entrySet()) {
+            if (Integer.valueOf(seatIndex).equals(entry.getValue())
+                    && BotIdentityRegistry.isBotUuid(entry.getKey())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean tryTakeOverBotSeat(ServerPlayer player, int seatIndex) {
+        if (level == null || level.isClientSide || player == null || !player.isAlive() || player.hasDisconnected()) {
+            return false;
+        }
+        if (!isPlayerInInteractRange(player) || !isMatchActiveForSeats()) {
+            return false;
+        }
+        reconcileSeatedPlayers();
+        UUID playerUuid = player.getUUID();
+        if (engine.getSeatIndexForPlayer(playerUuid) >= 0 || seatRegistry.isPlayerSeatedOrReserved(playerUuid)) {
+            return false;
+        }
+        List<TableChairSlots.Slot> slots = tableSlots();
+        if (seatIndex < 0 || seatIndex >= slots.size() || !isBotOccupyingSlotInMatch(seatIndex)) {
+            return false;
+        }
+        BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slots.get(seatIndex));
+        BlockState chairState = level.getBlockState(chairPos);
+        if (!(chairState.getBlock() instanceof ChairBlock) || ChairBlock.isChairOccupied(level, chairPos)) {
+            return false;
+        }
+        String playerName = player.getGameProfile().getName();
+        if (!engine.replaceBotWithPlayer(seatIndex, playerUuid, playerName)) {
+            return false;
+        }
+
+        UUID oldBotId = reservedSlotToParticipant.put(seatIndex, playerUuid);
+        if (oldBotId != null) {
+            participantToReservedSlot.remove(oldBotId);
+        }
+        participantToReservedSlot.put(playerUuid, seatIndex);
+        seatRegistry.replaceBotWithPlayer(seatIndex, playerUuid, playerName);
+
+        for (SeatEntity stale : ChairBlock.getSeatsAt(level, chairPos)) {
+            if (!stale.isVehicle()) {
+                stale.discard();
+            }
+        }
+        if (player.isPassenger()) {
+            player.stopRiding();
+        }
+        double dx = (worldPosition.getX() + 0.5) - (chairPos.getX() + 0.5);
+        double dz = (worldPosition.getZ() + 0.5) - (chairPos.getZ() + 0.5);
+        float yRot = (dx * dx + dz * dz > 1e-4)
+                ? (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0)
+                : chairState.getValue(ChairBlock.FACING).toYRot();
+        SeatEntity seat = SeatEntity.create(level, chairPos, yRot, worldPosition, seatIndex);
+        level.addFreshEntity(seat);
+        if (!player.startRiding(seat, true)) {
+            seat.discard();
+        }
+        if (chairState.getValue(ChairBlock.GHOST_OCCUPIED)) {
+            level.setBlock(chairPos, chairState.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_CLIENTS);
+        }
+
+        refreshSeatedPlayers();
+        syncMatchHumanSeatAngles();
+        setChanged();
+        broadcastStateToViewers();
+        return true;
+    }
+
+    public void handleTakeBotSeat(ServerPlayer player, int seatIndex) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        if (!tryTakeOverBotSeat(player, seatIndex)) {
+            syncToPlayer(player);
+        }
     }
 
     private List<TableChairSlots.Slot> tableSlots() {
@@ -560,11 +650,15 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             int count = Math.min(orphanedSlots.size(), newParticipants.size());
             for (int i = 0; i < count; i++) {
                 int slotIdx = orphanedSlots.get(i);
-                UUID oldId = reservedSlotToParticipant.put(slotIdx, newParticipants.get(i));
+                UUID newId = newParticipants.get(i);
+                UUID oldId = reservedSlotToParticipant.put(slotIdx, newId);
                 if (oldId != null) {
                     participantToReservedSlot.remove(oldId);
                 }
-                participantToReservedSlot.put(newParticipants.get(i), slotIdx);
+                participantToReservedSlot.put(newId, slotIdx);
+                if (BotIdentityRegistry.isBotUuid(newId)) {
+                    seatRegistry.replacePlayerWithBot(slotIdx, newId, "");
+                }
             }
             setChanged();
         }

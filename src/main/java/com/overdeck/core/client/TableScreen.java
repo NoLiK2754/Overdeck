@@ -21,6 +21,9 @@ import com.overdeck.core.network.payload.TableRequestSyncPayload;
 import com.overdeck.core.network.payload.TableSelectGamePayload;
 import com.overdeck.core.network.payload.TableSendEmotePayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
+import com.overdeck.core.network.payload.TableTakeBotSeatPayload;
+import com.overdeck.core.table.block.ChairBlock;
+import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.menu.TableMenu;
 import com.overdeck.core.util.FestiveSeason;
 import net.minecraft.client.Minecraft;
@@ -58,6 +61,8 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private TableButton menuButton;
     private TableButton menuToLobbyButton;
     private TableButton menuNewGameButton;
+    private final TableButton[] takeBotButtons = new TableButton[5];
+    private final int[] takeBotSeatIndices = new int[]{-1, -1, -1, -1, -1};
     private boolean topMenuOpen = false;
     private boolean wasFinished = false;
 
@@ -160,6 +165,27 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 },
                 TableButton.Style.WOOD_GOLD);
         this.addRenderableWidget(this.emoteButton);
+
+        int botBtnX = 8;
+        int botBtnYStart = geometry.cameraBtnY + geometry.cameraBtnH + 22;
+        int botBtnW = 116;
+        int botBtnH = 18;
+        for (int i = 0; i < takeBotButtons.length; i++) {
+            final int idx = i;
+            takeBotButtons[i] = new TableButton(
+                    botBtnX, botBtnYStart + i * (botBtnH + 3), botBtnW, botBtnH,
+                    Component.empty(),
+                    b -> {
+                        int seatIdx = takeBotSeatIndices[idx];
+                        if (seatIdx >= 0) {
+                            PacketDistributor.sendToServer(new TableTakeBotSeatPayload(menu.getTablePos(), seatIdx));
+                        }
+                    },
+                    TableButton.Style.EMERALD);
+            takeBotButtons[i].visible = false;
+            takeBotButtons[i].active = false;
+            this.addRenderableWidget(takeBotButtons[i]);
+        }
 
         this.musicOverlay.init(geometry, this.font, this::addRenderableWidget, this::addWidget);
 
@@ -353,8 +379,42 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (!allowEmotes) {
             emoteController.closePicker();
         }
+        updateTakeBotButtons(snap, modalOpen, seatedParticipant);
         if (gameView != null) {
             gameView.updateButtonStates(snap, modalOpen);
+        }
+    }
+
+    private void updateTakeBotButtons(@Nullable TableGameSnapshot snap, boolean modalOpen, boolean seatedParticipant) {
+        boolean showBots = snap != null
+                && !modalOpen
+                && snap.spectator()
+                && !seatedParticipant
+                && !snap.isLobby()
+                && !snap.isFinished();
+        List<TableGameSnapshot.BotSeatOption> options = showBots ? snap.availableBotSeats() : List.of();
+        Minecraft mc = Minecraft.getInstance();
+        List<TableChairSlots.Slot> slots = (showBots && mc.level != null)
+                ? TableChairSlots.getSlotsForTable(mc.level, menu.getTablePos())
+                : List.of();
+        for (int i = 0; i < takeBotButtons.length; i++) {
+            TableButton btn = takeBotButtons[i];
+            if (btn == null) continue;
+            if (i < options.size()) {
+                TableGameSnapshot.BotSeatOption opt = options.get(i);
+                takeBotSeatIndices[i] = opt.seatIndex();
+                boolean hasChair = mc.level != null
+                        && opt.seatIndex() >= 0 && opt.seatIndex() < slots.size()
+                        && mc.level.getBlockState(TableChairSlots.slotPos(menu.getTablePos(), slots.get(opt.seatIndex())))
+                                .getBlock() instanceof ChairBlock;
+                btn.visible = true;
+                btn.active = hasChair;
+                btn.setMessage(Component.translatable("gui.overdeck.button.take_bot_seat", opt.botName()));
+            } else {
+                takeBotSeatIndices[i] = -1;
+                btn.visible = false;
+                btn.active = false;
+            }
         }
     }
 
@@ -498,10 +558,21 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 || emoteController.isPickerOpen()
                 || (gameView != null && gameView.blocksChromeTooltips(snap));
         if (!blockTooltips) {
-            if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
-                deckStyleOverlay.renderButtonTooltip(graphics, this.font, mouseX, mouseY);
-            } else if (gameView != null) {
-                gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
+            boolean renderedBotTooltip = false;
+            for (TableButton btn : takeBotButtons) {
+                if (btn != null && btn.visible && !btn.active && btn.isMouseOver(mouseX, mouseY)) {
+                    graphics.renderTooltip(this.font,
+                            Component.translatable("gui.overdeck.tooltip.need_chair_for_bot"), mouseX, mouseY);
+                    renderedBotTooltip = true;
+                    break;
+                }
+            }
+            if (!renderedBotTooltip) {
+                if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
+                    deckStyleOverlay.renderButtonTooltip(graphics, this.font, mouseX, mouseY);
+                } else if (gameView != null) {
+                    gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
+                }
             }
         }
     }
@@ -586,12 +657,17 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    @SuppressWarnings("unchecked")
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (deckStyleOverlay.isOpen()) {
             return true;
         }
         if (musicOverlay.mouseDragged(geometry, mouseX, button)) {
+            return true;
+        }
+        if (gameView != null && gameView.mouseDragged(
+                menu.getLatestSnapshotFor(this.activeViewGameId), mouseX, mouseY, button, dragX, dragY)) {
             return true;
         }
         if (this.getFocused() != null && this.isDragging() && button == 0) {
@@ -673,6 +749,13 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         if (deckStyleOverlay.isOpen()) {
             return true;
+        }
+        if (!musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && ModKeyMappings.matchesKey(ModKeyMappings.SORT_HAND.get(), keyCode, scanCode)) {
+            if (gameView != null && gameView.toggleHandSortMode(menu.getLatestSnapshotFor(this.activeViewGameId))) {
+                return true;
+            }
         }
         if (!musicOverlay.isModalOpen()
                 && ModKeyMappings.matchesKey(ModKeyMappings.TOGGLE_POV.get(), keyCode, scanCode)

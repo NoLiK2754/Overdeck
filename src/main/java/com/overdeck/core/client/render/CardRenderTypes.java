@@ -61,6 +61,23 @@ public final class CardRenderTypes extends RenderType {
                             .setOverlayState(OVERLAY)
                             .createCompositeState(true)));
 
+    private static final Function<ResourceLocation, RenderType> CARD_GLINT = Util.memoize(tex ->
+            create("overdeck_card_glint",
+                    DefaultVertexFormat.POSITION_TEX,
+                    VertexFormat.Mode.QUADS,
+                    1536,
+                    false,
+                    false,
+                    CompositeState.builder()
+                            .setShaderState(RENDERTYPE_ENTITY_GLINT_SHADER)
+                            .setTextureState(new TextureStateShard(tex, true, false))
+                            .setWriteMaskState(COLOR_WRITE)
+                            .setCullState(NO_CULL)
+                            .setDepthTestState(LEQUAL_DEPTH_TEST)
+                            .setTransparencyState(GLINT_TRANSPARENCY)
+                            .setTexturingState(ENTITY_GLINT_TEXTURING)
+                            .createCompositeState(false)));
+
     private CardRenderTypes(String name, VertexFormat format, VertexFormat.Mode mode, int bufferSize,
                             boolean affectsCrumbling, boolean sortOnUpload, Runnable setup, Runnable clear) {
         super(name, format, mode, bufferSize, affectsCrumbling, sortOnUpload, setup, clear);
@@ -74,6 +91,10 @@ public final class CardRenderTypes extends RenderType {
     public static RenderType cardEmissive(ResourceLocation texture) {
         ensureMipmaps(texture);
         return CARD_EMISSIVE.apply(texture);
+    }
+
+    public static RenderType cardGlint(ResourceLocation texture) {
+        return CARD_GLINT.apply(texture);
     }
 
     public static void ensureMipmaps(ResourceLocation texture) {

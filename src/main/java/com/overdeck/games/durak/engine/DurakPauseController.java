@@ -105,8 +105,7 @@ final class DurakPauseController {
     }
 
     int getReplaceVotesNeeded(List<DurakPlayerSeatState> players) {
-        int humans = countPresentHumans(players);
-        return humans <= 0 ? 1 : (humans / 2) + 1;
+        return 1;
     }
 
     int getReplaceVotesHave() {

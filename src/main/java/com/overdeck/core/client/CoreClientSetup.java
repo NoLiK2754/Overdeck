@@ -224,6 +224,7 @@ public final class CoreClientSetup {
     public static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
         event.register(ModKeyMappings.TABLE_INTERACT.get());
         event.register(ModKeyMappings.TOGGLE_POV.get());
+        event.register(ModKeyMappings.SORT_HAND.get());
     }
 
     @SubscribeEvent
