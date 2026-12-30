@@ -1,6 +1,7 @@
 package com.overdeck.games.durak.engine;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.card.Deck;
 import com.overdeck.core.card.Rank;
 import com.overdeck.core.card.Suit;
 import com.overdeck.core.game.TableGameAction;
@@ -116,7 +117,7 @@ public final class DurakGameEngine implements TableGameEngine {
     private final Set<UUID> finalBluffCheckAccepted = new HashSet<>();
 
     public DurakGameEngine() {
-        this(new Random());
+        this(new java.security.SecureRandom());
     }
 
     public DurakGameEngine(Random random) {
@@ -648,7 +649,7 @@ public final class DurakGameEngine implements TableGameEngine {
                     if (r.getValue() >= 6) deck.add(new Card(s, r));
                 }
             }
-            Collections.shuffle(deck, random);
+            Deck.fisherYatesShuffle(deck, random);
         }
 
         resetRoundState();

@@ -1,14 +1,17 @@
 package com.overdeck.core.card;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.random.RandomGenerator;
 
 /**
  * Reusable playing-card deck utility (pure Java, Minecraft-free).
  */
 public final class Deck {
+    private static final SecureRandom DEFAULT_RANDOM = new SecureRandom();
     private final List<Card> cards;
 
     private Deck(List<Card> cards) {
@@ -43,8 +46,37 @@ public final class Deck {
         return new Deck(new ArrayList<>(source));
     }
 
+    /**
+     * Shuffles this deck in place using a cryptographically strong {@link SecureRandom}
+     * and an unbiased Fisher-Yates shuffle.
+     */
+    public void shuffle() {
+        fisherYatesShuffle(cards, DEFAULT_RANDOM);
+    }
+
     public void shuffle(Random random) {
-        Collections.shuffle(cards, random);
+        fisherYatesShuffle(cards, random);
+    }
+
+    public void shuffle(RandomGenerator random) {
+        fisherYatesShuffle(cards, random);
+    }
+
+    /**
+     * Performs an unbiased in-place Fisher-Yates (Knuth) shuffle.
+     * Uses a shared CSPRNG {@link SecureRandom} when {@code random} is {@code null}.
+     */
+    public static <T> void fisherYatesShuffle(List<T> list, RandomGenerator random) {
+        if (list == null || list.size() <= 1) {
+            return;
+        }
+        RandomGenerator rng = random != null ? random : DEFAULT_RANDOM;
+        for (int i = list.size() - 1; i > 0; i--) {
+            int j = rng.nextInt(i + 1);
+            if (i != j) {
+                Collections.swap(list, i, j);
+            }
+        }
     }
 
     public Card draw() {

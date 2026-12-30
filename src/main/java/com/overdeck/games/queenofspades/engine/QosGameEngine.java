@@ -1,6 +1,7 @@
 package com.overdeck.games.queenofspades.engine;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.card.Deck;
 import com.overdeck.core.card.HandShuffler;
 import com.overdeck.core.game.TableGameAction;
 import com.overdeck.core.game.TableGameEngine;
@@ -77,7 +78,7 @@ public final class QosGameEngine implements TableGameEngine {
     private int autoContinueTicks = 0;
 
     public QosGameEngine() {
-        this(new Random());
+        this(new java.security.SecureRandom());
     }
 
     public QosGameEngine(Random random) {
@@ -478,7 +479,7 @@ public final class QosGameEngine implements TableGameEngine {
 
         List<Card> deck = presetDeck != null ? new ArrayList<>(presetDeck) : QosPairFinder.buildDeck(deckSize, pairRule);
         if (presetDeck == null) {
-            Collections.shuffle(deck, random);
+            Deck.fisherYatesShuffle(deck, random);
         }
 
         // Deal entire deck clockwise without auto-sorting hands

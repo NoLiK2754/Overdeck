@@ -1,20 +1,32 @@
 package com.overdeck.core.card;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import java.util.random.RandomGenerator;
 
 /**
  * Pure Java helper that shuffles a player's hand in place while guaranteeing
  * the order actually changes whenever at least two distinct cards are present.
  */
 public final class HandShuffler {
+    private static final SecureRandom DEFAULT_RANDOM = new SecureRandom();
+
     private HandShuffler() {
     }
 
+    public static <T> boolean shuffleGuaranteedChange(List<T> hand) {
+        return shuffleGuaranteedChange(hand, (RandomGenerator) DEFAULT_RANDOM);
+    }
+
     public static <T> boolean shuffleGuaranteedChange(List<T> hand, Random random) {
+        return shuffleGuaranteedChange(hand, (RandomGenerator) random);
+    }
+
+    public static <T> boolean shuffleGuaranteedChange(List<T> hand, RandomGenerator random) {
         if (hand == null || hand.size() < 2) {
             return false;
         }
@@ -31,9 +43,9 @@ public final class HandShuffler {
         }
 
         List<T> before = new ArrayList<>(hand);
-        Random rng = random != null ? random : new Random();
+        RandomGenerator rng = random != null ? random : DEFAULT_RANDOM;
         for (int attempt = 0; attempt < 8; attempt++) {
-            Collections.shuffle(hand, rng);
+            Deck.fisherYatesShuffle(hand, rng);
             if (!hand.equals(before)) {
                 return true;
             }
