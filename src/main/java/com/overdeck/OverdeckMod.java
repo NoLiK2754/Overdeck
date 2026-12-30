@@ -13,6 +13,7 @@ import com.overdeck.core.registry.ModMenus;
 import com.overdeck.core.registry.ModSounds;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
 import com.overdeck.core.table.entity.SeatEntity;
+import com.overdeck.games.devyatka.DevyatkaGameModule;
 import com.overdeck.games.durak.DurakGameModule;
 import com.overdeck.games.queenofspades.QueenOfSpadesGameModule;
 import com.mojang.logging.LogUtils;
@@ -36,6 +37,7 @@ public class OverdeckMod {
         // Register game modules before blocks/networking reference them
         DurakGameModule.register();
         QueenOfSpadesGameModule.register();
+        DevyatkaGameModule.register();
         GameCatalogRegistry.registerUpcomingShowcaseGames();
 
         ModBlocks.BLOCKS.register(modEventBus);

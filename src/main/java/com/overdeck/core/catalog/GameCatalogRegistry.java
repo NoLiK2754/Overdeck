@@ -18,6 +18,8 @@ import java.util.Objects;
 public final class GameCatalogRegistry {
     public static final ResourceLocation QUEEN_OF_SPADES_ID =
             ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "queen_of_spades");
+    public static final ResourceLocation DEVYATKA_ID =
+            ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "devyatka");
     public static final ResourceLocation CHEST_ID =
             ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "chest");
 

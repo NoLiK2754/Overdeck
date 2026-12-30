@@ -297,5 +297,33 @@
   "gui.overdeck.tag.qos.draws": "➜ ТЯНЕТ",
   "gui.overdeck.tag.qos.gives": "◈ ОТДАЁТ",
   "gui.overdeck.tag.qos.discard_pairs": "✦ СБРОС ПАР",
-  "gui.overdeck.tag.qos.in_game": "● В ИГРЕ"
+  "gui.overdeck.tag.qos.in_game": "● В ИГРЕ",
+
+  "gui.overdeck.game.devyatka.title": "Девятка",
+  "gui.overdeck.game.devyatka.players": "2–6 игр.",
+  "gui.overdeck.game.devyatka.short_desc": "Выстраивайте 4 ряда мастей от девяток и избавьтесь от карт первым.",
+  "gui.overdeck.game.devyatka.rules.goal": "Первым выложить все карты с руки в четыре ряда по мастям.\n• В режиме «До 1-го победителя» раунд завершается сразу после выхода первого игрока; остальные ранжируются по оставшимся картам.\n• В режиме «До последнего» партия идёт до определения всех мест.",
+  "gui.overdeck.game.devyatka.rules.setup": "• Доступны колоды 36 карт (6–Т, классика) и 52 карты (2–Т).\n• Раздаются 100% карт по часовой стрелке — прикупа на столе нет.\n• Козырей нет. Первым ходит игрок с Бубновой девяткой (9♦) и обязан выложить именно её.",
+  "gui.overdeck.game.devyatka.rules.turn_steps": "• 1. Первый ход: владелец 9♦ выкладывает её в центр дорожки бубен.\n• 2. Обычный ход: выложите любую девятку (открыть новую масть) либо продлите открытую масть на 1 ранг вниз (8→6 / 8→2) или вверх (10→Т).\n• 3. Пас: если легальных карт нет, нажмите «Пас». При включённом «Свободном пасе» можно пасовать и тактически (кроме полного круга пасов).",
+  "gui.overdeck.game.devyatka.rules.mechanics": "• Четыре дорожки мастей — каждая растёт от девятки влево и вправо.\n• Тактическая блокировка — придерживайте 8 или 10 без продолжения в масти, чтобы заставить соперников пасовать.\n• В ваш ход доступные карты в руке подсвечиваются; кликните карту и подсвеченный слот на столе (или дважды кликните карту).",
+  "gui.overdeck.game.devyatka.rules.settings": "• Колода: 36 (6–Т, классика) / 52 (2–Т, длиннее).\n• Финал: «До 1-го победителя» (быстро) / «До последнего» (все места).\n• Свободный пас: Выкл (классика — пас только без ходов) / Вкл (разрешён тактический пас).",
+
+  "gui.overdeck.setting.devyatka_first_winner": "Финал: 1-й побед.",
+  "gui.overdeck.setting.devyatka_until_last": "Финал: До посл.",
+  "gui.overdeck.setting.devyatka_free_pass_off": "Своб. пас: Выкл",
+  "gui.overdeck.setting.devyatka_free_pass_on": "Своб. пас: Вкл",
+
+  "gui.overdeck.devyatka.button.pass": "Пас",
+  "gui.overdeck.devyatka.button.pass_no_moves": "Пас (нет ходов)",
+  "gui.overdeck.devyatka.status.dealing": "Раздача карт...",
+  "gui.overdeck.devyatka.status.first_turn": "%s открывает партию с 9♦",
+  "gui.overdeck.devyatka.status.turn": "Ходит %s",
+  "gui.overdeck.devyatka.status.round_end": "Победил %s!",
+  "gui.overdeck.devyatka.round_end.winner": "Победитель: %s",
+  "gui.overdeck.devyatka.round_end.place": "#%d %s (%d карт.)",
+  "gui.overdeck.devyatka.round_end.place_out": "#%d %s (вышел)",
+  "gui.overdeck.tag.devyatka.turn": "➜ ХОДИТ",
+  "gui.overdeck.tag.devyatka.passed": "✕ ПАС",
+  "gui.overdeck.tag.devyatka.finished": "✔ #%d",
+  "gui.overdeck.tag.devyatka.waiting": "● ЖДЁТ"
 }

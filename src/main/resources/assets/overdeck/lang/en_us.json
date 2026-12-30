@@ -297,5 +297,33 @@
   "gui.overdeck.tag.qos.draws": "➜ DRAWING",
   "gui.overdeck.tag.qos.gives": "◈ GIVING",
   "gui.overdeck.tag.qos.discard_pairs": "✦ DISCARD PAIRS",
-  "gui.overdeck.tag.qos.in_game": "● IN GAME"
+  "gui.overdeck.tag.qos.in_game": "● IN GAME",
+
+  "gui.overdeck.game.devyatka.title": "Devyatka",
+  "gui.overdeck.game.devyatka.players": "2-6 pl.",
+  "gui.overdeck.game.devyatka.short_desc": "Build four suit sequences outward from the 9s and empty your hand first.",
+  "gui.overdeck.game.devyatka.rules.goal": "Be the first player to play all cards from your hand onto the four suit tracks.\n• In 'First Winner' mode, the round ends as soon as one player empties their hand; others are ranked by remaining cards.\n• In 'Until Last' mode, play continues until every finishing place is decided.",
+  "gui.overdeck.game.devyatka.rules.setup": "• Choose a 36-card (6–A) or 52-card (2–A) deck.\n• 100% of the deck is dealt clockwise — no draw pile remains on the table.\n• There are no trumps. The holder of the Nine of Diamonds (9♦) goes first and must open with 9♦.",
+  "gui.overdeck.game.devyatka.rules.turn_steps": "• 1. Opening move: the player holding 9♦ must lay it on the center diamonds slot.\n• 2. Normal turn: play any card that opens a new suit (any 9) or extends an open suit by 1 rank down (8→6 / 8→2) or up (10→A).\n• 3. Pass: if you have no legal card, press Pass. With 'Free Pass' enabled, you may also pass strategically to block opponents (except after a full circle of passes).",
+  "gui.overdeck.game.devyatka.rules.mechanics": "• Four suit tracks — each suit grows outward from its 9 in both directions.\n• Tactical blocking — holding onto an 8 or 10 when you have no deeper cards in that suit forces opponents to pass.\n• Legal cards in your hand are highlighted on your turn; click a card and its glowing slot (or double-click the card) to play.",
+  "gui.overdeck.game.devyatka.rules.settings": "• Deck: 36 (6–A, classic) / 52 (2–A, longer).\n• End mode: 'First Winner' (fast) / 'Until Last' (ranks all seats).\n• Free Pass: Off (classic — pass only with no moves) / On (strategic pass allowed).",
+
+  "gui.overdeck.setting.devyatka_first_winner": "End: 1st Winner",
+  "gui.overdeck.setting.devyatka_until_last": "End: Until Last",
+  "gui.overdeck.setting.devyatka_free_pass_off": "Free Pass: Off",
+  "gui.overdeck.setting.devyatka_free_pass_on": "Free Pass: On",
+
+  "gui.overdeck.devyatka.button.pass": "Pass",
+  "gui.overdeck.devyatka.button.pass_no_moves": "Pass (No moves)",
+  "gui.overdeck.devyatka.status.dealing": "Dealing cards...",
+  "gui.overdeck.devyatka.status.first_turn": "%s opens with 9♦",
+  "gui.overdeck.devyatka.status.turn": "%s's turn",
+  "gui.overdeck.devyatka.status.round_end": "%s wins the round!",
+  "gui.overdeck.devyatka.round_end.winner": "Winner: %s",
+  "gui.overdeck.devyatka.round_end.place": "#%d %s (%d cards)",
+  "gui.overdeck.devyatka.round_end.place_out": "#%d %s (out)",
+  "gui.overdeck.tag.devyatka.turn": "➜ TURN",
+  "gui.overdeck.tag.devyatka.passed": "✕ PASSED",
+  "gui.overdeck.tag.devyatka.finished": "✔ #%d",
+  "gui.overdeck.tag.devyatka.waiting": "● WAITING"
 }
