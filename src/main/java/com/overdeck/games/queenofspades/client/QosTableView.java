@@ -3,6 +3,7 @@ package com.overdeck.games.queenofspades.client;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.catalog.CardGameDescriptor;
 import com.overdeck.core.catalog.GameCatalogRegistry;
+import com.overdeck.core.client.ModKeyMappings;
 import com.overdeck.core.client.TableGameView;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.GameInfoModal;
@@ -80,13 +81,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
 
         this.autoSortButton = new TableButton(btnX, Math.max(26, btnY - 24), btnW, btnH,
                 Component.translatable("gui.overdeck.button.auto_sort"),
-                b -> {
-                    if (latestSnapshot != null) {
-                        QosTable3DInteraction.autoSortHand(latestSnapshot);
-                        Minecraft.getInstance().getSoundManager().play(
-                                SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.2F, 0.7F));
-                    }
-                },
+                b -> autoSortHand(latestSnapshot != null ? latestSnapshot : QosTable3DInteraction.getLatestSnapshot()),
                 TableButton.Style.ROYAL_BLUE);
         context.addBaseWidget(this.autoSortButton);
 
@@ -143,7 +138,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
 
     @Override
     public void onClosed() {
-        QosTable3DInteraction.clearState();
+        QosTable3DInteraction.clearViewState();
     }
 
     @Override
@@ -177,6 +172,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
             setAllVisible(false);
             return;
         }
+        this.latestSnapshot = snap;
         boolean spectator = isEffectiveSpectator(snap);
         if (snap.phase() != QosPhase.LOBBY || !spectator) spectatorPreviewCatalogIndex = -1;
         boolean inPlay = snap.phase().isActivePlay() && !spectator;
@@ -226,6 +222,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     public void render(GuiGraphics graphics, Font font, @Nullable QosClientSnapshot snap,
                        float partialTick, int mouseX, int mouseY) {
         if (snap == null) return;
+        this.latestSnapshot = snap;
         boolean block3D = chromeModalOpen || isEffectiveSpectator(snap) || snap.phase() == QosPhase.LOBBY || snap.phase() == QosPhase.PAUSED || snap.phase() == QosPhase.ROUND_END;
         QosTable3DInteraction.setLatestSnapshot(snap);
         QosTable3DInteraction.updateHover(mouseX, mouseY, block3D);
@@ -333,6 +330,12 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         if (gameInfoModal.isOpen() || chromeModalOpen || snap == null) return;
         if (snap.phase() == QosPhase.LOBBY) {
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
+            return;
+        }
+        if (autoSortButton != null && autoSortButton.visible && autoSortButton.isMouseOver(mouseX, mouseY)) {
+            graphics.renderTooltip(font,
+                    Component.translatable("gui.overdeck.tooltip.auto_sort", ModKeyMappings.getSortHandDisplayName()),
+                    mouseX, mouseY);
             return;
         }
         if (snap.phase().isInMatch() && snap.phase() != QosPhase.PAUSED && snap.phase() != QosPhase.ROUND_END
@@ -460,6 +463,13 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
 
     @Override
     public boolean toggleHandSortMode(@Nullable QosClientSnapshot snap) {
+        if (QosTable3DInteraction.isSortModeActive()) {
+            QosTable3DInteraction.setSortModeActive(false);
+            Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 0.95F, 0.7F));
+            updateButtonStates(snap, chromeModalOpen);
+            return true;
+        }
         if (snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay() || snap.myHand().size() <= 1) {
             return false;
         }
@@ -470,6 +480,17 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         Minecraft.getInstance().getSoundManager().play(
                 SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), active ? 1.25F : 0.95F, 0.7F));
         updateButtonStates(snap, chromeModalOpen);
+        return true;
+    }
+
+    @Override
+    public boolean autoSortHand(@Nullable QosClientSnapshot snap) {
+        if (snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay() || snap.myHand().size() <= 1) {
+            return false;
+        }
+        QosTable3DInteraction.autoSortHand(snap);
+        Minecraft.getInstance().getSoundManager().play(
+                SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.2F, 0.7F));
         return true;
     }
 

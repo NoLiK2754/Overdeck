@@ -863,10 +863,50 @@ class CoreModulesTest {
     void handOrderState_handlesEmptyAndRepeatedSyncGracefully() {
         com.overdeck.core.card.HandOrderState state = new com.overdeck.core.card.HandOrderState();
         assertTrue(state.syncAndOrder(List.of()).isEmpty());
+        assertFalse(state.toggleSortMode());
+        assertFalse(state.isSortModeActive());
         assertFalse(state.beginDrag(999));
         assertFalse(state.isDragging());
         state.autoSort(List.of(), null);
         assertTrue(state.syncAndOrder(List.of()).isEmpty());
+    }
+
+    @Test
+    void handOrderState_autoDisablesSortModeAtOneCardAndAutoSortsPairs() {
+        com.overdeck.core.card.HandOrderState state = new com.overdeck.core.card.HandOrderState();
+        Card c1 = new Card(com.overdeck.core.card.Suit.HEARTS, com.overdeck.core.card.Rank.KING);
+        Card c2 = new Card(com.overdeck.core.card.Suit.SPADES, com.overdeck.core.card.Rank.SEVEN);
+        Card c3 = new Card(com.overdeck.core.card.Suit.DIAMONDS, com.overdeck.core.card.Rank.KING);
+        Card c4 = new Card(com.overdeck.core.card.Suit.CLUBS, com.overdeck.core.card.Rank.SEVEN);
+
+        // Initial order preserved across syncs
+        List<Card> ordered = state.syncAndOrder(List.of(c1, c2, c3, c4));
+        assertEquals(List.of(c1, c2, c3, c4), ordered);
+
+        // Manual sort mode allowed with >1 card
+        assertTrue(state.toggleSortMode());
+        assertTrue(state.isSortModeActive());
+        assertTrue(state.beginDrag(c1.getId()));
+        assertTrue(state.dragOver(c4.getId()));
+        state.endDrag();
+        assertEquals(List.of(c2, c3, c4, c1), state.syncAndOrder(List.of(c1, c2, c3, c4)));
+
+        // Auto-sort (Queen of Spades, trumpSuit=null) sorts by rank and groups same-color pairs adjacent
+        state.autoSort(List.of(c1, c2, c3, c4), null);
+        assertEquals(List.of(c4, c2, c1, c3), state.syncAndOrder(List.of(c1, c2, c3, c4)));
+
+        // Shrinking to 1 card MUST automatically exit manual sort mode and clear dragging
+        assertTrue(state.beginDrag(c2.getId()));
+        assertTrue(state.isDragging());
+        List<Card> single = state.syncAndOrder(List.of(c2));
+        assertEquals(List.of(c2), single);
+        assertFalse(state.isSortModeActive());
+        assertFalse(state.isDragging());
+
+        // Cannot re-enter manual sort mode with 1 card
+        assertFalse(state.toggleSortMode());
+        state.setSortModeActive(true);
+        assertFalse(state.isSortModeActive());
     }
 
     @Test

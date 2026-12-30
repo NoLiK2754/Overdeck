@@ -7,7 +7,7 @@
   "key.categories.overdeck": "Overdeck",
   "key.overdeck.table_interact": "Взаимодействие со столом",
   "key.overdeck.toggle_pov": "Изменение POV",
-  "key.overdeck.sort_hand": "Сортировка карт",
+  "key.overdeck.sort_hand": "Автосортировка карт",
 
   "gui.overdeck.mode.podkidnoy": "Подкидной",
   "gui.overdeck.mode.perevodnoy": "Переводной",
@@ -45,6 +45,7 @@
   "gui.overdeck.button.solo_menu": "Меню",
   "gui.overdeck.button.continue_with_bot": "Продолжить с ботом",
   "gui.overdeck.button.auto_sort": "Сортировка",
+  "gui.overdeck.tooltip.auto_sort": "Автосортировка карт [%s]",
   "gui.overdeck.button.take_bot_seat": "Занять: %s",
   "gui.overdeck.tooltip.need_chair_for_bot": "Поставьте стул на это место, чтобы занять его",
   "gui.overdeck.button.abort_match": "Завершить партию",

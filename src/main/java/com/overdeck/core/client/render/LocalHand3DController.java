@@ -52,6 +52,8 @@ public final class LocalHand3DController {
     private final SeatedOffsetMode seatedOffsetMode;
     private final boolean hideInFreeLook;
     private final HandOrderState handOrder = new HandOrderState();
+    @Nullable
+    private BlockPos orderTablePos;
 
     private final float[] handHoverLift = new float[Card.TOTAL_CARDS];
     private final float[] handHoverScale = new float[Card.TOTAL_CARDS];
@@ -74,8 +76,27 @@ public final class LocalHand3DController {
         Arrays.fill(handHoverScale, 1.0F);
     }
 
-    public void clearState() {
-        handOrder.reset();
+    /**
+     * Updates the table associated with the preserved hand order.
+     * Switching to a different table resets the custom card order; reopening the same table preserves it.
+     */
+    public void onActiveTableChanged(@Nullable BlockPos tablePos) {
+        if (tablePos == null) {
+            return;
+        }
+        if (orderTablePos == null || !orderTablePos.equals(tablePos)) {
+            handOrder.reset();
+            orderTablePos = tablePos.immutable();
+        }
+        resetHideOffset();
+    }
+
+    /**
+     * Clears transient hover/animation/drag state when the table screen closes or hides,
+     * while preserving the player's custom card order for the current round.
+     */
+    public void clearViewState() {
+        handOrder.setSortModeActive(false);
         Arrays.fill(handHoverLift, 0.0F);
         Arrays.fill(handHoverScale, 1.0F);
         Arrays.fill(handSpreadX, 0.0F);
@@ -83,6 +104,15 @@ public final class LocalHand3DController {
         currentHandBaseX = 0.0F;
         currentHandBaseYawDeg = 0.0F;
         currentHandHideOffsetY = 0.0F;
+    }
+
+    /**
+     * Full reset including custom card order (used on logout or client level unload).
+     */
+    public void clearState() {
+        clearViewState();
+        handOrder.reset();
+        orderTablePos = null;
     }
 
     public void resetHideOffset() {
@@ -94,10 +124,15 @@ public final class LocalHand3DController {
     }
 
     public List<Card> syncAndOrder(@Nullable List<Card> rawHand) {
-        if (rawHand == null) {
-            return List.of();
+        if (rawHand == null || rawHand.isEmpty()) {
+            handOrder.setSortModeActive(false);
+            return handOrder.syncAndOrder(List.of());
         }
-        return handOrder.syncAndOrder(rawHand);
+        List<Card> ordered = handOrder.syncAndOrder(rawHand);
+        if (ordered.size() <= 1) {
+            handOrder.setSortModeActive(false);
+        }
+        return ordered;
     }
 
     public boolean isSortModeActive() {
@@ -182,6 +217,10 @@ public final class LocalHand3DController {
         lastAnimTimeNs = now;
         float alpha = Mth.clamp(dt * ANIM_SPEED, 0.05F, 0.6F);
 
+        if (orderedHand == null || orderedHand.size() <= 1) {
+            handOrder.setSortModeActive(false);
+        }
+
         advanceBasePose(activeTablePos, alpha);
         advanceCardAnimations(activeTablePos, orderedHand, selectedCardId, hoveredHandCardId, interactionBlocked, alpha);
         return alpha;
@@ -265,11 +304,15 @@ public final class LocalHand3DController {
         }
     }
 
+    public boolean shouldShowSortButton(int handSize) {
+        return handSize > 1 || handOrder.isSortModeActive();
+    }
+
     /**
      * Tests the 3D hand sort button against a local tabletop ray.
      */
     public boolean hitTestSortButton(TableCameraRaycaster.Ray localRay, int handSize) {
-        return handSize > 1 && HandSortButton3D.hitTest(localRay, computeSortButtonPose(handSize));
+        return shouldShowSortButton(handSize) && HandSortButton3D.hitTest(localRay, computeSortButtonPose(handSize));
     }
 
     /**

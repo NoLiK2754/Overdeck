@@ -7,7 +7,7 @@
   "key.categories.overdeck": "Overdeck",
   "key.overdeck.table_interact": "Table Interaction",
   "key.overdeck.toggle_pov": "Toggle POV",
-  "key.overdeck.sort_hand": "Sort Hand",
+  "key.overdeck.sort_hand": "Auto-Sort Hand",
 
   "gui.overdeck.mode.podkidnoy": "Throw-in",
   "gui.overdeck.mode.perevodnoy": "Transfer",
@@ -45,6 +45,7 @@
   "gui.overdeck.button.solo_menu": "Menu",
   "gui.overdeck.button.continue_with_bot": "Continue w/ Bot",
   "gui.overdeck.button.auto_sort": "Sort",
+  "gui.overdeck.tooltip.auto_sort": "Auto-sort hand [%s]",
   "gui.overdeck.button.take_bot_seat": "Take: %s",
   "gui.overdeck.tooltip.need_chair_for_bot": "Place a chair at this seat to take over",
   "gui.overdeck.button.abort_match": "End Match",

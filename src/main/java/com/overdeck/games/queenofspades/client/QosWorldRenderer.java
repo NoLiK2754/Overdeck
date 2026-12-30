@@ -62,7 +62,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         boolean isActiveOpen = QosTable3DInteraction.isActiveTable(tablePos);
         if (isActiveOpen && !TableCameraManager.isFreeLookActive()
                 && !(Minecraft.getInstance().screen instanceof TableScreen)) {
-            QosTable3DInteraction.clearState();
+            QosTable3DInteraction.clearViewState();
             isActiveOpen = false;
         }
         if (isActiveOpen) {
@@ -337,7 +337,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         if (topIdx >= 0) {
             renderSingleHandCard(hand.get(topIdx), topIdx, hand.size(), selectedId, hoveredId, draggingId, sortMode, poseStack, bufferSource, packedLight);
         }
-        if (hand.size() > 1) {
+        if (QosTable3DInteraction.shouldShowSortButton(hand.size())) {
             HandSortButton3D.render(
                     poseStack, bufferSource,
                     QosTable3DInteraction.computeSortButtonPose(hand.size()),

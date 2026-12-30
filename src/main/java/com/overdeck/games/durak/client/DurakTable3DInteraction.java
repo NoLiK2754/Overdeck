@@ -86,13 +86,13 @@ final class DurakTable3DInteraction {
     static void setActiveTable(@Nullable BlockPos tablePos) {
         activeTablePos = tablePos != null ? tablePos.immutable() : null;
         if (activeTablePos == null) {
-            clearState();
+            clearViewState();
         } else {
-            HAND.resetHideOffset();
+            HAND.onActiveTableChanged(activeTablePos);
         }
     }
 
-    static void clearState() {
+    static void clearViewState() {
         if (activeTablePos != null) {
             TableVisualSyncState.reportLocalHover(activeTablePos, -1);
         }
@@ -114,6 +114,11 @@ final class DurakTable3DInteraction {
         bluffCaughtSlot = -1;
         bluffCaughtUntilNs = 0L;
         deckHoverLift = 0.0F;
+        HAND.clearViewState();
+    }
+
+    static void clearState() {
+        clearViewState();
         HAND.clearState();
     }
 
@@ -123,7 +128,11 @@ final class DurakTable3DInteraction {
 
     static void setLatestSnapshot(@Nullable DurakClientSnapshot snapshot) {
         latestSnapshot = snapshot;
-        if (snapshot == null || !snapshot.phase().isInMatch() || snapshot.phase() == DurakGamePhase.FINISHED || snapshot.spectator()) {
+        if (snapshot == null) {
+            HAND.endDrag();
+            return;
+        }
+        if (!snapshot.phase().isInMatch() || snapshot.phase() == DurakGamePhase.FINISHED || snapshot.spectator()) {
             HAND.resetOrder();
         } else {
             HAND.syncAndOrder(snapshot.myHand());
@@ -174,6 +183,10 @@ final class DurakTable3DInteraction {
 
     static boolean isHoveredSortButton3D() {
         return hoveredSortButton3D;
+    }
+
+    static boolean shouldShowSortButton(int handCount) {
+        return HAND.shouldShowSortButton(handCount);
     }
 
     static HandSortButton3D.ButtonPose computeSortButtonPose(int handCount) {

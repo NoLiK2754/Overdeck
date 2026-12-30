@@ -2,6 +2,7 @@ package com.overdeck.games.durak.client;
 
 import com.overdeck.core.catalog.CardGameDescriptor;
 import com.overdeck.core.catalog.GameCatalogRegistry;
+import com.overdeck.core.client.ModKeyMappings;
 import com.overdeck.core.client.TableGameView;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.GameInfoModal;
@@ -84,12 +85,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         this.autoSortButton = new TableButton(
                 layout.actionBtnX, Math.max(26, layout.buttonsStartY - layout.actionGap), layout.actionBtnW, layout.actionBtnH,
                 Component.translatable("gui.overdeck.button.auto_sort"),
-                b -> {
-                    if (previousSnapshot != null) {
-                        DurakTable3DInteraction.autoSortHand(previousSnapshot);
-                        animController.playSfx(ModSounds.CARD_SELECT.get(), 1.2F, 0.7F);
-                    }
-                },
+                b -> autoSortHand(previousSnapshot != null ? previousSnapshot : DurakTable3DInteraction.getLatestSnapshot()),
                 TableButton.Style.ROYAL_BLUE);
         context.addBaseWidget(this.autoSortButton);
 
@@ -166,7 +162,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
     @Override
     public void onClosed() {
-        DurakTable3DInteraction.clearState();
+        DurakTable3DInteraction.clearViewState();
         DurakMagnifierRenderer.clear();
     }
 
@@ -407,6 +403,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
             return;
         }
+        if (autoSortButton != null && autoSortButton.visible && autoSortButton.isMouseOver(mouseX, mouseY)) {
+            graphics.renderTooltip(font,
+                    Component.translatable("gui.overdeck.tooltip.auto_sort", ModKeyMappings.getSortHandDisplayName()),
+                    mouseX, mouseY);
+            return;
+        }
         DurakHudRenderer.renderTooltips(graphics, font, snap, playerTooltipZones, mouseX, mouseY);
     }
 
@@ -600,6 +602,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
     @Override
     public boolean toggleHandSortMode(@Nullable DurakClientSnapshot snap) {
+        if (DurakTable3DInteraction.isSortModeActive()) {
+            DurakTable3DInteraction.setSortModeActive(false);
+            animController.playSfx(ModSounds.CARD_SELECT.get(), 0.95F, 0.7F);
+            updateButtonStates(snap, chromeModalOpen);
+            return true;
+        }
         if (snap == null || isEffectiveSpectator(snap) || !snap.phase().isInMatch()
                 || snap.phase() == DurakGamePhase.PAUSED || snap.phase() == DurakGamePhase.FINISHED
                 || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK
@@ -612,6 +620,19 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         }
         animController.playSfx(ModSounds.CARD_SELECT.get(), active ? 1.25F : 0.95F, 0.7F);
         updateButtonStates(snap, chromeModalOpen);
+        return true;
+    }
+
+    @Override
+    public boolean autoSortHand(@Nullable DurakClientSnapshot snap) {
+        if (snap == null || isEffectiveSpectator(snap) || !snap.phase().isInMatch()
+                || snap.phase() == DurakGamePhase.PAUSED || snap.phase() == DurakGamePhase.FINISHED
+                || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK
+                || snap.myHand().size() <= 1) {
+            return false;
+        }
+        DurakTable3DInteraction.autoSortHand(snap);
+        animController.playSfx(ModSounds.CARD_SELECT.get(), 1.2F, 0.7F);
         return true;
     }
 

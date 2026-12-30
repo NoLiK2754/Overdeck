@@ -642,7 +642,15 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         return musicOverlay.mouseClickedBottomBar(geometry, mouseX, mouseY, showBar);
     }
 
+    @SuppressWarnings("unchecked")
     private boolean handleMouseShortcuts(@Nullable TableGameSnapshot snap, double mouseX, double mouseY, int button) {
+        if (!musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && ModKeyMappings.matchesMouse(ModKeyMappings.SORT_HAND.get(), button)) {
+            if (gameView != null && gameView.autoSortHand(snap)) {
+                return true;
+            }
+        }
         if (!musicOverlay.isModalOpen()
                 && ModKeyMappings.matchesMouse(ModKeyMappings.TOGGLE_POV.get(), button)
                 && canToggleCamera(snap)) {
@@ -762,7 +770,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (!musicOverlay.isModalOpen()
                 && !emoteController.isPickerOpen()
                 && ModKeyMappings.matchesKey(ModKeyMappings.SORT_HAND.get(), keyCode, scanCode)) {
-            if (gameView != null && gameView.toggleHandSortMode(menu.getLatestSnapshotFor(this.activeViewGameId))) {
+            if (gameView != null && gameView.autoSortHand(menu.getLatestSnapshotFor(this.activeViewGameId))) {
                 return true;
             }
         }

@@ -21,6 +21,9 @@ public final class HandOrderState {
     }
 
     public boolean toggleSortMode() {
+        if (!sortModeActive && orderedIds.size() <= 1) {
+            return false;
+        }
         sortModeActive = !sortModeActive;
         if (!sortModeActive) {
             draggingCardId = -1;
@@ -29,6 +32,11 @@ public final class HandOrderState {
     }
 
     public void setSortModeActive(boolean active) {
+        if (active && orderedIds.size() <= 1) {
+            this.sortModeActive = false;
+            this.draggingCardId = -1;
+            return;
+        }
         this.sortModeActive = active;
         if (!active) {
             this.draggingCardId = -1;
@@ -56,6 +64,7 @@ public final class HandOrderState {
     public List<Card> syncAndOrder(List<Card> serverHand) {
         if (serverHand == null || serverHand.isEmpty()) {
             orderedIds.clear();
+            sortModeActive = false;
             draggingCardId = -1;
             return List.of();
         }
@@ -70,7 +79,10 @@ public final class HandOrderState {
                 orderedIds.add(id);
             }
         }
-        if (draggingCardId >= 0 && !byId.containsKey(draggingCardId)) {
+        if (orderedIds.size() <= 1) {
+            sortModeActive = false;
+            draggingCardId = -1;
+        } else if (draggingCardId >= 0 && !byId.containsKey(draggingCardId)) {
             draggingCardId = -1;
         }
         List<Card> result = new ArrayList<>(orderedIds.size());
@@ -84,13 +96,17 @@ public final class HandOrderState {
     }
 
     /**
-     * Performs a one-shot auto-sort of the local hand order by rank only (ignoring suits),
+     * Performs a one-shot auto-sort of the local hand order by rank,
      * without enabling persistent auto-sorting.
      * When {@code trumpSuit} is non-null (Durak), trump cards are placed on the right side ascending by rank.
+     * When {@code trumpSuit} is null (e.g. Queen of Spades), cards are sorted ascending by rank with same-color
+     * suits grouped together so matching pairs sit adjacent.
      */
     public void autoSort(List<Card> serverHand, Suit trumpSuit) {
+        draggingCardId = -1;
         if (serverHand == null || serverHand.isEmpty()) {
             orderedIds.clear();
+            sortModeActive = false;
             return;
         }
         List<Card> sorted = new ArrayList<>(syncAndOrder(serverHand));
@@ -101,19 +117,36 @@ public final class HandOrderState {
                 if (aTrump != bTrump) {
                     return aTrump ? 1 : -1;
                 }
-                return Integer.compare(a.rank().getValue(), b.rank().getValue());
+                int rankCmp = Integer.compare(a.rank().getValue(), b.rank().getValue());
+                if (rankCmp != 0) {
+                    return rankCmp;
+                }
+                return Integer.compare(a.suit().ordinal(), b.suit().ordinal());
             });
         } else {
-            sorted.sort(Comparator.comparingInt(c -> c.rank().getValue()));
+            sorted.sort((a, b) -> {
+                int rankCmp = Integer.compare(a.rank().getValue(), b.rank().getValue());
+                if (rankCmp != 0) {
+                    return rankCmp;
+                }
+                int colorCmp = Boolean.compare(a.suit().isRed(), b.suit().isRed());
+                if (colorCmp != 0) {
+                    return colorCmp;
+                }
+                return Integer.compare(a.suit().ordinal(), b.suit().ordinal());
+            });
         }
         orderedIds.clear();
         for (Card c : sorted) {
             orderedIds.add(c.getId());
         }
+        if (orderedIds.size() <= 1) {
+            sortModeActive = false;
+        }
     }
 
     public boolean beginDrag(int cardId) {
-        if (!sortModeActive || cardId < 0 || !orderedIds.contains(cardId)) {
+        if (!sortModeActive || orderedIds.size() <= 1 || cardId < 0 || !orderedIds.contains(cardId)) {
             return false;
         }
         draggingCardId = cardId;

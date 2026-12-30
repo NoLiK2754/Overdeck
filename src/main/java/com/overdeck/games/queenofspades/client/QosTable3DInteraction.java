@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Shared 3D tabletop layout, animation state, and raycast picking for Queen of Spades.
@@ -63,7 +64,9 @@ final class QosTable3DInteraction {
     static void setActiveTable(@Nullable BlockPos pos) {
         activeTablePos = pos != null ? pos.immutable() : null;
         if (activeTablePos == null) {
-            clearState();
+            clearViewState();
+        } else {
+            HAND.onActiveTableChanged(activeTablePos);
         }
     }
 
@@ -71,7 +74,7 @@ final class QosTable3DInteraction {
         return activeTablePos != null && activeTablePos.equals(pos);
     }
 
-    static void clearState() {
+    static void clearViewState() {
         if (activeTablePos != null) {
             TableVisualSyncState.reportLocalHover(activeTablePos, -1);
         }
@@ -84,11 +87,17 @@ final class QosTable3DInteraction {
         hoveredSortButton3D = false;
         lastObservedShuffleCount = -1;
         shuffleAnimUntilNs = 0L;
-        HAND.clearState();
+        HAND.clearViewState();
         Arrays.fill(donorHoverLift, 0.0F);
     }
 
+    static void clearState() {
+        clearViewState();
+        HAND.clearState();
+    }
+
     static void setLatestSnapshot(@Nullable QosClientSnapshot snap) {
+        QosClientSnapshot prev = latestSnapshot;
         if (snap != null) {
             if (lastObservedShuffleCount >= 0 && snap.donorShuffleCount() > lastObservedShuffleCount) {
                 shuffleAnimUntilNs = System.nanoTime() + SHUFFLE_ANIM_DURATION_NS;
@@ -96,7 +105,17 @@ final class QosTable3DInteraction {
             lastObservedShuffleCount = snap.donorShuffleCount();
         }
         latestSnapshot = snap;
-        if (snap == null || !snap.phase().isInMatch() || snap.phase() == QosPhase.ROUND_END || snap.spectator()) {
+        if (snap == null) {
+            HAND.endDrag();
+            return;
+        }
+        if (prev != null && (prev.phase() != snap.phase()
+                || !Objects.equals(prev.drawerUuid(), snap.drawerUuid())
+                || !Objects.equals(prev.donorUuid(), snap.donorUuid())
+                || prev.myHand().size() != snap.myHand().size())) {
+            HAND.endDrag();
+        }
+        if (!snap.phase().isInMatch() || snap.phase() == QosPhase.ROUND_END || snap.spectator()) {
             HAND.resetOrder();
         } else {
             HAND.syncAndOrder(snap.myHand());
@@ -147,6 +166,10 @@ final class QosTable3DInteraction {
 
     static boolean isHoveredSortButton3D() {
         return hoveredSortButton3D;
+    }
+
+    static boolean shouldShowSortButton(int handCount) {
+        return HAND.shouldShowSortButton(handCount);
     }
 
     static HandSortButton3D.ButtonPose computeSortButtonPose(int handCount) {

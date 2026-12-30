@@ -65,7 +65,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         boolean isActiveOpenTable = DurakTable3DInteraction.isActiveTable(tablePos);
         if (isActiveOpenTable && !TableCameraManager.isFreeLookActive()
                 && !(Minecraft.getInstance().screen instanceof TableScreen)) {
-            DurakTable3DInteraction.clearState();
+            DurakTable3DInteraction.clearViewState();
             isActiveOpenTable = false;
         }
         if (isActiveOpenTable) {
@@ -565,7 +565,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         if (topIdx >= 0) {
             renderSingleHandCard(hand.get(topIdx), topIdx, count, selectedId, hoveredId, draggingId, sortMode, trumpSuit, poseStack, bufferSource, packedLight);
         }
-        if (count > 1) {
+        if (DurakTable3DInteraction.shouldShowSortButton(count)) {
             HandSortButton3D.render(
                     poseStack, bufferSource,
                     DurakTable3DInteraction.computeSortButtonPose(count),

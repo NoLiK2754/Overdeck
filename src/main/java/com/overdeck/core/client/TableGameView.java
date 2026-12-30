@@ -74,6 +74,10 @@ public interface TableGameView<S extends TableGameSnapshot> {
         return false;
     }
 
+    default boolean autoSortHand(@Nullable S snapshot) {
+        return false;
+    }
+
     default boolean mouseScrolled(@Nullable S snapshot, double mouseX, double mouseY, double scrollX, double scrollY) {
         return false;
     }
