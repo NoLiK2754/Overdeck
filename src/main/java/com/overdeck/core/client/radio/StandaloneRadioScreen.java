@@ -419,6 +419,7 @@ public class StandaloneRadioScreen extends Screen {
                 StandaloneRadioManager.canSeek(radioPos),
                 isPaused,
                 draggingBar ? dragRatio : null,
+                StandaloneRadioManager.getActiveEngineId(radioPos),
                 mouseX, mouseY);
 
         // Inline Volume control on the right half of the transport row

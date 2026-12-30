@@ -253,6 +253,7 @@ public final class RadioDeckChrome {
                                           boolean canSeek,
                                           boolean paused,
                                           @Nullable Float dragRatio,
+                                          @Nullable String activeEngineId,
                                           int mouseX,
                                           int mouseY) {
         // Inset dark emerald card with subtle chamfered corners
@@ -287,16 +288,90 @@ public final class RadioDeckChrome {
             graphics.drawString(font, clippedSecondary, textX, y + 21, secondaryColor, false);
         }
 
-        // Middle-Bottom: Progress track + timestamp underneath
+        // Middle-Bottom: Progress track + timestamp underneath + active engine badge
+        int timeY = barY + barH + 5;
+        int timestampEndX;
         if (showProgress) {
-            drawCardProgressBar(graphics, font, barX, barY, barW, barH,
+            timestampEndX = drawCardProgressBar(graphics, font, barX, barY, barW, barH,
                     timeMs, durationMs, loading, live, canSeek, paused, dragRatio, mouseX, mouseY);
         } else {
             // Subtle idle track line
             graphics.fill(barX, barY, barX + barW, barY + barH, SLIDER_TRACK_BG);
             CardRenderer.drawBorder(graphics, barX, barY, barW, barH, 1, 0x55285439);
-            graphics.drawString(font, "--:-- — --:--", barX, barY + barH + 5, 0xFF5A7563, false);
+            String idleTime = "--:-- — --:--";
+            graphics.drawString(font, idleTime, barX, timeY, 0xFF5A7563, false);
+            timestampEndX = barX + font.width(idleTime);
         }
+        drawActiveEngineBadge(graphics, font, timestampEndX + 8, barX + barW, timeY, activeEngineId);
+    }
+
+    private static void drawActiveEngineBadge(GuiGraphics graphics,
+                                              Font font,
+                                              int minLeftX,
+                                              int rightEdgeX,
+                                              int textY,
+                                              @Nullable String activeEngineId) {
+        int maxW = rightEdgeX - minLeftX;
+        if (maxW < 36) {
+            return;
+        }
+        String resolvedId = resolveConcreteEngineId(activeEngineId);
+        String engineName = switch (resolvedId) {
+            case "builtin" -> Component.translatable("gui.overdeck.radio.engine.builtin").getString();
+            case "lavaplayer" -> Component.translatable("gui.overdeck.radio.backend.lavaplayer").getString();
+            case "watermedia" -> Component.translatable("gui.overdeck.radio.backend.watermedia").getString();
+            default -> Component.translatable(RadioBackendState.getActiveBackend().translationKey()).getString();
+        };
+        String badgeText = Component.translatable("gui.overdeck.radio.engine.badge", engineName).getString();
+        String clipped = clipText(font, badgeText, maxW - 8);
+        if (clipped.isEmpty()) {
+            return;
+        }
+
+        boolean fallbackActive = "watermedia".equals(resolvedId)
+                && RadioBackendState.getActiveBackend() == RadioAudioBackend.AUTO;
+        int textColor = switch (resolvedId) {
+            case "builtin" -> 0xFFE8CA72;
+            case "watermedia" -> fallbackActive ? 0xFFFFC970 : 0xFF8BE8A8;
+            case "lavaplayer" -> 0xFF8BE8A8;
+            default -> 0xFF9EBBA6;
+        };
+        int borderColor = switch (resolvedId) {
+            case "builtin" -> 0x66CFA24A;
+            case "watermedia" -> fallbackActive ? 0x88FFAA44 : 0x6645B86B;
+            case "lavaplayer" -> 0x6645B86B;
+            default -> 0x552B5C3E;
+        };
+
+        int textW = font.width(clipped);
+        int pillW = textW + 8;
+        int pillX = rightEdgeX - pillW;
+        int pillY = textY - 2;
+        int pillH = 11;
+
+        graphics.fill(pillX, pillY, pillX + pillW, pillY + pillH, 0xCC092013);
+        CardRenderer.drawBorder(graphics, pillX, pillY, pillW, pillH, 1, borderColor);
+        graphics.drawString(font, clipped, pillX + 4, textY, textColor, false);
+    }
+
+    private static String resolveConcreteEngineId(@Nullable String activeEngineId) {
+        if (activeEngineId != null && !activeEngineId.isBlank() && !"auto".equals(activeEngineId)) {
+            return activeEngineId;
+        }
+        RadioAudioBackend mode = RadioBackendState.getActiveBackend();
+        if (mode == RadioAudioBackend.LAVAPLAYER) {
+            return "lavaplayer";
+        }
+        if (mode == RadioAudioBackend.WATERMEDIA) {
+            return "watermedia";
+        }
+        if (RadioBackendState.isLavaPlayerAvailable()) {
+            return "lavaplayer";
+        }
+        if (RadioBackendState.isWaterMediaAvailable()) {
+            return "watermedia";
+        }
+        return "auto";
     }
 
     private static void drawVinylDisc(GuiGraphics graphics,
@@ -389,21 +464,21 @@ public final class RadioDeckChrome {
         }
     }
 
-    private static void drawCardProgressBar(GuiGraphics graphics,
-                                            Font font,
-                                            int barX,
-                                            int barY,
-                                            int barW,
-                                            int barH,
-                                            long timeMs,
-                                            long durationMs,
-                                            boolean loading,
-                                            boolean live,
-                                            boolean canSeek,
-                                            boolean paused,
-                                            @Nullable Float dragRatio,
-                                            int mouseX,
-                                            int mouseY) {
+    private static int drawCardProgressBar(GuiGraphics graphics,
+                                           Font font,
+                                           int barX,
+                                           int barY,
+                                           int barW,
+                                           int barH,
+                                           long timeMs,
+                                           long durationMs,
+                                           boolean loading,
+                                           boolean live,
+                                           boolean canSeek,
+                                           boolean paused,
+                                           @Nullable Float dragRatio,
+                                           int mouseX,
+                                           int mouseY) {
         if (loading) {
             graphics.fill(barX, barY, barX + barW, barY + barH, SLIDER_TRACK_BG);
             CardRenderer.drawBorder(graphics, barX, barY, barW, barH, 1, SLIDER_TRACK_BORDER);
@@ -412,8 +487,9 @@ public final class RadioDeckChrome {
             float t = ((System.nanoTime() / 1_000_000L) % 1400L) / 1400.0F;
             int start = barX + Math.round((barW - pulseW) * (0.5F - 0.5F * (float) Math.cos(t * Math.PI * 2.0)));
             graphics.fill(start, barY + 1, Math.min(barX + barW - 1, start + pulseW), barY + barH - 1, 0xCCFFC857);
-            graphics.drawString(font, "--:-- — --:--", barX, barY + barH + 5, 0xFF8FA896, false);
-            return;
+            String loadingTime = "--:-- — --:--";
+            graphics.drawString(font, loadingTime, barX, barY + barH + 5, 0xFF8FA896, false);
+            return barX + font.width(loadingTime);
         }
 
         float ratio;
@@ -461,12 +537,15 @@ public final class RadioDeckChrome {
         String leftTime = formatTime(shownTimeMs);
         if (live) {
             String prefix = leftTime + " — ";
+            Component liveComp = Component.translatable("gui.overdeck.music.live");
             graphics.drawString(font, prefix, barX, timeY, 0xFF9EBBA6, false);
-            graphics.drawString(font, Component.translatable("gui.overdeck.music.live"),
-                    barX + font.width(prefix), timeY, 0xFFFF6666, false);
+            graphics.drawString(font, liveComp, barX + font.width(prefix), timeY, 0xFFFF6666, false);
+            return barX + font.width(prefix) + font.width(liveComp);
         } else {
             String rightTime = durationMs > 0L ? formatTime(durationMs) : "--:--";
-            graphics.drawString(font, leftTime + " — " + rightTime, barX, timeY, 0xFF9EBBA6, false);
+            String full = leftTime + " — " + rightTime;
+            graphics.drawString(font, full, barX, timeY, 0xFF9EBBA6, false);
+            return barX + font.width(full);
         }
     }
 

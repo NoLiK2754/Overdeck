@@ -16,6 +16,7 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Streams 48 kHz 16-bit stereo PCM frames from a LavaPlayer {@link AudioPlayer}
@@ -43,6 +44,7 @@ final class OpenAlStreamSink {
     private final AudioPlayer player;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean flushRequested = new AtomicBoolean(false);
+    private final AtomicLong seekEpoch = new AtomicLong(0L);
 
     private volatile float volume = 0.10F;
     private volatile boolean muted = false;
@@ -82,6 +84,7 @@ final class OpenAlStreamSink {
         pendingSeekMs = clamped;
         pendingSeekSetAtMs = System.currentTimeMillis();
         audiblePositionMs = clamped;
+        seekEpoch.incrementAndGet();
         flushRequested.set(true);
     }
 
@@ -89,6 +92,7 @@ final class OpenAlStreamSink {
         long clamped = Math.max(0L, positionMs);
         pendingSeekMs = -1L;
         audiblePositionMs = clamped;
+        seekEpoch.incrementAndGet();
     }
 
     /**
@@ -180,16 +184,21 @@ final class OpenAlStreamSink {
                     continue;
                 }
 
-                FilledChunk filled = fillPcmChunk(pcmScratch);
+                long epochBeforeRead = seekEpoch.get();
+                FilledChunk filled = fillPcmChunk(pcmScratch, epochBeforeRead);
                 if (filled.byteCount() > 0) {
+                    if (seekEpoch.get() != epochBeforeRead || flushRequested.get()) {
+                        continue;
+                    }
                     // If a seek is pending, drop any stale pre-seek frames that slipped through before seek took effect
                     long seekTarget = pendingSeekMs;
                     if (seekTarget >= 0L && filled.startTimecodeMs() >= 0L) {
                         long elapsedSinceSeek = System.currentTimeMillis() - pendingSeekSetAtMs;
-                        if (Math.abs(filled.startTimecodeMs() - seekTarget) <= 2500L || elapsedSinceSeek > 3500L) {
+                        if (Math.abs(filled.startTimecodeMs() - seekTarget) <= 4500L || elapsedSinceSeek > 5000L) {
                             pendingSeekMs = -1L;
                         } else {
                             // Still stale pre-seek frame; discard without queueing to OpenAL
+                            sleepQuietly(2L);
                             continue;
                         }
                     }
@@ -222,7 +231,7 @@ final class OpenAlStreamSink {
 
     private void updateAudibleClock(int sourceId, Deque<QueuedChunk> queuedChunks) {
         if (pendingSeekMs >= 0L) {
-            if (System.currentTimeMillis() - pendingSeekSetAtMs > 4000L) {
+            if (!player.isPaused() && System.currentTimeMillis() - pendingSeekSetAtMs > 5500L) {
                 pendingSeekMs = -1L;
             } else {
                 audiblePositionMs = pendingSeekMs;
@@ -241,12 +250,12 @@ final class OpenAlStreamSink {
         audiblePositionMs = Math.max(0L, head.startTimecodeMs() + offsetMs);
     }
 
-    private FilledChunk fillPcmChunk(ByteBuffer dst) {
+    private FilledChunk fillPcmChunk(ByteBuffer dst, long expectedEpoch) {
         dst.clear();
         int totalBytes = 0;
         long firstTimecode = -1L;
         for (int i = 0; i < FRAMES_PER_BUFFER; i++) {
-            if (!running.get() || flushRequested.get() || player.isPaused()) {
+            if (!running.get() || flushRequested.get() || seekEpoch.get() != expectedEpoch || player.isPaused()) {
                 break;
             }
             AudioFrame frame = player.provide();

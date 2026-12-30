@@ -37,7 +37,10 @@ public final class StandaloneRadioManager {
         String setByName = "";
         int radius = RadioState.DEFAULT_RADIUS;
         long pendingSeekTargetMs = -1L;
+        long pendingSeekSetAtMs = 0L;
         long pendingSeekUntilMs = 0L;
+        int inFlightSeekBaselineRev = -1;
+        long inFlightSeekUntilMs = 0L;
         float lastAppliedVolume = -1.0F;
         boolean limitRejected = false;
     }
@@ -178,8 +181,12 @@ public final class StandaloneRadioManager {
     public static void notifyOptimisticSeek(BlockPos pos, long targetMs) {
         Entry e = getEntry(pos);
         if (e != null) {
+            long now = System.currentTimeMillis();
             e.pendingSeekTargetMs = Math.max(0L, targetMs);
-            e.pendingSeekUntilMs = System.currentTimeMillis() + 3500L;
+            e.pendingSeekSetAtMs = now;
+            e.pendingSeekUntilMs = now + 4000L;
+            e.inFlightSeekBaselineRev = e.controlRev;
+            e.inFlightSeekUntilMs = now + 1500L;
         }
     }
 
@@ -188,16 +195,17 @@ public final class StandaloneRadioManager {
         if (e == null) {
             return 0L;
         }
+        long now = System.currentTimeMillis();
         if (!isTrackReady(pos)) {
-            if (e.pendingSeekTargetMs >= 0L && System.currentTimeMillis() < e.pendingSeekUntilMs) {
+            if (e.pendingSeekTargetMs >= 0L && now < e.pendingSeekUntilMs) {
                 return e.pendingSeekTargetMs;
             }
             return Math.max(0L, e.positionMs);
         }
         long duration = getDisplayDurationMs(pos);
         long realTime = e.player.getTimeMs();
-        if (e.pendingSeekTargetMs >= 0L && System.currentTimeMillis() < e.pendingSeekUntilMs) {
-            if (Math.abs(realTime - e.pendingSeekTargetMs) < 1200L) {
+        if (e.pendingSeekTargetMs >= 0L && now < e.pendingSeekUntilMs) {
+            if ((now - e.pendingSeekSetAtMs) >= 250L && Math.abs(realTime - e.pendingSeekTargetMs) < 1200L) {
                 e.pendingSeekTargetMs = -1L;
             } else {
                 return duration > 0L ? Math.min(e.pendingSeekTargetMs, duration) : e.pendingSeekTargetMs;
@@ -282,9 +290,22 @@ public final class StandaloneRadioManager {
         }
 
         boolean trackChanged = payload.trackId() != entry.trackId || !Objects.equals(nextUrl, entry.url);
+        if (!trackChanged && payload.controlRev() < entry.controlRev) {
+            return;
+        }
+        if (!trackChanged
+                && System.currentTimeMillis() < entry.inFlightSeekUntilMs
+                && payload.controlRev() <= entry.inFlightSeekBaselineRev) {
+            entry.radius = clampedRadius;
+            updateVolume(pos, entry, true);
+            return;
+        }
         boolean revChanged = payload.controlRev() != entry.controlRev;
         boolean pauseChanged = payload.paused() != entry.paused;
         boolean isSeek = !trackChanged && revChanged && !pauseChanged;
+        if (isSeek && payload.controlRev() > entry.inFlightSeekBaselineRev) {
+            entry.inFlightSeekUntilMs = 0L;
+        }
 
         entry.trackId = payload.trackId();
         entry.controlRev = payload.controlRev();
@@ -296,7 +317,10 @@ public final class StandaloneRadioManager {
 
         if (trackChanged) {
             entry.pendingSeekTargetMs = -1L;
+            entry.pendingSeekSetAtMs = 0L;
             entry.pendingSeekUntilMs = 0L;
+            entry.inFlightSeekBaselineRev = -1;
+            entry.inFlightSeekUntilMs = 0L;
         }
 
         float effective = computeEffectiveVolume(pos, entry);
@@ -304,7 +328,10 @@ public final class StandaloneRadioManager {
 
         if (nextUrl.isEmpty()) {
             entry.pendingSeekTargetMs = -1L;
+            entry.pendingSeekSetAtMs = 0L;
             entry.pendingSeekUntilMs = 0L;
+            entry.inFlightSeekBaselineRev = -1;
+            entry.inFlightSeekUntilMs = 0L;
             entry.limitRejected = false;
             entry.lastAppliedVolume = 0.0F;
             entry.player.resetChannel();
@@ -315,10 +342,18 @@ public final class StandaloneRadioManager {
         }
 
         entry.player.setVolume(effective);
-        if (!trackChanged && entry.player.isPlayerAlive()) {
+        YoutubeMusicPlayer.Status st = entry.player.getStatus();
+        boolean playerBusyOrActive = st == YoutubeMusicPlayer.Status.LOADING
+                || st == YoutubeMusicPlayer.Status.RETRYING
+                || st == YoutubeMusicPlayer.Status.PLAYING
+                || st == YoutubeMusicPlayer.Status.PAUSED
+                || entry.player.isPlayerAlive();
+        if (!trackChanged && playerBusyOrActive) {
             if (isSeek) {
+                long now = System.currentTimeMillis();
                 entry.pendingSeekTargetMs = entry.positionMs;
-                entry.pendingSeekUntilMs = System.currentTimeMillis() + 3500L;
+                entry.pendingSeekSetAtMs = now;
+                entry.pendingSeekUntilMs = now + 4000L;
                 entry.player.applyControl(entry.paused, entry.positionMs, true);
             } else if (pauseChanged || revChanged) {
                 entry.player.applyControl(entry.paused, entry.positionMs, false);

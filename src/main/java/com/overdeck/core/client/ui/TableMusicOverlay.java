@@ -631,6 +631,7 @@ public final class TableMusicOverlay {
                 TableMusicManager.canSeekCurrentTrack(),
                 isPaused,
                 draggingModalBar ? dragRatio : null,
+                TableMusicManager.getActiveEngineId(),
                 mouseX, mouseY);
     }
 

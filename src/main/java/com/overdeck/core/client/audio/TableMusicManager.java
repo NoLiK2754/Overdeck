@@ -37,7 +37,10 @@ public final class TableMusicManager {
     private static boolean locallyPaused = false;
     private static long syncedPositionMs = 0L;
     private static long pendingSeekTargetMs = -1L;
+    private static long pendingSeekSetAtMs = 0L;
     private static long pendingSeekUntilMs = 0L;
+    private static int inFlightSeekBaselineRev = -1;
+    private static long inFlightSeekUntilMs = 0L;
     private static String syncedSetBy = "";
 
     private TableMusicManager() {
@@ -164,16 +167,21 @@ public final class TableMusicManager {
     }
 
     public static void notifyOptimisticSeek(long targetMs) {
+        long now = System.currentTimeMillis();
         pendingSeekTargetMs = Math.max(0L, targetMs);
-        pendingSeekUntilMs = System.currentTimeMillis() + (isBuiltInTrackActive() ? 600L : 3500L);
+        pendingSeekSetAtMs = now;
+        pendingSeekUntilMs = now + (isBuiltInTrackActive() ? 700L : 4000L);
+        inFlightSeekBaselineRev = syncedControlRev;
+        inFlightSeekUntilMs = now + 1500L;
     }
 
     public static long getDisplayTimeMs() {
+        long now = System.currentTimeMillis();
         if (isBuiltInTrackActive()) {
             long duration = getDisplayDurationMs();
             long realTime = LocalOggMusicPlayer.getTimeMs();
-            if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
-                if (Math.abs(realTime - pendingSeekTargetMs) < 800L) {
+            if (pendingSeekTargetMs >= 0L && now < pendingSeekUntilMs) {
+                if ((now - pendingSeekSetAtMs) >= 200L && Math.abs(realTime - pendingSeekTargetMs) < 800L) {
                     pendingSeekTargetMs = -1L;
                 } else {
                     return duration > 0L ? Math.min(pendingSeekTargetMs, duration) : pendingSeekTargetMs;
@@ -182,15 +190,15 @@ public final class TableMusicManager {
             return duration > 0L ? Math.max(0L, Math.min(realTime, duration)) : Math.max(0L, realTime);
         }
         if (!isTrackReady()) {
-            if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
+            if (pendingSeekTargetMs >= 0L && now < pendingSeekUntilMs) {
                 return pendingSeekTargetMs;
             }
             return 0L;
         }
         long duration = getDisplayDurationMs();
         long realTime = YoutubeMusicPlayer.getTimeMs();
-        if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
-            if (Math.abs(realTime - pendingSeekTargetMs) < 1200L) {
+        if (pendingSeekTargetMs >= 0L && now < pendingSeekUntilMs) {
+            if ((now - pendingSeekSetAtMs) >= 250L && Math.abs(realTime - pendingSeekTargetMs) < 1200L) {
                 pendingSeekTargetMs = -1L;
             } else {
                 return duration > 0L ? Math.min(pendingSeekTargetMs, duration) : pendingSeekTargetMs;
@@ -365,17 +373,35 @@ public final class TableMusicManager {
             clearLimitRejected();
         }
         boolean trackChanged = !sameTable || trackId != syncedTrackId || !Objects.equals(nextUrl, syncedUrl);
+        if (!trackChanged && controlRev < syncedControlRev) {
+            return;
+        }
+        if (!trackChanged
+                && System.currentTimeMillis() < inFlightSeekUntilMs
+                && controlRev <= inFlightSeekBaselineRev) {
+            updateSpatialVolume(true);
+            return;
+        }
         boolean revChanged = controlRev != syncedControlRev;
         boolean pauseChanged = paused != syncedPaused;
 
+        YoutubeMusicPlayer.Status ytStatus = YoutubeMusicPlayer.getStatus();
+        boolean ytBusyOrPlaying = ytStatus == YoutubeMusicPlayer.Status.LOADING
+                || ytStatus == YoutubeMusicPlayer.Status.RETRYING
+                || ytStatus == YoutubeMusicPlayer.Status.PLAYING
+                || ytStatus == YoutubeMusicPlayer.Status.PAUSED
+                || YoutubeMusicPlayer.isPlayerAlive();
         boolean playerAlreadySynced = !locallyPaused
-                && (nextUrl.isEmpty() || !YoutubeMusicPlayer.isBackendAvailable() || !YoutubeMusicPlayer.isIdle());
+                && (nextUrl.isEmpty() || !YoutubeMusicPlayer.isBackendAvailable() || ytBusyOrPlaying);
         if (sameTable && !trackChanged && !revChanged && !pauseChanged && playerAlreadySynced) {
             updateSpatialVolume(true);
             return;
         }
 
         boolean isSeek = !trackChanged && revChanged && !pauseChanged;
+        if (isSeek && controlRev > inFlightSeekBaselineRev) {
+            inFlightSeekUntilMs = 0L;
+        }
 
         boolean wasLocallyPaused = locallyPaused;
         locallyPaused = false;
@@ -390,7 +416,10 @@ public final class TableMusicManager {
 
         if (trackChanged) {
             pendingSeekTargetMs = -1L;
+            pendingSeekSetAtMs = 0L;
             pendingSeekUntilMs = 0L;
+            inFlightSeekBaselineRev = -1;
+            inFlightSeekUntilMs = 0L;
         }
 
         float effective = computeSpatialVolume(tablePos, radioVolume);
@@ -422,10 +451,12 @@ public final class TableMusicManager {
         }
 
         YoutubeMusicPlayer.setVolume(effective);
-        if (!trackChanged && YoutubeMusicPlayer.isPlayerAlive()) {
+        if (!trackChanged && ytBusyOrPlaying) {
             if (isSeek) {
+                long now = System.currentTimeMillis();
                 pendingSeekTargetMs = syncedPositionMs;
-                pendingSeekUntilMs = System.currentTimeMillis() + 3500L;
+                pendingSeekSetAtMs = now;
+                pendingSeekUntilMs = now + 4000L;
                 YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, true);
             } else if (pauseChanged || revChanged || wasLocallyPaused) {
                 YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, false);
@@ -463,7 +494,10 @@ public final class TableMusicManager {
         locallyPaused = false;
         syncedPositionMs = 0L;
         pendingSeekTargetMs = -1L;
+        pendingSeekSetAtMs = 0L;
         pendingSeekUntilMs = 0L;
+        inFlightSeekBaselineRev = -1;
+        inFlightSeekUntilMs = 0L;
         clearLimitRejected();
     }
 
@@ -484,7 +518,10 @@ public final class TableMusicManager {
         locallyPaused = false;
         syncedPositionMs = 0L;
         pendingSeekTargetMs = -1L;
+        pendingSeekSetAtMs = 0L;
         pendingSeekUntilMs = 0L;
+        inFlightSeekBaselineRev = -1;
+        inFlightSeekUntilMs = 0L;
         syncedSetBy = "";
         lastAppliedEffectiveVolume = -1.0F;
         smoothedEffectiveVolume = -1.0F;

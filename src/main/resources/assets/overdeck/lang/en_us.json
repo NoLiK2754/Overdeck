@@ -89,6 +89,8 @@
   "gui.overdeck.radio.backend.lavaplayer": "LavaPlayer",
   "gui.overdeck.radio.backend.auto": "Auto",
   "gui.overdeck.radio.backend.watermedia": "WATERMeDIA",
+  "gui.overdeck.radio.engine.badge": "Engine: %s",
+  "gui.overdeck.radio.engine.builtin": "Local OGG",
   "gui.overdeck.radio.backend.wm_missing_hint": "WATERMeDIA is not installed on your client",
   "gui.overdeck.radio.backend.unavailable": "Selected audio engine is unavailable",
   "gui.overdeck.radio.backend.synced_hint": "Synced across server",
