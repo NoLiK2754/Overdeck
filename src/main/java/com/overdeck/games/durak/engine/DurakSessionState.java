@@ -96,7 +96,7 @@ final class DurakSessionState {
     void recordMatchLoss(List<DurakPlayerSeatState> matchPlayers,
                          DurakPlayerSeatState loser,
                          boolean deckEmpty,
-                         boolean lastBoutDefenderTook,
+                         boolean loserWasDefender,
                          List<DurakTableSlot> lastBoutSlots,
                          boolean epoletsEnabled) {
         UUID loserId = loser.getUuid();
@@ -110,7 +110,7 @@ final class DurakSessionState {
         }
         if (epoletsEnabled) {
             int awarded = DurakMoveValidator.evaluateEpolets(
-                    deckEmpty, lastBoutDefenderTook, lastBoutSlots, getOrCreateStats(loserId));
+                    deckEmpty, loserWasDefender, lastBoutSlots, getOrCreateStats(loserId));
             if (awarded > 0) {
                 lastMatchEpoletsLevel = awarded;
                 lastMatchEpoletsAwarded = true;

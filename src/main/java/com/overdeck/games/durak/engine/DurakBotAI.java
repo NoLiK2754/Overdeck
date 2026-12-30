@@ -122,7 +122,7 @@ public final class DurakBotAI {
         if (hand.isEmpty()) {
             return null;
         }
-        // Endgame: if we hold 2..4 cards of the defender's next epaulet rank, prefer leading one to hang epaulets
+        // Endgame: if all remaining cards (1..4) or at least 2 cards match the defender's next epaulet rank, lead one
         if (deckCount == 0 && defenderEpoletRank != null) {
             List<Card> epoletCards = new ArrayList<>();
             for (Card c : hand) {
@@ -130,7 +130,7 @@ public final class DurakBotAI {
                     epoletCards.add(c);
                 }
             }
-            if (epoletCards.size() >= DurakMoveValidator.MIN_EPOLET_CARDS) {
+            if (!epoletCards.isEmpty() && (epoletCards.size() == hand.size() || epoletCards.size() >= 2)) {
                 return epoletCards.stream()
                         .min(Comparator.comparingInt(c -> c.suit() == trump ? 1 : 0))
                         .orElse(epoletCards.get(0));

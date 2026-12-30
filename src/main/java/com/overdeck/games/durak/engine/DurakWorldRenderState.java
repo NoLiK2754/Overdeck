@@ -21,10 +21,11 @@ public record DurakWorldRenderState(
         Card firstTurnProofCard,
         UUID firstTurnProofPlayerUuid,
         boolean bluffEnabled,
-        List<MagnifierHolderVisual> magnifierHolders
+        List<MagnifierHolderVisual> magnifierHolders,
+        boolean lastMatchEpoletsAwarded
 ) implements TableWorldState {
     public static final DurakWorldRenderState EMPTY_LOBBY = new DurakWorldRenderState(
-            DurakGamePhase.LOBBY, null, null, 36, 0, List.of(), List.of(), null, null, true, List.of()
+            DurakGamePhase.LOBBY, null, null, 36, 0, List.of(), List.of(), null, null, true, List.of(), false
     );
 
     @Override

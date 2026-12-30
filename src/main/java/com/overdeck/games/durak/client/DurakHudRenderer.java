@@ -474,15 +474,10 @@ final class DurakHudRenderer {
         int nextY = py + 20;
         if (hasEpolets) {
             DurakEpoletRank awarded = DurakEpoletRank.fromLevel(snap.lastMatchEpoletsLevel());
-            int undefCount = 0;
-            for (DurakClientSnapshot.TableSlotView slot : snap.tableSlots()) {
-                if (!slot.isDefended()) {
-                    undefCount++;
-                }
-            }
-            Component epLine = (undefCount >= 2 && undefCount <= 4)
+            int epoletCardCount = snap.tableSlots().size();
+            Component epLine = (epoletCardCount >= 2 && epoletCardCount <= 4)
                     ? Component.translatable("gui.overdeck.finished.epolets_count",
-                            Component.translatable(awarded.getTranslationKey()), undefCount)
+                            Component.translatable(awarded.getTranslationKey()), epoletCardCount)
                     : Component.translatable("gui.overdeck.finished.epolets",
                             Component.translatable(awarded.getTranslationKey()));
             graphics.drawCenteredString(font, epLine, geo.centerX, nextY, 0xFFFFE599);

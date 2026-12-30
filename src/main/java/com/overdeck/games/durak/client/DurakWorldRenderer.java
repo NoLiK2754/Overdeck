@@ -443,7 +443,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         float magHighlight = isActiveOpenTable ? DurakMagnifierRenderer.getHoldHighlightAlpha() : 0.0F;
         boolean isViewerDefender = snap != null && Objects.equals(snap.viewerUuid(), snap.defenderUuid());
 
-        boolean epoletFormation = isEpoletFinishFormation(state.phase(), slots);
+        boolean epoletFormation = isEpoletFinishFormation(state.phase(), state.lastMatchEpoletsAwarded(), slots);
 
         for (int i = 0; i < count; i++) {
             DurakTable3DInteraction.SlotPose sp = epoletFormation
@@ -569,13 +569,15 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         }
     }
 
-    private static boolean isEpoletFinishFormation(DurakGamePhase phase, List<DurakClientSnapshot.TableSlotView> slots) {
-        if (phase != DurakGamePhase.FINISHED || slots.size() < 2 || slots.size() > 4) {
+    private static boolean isEpoletFinishFormation(DurakGamePhase phase,
+                                                   boolean lastMatchEpoletsAwarded,
+                                                   List<DurakClientSnapshot.TableSlotView> slots) {
+        if (phase != DurakGamePhase.FINISHED || !lastMatchEpoletsAwarded || slots.isEmpty() || slots.size() > 4) {
             return false;
         }
         var rank = slots.get(0).attackCard().rank();
         for (DurakClientSnapshot.TableSlotView s : slots) {
-            if (s.isDefended() || s.attackCard().rank() != rank) {
+            if (s.attackCard().rank() != rank) {
                 return false;
             }
         }
@@ -583,6 +585,9 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     }
 
     private static DurakTable3DInteraction.SlotPose computeEpoletSlotPose(int index, int count) {
+        if (count == 1) {
+            return new DurakTable3DInteraction.SlotPose(0.0F, 0.005F, 0.0F, 0.0F);
+        }
         if (count == 2) {
             return index == 0
                     ? new DurakTable3DInteraction.SlotPose(-0.34F, 0.005F, 0.0F, -8.0F)

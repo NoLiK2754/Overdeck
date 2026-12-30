@@ -1343,8 +1343,9 @@ public final class DurakGameEngine implements TableGameEngine {
             DurakPlayerSeatState loser = active.get(0);
             draw = false;
             loserUuid = loser.getUuid();
+            boolean loserWasDefender = loser.getUuid().equals(boutResolver.getLastResolvedBoutDefenderUuid());
             session.recordMatchLoss(matchPlayers, loser, deck.isEmpty(),
-                    boutResolver.wasLastBoutDefenderTook(), boutResolver.getLastResolvedBoutSlots(), epoletsEnabled);
+                    loserWasDefender, boutResolver.getLastResolvedBoutSlots(), epoletsEnabled);
             if (session.isLastMatchEpoletsAwarded()) {
                 setStatus("gui.overdeck.status.loser_epolets",
                         loser.getName(), DurakEpoletRank.fromLevel(session.getLastMatchEpoletsLevel()).getDisplayName());
@@ -1352,6 +1353,7 @@ public final class DurakGameEngine implements TableGameEngine {
                 setStatus("gui.overdeck.status.loser", loser.getName(), "");
             }
         }
+        persistenceDirty = true;
         return true;
     }
 

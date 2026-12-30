@@ -604,6 +604,7 @@ public final class DurakCodecs {
             magTag.add(mt);
         }
         view.put("Mags", magTag);
+        view.putBoolean("EpAw", engine.isLastMatchEpoletsAwarded());
         return view;
     }
 
@@ -676,8 +677,10 @@ public final class DurakCodecs {
             }
         }
 
+        boolean lastMatchEpoletsAwarded = view.getBoolean("EpAw");
+
         return new DurakWorldRenderState(
                 phase, trump, bottom, deckCount, discardCount, slots, seats,
-                proofCard, proofPlayer, bluffEnabled, magHolders);
+                proofCard, proofPlayer, bluffEnabled, magHolders, lastMatchEpoletsAwarded);
     }
 }

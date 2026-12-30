@@ -958,39 +958,46 @@ class DurakGameEngineTest {
     }
 
     @Test
-    void epolets_awardsForTwoThreeAndFourCards_andRejectsOneOrMixed() {
+    void epolets_awardsForOneToFourCards_andRejectsMixedOrNonDefender() {
         DurakPlayerSessionStats stats = new DurakPlayerSessionStats();
-        assertEquals(0, DurakMoveValidator.evaluateEpolets(
-                true, true, List.of(new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1)), stats));
 
+        // Mixed ranks rejected
         assertEquals(0, DurakMoveValidator.evaluateEpolets(
                 true, true, List.of(
                         new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1),
                         new DurakTableSlot(new Card(Suit.CLUBS, Rank.SEVEN), P1)
                 ), stats));
 
-        // 2 cards -> level 1 (target SIX)
-        assertEquals(1, DurakMoveValidator.evaluateEpolets(
-                true, true, List.of(
-                        new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1),
-                        new DurakTableSlot(new Card(Suit.SPADES, Rank.SIX), P1)
-                ), stats));
+        // Non-defender loser rejected
+        assertEquals(0, DurakMoveValidator.evaluateEpolets(
+                true, false, List.of(new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1)), stats));
 
-        // 3 cards -> level 2 (target SEVEN)
+        // 1 card -> level 1 (target SIX)
+        assertEquals(1, DurakMoveValidator.evaluateEpolets(
+                true, true, List.of(new DurakTableSlot(new Card(Suit.CLUBS, Rank.SIX), P1)), stats));
+
+        // 2 cards -> level 2 (target SEVEN)
         assertEquals(2, DurakMoveValidator.evaluateEpolets(
                 true, true, List.of(
                         new DurakTableSlot(new Card(Suit.CLUBS, Rank.SEVEN), P1),
-                        new DurakTableSlot(new Card(Suit.SPADES, Rank.SEVEN), P1),
-                        new DurakTableSlot(new Card(Suit.DIAMONDS, Rank.SEVEN), P1)
+                        new DurakTableSlot(new Card(Suit.SPADES, Rank.SEVEN), P1)
                 ), stats));
 
-        // 4 cards -> level 3 (target EIGHT)
+        // 3 cards -> level 3 (target EIGHT)
         assertEquals(3, DurakMoveValidator.evaluateEpolets(
                 true, true, List.of(
                         new DurakTableSlot(new Card(Suit.CLUBS, Rank.EIGHT), P1),
                         new DurakTableSlot(new Card(Suit.SPADES, Rank.EIGHT), P1),
-                        new DurakTableSlot(new Card(Suit.DIAMONDS, Rank.EIGHT), P1),
-                        new DurakTableSlot(new Card(Suit.HEARTS, Rank.EIGHT), P1)
+                        new DurakTableSlot(new Card(Suit.DIAMONDS, Rank.EIGHT), P1)
+                ), stats));
+
+        // 4 cards -> level 4 (target NINE)
+        assertEquals(4, DurakMoveValidator.evaluateEpolets(
+                true, true, List.of(
+                        new DurakTableSlot(new Card(Suit.CLUBS, Rank.NINE), P1),
+                        new DurakTableSlot(new Card(Suit.SPADES, Rank.NINE), P1),
+                        new DurakTableSlot(new Card(Suit.DIAMONDS, Rank.NINE), P1),
+                        new DurakTableSlot(new Card(Suit.HEARTS, Rank.NINE), P1)
                 ), stats));
     }
 

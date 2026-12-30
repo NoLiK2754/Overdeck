@@ -22,10 +22,12 @@ final class DurakBoutResolver {
 
     private final List<DurakTableSlot> lastResolvedBoutSlots = new ArrayList<>();
     private boolean lastResolvedBoutDefenderTook = false;
+    private UUID lastResolvedBoutDefenderUuid = null;
 
     void clearLastBout() {
         lastResolvedBoutSlots.clear();
         lastResolvedBoutDefenderTook = false;
+        lastResolvedBoutDefenderUuid = null;
     }
 
     List<DurakTableSlot> getLastResolvedBoutSlots() {
@@ -34,6 +36,10 @@ final class DurakBoutResolver {
 
     boolean wasLastBoutDefenderTook() {
         return lastResolvedBoutDefenderTook;
+    }
+
+    UUID getLastResolvedBoutDefenderUuid() {
+        return lastResolvedBoutDefenderUuid;
     }
 
     void restoreFinalBoutCards(List<DurakTableSlot> tableSlots) {
@@ -118,6 +124,7 @@ final class DurakBoutResolver {
             lastResolvedBoutSlots.add(copy);
         }
         lastResolvedBoutDefenderTook = defenderTook;
+        lastResolvedBoutDefenderUuid = defender != null ? defender.getUuid() : null;
 
         int discarded = 0;
         if (defenderTook) {

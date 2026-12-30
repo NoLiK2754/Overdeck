@@ -13,7 +13,7 @@ import java.util.UUID;
  * Pure static rule validation, seat lookup, first-turn resolution, and epaulet evaluation helpers.
  */
 final class DurakMoveValidator {
-    static final int MIN_EPOLET_CARDS = 2;
+    static final int MIN_EPOLET_CARDS = 1;
     static final int MAX_EPOLET_CARDS = 4;
 
     private DurakMoveValidator() {
@@ -97,7 +97,7 @@ final class DurakMoveValidator {
             return false;
         }
         for (DurakTableSlot slot : tableSlots) {
-            if (slot.isDefended() || slot.getAttackCard().rank() != targetRank) {
+            if (slot.getAttackCard().rank() != targetRank) {
                 return false;
             }
         }
@@ -356,10 +356,10 @@ final class DurakMoveValidator {
     }
 
     static int evaluateEpolets(boolean deckEmpty,
-                               boolean defenderTook,
+                               boolean loserWasDefender,
                                List<DurakTableSlot> lastBoutSlots,
                                DurakPlayerSessionStats loserStats) {
-        if (!deckEmpty || !defenderTook || lastBoutSlots.isEmpty()) {
+        if (!deckEmpty || !loserWasDefender || lastBoutSlots.isEmpty() || loserStats == null) {
             return 0;
         }
         if (loserStats.getEpoletLevel() >= DurakEpoletRank.MAX_LEVEL) {
@@ -369,17 +369,11 @@ final class DurakMoveValidator {
         if (targetRank == null) {
             return 0;
         }
-        List<Rank> undefendedRanks = new ArrayList<>();
-        for (DurakTableSlot slot : lastBoutSlots) {
-            if (!slot.isDefended()) {
-                undefendedRanks.add(slot.getAttackCard().rank());
-            }
-        }
-        if (undefendedRanks.size() < MIN_EPOLET_CARDS || undefendedRanks.size() > MAX_EPOLET_CARDS) {
+        if (lastBoutSlots.size() < MIN_EPOLET_CARDS || lastBoutSlots.size() > MAX_EPOLET_CARDS) {
             return 0;
         }
-        for (Rank r : undefendedRanks) {
-            if (r != targetRank) {
+        for (DurakTableSlot slot : lastBoutSlots) {
+            if (slot.getAttackCard().rank() != targetRank) {
                 return 0;
             }
         }
