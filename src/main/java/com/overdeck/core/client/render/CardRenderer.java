@@ -76,10 +76,12 @@ public final class CardRenderer {
                                        @Nullable ResourceLocation emissiveTexture,
                                        int x, int y, int width, int height,
                                        float brightness) {
+        CardRenderTypes.ensureMipmaps(texture);
         RenderSystem.enableBlend();
         RenderSystem.setShaderColor(brightness, brightness, brightness, 1.0F);
         graphics.blit(texture, x, y, width, height, 0.0F, 0.0F, 1, 1, 1, 1);
         if (emissiveTexture != null) {
+            CardRenderTypes.ensureMipmaps(emissiveTexture);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             graphics.blit(emissiveTexture, x, y, width, height, 0.0F, 0.0F, 1, 1, 1, 1);
         }

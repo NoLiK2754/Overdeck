@@ -6,6 +6,7 @@ import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.radio.StandaloneRadioManager;
+import com.overdeck.core.client.render.CardRenderTypes;
 import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.client.ui.RadioMusicScreen;
@@ -33,6 +34,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
@@ -233,5 +235,11 @@ public final class CoreClientSetup {
     public static void onRegisterEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.SEAT.get(), NoopRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.CARD_TABLE.get(), TableBlockEntityRenderer::new);
+    }
+
+    @SubscribeEvent
+    public static void onRegisterReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                manager -> CardRenderTypes.clearMipmapCache());
     }
 }

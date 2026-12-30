@@ -27,7 +27,7 @@ com.overdeck
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, DeckStyle, DeckStyleRegistry, HandFanLayout, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, TableParticipantRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay, TableDeckStyleOverlay, LobbyGameShowcasePanel, GameInfoModal
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen

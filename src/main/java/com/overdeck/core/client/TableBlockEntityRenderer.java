@@ -3,7 +3,10 @@ package com.overdeck.core.client;
 import com.overdeck.OverdeckMod;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableRadioInteraction;
+import com.overdeck.core.client.render.CardRenderTypes;
 import com.overdeck.core.client.render.CardRenderer;
+import com.overdeck.core.client.render.DeckStyle;
+import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.SnowGlobeRenderer;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
@@ -84,8 +87,8 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     }
 
     public static int boostCardLight(int packedLight) {
-        int block = Math.max(13, LightTexture.block(packedLight));
-        int sky = Math.max(13, LightTexture.sky(packedLight));
+        int block = Math.max(10, LightTexture.block(packedLight));
+        int sky = Math.max(10, LightTexture.sky(packedLight));
         return LightTexture.pack(block, sky);
     }
 
@@ -110,11 +113,19 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                                       float w, float h,
                                       float rotYDeg,
                                       int packedLight) {
-        renderFlatQuad(poseStack, bufferSource, texture, x, y, z, w, h, rotYDeg, packedLight);
-        if (emissiveTexture != null) {
-            renderFlatEmissiveQuad(poseStack, bufferSource, emissiveTexture,
-                    x, y + 0.0005F, z, w, h, rotYDeg);
+        DeckStyle style = DeckStyleRegistry.getActive();
+        poseStack.pushPose();
+        poseStack.translate(x, y, z);
+        if (rotYDeg != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(rotYDeg));
         }
+        renderCardSurface3D(poseStack, bufferSource, texture, w, h, packedLight,
+                style.tintR(), style.tintG(), style.tintB(), 255);
+        if (emissiveTexture != null) {
+            poseStack.translate(0.0F, 0.0012F, 0.0F);
+            renderEmissiveQuad3D(poseStack, bufferSource, emissiveTexture, w, h, 255);
+        }
+        poseStack.popPose();
     }
 
     public static void renderFlatQuad(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,
@@ -143,21 +154,6 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         poseStack.popPose();
     }
 
-    private static void renderFlatEmissiveQuad(PoseStack poseStack,
-                                               MultiBufferSource bufferSource,
-                                               ResourceLocation emissiveTexture,
-                                               float x, float y, float z,
-                                               float w, float h,
-                                               float rotYDeg) {
-        poseStack.pushPose();
-        poseStack.translate(x, y, z);
-        if (rotYDeg != 0.0F) {
-            poseStack.mulPose(Axis.YP.rotationDegrees(rotYDeg));
-        }
-        renderEmissiveQuad3D(poseStack, bufferSource, emissiveTexture, w, h, 255);
-        poseStack.popPose();
-    }
-
     public static void renderCardQuad3D(PoseStack poseStack,
                                         MultiBufferSource bufferSource,
                                         ResourceLocation texture,
@@ -165,13 +161,39 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                                         float w, float h,
                                         int packedLight,
                                         int r, int g, int b, int a) {
-        renderQuad3D(poseStack, bufferSource, texture, w, h, packedLight, r, g, b, a);
+        DeckStyle style = DeckStyleRegistry.getActive();
+        int tr = (r * style.tintR()) / 255;
+        int tg = (g * style.tintG()) / 255;
+        int tb = (b * style.tintB()) / 255;
+        renderCardSurface3D(poseStack, bufferSource, texture, w, h, packedLight, tr, tg, tb, a);
         if (emissiveTexture != null) {
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.0005F, 0.0F);
+            poseStack.translate(0.0F, 0.0012F, 0.0F);
             renderEmissiveQuad3D(poseStack, bufferSource, emissiveTexture, w, h, a);
             poseStack.popPose();
         }
+    }
+
+    private static void renderCardSurface3D(PoseStack poseStack,
+                                            MultiBufferSource bufferSource,
+                                            ResourceLocation texture,
+                                            float w, float h,
+                                            int packedLight,
+                                            int r, int g, int b, int a) {
+        int cardLight = boostCardLight(packedLight);
+        Matrix4f mat = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(CardRenderTypes.cardCutout(texture));
+        float hw = w * 0.5F;
+        float hh = h * 0.5F;
+
+        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, a).setUv(0.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, a).setUv(0.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, a).setUv(1.0F, 1.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, a).setUv(1.0F, 0.0F)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
     }
 
     private static void renderEmissiveQuad3D(PoseStack poseStack,
@@ -179,7 +201,7 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                                              ResourceLocation emissiveTexture,
                                              float w, float h, int a) {
         Matrix4f mat = poseStack.last().pose();
-        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(emissiveTexture));
+        VertexConsumer vc = bufferSource.getBuffer(CardRenderTypes.cardEmissive(emissiveTexture));
         float hw = w * 0.5F;
         float hh = h * 0.5F;
 

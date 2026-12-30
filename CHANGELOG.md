@@ -3,6 +3,21 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.12.42] — 2026-12-30 (ветка `overdeck`)
+
+### Добавлено
+- **Новые колоды (`128×192`), реестр стилей и поддержка emissive-подсветки (`DeckStyle`, `DeckStyleRegistry`, `OverdeckClientConfig`, `tools/EmissiveMaskGenerator`):**
+  - Стандартная колода `classic` обновлена; добавлены 3 дополнительных скина (`Obsidian`, `Gemstone`, `Error`) с автоматическими `*_emissive.png` масками свечения, утолщёнными `2px` рамками и увеличенными жирными угловыми номиналами (+30%) для высокой читаемости с любого расстояния камеры.
+  - В `CardRenderer`, `CardRenderTypes`, `TableBlockEntityRenderer` и клиентские 3D-рендеры (`TableParticipantRenderer`, `TableVisualSyncState`, `DurakWorldRenderer`, `DurakCardFlightAnimator`, `QosWorldRenderer`) добавлена динамическая подгрузка активного локального стиля колоды с `LightTexture.FULL_BRIGHT` emissive-слоем, OpenGL-мипмапами (`GL_LINEAR_MIPMAP_LINEAR`), анизотропной фильтрацией до `8x`, `GL_CLAMP_TO_EDGE`, `LOD_BIAS` и плавными `TRANSLUCENT`-краями карт.
+  - Выбор стиля колоды сохраняется локально в `config/overdeck-client.properties` (загрузка в `CoreClientSetup`, безопасный откат на `classic` при отсутствии или повреждении файла).
+- **Графическая кнопка и оверлей выбора колоды (`TableDeckStyleOverlay`, `TableScreen`, `LobbyGameShowcasePanel`, `TableJeiPlugin`):**
+  - В главном окне лобби (вплотную слева от рамки окна) и во время партии (у левого края над нижним левым блоком статуса) добавлена кликабельная графическая кнопка с превью текущей колоды.
+  - Реализован модальный оверлей выбора колоды с превью рубашки и лицевой карты, локализованными названиями (`en_us.json`, `ru_ru.json`), закрытием по `Escape` или клику вне окна без закрытия `TableScreen`, блокировкой кликов/скролла/3D-рейкаста и защитой зон в JEI.
+
+### Изменено
+- **Эффект козырных карт в руке игрока (Дурак):** золотая обводка, тинт, верхняя золотая полоса и значок короны в `DurakWorldRenderer` заменены на ванильный анимированный перелив зачарования из Minecraft (`TableBlockEntityRenderer.renderEnchantmentGlint3D` через `RenderType.entityGlint()`).
+- **Баланс яркости классической колоды:** снижен минимальный порог `TableBlockEntityRenderer.boostCardLight` (`13 → 10`) и добавлен мягкий матовый бумажный тон `(218, 214, 206)` для `classic` в `DeckStyle`, устраняющий пересвет на тёмном фоне.
+
 ## [1.12.35] — 2026-12-30 (ветка `overdeck`)
 
 ### Исправлено

@@ -30,7 +30,7 @@ public final class DeckStyleRegistry {
             return;
         }
         defaultsRegistered = true;
-        register(DeckStyle.standard(DEFAULT_STYLE_ID, false));
+        register(DeckStyle.standard(DEFAULT_STYLE_ID, false, 218, 214, 206));
         register(DeckStyle.standard("obsidian", true));
         register(DeckStyle.standard("gemstone", true));
         register(DeckStyle.standard("error", true));

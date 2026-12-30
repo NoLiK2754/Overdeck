@@ -27,6 +27,9 @@ public final class DeckStyle {
     @Nullable
     private final ResourceLocation previewFaceEmissiveTexture;
     private final boolean hasEmissive;
+    private final int tintR;
+    private final int tintG;
+    private final int tintB;
 
     public DeckStyle(String id,
                      String translationKey,
@@ -35,7 +38,10 @@ public final class DeckStyle {
                      ResourceLocation[] cardTextures,
                      @Nullable ResourceLocation @Nullable [] cardEmissiveTextures,
                      ResourceLocation previewFaceTexture,
-                     @Nullable ResourceLocation previewFaceEmissiveTexture) {
+                     @Nullable ResourceLocation previewFaceEmissiveTexture,
+                     int tintR,
+                     int tintG,
+                     int tintB) {
         this.id = Objects.requireNonNull(id, "id");
         this.translationKey = Objects.requireNonNull(translationKey, "translationKey");
         this.cardBackTexture = Objects.requireNonNull(cardBackTexture, "cardBackTexture");
@@ -58,6 +64,9 @@ public final class DeckStyle {
         this.previewFaceTexture = Objects.requireNonNull(previewFaceTexture, "previewFaceTexture");
         this.previewFaceEmissiveTexture = previewFaceEmissiveTexture;
         this.hasEmissive = anyEmissive;
+        this.tintR = Math.max(0, Math.min(255, tintR));
+        this.tintG = Math.max(0, Math.min(255, tintG));
+        this.tintB = Math.max(0, Math.min(255, tintB));
     }
 
     /**
@@ -66,13 +75,20 @@ public final class DeckStyle {
      * {@code card_back_emissive.png} and {@code <suit>_<rank>_emissive.png} when {@code hasEmissive} is true.
      */
     public static DeckStyle standard(String id, boolean hasEmissive) {
-        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD);
+        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, 255, 255, 255);
+    }
+
+    public static DeckStyle standard(String id, boolean hasEmissive, int tintR, int tintG, int tintB) {
+        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, tintR, tintG, tintB);
     }
 
     public static DeckStyle standard(String id,
                                      String translationKey,
                                      boolean hasEmissive,
-                                     Card previewCard) {
+                                     Card previewCard,
+                                     int tintR,
+                                     int tintG,
+                                     int tintB) {
         String basePath = "textures/gui/decks/" + id + "/";
         ResourceLocation back = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, basePath + "card_back.png");
         ResourceLocation backEmissive = hasEmissive
@@ -103,7 +119,10 @@ public final class DeckStyle {
                 faces,
                 faceEmissives,
                 previewFace,
-                previewEmissive
+                previewEmissive,
+                tintR,
+                tintG,
+                tintB
         );
     }
 
@@ -144,5 +163,17 @@ public final class DeckStyle {
 
     public boolean hasEmissive() {
         return hasEmissive;
+    }
+
+    public int tintR() {
+        return tintR;
+    }
+
+    public int tintG() {
+        return tintG;
+    }
+
+    public int tintB() {
+        return tintB;
     }
 }
