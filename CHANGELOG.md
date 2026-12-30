@@ -3,6 +3,31 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.12.56] — 2026-12-31 (ветка `refactor/full-audit`)
+
+### Добавлено
+- **Индикатор текущего аудиодвижка в меню радио (`RadioDeckChrome`, `TableMusicOverlay`, `StandaloneRadioScreen`):**
+  - В карточке текущего трека справа от таймкода отображается компактный бейдж реального активного движка воспроизведения (`LavaPlayer` / `WATERMeDIA` / `Локальный OGG`), включая автоматический фолбэк из режима `Авто` на `WATERMeDIA`.
+  - Синхронно добавлены ключи локализации `gui.overdeck.radio.engine.badge` и `gui.overdeck.radio.engine.builtin` в `en_us.json` и `ru_ru.json`.
+- **Улучшение RNG перемешивания карт (`Deck`, `HandShuffler`, `DurakGameEngine`, `QosGameEngine`, `DeckShuffleTest`):**
+  - Дефолтное перемешивание колод и рук переведено с 48-битного `java.util.Random` на криптостойкий `SecureRandom` и несмещённый Fisher–Yates shuffle (с сохранением конструкторов/перегрузок с `Random`/`RandomGenerator` для детерминированных JUnit 5 тестов).
+  - Добавлены модульные тесты `DeckShuffleTest` на корректность перестановки (без потерь/дубликатов) и равномерность распределения позиций.
+
+### Изменено
+- **Бинд автосортировки карт (`TableScreen`, `TableGameView`, `DurakTableView`, `QosTableView`):**
+  - Клавиша `key.overdeck.sort_hand` переназначена с переключения ручной сортировки на запуск автосортировки руки (ручная сортировка осталась на 3D-кнопке).
+  - Обновлены названия и подсказки (`key.overdeck.sort_hand`, `gui.overdeck.tooltip.auto_sort`) в `en_us.json` и `ru_ru.json`.
+
+### Исправлено
+- **Сохранение пользовательского порядка карт у подключённых клиентов (`LocalHand3DController`, `DurakTable3DInteraction`, `QosTable3DInteraction`, `DurakTableView`, `QosTableView`, `DurakWorldRenderer`, `QosWorldRenderer`):**
+  - Разделены `clearViewState()` (сохраняет `HandOrderState` при закрытии/повторном открытии экрана стола и сетевой задержке выхода из Free Look) и `clearState()` (полный сброс при выходе из мира/смене стола/конце раунда).
+- **Автосортировка и защита от софтлока при 1 карте в «Пиковой даме» (`HandOrderState`, `LocalHand3DController`, `QosTableView`, `QosTable3DInteraction`):**
+  - Починена автосортировка руки в «Пиковой даме» (по кнопке и бинду, с группировкой одноцветных пар рядом).
+  - Добавлен жёсткий инвариант на уровне `core`: при `hand.size() <= 1` режим ручной сортировки автоматически выключается, активное перетаскивание сбрасывается, вход в режим запрещён, а выход из активного режима никогда не блокируется.
+- **Перемотка ползунка и случайный сброс трека в `0:00` в LavaPlayer (`LavaPlayerChannel`, `OpenAlStreamSink`, `TableMusicManager`, `StandaloneRadioManager`):**
+  - Добавлена эпоха перемотки `seekEpoch`, корректный порядок сброса OpenAL-буферов после `track.setPosition`, сохранение позиции на паузе и окно защиты in-flight seek от устаревших sync-пакетов.
+  - Устранено окно ложного `isAlive() == false` в `onTrackReady`, добавлено стартовое окно буферизации для drift-check и восстановление с текущей позиции при преждевременном EOF вместо рестарта с `0:00`.
+
 ## [1.12.55] — 2026-12-31 (ветка `refactor/full-audit`)
 
 ### Исправлено
