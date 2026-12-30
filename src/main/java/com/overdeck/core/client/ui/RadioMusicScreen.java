@@ -17,7 +17,6 @@ public class RadioMusicScreen extends Screen {
     private final BlockPos tablePos;
     private final TableGeometry geometry = new TableGeometry();
     private final TableMusicOverlay musicOverlay;
-    private TableVolumeSlider volumeSlider;
 
     public RadioMusicScreen(BlockPos tablePos) {
         super(Component.translatable("gui.overdeck.music.title"));
@@ -40,13 +39,6 @@ public class RadioMusicScreen extends Screen {
         geometry.recompute(this.width, this.height);
         musicOverlay.init(geometry, this.font, w -> {}, this::addWidget);
 
-        int sliderW = 140;
-        int sliderH = 16;
-        int sliderX = geometry.centerX - sliderW / 2;
-        int sliderY = Math.max(8, geometry.musicModalY - sliderH - 6);
-        this.volumeSlider = new TableVolumeSlider(this.tablePos, sliderX, sliderY, sliderW, sliderH);
-        this.addWidget(this.volumeSlider);
-
         musicOverlay.openModal();
         musicOverlay.updateState(true);
         PacketDistributor.sendToServer(new TableRequestSyncPayload(tablePos));
@@ -65,21 +57,10 @@ public class RadioMusicScreen extends Screen {
             return;
         }
         musicOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY, partialTick);
-        if (volumeSlider != null) {
-            volumeSlider.syncFromManager();
-            volumeSlider.render(graphics, mouseX, mouseY, partialTick);
-        }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (volumeSlider != null && volumeSlider.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(volumeSlider);
-            if (button == 0) {
-                this.setDragging(true);
-            }
-            return true;
-        }
         if (musicOverlay.mouseClickedModal(geometry, mouseX, mouseY, button, this::setFocused)) {
             if (!musicOverlay.isModalOpen()) {
                 this.onClose();
@@ -94,11 +75,6 @@ public class RadioMusicScreen extends Screen {
         if (musicOverlay.mouseDragged(geometry, mouseX, button)) {
             return true;
         }
-        if (volumeSlider != null && this.getFocused() == volumeSlider && this.isDragging() && button == 0) {
-            if (volumeSlider.mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
-                return true;
-            }
-        }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
@@ -107,11 +83,6 @@ public class RadioMusicScreen extends Screen {
         this.setDragging(false);
         if (musicOverlay.mouseReleased(geometry, mouseX, button)) {
             return true;
-        }
-        if (volumeSlider != null && this.getFocused() == volumeSlider) {
-            if (volumeSlider.mouseReleased(mouseX, mouseY, button)) {
-                return true;
-            }
         }
         return super.mouseReleased(mouseX, mouseY, button);
     }

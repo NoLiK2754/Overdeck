@@ -15,63 +15,66 @@ import com.overdeck.core.network.payload.RadioSetMusicPayload;
 import com.overdeck.core.radio.RadioState;
 import com.overdeck.core.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.network.chat.Style;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.List;
-
 /**
- * Vintage mahogany & brass radio deck screen for controlling a standalone {@code overdeck:radio} block,
- * including server-synchronized audio backend selection, animated equalizer, quick paste/clear actions,
- * and integrated volume/radius sliders.
+ * Emerald-felt & brushed-gold radio deck screen for controlling a standalone {@code overdeck:radio} block,
+ * featuring a rotating vinyl disc, animated equalizer, floating server-synced backend dropdown,
+ * inline volume & hearing-radius sliders, and URL stream input.
  */
 public class StandaloneRadioScreen extends Screen {
-    private static final int MODAL_W = 336;
-    private static final int MODAL_H = 224;
+    private static final int MODAL_W = 340;
+    private static final int MODAL_H = 220;
 
     private final BlockPos radioPos;
 
     private int modalX;
     private int modalY;
-    private int centerX;
     private int barX;
     private int barY;
     private int barW;
     private int barH;
 
-    private TableGeometry.RectHitBox closeBox;
-    private int backendStripX;
-    private int backendStripY;
-    private int backendStripW;
-    private int backendStripH;
-    private TableGeometry.RectHitBox[] backendSegments;
+    private TableGeometry.RectHitBox backendPillBox;
+    private TableGeometry.RectHitBox[] backendDropdownItems;
+    private TableGeometry.RectHitBox urlFrameBox;
+    private TableGeometry.RectHitBox urlClearBox;
+    private TableGeometry.RectHitBox speakerBox;
 
-    private RadioVolumeSlider volumeSlider;
-    private RadioRadiusSlider radiusSlider;
+    private int volTrackX;
+    private int volTrackY;
+    private int volTrackW;
+    private int volTrackH;
+
+    private int radTrackX;
+    private int radTrackY;
+    private int radTrackW;
+    private int radTrackH;
+
     private TableButton backButton;
     private TableButton togglePauseButton;
-    private TableButton stopButton;
     private TableButton forwardButton;
+    private TableButton stopButton;
     private EditBox urlBox;
-    private TableButton pasteButton;
-    private TableButton clearButton;
     private TableButton playButton;
 
+    private boolean backendDropdownOpen = false;
     private boolean invalidWarning = false;
     private boolean suppressEditClear = false;
     private boolean userEditedUrl = false;
     private boolean draggingBar = false;
+    private boolean draggingVolume = false;
+    private boolean draggingRadius = false;
     private float dragRatio = 0.0F;
+    private float lastNonZeroVolume = 0.75F;
+    private long lastRadiusSentMs = 0L;
 
     public StandaloneRadioScreen(BlockPos radioPos) {
         super(Component.translatable("gui.overdeck.radio.title"));
@@ -85,72 +88,68 @@ public class StandaloneRadioScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        this.centerX = this.width / 2;
-        this.modalX = this.centerX - MODAL_W / 2;
+        this.modalX = this.width / 2 - MODAL_W / 2;
         this.modalY = this.height / 2 - MODAL_H / 2;
-
-        this.closeBox = new TableGeometry.RectHitBox(this.modalX + MODAL_W - 22, this.modalY + 7, 14, 13);
-
-        this.barX = this.modalX + 52;
-        this.barY = this.modalY + 67;
-        this.barW = MODAL_W - 104;
-        this.barH = 7;
-
         int pad = 12;
-        int innerW = MODAL_W - pad * 2;
 
-        // Transport row (y + 85)
-        int transportY = this.modalY + 85;
-        int totalTransportW = 44 + 4 + 78 + 4 + 64 + 4 + 44;
-        int tx = this.centerX - totalTransportW / 2;
+        // Top-right backend dropdown trigger pill & menu items
+        this.backendPillBox = RadioDeckChrome.computeBackendPillBox(this.modalX, this.modalY, MODAL_W);
+        this.backendDropdownItems = RadioDeckChrome.computeBackendDropdownItemBoxes(this.backendPillBox);
 
+        // Progress bar inside Now-Playing card
+        this.barX = this.modalX + 70;
+        this.barY = this.modalY + 72;
+        this.barW = MODAL_W - 92;
+        this.barH = 4;
+
+        // Transport + Inline Volume row (modalY + 105)
+        int transportY = this.modalY + 105;
         this.backButton = new TableButton(
-                tx, transportY, 44, 18,
+                this.modalX + pad, transportY, 34, 18,
                 Component.translatable("gui.overdeck.music.back10"),
                 b -> seekByDelta(-10_000L),
-                TableButton.Style.WOOD_GOLD);
+                TableButton.Style.RADIO_DARK);
         this.addWidget(this.backButton);
 
         this.togglePauseButton = new TableButton(
-                tx + 48, transportY, 78, 18,
+                this.modalX + pad + 38, transportY, 64, 18,
                 Component.translatable("gui.overdeck.music.resume_btn"),
                 b -> PacketDistributor.sendToServer(new RadioControlPayload(
                         this.radioPos,
                         RadioControlPayload.Action.TOGGLE_PAUSE,
                         StandaloneRadioManager.getDisplayTimeMs(this.radioPos))),
-                TableButton.Style.EMERALD);
+                TableButton.Style.RADIO_DARK);
         this.addWidget(this.togglePauseButton);
 
-        this.stopButton = new TableButton(
-                tx + 130, transportY, 64, 18,
-                Component.translatable("gui.overdeck.radio.stop"),
-                b -> {
-                    invalidWarning = false;
-                    StandaloneRadioManager.clearPlaybackError(this.radioPos);
-                    PacketDistributor.sendToServer(new RadioControlPayload(
-                            this.radioPos, RadioControlPayload.Action.STOP, 0L));
-                },
-                TableButton.Style.CRIMSON);
-        this.addWidget(this.stopButton);
-
         this.forwardButton = new TableButton(
-                tx + 198, transportY, 44, 18,
+                this.modalX + pad + 106, transportY, 34, 18,
                 Component.translatable("gui.overdeck.music.fwd10"),
                 b -> seekByDelta(10_000L),
-                TableButton.Style.WOOD_GOLD);
+                TableButton.Style.RADIO_DARK);
         this.addWidget(this.forwardButton);
 
-        // URL input + Paste + Clear + Play row (y + 109)
-        int urlRowY = this.modalY + 109;
-        int playW = 62;
-        int clearW = 18;
-        int pasteW = 36;
-        int urlW = innerW - playW - clearW - pasteW - 9;
+        // Inline Volume control on the right half of the transport row
+        this.speakerBox = new TableGeometry.RectHitBox(this.modalX + 162, transportY + 3, 13, 12);
+        this.volTrackX = this.modalX + 178;
+        this.volTrackY = transportY + 7;
+        this.volTrackW = 114;
+        this.volTrackH = 4;
 
-        this.urlBox = new EditBox(this.font, this.modalX + pad, urlRowY, urlW, 18,
+        // URL input + Play row (modalY + 131)
+        int urlRowY = this.modalY + 131;
+        int urlRowH = 20;
+        int playW = 70;
+        int urlW = MODAL_W - pad * 2 - playW - 6;
+        this.urlFrameBox = new TableGeometry.RectHitBox(this.modalX + pad, urlRowY, urlW, urlRowH);
+        this.urlClearBox = new TableGeometry.RectHitBox(this.modalX + pad + urlW - 16, urlRowY, 16, urlRowH);
+
+        this.urlBox = new EditBox(this.font, this.modalX + pad + 6, urlRowY + 6, urlW - 22, 12,
                 Component.translatable("gui.overdeck.music.placeholder"));
+        this.urlBox.setBordered(false);
         this.urlBox.setMaxLength(256);
         this.urlBox.setHint(Component.translatable("gui.overdeck.music.placeholder"));
+        this.urlBox.setTextColor(0xFFE6F5EA);
+        this.urlBox.setTextColorUneditable(0xFF7B9984);
         this.suppressEditClear = true;
         try {
             this.urlBox.setValue(StandaloneRadioManager.getUrl(this.radioPos));
@@ -169,64 +168,37 @@ public class StandaloneRadioScreen extends Screen {
         this.setFocused(this.urlBox);
         this.addWidget(this.urlBox);
 
-        int pasteX = this.modalX + pad + urlW + 3;
-        this.pasteButton = new TableButton(
-                pasteX, urlRowY, pasteW, 18,
-                Component.translatable("gui.overdeck.radio.paste"),
-                b -> pasteFromClipboard(),
-                TableButton.Style.WOOD_GOLD);
-        this.addWidget(this.pasteButton);
-
-        int clearX = pasteX + pasteW + 3;
-        this.clearButton = new TableButton(
-                clearX, urlRowY, clearW, 18,
-                Component.translatable("gui.overdeck.radio.clear"),
-                b -> clearUrlBox(),
-                TableButton.Style.CRIMSON);
-        this.addWidget(this.clearButton);
-
-        int playX = clearX + clearW + 3;
         this.playButton = new TableButton(
-                playX, urlRowY, playW, 18,
+                this.modalX + pad + urlW + 6, urlRowY, playW, urlRowH,
                 Component.translatable("gui.overdeck.music.play"),
                 b -> submitUrl(),
-                TableButton.Style.EMERALD);
+                TableButton.Style.RADIO_PRIMARY);
         this.addWidget(this.playButton);
 
-        // Server-synchronized backend selector strip (y + 153)
-        this.backendStripX = this.modalX + pad;
-        this.backendStripY = this.modalY + 153;
-        this.backendStripW = innerW;
-        this.backendStripH = 24;
-        this.backendSegments = RadioDeckChrome.computeBackendSegments(
-                backendStripX, backendStripY, backendStripW, backendStripH);
+        // Hearing Radius inline slider row (modalY + 160)
+        int radRowY = this.modalY + 160;
+        this.radTrackX = this.modalX + 78;
+        this.radTrackY = radRowY + 6;
+        this.radTrackW = 204;
+        this.radTrackH = 4;
 
-        // Integrated Volume & Radius sliders inside the bottom deck (y + 183)
-        int sliderY = this.modalY + 183;
-        int sliderH = 18;
-        int sliderW = (innerW - 8) / 2;
-        this.volumeSlider = new RadioVolumeSlider(this.radioPos, this.modalX + pad, sliderY, sliderW, sliderH);
-        this.radiusSlider = new RadioRadiusSlider(this.radioPos, this.modalX + pad + sliderW + 8, sliderY, sliderW, sliderH);
-        this.addWidget(this.volumeSlider);
-        this.addWidget(this.radiusSlider);
+        // Footer right: Stop button (modalY + 188)
+        int stopW = 70;
+        this.stopButton = new TableButton(
+                this.modalX + MODAL_W - pad - stopW, this.modalY + 188, stopW, 18,
+                Component.translatable("gui.overdeck.radio.stop"),
+                b -> {
+                    invalidWarning = false;
+                    StandaloneRadioManager.clearPlaybackError(this.radioPos);
+                    PacketDistributor.sendToServer(new RadioControlPayload(
+                            this.radioPos, RadioControlPayload.Action.STOP, 0L));
+                },
+                TableButton.Style.RADIO_DARK);
+        this.addWidget(this.stopButton);
 
         StandaloneRadioManager.clearLimitRejected(this.radioPos);
         updateButtonStates();
         PacketDistributor.sendToServer(new RadioRequestSyncPayload(this.radioPos));
-    }
-
-    private void pasteFromClipboard() {
-        Minecraft mc = Minecraft.getInstance();
-        String clip = mc.keyboardHandler.getClipboard();
-        if (clip != null && !clip.isBlank()) {
-            userEditedUrl = true;
-            invalidWarning = false;
-            StandaloneRadioManager.clearPlaybackError(this.radioPos);
-            urlBox.setValue(clip.trim());
-            urlBox.setFocused(true);
-            this.setFocused(urlBox);
-            updatePlayButtonState();
-        }
     }
 
     private void clearUrlBox() {
@@ -271,8 +243,6 @@ public class StandaloneRadioScreen extends Screen {
         boolean paused = StandaloneRadioManager.isPaused(radioPos);
 
         urlBox.active = true;
-        pasteButton.active = true;
-        clearButton.active = !urlBox.getValue().isEmpty();
         updatePlayButtonState();
 
         backButton.active = canSeek;
@@ -322,6 +292,21 @@ public class StandaloneRadioScreen extends Screen {
                 radioPos, RadioControlPayload.Action.SEEK, target));
     }
 
+    private void applyRadiusFromMouse(double mouseX, boolean forceSend) {
+        float ratio = computeBarRatio(mouseX, radTrackX, radTrackW);
+        int radius = Mth.clamp(
+                RadioState.MIN_RADIUS + Math.round(ratio * (RadioState.MAX_RADIUS - RadioState.MIN_RADIUS)),
+                RadioState.MIN_RADIUS,
+                RadioState.MAX_RADIUS);
+        StandaloneRadioManager.setLocalRadius(radioPos, radius);
+        long now = System.currentTimeMillis();
+        if (forceSend || now - lastRadiusSentMs >= 50L) {
+            PacketDistributor.sendToServer(new RadioControlPayload(
+                    radioPos, RadioControlPayload.Action.SET_RADIUS, radius));
+            lastRadiusSentMs = now;
+        }
+    }
+
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // Rendered inside render()
@@ -342,23 +327,21 @@ public class StandaloneRadioScreen extends Screen {
         int px = this.modalX;
         int py = this.modalY;
         RadioDeckChrome.drawChassis(graphics, px, py, MODAL_W, MODAL_H);
-
-        String activeEngine = StandaloneRadioManager.getActiveEngineId(radioPos);
         RadioDeckChrome.drawHeader(
-                graphics, this.font, px, py, MODAL_W,
+                graphics, this.font, px, py,
                 Component.literal("♪ ").append(Component.translatable("gui.overdeck.radio.title")),
-                activeEngine,
-                closeBox.contains(mouseX, mouseY),
-                closeBox);
+                backendPillBox, backendDropdownOpen, mouseX, mouseY);
 
         String syncedUrl = StandaloneRadioManager.getUrl(radioPos);
         YoutubeMusicPlayer.Status ytStatus = StandaloneRadioManager.getStatus(radioPos);
-        boolean isPlaying = !syncedUrl.isEmpty() && !StandaloneRadioManager.isPaused(radioPos)
-                && ytStatus == YoutubeMusicPlayer.Status.PLAYING;
+        boolean isPaused = StandaloneRadioManager.isPaused(radioPos);
         boolean isLoading = StandaloneRadioManager.isLoading(radioPos);
         boolean isError = invalidWarning || StandaloneRadioManager.isLimitRejected(radioPos)
                 || ytStatus == YoutubeMusicPlayer.Status.ERROR;
+        boolean isPlaying = !syncedUrl.isEmpty() && !isPaused && !isLoading && !isError
+                && ytStatus == YoutubeMusicPlayer.Status.PLAYING;
 
+        // Primary title line
         String statusLine;
         int statusColor;
         if (invalidWarning) {
@@ -381,184 +364,198 @@ public class StandaloneRadioScreen extends Screen {
         } else if (ytStatus == YoutubeMusicPlayer.Status.ERROR) {
             statusLine = Component.translatable("gui.overdeck.music.now_error").getString();
             statusColor = 0xFFFF6B6B;
-        } else if (StandaloneRadioManager.isPaused(radioPos)) {
-            String title = StandaloneRadioManager.getTitle(radioPos);
-            if (title.isEmpty()) title = syncedUrl;
-            statusLine = Component.translatable("gui.overdeck.music.now_paused", title).getString();
-            statusColor = 0xFFFFE082;
-        } else if (ytStatus == YoutubeMusicPlayer.Status.PLAYING) {
-            String title = StandaloneRadioManager.getTitle(radioPos);
-            if (title.isEmpty()) title = syncedUrl;
-            statusLine = Component.translatable("gui.overdeck.music.now_playing", title).getString();
-            statusColor = 0xFF8CFFAE;
         } else {
-            statusLine = syncedUrl;
-            statusColor = 0xFFBFDDC6;
+            String title = StandaloneRadioManager.getTitle(radioPos);
+            if (title.isEmpty()) title = syncedUrl;
+            statusLine = isPaused
+                    ? Component.translatable("gui.overdeck.music.now_paused", title).getString()
+                    : title;
+            statusColor = isPaused ? 0xFFFFE082 : 0xFFFFFFFF;
         }
 
-        String setBy = StandaloneRadioManager.getSetBy(radioPos);
+        // Secondary subtitle line (error/retry details, "Set by: Player", or missing WM hint)
         String subtitle = "";
         int subtitleColor = 0xFF8FA896;
-        if (!syncedUrl.isEmpty() && !setBy.isEmpty()) {
-            subtitle = Component.translatable("gui.overdeck.music.set_by", setBy).getString();
-        } else if (!RadioBackendState.isWaterMediaAvailable()
+        if (!syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable() && ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
+            int attempt = Math.max(2, Math.min(3, StandaloneRadioManager.getAttempt(radioPos)));
+            subtitle = Component.translatable("gui.overdeck.music.status.retrying", attempt).getString();
+            subtitleColor = 0xFFFFE066;
+        } else if (!syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable()
+                && ytStatus == YoutubeMusicPlayer.Status.ERROR && StandaloneRadioManager.isErrorVisible(radioPos)) {
+            AudioErrorClassifier.ErrorKind kind = StandaloneRadioManager.getErrorKind(radioPos);
+            String key = (kind != null && !kind.translationKey().isEmpty())
+                    ? kind.translationKey()
+                    : "gui.overdeck.music.err.generic";
+            subtitle = Component.translatable(key).getString();
+            subtitleColor = 0xFFFF8888;
+        } else if (!invalidWarning && !syncedUrl.isEmpty() && !StandaloneRadioManager.getSetBy(radioPos).isEmpty()) {
+            subtitle = Component.translatable("gui.overdeck.music.set_by", StandaloneRadioManager.getSetBy(radioPos)).getString();
+        } else if (!invalidWarning && !RadioBackendState.isWaterMediaAvailable()
                 && RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA) {
             subtitle = Component.translatable("gui.overdeck.radio.backend.wm_missing_hint").getString();
             subtitleColor = 0xFFFFC266;
         }
 
-        RadioDeckChrome.drawDisplayPanel(
+        boolean showProgress = !syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable();
+        RadioDeckChrome.drawNowPlayingCard(
                 graphics, this.font,
-                px + 12, py + 31, MODAL_W - 24, 48,
+                px + 12, py + 32, MODAL_W - 24, 66,
                 statusLine, statusColor,
                 subtitle, subtitleColor,
-                isPlaying, isLoading, isError);
+                isPlaying, isLoading, isError,
+                showProgress,
+                barX, barY, barW, barH,
+                StandaloneRadioManager.getDisplayTimeMs(radioPos),
+                StandaloneRadioManager.getDisplayDurationMs(radioPos),
+                StandaloneRadioManager.isLive(radioPos),
+                StandaloneRadioManager.canSeek(radioPos),
+                isPaused,
+                draggingBar ? dragRatio : null,
+                mouseX, mouseY);
 
-        if (!syncedUrl.isEmpty() && YoutubeMusicPlayer.isBackendAvailable()) {
-            RadioDeckChrome.drawProgressTrack(
-                    graphics, this.font,
-                    barX, barY, barW, barH,
-                    StandaloneRadioManager.getDisplayTimeMs(radioPos),
-                    StandaloneRadioManager.getDisplayDurationMs(radioPos),
-                    isLoading,
-                    StandaloneRadioManager.isLive(radioPos),
-                    StandaloneRadioManager.canSeek(radioPos),
-                    StandaloneRadioManager.isPaused(radioPos),
-                    draggingBar ? dragRatio : null,
-                    mouseX, mouseY,
-                    0);
-        }
+        // Inline Volume control on the right half of the transport row
+        float vol = StandaloneRadioManager.getVolume(radioPos);
+        int volPct = Math.round(vol * 100.0F);
+        boolean volHovered = draggingVolume
+                || (mouseX >= volTrackX - 3 && mouseX < volTrackX + volTrackW + 3
+                && mouseY >= volTrackY - 5 && mouseY < volTrackY + volTrackH + 5);
+        RadioDeckChrome.drawSpeakerIcon(graphics, speakerBox.x() + 1, speakerBox.y() + 1, volPct <= 0, volPct < 45);
+        RadioDeckChrome.drawThinSliderTrack(graphics, volTrackX, volTrackY, volTrackW, volTrackH, vol, volHovered);
+        String pctText = volPct + "%";
+        graphics.drawString(this.font, pctText, px + MODAL_W - 12 - this.font.width(pctText), volTrackY - 2, 0xFFD9E8DC, false);
 
-        // Server-wide backend selector
-        RadioDeckChrome.drawBackendSelector(
+        // Custom dark emerald URL input frame
+        boolean hasUrlText = urlBox != null && !urlBox.getValue().isEmpty();
+        RadioDeckChrome.drawUrlInputFrame(
                 graphics, this.font,
-                backendStripX, backendStripY, backendStripW, backendStripH,
-                backendSegments, mouseX, mouseY);
+                urlFrameBox.x(), urlFrameBox.y(), urlFrameBox.w(), urlFrameBox.h(),
+                urlBox != null && urlBox.isFocused(),
+                hasUrlText,
+                hasUrlText && urlClearBox != null && urlClearBox.contains(mouseX, mouseY));
 
-        // Footer synced note
+        // Hearing Radius inline slider row
+        int radius = StandaloneRadioManager.getRadius(radioPos);
+        float radRatio = (float) (Mth.clamp(radius, RadioState.MIN_RADIUS, RadioState.MAX_RADIUS) - RadioState.MIN_RADIUS)
+                / (float) (RadioState.MAX_RADIUS - RadioState.MIN_RADIUS);
+        boolean radHovered = draggingRadius
+                || (mouseX >= radTrackX - 3 && mouseX < radTrackX + radTrackW + 3
+                && mouseY >= radTrackY - 5 && mouseY < radTrackY + radTrackH + 5);
+        RadioDeckChrome.drawSignalIcon(graphics, px + 13, radTrackY - 3);
+        graphics.drawString(this.font, Component.translatable("gui.overdeck.radio.radius_label"),
+                px + 28, radTrackY - 2, 0xFFC5DAC9, false);
+        RadioDeckChrome.drawThinSliderTrack(graphics, radTrackX, radTrackY, radTrackW, radTrackH, radRatio, radHovered);
+        String radText = Component.translatable("gui.overdeck.radio.radius_value", radius).getString();
+        graphics.drawString(this.font, radText, px + MODAL_W - 12 - this.font.width(radText), radTrackY - 2, 0xFFD9E8DC, false);
+
+        // Footer left: Gold sync status text
         String syncedHint = Component.translatable("gui.overdeck.radio.backend.synced_hint").getString();
         String changedBy = RadioBackendState.getChangedBy();
         if (!changedBy.isEmpty()) {
             syncedHint = syncedHint + " · " + changedBy;
         }
-        graphics.drawCenteredString(this.font,
-                RadioDeckChrome.clipText(this.font, syncedHint, MODAL_W - 28),
-                this.centerX, py + MODAL_H - 16, 0xFF6F8F79);
+        graphics.drawString(this.font,
+                RadioDeckChrome.clipText(this.font, syncedHint, MODAL_W - 104),
+                px + 12, py + 193, 0xFFD4B86A, false);
 
+        // Render widgets
         graphics.flush();
         backButton.render(graphics, mouseX, mouseY, partialTick);
         togglePauseButton.render(graphics, mouseX, mouseY, partialTick);
-        stopButton.render(graphics, mouseX, mouseY, partialTick);
         forwardButton.render(graphics, mouseX, mouseY, partialTick);
         urlBox.render(graphics, mouseX, mouseY, partialTick);
-        pasteButton.render(graphics, mouseX, mouseY, partialTick);
-        clearButton.render(graphics, mouseX, mouseY, partialTick);
         playButton.render(graphics, mouseX, mouseY, partialTick);
+        stopButton.render(graphics, mouseX, mouseY, partialTick);
 
-        renderInputFeedback(graphics, this.font, px + 14, py + 131, MODAL_W - 28, syncedUrl);
-
-        if (volumeSlider != null) {
-            volumeSlider.syncFromManager();
-            volumeSlider.render(graphics, mouseX, mouseY, partialTick);
-        }
-        if (radiusSlider != null) {
-            radiusSlider.syncFromManager();
-            radiusSlider.render(graphics, mouseX, mouseY, partialTick);
-        }
-    }
-
-    private void renderInputFeedback(GuiGraphics graphics,
-                                     Font font,
-                                     int x,
-                                     int y,
-                                     int maxWidth,
-                                     String syncedUrl) {
-        Component msg = null;
-        int color = 0xFFCCCCCC;
-
-        if (invalidWarning) {
-            msg = Component.translatable("gui.overdeck.music.invalid_url");
-            color = 0xFFFF6B6B;
-        } else if (StandaloneRadioManager.isLimitRejected(radioPos)) {
-            msg = Component.translatable("gui.overdeck.music.err.limit_reached");
-            color = 0xFFFF6B6B;
-        } else if (!YoutubeMusicPlayer.isBackendAvailable()) {
-            msg = RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA
-                    ? Component.translatable("gui.overdeck.music.need_watermedia")
-                    : Component.translatable("gui.overdeck.radio.backend.unavailable");
-            color = 0xFFFFC266;
-        } else if (!syncedUrl.isEmpty()) {
-            YoutubeMusicPlayer.Status st = StandaloneRadioManager.getStatus(radioPos);
-            if (st == YoutubeMusicPlayer.Status.LOADING) {
-                msg = Component.translatable("gui.overdeck.music.status.loading");
-                color = 0xFFCCCCCC;
-            } else if (st == YoutubeMusicPlayer.Status.RETRYING) {
-                int attempt = Math.max(2, Math.min(3, StandaloneRadioManager.getAttempt(radioPos)));
-                msg = Component.translatable("gui.overdeck.music.status.retrying", attempt);
-                color = 0xFFFFE066;
-            } else if (st == YoutubeMusicPlayer.Status.ERROR && StandaloneRadioManager.isErrorVisible(radioPos)) {
-                AudioErrorClassifier.ErrorKind kind = StandaloneRadioManager.getErrorKind(radioPos);
-                String key = (kind != null && !kind.translationKey().isEmpty())
-                        ? kind.translationKey()
-                        : "gui.overdeck.music.err.generic";
-                msg = Component.translatable(key);
-                color = 0xFFFF6B6B;
-            }
-        }
-
-        if (msg == null) {
-            return;
-        }
-        List<FormattedText> lines = font.getSplitter().splitLines(msg.getString(), maxWidth, Style.EMPTY);
-        if (lines.isEmpty()) {
-            return;
-        }
-        int lineCount = Math.min(2, lines.size());
-        for (int i = 0; i < lineCount; i++) {
-            String lineText = lines.get(i).getString();
-            if (i == 1 && lines.size() > 2) {
-                int ellipsisW = font.width("...");
-                String truncated = font.plainSubstrByWidth(lineText, Math.max(10, maxWidth - ellipsisW)).trim() + "...";
-                graphics.drawString(font, truncated, x, y + 10, color, false);
-            } else {
-                graphics.drawString(font, lineText, x, y + i * 10, color, false);
-            }
+        // Render floating backend dropdown menu last so it floats above everything
+        if (backendDropdownOpen) {
+            RadioDeckChrome.drawBackendDropdownMenu(graphics, this.font, backendPillBox, backendDropdownItems, mouseX, mouseY);
         }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && closeBox != null && closeBox.contains(mouseX, mouseY)) {
-            this.onClose();
-            return true;
-        }
-        if (button == 0 && backendSegments != null) {
-            RadioAudioBackend[] values = RadioAudioBackend.values();
-            for (int i = 0; i < values.length && i < backendSegments.length; i++) {
-                if (backendSegments[i].contains(mouseX, mouseY)) {
-                    PacketDistributor.sendToServer(new RadioSetBackendPayload(values[i]));
-                    return true;
+        // Handle open backend dropdown first
+        if (backendDropdownOpen) {
+            if (button == 0 && backendDropdownItems != null) {
+                for (int i = 0; i < RadioDeckChrome.DROPDOWN_ORDER.length && i < backendDropdownItems.length; i++) {
+                    if (backendDropdownItems[i].contains(mouseX, mouseY)) {
+                        PacketDistributor.sendToServer(new RadioSetBackendPayload(RadioDeckChrome.DROPDOWN_ORDER[i]));
+                        backendDropdownOpen = false;
+                        return true;
+                    }
                 }
             }
-        }
-        if (volumeSlider != null && volumeSlider.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(volumeSlider);
-            if (button == 0) this.setDragging(true);
+            backendDropdownOpen = false;
             return true;
         }
-        if (radiusSlider != null && radiusSlider.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(radiusSlider);
-            if (button == 0) this.setDragging(true);
+
+        if (button == 0 && backendPillBox != null && backendPillBox.contains(mouseX, mouseY)) {
+            backendDropdownOpen = true;
+            this.setFocused(null);
             return true;
         }
+
+        // Progress bar scrubbing
         if (button == 0 && StandaloneRadioManager.canSeek(radioPos)
                 && mouseX >= barX - 2 && mouseX < barX + barW + 2
-                && mouseY >= barY - 3 && mouseY < barY + barH + 3) {
+                && mouseY >= barY - 5 && mouseY < barY + barH + 5) {
             this.setFocused(null);
             draggingBar = true;
             dragRatio = computeBarRatio(mouseX, barX, barW);
             return true;
         }
+
+        // Speaker mute/unmute toggle
+        if (button == 0 && speakerBox != null && speakerBox.contains(mouseX, mouseY)) {
+            float current = StandaloneRadioManager.getVolume(radioPos);
+            if (current > 0.005F) {
+                lastNonZeroVolume = current;
+                StandaloneRadioManager.setLocalVolume(radioPos, 0.0F);
+            } else {
+                StandaloneRadioManager.setLocalVolume(radioPos, lastNonZeroVolume > 0.05F ? lastNonZeroVolume : 0.75F);
+            }
+            return true;
+        }
+
+        // Inline Volume slider click & drag
+        if (button == 0
+                && mouseX >= volTrackX - 3 && mouseX < volTrackX + volTrackW + 3
+                && mouseY >= volTrackY - 5 && mouseY < volTrackY + volTrackH + 5) {
+            this.setFocused(null);
+            draggingVolume = true;
+            float vol = computeBarRatio(mouseX, volTrackX, volTrackW);
+            if (vol > 0.005F) {
+                lastNonZeroVolume = vol;
+            }
+            StandaloneRadioManager.setLocalVolume(radioPos, vol);
+            return true;
+        }
+
+        // Inline Hearing Radius slider click & drag
+        if (button == 0
+                && mouseX >= radTrackX - 3 && mouseX < radTrackX + radTrackW + 3
+                && mouseY >= radTrackY - 5 && mouseY < radTrackY + radTrackH + 5) {
+            this.setFocused(null);
+            draggingRadius = true;
+            applyRadiusFromMouse(mouseX, false);
+            return true;
+        }
+
+        // Inline clear [✕] inside URL frame
+        if (button == 0 && urlClearBox != null && urlBox != null
+                && !urlBox.getValue().isEmpty() && urlClearBox.contains(mouseX, mouseY)) {
+            clearUrlBox();
+            return true;
+        }
+
+        // Clicking anywhere in custom URL frame focuses borderless EditBox
+        if (urlFrameBox != null && urlFrameBox.contains(mouseX, mouseY) && urlBox != null) {
+            urlBox.mouseClicked(mouseX, mouseY, button);
+            urlBox.setFocused(true);
+            this.setFocused(urlBox);
+            return true;
+        }
+
         if (backButton.mouseClicked(mouseX, mouseY, button)) {
             this.setFocused(backButton);
             return true;
@@ -567,30 +564,19 @@ public class StandaloneRadioScreen extends Screen {
             this.setFocused(togglePauseButton);
             return true;
         }
-        if (stopButton.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(stopButton);
-            return true;
-        }
         if (forwardButton.mouseClicked(mouseX, mouseY, button)) {
             this.setFocused(forwardButton);
-            return true;
-        }
-        if (urlBox.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(urlBox);
-            return true;
-        }
-        if (pasteButton.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(pasteButton);
-            return true;
-        }
-        if (clearButton.mouseClicked(mouseX, mouseY, button)) {
-            this.setFocused(clearButton);
             return true;
         }
         if (playButton.mouseClicked(mouseX, mouseY, button)) {
             this.setFocused(playButton);
             return true;
         }
+        if (stopButton.mouseClicked(mouseX, mouseY, button)) {
+            this.setFocused(stopButton);
+            return true;
+        }
+
         boolean insideModal = mouseX >= modalX && mouseX < modalX + MODAL_W
                 && mouseY >= modalY && mouseY < modalY + MODAL_H;
         if (!insideModal && button == 0) {
@@ -602,17 +588,21 @@ public class StandaloneRadioScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (button == 0 && draggingVolume) {
+            float vol = computeBarRatio(mouseX, volTrackX, volTrackW);
+            if (vol > 0.005F) {
+                lastNonZeroVolume = vol;
+            }
+            StandaloneRadioManager.setLocalVolume(radioPos, vol);
+            return true;
+        }
+        if (button == 0 && draggingRadius) {
+            applyRadiusFromMouse(mouseX, false);
+            return true;
+        }
         if (button == 0 && draggingBar) {
             dragRatio = computeBarRatio(mouseX, barX, barW);
             return true;
-        }
-        if (this.isDragging() && button == 0) {
-            if (this.getFocused() == volumeSlider && volumeSlider.mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
-                return true;
-            }
-            if (this.getFocused() == radiusSlider && radiusSlider.mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
-                return true;
-            }
         }
         return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
@@ -620,6 +610,20 @@ public class StandaloneRadioScreen extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
+        if (button == 0 && draggingVolume) {
+            draggingVolume = false;
+            float vol = computeBarRatio(mouseX, volTrackX, volTrackW);
+            if (vol > 0.005F) {
+                lastNonZeroVolume = vol;
+            }
+            StandaloneRadioManager.setLocalVolume(radioPos, vol);
+            return true;
+        }
+        if (button == 0 && draggingRadius) {
+            draggingRadius = false;
+            applyRadiusFromMouse(mouseX, true);
+            return true;
+        }
         if (button == 0 && draggingBar) {
             draggingBar = false;
             long duration = StandaloneRadioManager.getDisplayDurationMs(radioPos);
@@ -632,19 +636,17 @@ public class StandaloneRadioScreen extends Screen {
             }
             return true;
         }
-        if (this.getFocused() == volumeSlider && volumeSlider.mouseReleased(mouseX, mouseY, button)) {
-            return true;
-        }
-        if (this.getFocused() == radiusSlider && radiusSlider.mouseReleased(mouseX, mouseY, button)) {
-            return true;
-        }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            this.onClose();
+            if (backendDropdownOpen) {
+                backendDropdownOpen = false;
+            } else {
+                this.onClose();
+            }
             return true;
         }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
@@ -675,135 +677,5 @@ public class StandaloneRadioScreen extends Screen {
     private static float computeBarRatio(double mouseX, int barX, int barW) {
         if (barW <= 0) return 0.0F;
         return (float) Math.max(0.0, Math.min(1.0, (mouseX - barX) / (double) barW));
-    }
-
-    private static final class RadioVolumeSlider extends AbstractSliderButton {
-        private final BlockPos radioPos;
-        private boolean dragging = false;
-
-        RadioVolumeSlider(BlockPos radioPos, int x, int y, int width, int height) {
-            super(x, y, width, height, Component.empty(), StandaloneRadioManager.getVolume(radioPos));
-            this.radioPos = radioPos.immutable();
-            updateMessage();
-        }
-
-        void syncFromManager() {
-            if (!dragging) {
-                float synced = StandaloneRadioManager.getVolume(radioPos);
-                if (Math.abs(synced - (float) this.value) > 0.005F) {
-                    this.value = synced;
-                    updateMessage();
-                }
-            }
-        }
-
-        @Override
-        protected void updateMessage() {
-            int pct = Math.round((float) this.value * 100.0F);
-            if (pct <= 0) {
-                setMessage(Component.translatable("gui.overdeck.music_off"));
-            } else {
-                setMessage(Component.translatable("gui.overdeck.music_volume", pct));
-            }
-        }
-
-        @Override
-        protected void applyValue() {
-            StandaloneRadioManager.setLocalVolume(radioPos, (float) this.value);
-        }
-
-        @Override
-        public void onClick(double mouseX, double mouseY, int button) {
-            this.dragging = true;
-            super.onClick(mouseX, mouseY, button);
-        }
-
-        @Override
-        public void onRelease(double mouseX, double mouseY) {
-            this.dragging = false;
-            StandaloneRadioManager.setLocalVolume(radioPos, (float) this.value);
-            super.onRelease(mouseX, mouseY);
-        }
-
-        @Override
-        public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            RadioDeckChrome.drawRetroSlider(graphics, Minecraft.getInstance().font,
-                    getX(), getY(), getWidth(), getHeight(),
-                    this.value, isHoveredOrFocused(), getMessage());
-        }
-    }
-
-    private static final class RadioRadiusSlider extends AbstractSliderButton {
-        private final BlockPos radioPos;
-        private long lastSentMs = 0L;
-        private boolean dragging = false;
-
-        RadioRadiusSlider(BlockPos radioPos, int x, int y, int width, int height) {
-            super(x, y, width, height, Component.empty(), radiusToNormalized(StandaloneRadioManager.getRadius(radioPos)));
-            this.radioPos = radioPos.immutable();
-            updateMessage();
-        }
-
-        private static double radiusToNormalized(int radius) {
-            int clamped = Mth.clamp(radius, RadioState.MIN_RADIUS, RadioState.MAX_RADIUS);
-            return (double) (clamped - RadioState.MIN_RADIUS) / (double) (RadioState.MAX_RADIUS - RadioState.MIN_RADIUS);
-        }
-
-        private int normalizedToRadius() {
-            return Mth.clamp(
-                    RadioState.MIN_RADIUS + (int) Math.round(this.value * (RadioState.MAX_RADIUS - RadioState.MIN_RADIUS)),
-                    RadioState.MIN_RADIUS,
-                    RadioState.MAX_RADIUS);
-        }
-
-        void syncFromManager() {
-            if (!dragging) {
-                int synced = StandaloneRadioManager.getRadius(radioPos);
-                if (synced != normalizedToRadius()) {
-                    this.value = radiusToNormalized(synced);
-                    updateMessage();
-                }
-            }
-        }
-
-        @Override
-        protected void updateMessage() {
-            setMessage(Component.translatable("gui.overdeck.radio.radius", normalizedToRadius()));
-        }
-
-        @Override
-        protected void applyValue() {
-            int radius = normalizedToRadius();
-            StandaloneRadioManager.setLocalRadius(radioPos, radius);
-            long now = System.currentTimeMillis();
-            if (now - lastSentMs >= 50L) {
-                PacketDistributor.sendToServer(new RadioControlPayload(
-                        radioPos, RadioControlPayload.Action.SET_RADIUS, radius));
-                lastSentMs = now;
-            }
-        }
-
-        @Override
-        public void onClick(double mouseX, double mouseY, int button) {
-            this.dragging = true;
-            super.onClick(mouseX, mouseY, button);
-        }
-
-        @Override
-        public void onRelease(double mouseX, double mouseY) {
-            this.dragging = false;
-            int radius = normalizedToRadius();
-            PacketDistributor.sendToServer(new RadioControlPayload(
-                    radioPos, RadioControlPayload.Action.SET_RADIUS, radius));
-            this.lastSentMs = System.currentTimeMillis();
-            super.onRelease(mouseX, mouseY);
-        }
-
-        @Override
-        public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            RadioDeckChrome.drawRetroSlider(graphics, Minecraft.getInstance().font,
-                    getX(), getY(), getWidth(), getHeight(),
-                    this.value, isHoveredOrFocused(), getMessage());
-        }
     }
 }
