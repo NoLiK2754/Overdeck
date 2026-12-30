@@ -1,6 +1,7 @@
 package com.overdeck.core.client;
 
 import com.overdeck.OverdeckMod;
+import com.overdeck.core.client.audio.RadioBackendState;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
@@ -84,6 +85,7 @@ public final class CoreClientSetup {
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             TableMusicManager.releaseAll();
             StandaloneRadioManager.releaseAll();
+            RadioBackendState.reset();
             TableCameraManager.onLoggingOut();
             TableCameraRaycaster.reset();
             TableRadioInteraction.clear();

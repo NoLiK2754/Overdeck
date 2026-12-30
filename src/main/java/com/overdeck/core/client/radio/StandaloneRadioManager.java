@@ -348,6 +348,24 @@ public final class StandaloneRadioManager {
         }
     }
 
+    public static void onBackendChanged() {
+        for (Map.Entry<BlockPos, Entry> mapEntry : ENTRIES.entrySet()) {
+            BlockPos pos = mapEntry.getKey();
+            Entry entry = mapEntry.getValue();
+            if (entry.url.isEmpty()) {
+                entry.player.resetChannel();
+                continue;
+            }
+            long resumePos = isTrackReady(pos) ? getDisplayTimeMs(pos) : entry.positionMs;
+            entry.player.resetChannel();
+            if (!entry.paused && YoutubeMusicPlayer.isBackendAvailable()) {
+                float effective = computeEffectiveVolume(pos, entry);
+                entry.lastAppliedVolume = effective;
+                entry.player.load(entry.trackId, entry.url, false, resumePos, effective, null);
+            }
+        }
+    }
+
     public static void releaseAll() {
         for (Entry entry : ENTRIES.values()) {
             entry.player.stop();

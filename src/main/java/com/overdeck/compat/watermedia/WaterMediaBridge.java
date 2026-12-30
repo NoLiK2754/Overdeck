@@ -1,5 +1,6 @@
 package com.overdeck.compat.watermedia;
 
+import com.overdeck.core.client.audio.RadioStreamChannel;
 import com.overdeck.core.client.audio.YoutubeMusicPlayer;
 import com.overdeck.core.media.AudioErrorClassifier;
 import com.overdeck.core.media.DirectStreamResolver;
@@ -49,12 +50,7 @@ public final class WaterMediaBridge {
     private static final Channel DEFAULT_CHANNEL = new Channel();
 
     @FunctionalInterface
-    public interface StatusCallback {
-        void onUpdate(YoutubeMusicPlayer.Status status,
-                      int attempt,
-                      String title,
-                      AudioErrorClassifier.ErrorKind errorKind,
-                      String errorDetail);
+    public interface StatusCallback extends RadioStreamChannel.StatusCallback {
     }
 
     private WaterMediaBridge() {
@@ -92,7 +88,7 @@ public final class WaterMediaBridge {
                             boolean startPaused,
                             long startPositionMs,
                             float initialVolume,
-                            StatusCallback callback,
+                            RadioStreamChannel.StatusCallback callback,
                             @Nullable Runnable onFatalFallback) {
         DEFAULT_CHANNEL.load(url, startPaused, startPositionMs, initialVolume, callback, onFatalFallback);
     }
@@ -139,7 +135,7 @@ public final class WaterMediaBridge {
 
     // ---- Independent multi-channel player instance ----
 
-    public static final class Channel {
+    public static final class Channel implements RadioStreamChannel {
         private final AtomicLong requestIdCounter = new AtomicLong(0L);
         @Nullable
         private volatile MediaPlayer activePlayer;
@@ -152,11 +148,12 @@ public final class WaterMediaBridge {
         public Channel() {
         }
 
+        @Override
         public synchronized void load(String url,
                                       boolean startPaused,
                                       long startPositionMs,
                                       float initialVolume,
-                                      StatusCallback callback,
+                                      RadioStreamChannel.StatusCallback callback,
                                       @Nullable Runnable onFatalFallback) {
             stop();
             ensureAudioPlatformRegistered();
@@ -173,7 +170,7 @@ public final class WaterMediaBridge {
         private void startAttempt(long requestId,
                                   int attempt,
                                   String originalUrl,
-                                  StatusCallback callback,
+                                  RadioStreamChannel.StatusCallback callback,
                                   @Nullable Runnable onFatalFallback) {
             if (requestIdCounter.get() != requestId) {
                 return;
@@ -243,7 +240,7 @@ public final class WaterMediaBridge {
                                      int attempt,
                                      String originalUrl,
                                      String mrlUrl,
-                                     StatusCallback callback,
+                                     RadioStreamChannel.StatusCallback callback,
                                      @Nullable Runnable onFatalFallback) {
             if (requestIdCounter.get() != requestId) {
                 return;
@@ -284,7 +281,7 @@ public final class WaterMediaBridge {
                                                      String mrlUrl,
                                                      @Nullable MRL resolved,
                                                      AtomicBoolean attemptFinished,
-                                                     StatusCallback callback,
+                                                     RadioStreamChannel.StatusCallback callback,
                                                      @Nullable Runnable onFatalFallback) {
             if (requestIdCounter.get() != requestId) {
                 return;
@@ -476,7 +473,7 @@ public final class WaterMediaBridge {
                                           String detail,
                                           int httpStatus,
                                           boolean nonRetryable,
-                                          StatusCallback callback,
+                                          RadioStreamChannel.StatusCallback callback,
                                           @Nullable Runnable onFatalFallback) {
             if (requestIdCounter.get() != requestId) {
                 return;
@@ -655,8 +652,13 @@ public final class WaterMediaBridge {
             }
         }
 
+        @Override
+        public String engineId() {
+            return "watermedia";
+        }
+
         private void notifyStatus(long requestId,
-                                  StatusCallback callback,
+                                  RadioStreamChannel.StatusCallback callback,
                                   YoutubeMusicPlayer.Status status,
                                   int attempt,
                                   String title,

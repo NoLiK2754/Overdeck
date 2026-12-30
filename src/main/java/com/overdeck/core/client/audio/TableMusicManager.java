@@ -419,6 +419,22 @@ public final class TableMusicManager {
         }
     }
 
+    public static void onBackendChanged() {
+        if (syncedUrl.isEmpty() || activeTablePos == null) {
+            YoutubeMusicPlayer.resetChannel();
+            return;
+        }
+        long resumePos = isTrackReady() ? getDisplayTimeMs() : syncedPositionMs;
+        YoutubeMusicPlayer.resetChannel();
+        if (!syncedPaused && !locallyPaused && YoutubeMusicPlayer.isBackendAvailable()) {
+            float effective = computeSpatialVolume(activeTablePos, radioVolume);
+            smoothedEffectiveVolume = effective;
+            lastAppliedEffectiveVolume = effective;
+            lastVolumeUpdateNanos = System.nanoTime();
+            YoutubeMusicPlayer.load(syncedTrackId, syncedUrl, false, resumePos, effective, null);
+        }
+    }
+
     public static void onScreenClosed() {
         locallyPaused = true;
         LocalOggMusicPlayer.pauseLocally();

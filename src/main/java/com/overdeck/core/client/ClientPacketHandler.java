@@ -1,11 +1,13 @@
 package com.overdeck.core.client;
 
+import com.overdeck.core.client.audio.RadioBackendState;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.radio.StandaloneRadioManager;
 import com.overdeck.core.client.radio.StandaloneRadioScreen;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.network.ClientPacketRouter;
+import com.overdeck.core.network.payload.RadioBackendSyncPayload;
 import com.overdeck.core.network.payload.RadioLimitRejectedPayload;
 import com.overdeck.core.network.payload.RadioOpenScreenPayload;
 import com.overdeck.core.network.payload.RadioSyncPayload;
@@ -93,6 +95,11 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
     @Override
     public void onRadioOpenScreen(RadioOpenScreenPayload payload) {
         Minecraft.getInstance().setScreen(new StandaloneRadioScreen(payload.radioPos()));
+    }
+
+    @Override
+    public void onRadioBackendSync(RadioBackendSyncPayload payload) {
+        RadioBackendState.applyServerSync(payload.backend(), payload.changedBy());
     }
 
     @Override
