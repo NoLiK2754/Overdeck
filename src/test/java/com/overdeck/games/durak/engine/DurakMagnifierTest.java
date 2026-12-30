@@ -690,4 +690,48 @@ class DurakMagnifierTest {
         assertTrue(engine.toggleMagnifier(P1, true));
         assertEquals(4, engine.inspectCardWithMagnifier(P1, 0, true).missesNow());
     }
+
+    @Test
+    void magnifierMove_rejectsNonFiniteCoords_andClampsOutOfRangeValues() {
+        DurakGameEngine engine = createThreePlayerMatch();
+        for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS + 1; i++) {
+            engine.tickEngine();
+        }
+        assertTrue(engine.toggleMagnifier(P1, true));
+
+        assertFalse(engine.moveMagnifier(P1, Float.NaN, 0.0F));
+        assertFalse(engine.moveMagnifier(P1, 0.0F, Float.POSITIVE_INFINITY));
+        assertFalse(engine.moveMagnifier(P1, Float.NEGATIVE_INFINITY, Float.NaN));
+
+        assertTrue(engine.moveMagnifier(P1, 99.0F, -99.0F));
+        var holders = engine.getActiveMagnifierHolders();
+        assertEquals(1, holders.size());
+        assertTrue(Float.isFinite(holders.get(0).tableX()));
+        assertTrue(Float.isFinite(holders.get(0).tableZ()));
+        assertTrue(Math.abs(holders.get(0).tableX()) <= 1.55F + 1e-4F);
+        assertTrue(Math.abs(holders.get(0).tableZ()) <= 1.55F + 1e-4F);
+    }
+
+    @Test
+    void snapshotPrivacy_hidesOpponentHandsAndMagnifierMissCounters() {
+        DurakGameEngine engine = createThreePlayerMatch();
+        for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS + 1; i++) {
+            engine.tickEngine();
+        }
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        assertTrue(engine.playDefendCard(P2, new Card(Suit.CLUBS, Rank.JACK), 0));
+        assertTrue(engine.toggleMagnifier(P1, true));
+        assertEquals(1, engine.inspectCardWithMagnifier(P1, 0, true).missesNow());
+
+        UUID spectator = UUID.fromString("00000000-0000-0000-0000-000000000099");
+        DurakClientSnapshot snapP1 = engine.buildSnapshotFor(P1);
+        DurakClientSnapshot snapP2 = engine.buildSnapshotFor(P2);
+        DurakClientSnapshot snapSpec = engine.buildSnapshotFor(spectator);
+
+        assertEquals(1, snapP1.magnifierMissesThisGame());
+        assertEquals(0, snapP2.magnifierMissesThisGame(), "P2 must not see P1's magnifier misses");
+        assertEquals(0, snapSpec.magnifierMissesThisGame(), "Spectator must not see player magnifier misses");
+        assertTrue(snapSpec.myHand().isEmpty(), "Spectator must never receive any player's hand");
+        assertNotEquals(snapP1.myHand(), snapP2.myHand());
+    }
 }

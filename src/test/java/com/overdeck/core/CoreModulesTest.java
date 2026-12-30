@@ -847,4 +847,25 @@ class CoreModulesTest {
         assertEquals(RadioAudioBackend.WATERMEDIA, RadioAudioBackend.AUTO.next());
         assertEquals(RadioAudioBackend.LAVAPLAYER, RadioAudioBackend.WATERMEDIA.next());
     }
+
+    @Test
+    void youtubeUrlValidator_rejectsDangerousSchemesAndOversizedUrls() {
+        assertNull(YoutubeUrlValidator.normalizeOrNull("javascript:alert(1)"));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("ftp://example.com/audio.mp3"));
+        assertNull(YoutubeUrlValidator.normalizeOrNull("file:///etc/passwd"));
+        assertEquals("", YoutubeUrlValidator.normalizeOrNull(""));
+        assertEquals("", YoutubeUrlValidator.normalizeOrNull("   "));
+        String oversized = "https://example.com/" + "a".repeat(3000) + ".mp3";
+        assertNull(YoutubeUrlValidator.normalizeOrNull(oversized));
+    }
+
+    @Test
+    void handOrderState_handlesEmptyAndRepeatedSyncGracefully() {
+        com.overdeck.core.card.HandOrderState state = new com.overdeck.core.card.HandOrderState();
+        assertTrue(state.syncAndOrder(List.of()).isEmpty());
+        assertFalse(state.beginDrag(999));
+        assertFalse(state.isDragging());
+        state.autoSort(List.of(), null);
+        assertTrue(state.syncAndOrder(List.of()).isEmpty());
+    }
 }

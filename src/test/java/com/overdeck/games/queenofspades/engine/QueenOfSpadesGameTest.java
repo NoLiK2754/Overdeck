@@ -472,4 +472,36 @@ class QueenOfSpadesGameTest {
         assertTrue(engine.notifyPlayerLeft(P1));
         assertEquals(QosPhase.LOBBY, engine.getPhase());
     }
+
+    @Test
+    void invalidActions_andSnapshotPrivacy_areStrictlyEnforced() {
+        QosGameEngine engine = new QosGameEngine(new Random(41));
+        engine.setAutoDiscardPairs(true);
+        engine.syncSeatedPlayers(seats(3));
+        assertTrue(engine.startGame(P1));
+        for (int i = 0; i < 300; i++) {
+            engine.tickEngine();
+            if (engine.getPhase() == QosPhase.DRAWING) break;
+        }
+        assertEquals(QosPhase.DRAWING, engine.getPhase());
+
+        UUID drawer = engine.getDrawerUuid();
+        UUID donor = engine.getDonorUuid();
+        UUID spectator = UUID.fromString("00000000-0000-0000-0000-000000000099");
+
+        // Out-of-bounds and unauthorized draw indices must safely return false without throwing
+        assertFalse(engine.handleAction(drawer, QosAction.withValue(QosAction.ActionType.DRAW_CARD, -1)));
+        assertFalse(engine.handleAction(drawer, QosAction.withValue(QosAction.ActionType.DRAW_CARD, 999)));
+        assertFalse(engine.handleAction(donor, QosAction.withValue(QosAction.ActionType.DRAW_CARD, 0)));
+        assertFalse(engine.handleAction(spectator, QosAction.withValue(QosAction.ActionType.DRAW_CARD, 0)));
+
+        // Privacy: spectator receives empty hand; players only receive their own hands
+        QosClientSnapshot snapSpec = engine.buildSnapshotFor(spectator);
+        QosClientSnapshot snapDrawer = engine.buildSnapshotFor(drawer);
+        QosClientSnapshot snapDonor = engine.buildSnapshotFor(donor);
+        assertTrue(snapSpec.spectator());
+        assertTrue(snapSpec.myHand().isEmpty());
+        assertFalse(snapDrawer.myHand().isEmpty());
+        assertNotEquals(snapDrawer.myHand(), snapDonor.myHand());
+    }
 }

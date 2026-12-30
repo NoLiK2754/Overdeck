@@ -3,6 +3,22 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.12.54] — 2026-12-30 (ветка `refactor/full-audit`)
+
+### Изменено
+- **Полный аудит, рефакторинг архитектуры и оптимизация кодовой базы (без изменения игровых правил и UX):**
+  - В `core.client` вынесены переиспользуемые примитивы для новых карточных игр: `LocalHand3DController` (единый контроллер 3D-руки, сортировки, анимаций и hit-test), `TableCameraRaycaster.intersectCardQuad` (без аллокаций `Matrix4f`/`Vec3`) и общие хелперы рендера участников в `TableParticipantRenderer` (`resolveChairYawRad`, `renderBotSeat`, `renderHumanSeat`).
+  - Декомпозированы перегруженные методы в `TableBlockEntity`, `TableScreen`, `TableMusicOverlay`, `TableBlockEntityRenderer`, `DurakGameEngine`, `DurakBotMagnifierController`, `QosGameEngine`, `DurakMagnifierRenderer`, `DurakWorldRenderer`, `QosWorldRenderer`, `DurakCardFlightAnimator`, `DurakTable3DInteraction`, `QosTable3DInteraction`, `DurakTableView`, `DurakHudRenderer`.
+  - Устранены ежекадровые аллокации коллекций и тригонометрии в горячих путях рендера (`DurakWorldRenderer`, `QosWorldRenderer`, `DurakMagnifierRenderer`, `TableBlockEntityRenderer`) и стрима в `DurakSnapshotBuilder`.
+  - Синхронно очищен 21 неиспользуемый ключ локализации в `en_us.json` и `ru_ru.json`, локализованы 3D-неймтеги над игроками и исправлены транслитерации в `en_us.json` (`Throw-in`, `Transfer`, `Discard`, `Loser`).
+  - Расширены JUnit 5 тесты (`CoreModulesTest`, `DurakMagnifierTest`, `QueenOfSpadesGameTest`) на валидацию URL/координат, приватность снэпшотов и защиту от некорректных действий; обновлена карта пакетов в `ARCHITECTURE.md`.
+
+### Исправлено
+- **Сетевая безопасность и жизненный цикл:**
+  - В `CoreNetworking` добавлена проверка `level.isLoaded(pos)` во все C2S-обработчики столов и радио (защита от chunk-loading DoS) и null-проверка `RadioSetBackendPayload.backend()`.
+  - Устранены «призрачные» клиентские кеши при выходе с сервера и выгрузке/смене измерения: полная очистка `DurakMagnifierRenderer`, `DurakTable3DInteraction`, `QosTable3DInteraction`, `TableParticipantRenderer.ACTIVE_EMOTES`, `TableCameraRaycaster`, `TableRadioInteraction`, `TableVisualSyncState` и `CoreClientSetup.hiddenHandPlayer`.
+  - Устранены серверные утечки UUID отключившихся игроков в `TableBlockEntity.syncedMusicStampByPlayer` и `RadioBlockEntity.syncedStampByPlayer`.
+
 ## [1.12.52] — 2026-12-30 (ветка `feat/radio-audio-backend`)
 
 ### Добавлено
