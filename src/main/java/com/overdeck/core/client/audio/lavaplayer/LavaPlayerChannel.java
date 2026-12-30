@@ -1,0 +1,487 @@
+package com.overdeck.core.client.audio.lavaplayer;
+
+import com.overdeck.core.client.audio.RadioStreamChannel;
+import com.overdeck.core.client.audio.YoutubeMusicPlayer;
+import com.overdeck.core.media.AudioErrorClassifier;
+import com.overdeck.core.media.DirectStreamResolver;
+import com.overdeck.core.media.YoutubeUrlValidator;
+import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
+import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
+import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter;
+import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
+import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * {@link RadioStreamChannel} backed by LavaPlayer + {@code youtube-source} streaming into {@link OpenAlStreamSink}.
+ */
+public final class LavaPlayerChannel implements RadioStreamChannel {
+    private static final Logger LOGGER = LoggerFactory.getLogger("overdeck");
+    private static final AtomicInteger RESOLVER_SEQ = new AtomicInteger(0);
+    private static final ExecutorService DIRECT_RESOLVE_EXECUTOR = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "overdeck-lava-resolve-" + RESOLVER_SEQ.incrementAndGet());
+        t.setDaemon(true);
+        return t;
+    });
+
+    private final AtomicLong requestSeq = new AtomicLong(0L);
+    @Nullable
+    private volatile AudioPlayer player;
+    @Nullable
+    private volatile OpenAlStreamSink sink;
+    @Nullable
+    private volatile Future<Void> pendingLoad;
+
+    private volatile boolean loading = false;
+    private volatile boolean desiredPaused = false;
+    private volatile long desiredStartPositionMs = 0L;
+    private volatile float targetVolume = 0.10F;
+    private volatile String activeUrl = "";
+    private volatile String activeTitle = "";
+    @Nullable
+    private volatile StatusCallback activeCallback;
+    @Nullable
+    private volatile Runnable activeFatalFallback;
+
+    public LavaPlayerChannel() {
+    }
+
+    @Override
+    public synchronized void load(String url,
+                                  boolean startPaused,
+                                  long startPositionMs,
+                                  float initialVolume,
+                                  StatusCallback callback,
+                                  @Nullable Runnable onFatalFallback) {
+        stop();
+        long reqId = requestSeq.incrementAndGet();
+        targetVolume = Mth.clamp(initialVolume, 0.0F, 1.0F);
+        desiredPaused = startPaused;
+        desiredStartPositionMs = Math.max(0L, startPositionMs);
+        activeUrl = url != null ? url : "";
+        activeTitle = activeUrl;
+        activeCallback = callback;
+        activeFatalFallback = onFatalFallback;
+        loading = true;
+
+        AudioPlayer ap = LavaPlayerEngine.createPlayer();
+        if (ap == null) {
+            loading = false;
+            notifyStatus(reqId, callback, YoutubeMusicPlayer.Status.ERROR, 1, "",
+                    AudioErrorClassifier.ErrorKind.UNKNOWN, "LavaPlayer engine unavailable");
+            runFatal(reqId, onFatalFallback);
+            return;
+        }
+
+        OpenAlStreamSink alSink = new OpenAlStreamSink(ap);
+        alSink.setVolume(targetVolume);
+        alSink.setMuted(startPaused || targetVolume <= 0.0F);
+        ap.setPaused(startPaused);
+        ap.addListener(new TrackLifecycleListener(reqId));
+
+        player = ap;
+        sink = alSink;
+        alSink.start();
+
+        notifyStatus(reqId, callback, YoutubeMusicPlayer.Status.LOADING, 1, activeTitle,
+                AudioErrorClassifier.ErrorKind.NONE, "");
+
+        startLoadAttempt(reqId, activeUrl, 1, false);
+    }
+
+    private void startLoadAttempt(long reqId, String targetUrl, int attempt, boolean resolvedDirect) {
+        if (requestSeq.get() != reqId) {
+            return;
+        }
+        Future<Void> future = LavaPlayerEngine.loadItem(targetUrl, new AudioLoadResultHandler() {
+            @Override
+            public void trackLoaded(AudioTrack track) {
+                onTrackReady(reqId, track, attempt);
+            }
+
+            @Override
+            public void playlistLoaded(AudioPlaylist playlist) {
+                AudioTrack chosen = playlist.getSelectedTrack();
+                if (chosen == null && !playlist.getTracks().isEmpty()) {
+                    chosen = playlist.getTracks().get(0);
+                }
+                if (chosen != null) {
+                    onTrackReady(reqId, chosen, attempt);
+                } else {
+                    onAttemptFailed(reqId, attempt, resolvedDirect, null, "Playlist contains no playable tracks");
+                }
+            }
+
+            @Override
+            public void noMatches() {
+                onAttemptFailed(reqId, attempt, resolvedDirect, null, "No playable audio found");
+            }
+
+            @Override
+            public void loadFailed(FriendlyException exception) {
+                onAttemptFailed(reqId, attempt, resolvedDirect, exception,
+                        exception.getMessage() != null ? exception.getMessage() : exception.toString());
+            }
+        });
+        pendingLoad = future;
+        if (future == null) {
+            onAttemptFailed(reqId, attempt, resolvedDirect, null, "LavaPlayer manager unavailable");
+        }
+    }
+
+    private synchronized void onTrackReady(long reqId, AudioTrack track, int attempt) {
+        if (requestSeq.get() != reqId) {
+            return;
+        }
+        AudioPlayer ap = player;
+        OpenAlStreamSink alSink = sink;
+        if (ap == null || alSink == null) {
+            return;
+        }
+        loading = false;
+
+        String title = (track.getInfo() != null && track.getInfo().title != null && !track.getInfo().title.isBlank())
+                ? track.getInfo().title
+                : activeUrl;
+        activeTitle = title;
+
+        long seekTarget = desiredStartPositionMs;
+        if (seekTarget > 1500L && track.isSeekable()) {
+            long dur = track.getDuration();
+            if (dur > 0L && dur != Long.MAX_VALUE) {
+                track.setPosition(seekTarget % dur);
+            } else {
+                track.setPosition(seekTarget);
+            }
+        }
+
+        boolean pausedNow = desiredPaused;
+        ap.setPaused(pausedNow);
+        alSink.setVolume(targetVolume);
+        alSink.setMuted(pausedNow || targetVolume <= 0.0F);
+        alSink.requestFlush();
+        ap.startTrack(track, false);
+
+        YoutubeMusicPlayer.Status status = pausedNow
+                ? YoutubeMusicPlayer.Status.PAUSED
+                : YoutubeMusicPlayer.Status.PLAYING;
+        notifyStatus(reqId, activeCallback, status, attempt, title, AudioErrorClassifier.ErrorKind.NONE, "");
+        LOGGER.info("LavaPlayer/OpenAL started '{}' (title='{}', duration={}ms, live={})",
+                activeUrl, title, track.getDuration(), track.getInfo() != null && track.getInfo().isStream);
+    }
+
+    private void onAttemptFailed(long reqId,
+                                 int attempt,
+                                 boolean resolvedDirect,
+                                 @Nullable Throwable ex,
+                                 String detail) {
+        if (requestSeq.get() != reqId) {
+            return;
+        }
+        // For non-YouTube URLs (e.g. .m3u / .pls / redirects), resolve direct stream once via DirectStreamResolver
+        if (!resolvedDirect && !YoutubeUrlValidator.isYouTubeUrl(activeUrl)) {
+            notifyStatus(reqId, activeCallback, YoutubeMusicPlayer.Status.RETRYING, 2, activeTitle,
+                    AudioErrorClassifier.ErrorKind.NONE, "");
+            DIRECT_RESOLVE_EXECUTOR.execute(() -> {
+                if (requestSeq.get() != reqId) {
+                    return;
+                }
+                DirectStreamResolver.ResolutionResult res = DirectStreamResolver.resolve(activeUrl);
+                if (requestSeq.get() != reqId) {
+                    return;
+                }
+                if (res.success() && res.finalUri() != null) {
+                    startLoadAttempt(reqId, res.finalUri().toString(), 2, true);
+                } else {
+                    failFinal(reqId, 2, ex, res.errorDetail().isEmpty() ? detail : res.errorDetail(), res.httpStatus());
+                }
+            });
+            return;
+        }
+        failFinal(reqId, attempt, ex, detail, 0);
+    }
+
+    private void failFinal(long reqId, int attempt, @Nullable Throwable ex, String detail, int httpStatus) {
+        if (requestSeq.get() != reqId) {
+            return;
+        }
+        loading = false;
+        AudioErrorClassifier.ErrorKind kind = AudioErrorClassifier.classify(ex, detail, httpStatus);
+        String summary = summarizeDetail(detail);
+        LOGGER.warn("LavaPlayer playback failed for '{}': {}", activeUrl, summary);
+        notifyStatus(reqId, activeCallback, YoutubeMusicPlayer.Status.ERROR, attempt, "", kind, summary);
+        runFatal(reqId, activeFatalFallback);
+    }
+
+    @Override
+    public boolean seek(long targetPositionMs) {
+        AudioPlayer ap = player;
+        if (ap == null) {
+            return false;
+        }
+        AudioTrack track = ap.getPlayingTrack();
+        if (track == null || !track.isSeekable()) {
+            return false;
+        }
+        long dur = track.getDuration();
+        long clamped = Math.max(0L, targetPositionMs);
+        if (dur > 0L && dur != Long.MAX_VALUE) {
+            clamped = Math.min(Math.max(0L, dur - 250L), clamped);
+        }
+        try {
+            track.setPosition(clamped);
+            OpenAlStreamSink alSink = sink;
+            if (alSink != null) {
+                alSink.requestFlush();
+            }
+            return true;
+        } catch (Throwable t) {
+            LOGGER.debug("LavaPlayer seek failed: {}", t.toString());
+            return false;
+        }
+    }
+
+    @Override
+    public void applyControl(boolean paused, long targetPositionMs, boolean isSeek) {
+        desiredPaused = paused;
+        if (isSeek || targetPositionMs >= 0L) {
+            desiredStartPositionMs = Math.max(0L, targetPositionMs);
+        }
+        AudioPlayer ap = player;
+        OpenAlStreamSink alSink = sink;
+        if (ap == null) {
+            return;
+        }
+        if (alSink != null) {
+            alSink.setVolume(targetVolume);
+            alSink.setMuted(paused || targetVolume <= 0.0F);
+        }
+        if (isSeek) {
+            seek(targetPositionMs);
+            return;
+        }
+        boolean wasPaused = ap.isPaused();
+        ap.setPaused(paused);
+        if (!paused && targetPositionMs >= 0L) {
+            AudioTrack track = ap.getPlayingTrack();
+            if (track != null && track.isSeekable() && Math.abs(track.getPosition() - targetPositionMs) > 3000L) {
+                seek(targetPositionMs);
+            }
+        }
+        if (wasPaused != paused && ap.getPlayingTrack() != null) {
+            long reqId = requestSeq.get();
+            YoutubeMusicPlayer.Status nextStatus = paused
+                    ? YoutubeMusicPlayer.Status.PAUSED
+                    : YoutubeMusicPlayer.Status.PLAYING;
+            notifyStatus(reqId, activeCallback, nextStatus, 1, activeTitle, AudioErrorClassifier.ErrorKind.NONE, "");
+        }
+    }
+
+    @Override
+    public void pauseLocal() {
+        desiredPaused = true;
+        AudioPlayer ap = player;
+        OpenAlStreamSink alSink = sink;
+        if (ap != null) {
+            ap.setPaused(true);
+        }
+        if (alSink != null) {
+            alSink.setMuted(true);
+        }
+    }
+
+    @Override
+    public void setVolume(float volume) {
+        targetVolume = Mth.clamp(volume, 0.0F, 1.0F);
+        OpenAlStreamSink alSink = sink;
+        if (alSink != null) {
+            alSink.setVolume(targetVolume);
+            alSink.setMuted(desiredPaused || targetVolume <= 0.0F);
+        }
+    }
+
+    @Override
+    public long getTimeMs() {
+        AudioPlayer ap = player;
+        if (ap == null) {
+            return 0L;
+        }
+        AudioTrack track = ap.getPlayingTrack();
+        return track != null ? Math.max(0L, track.getPosition()) : 0L;
+    }
+
+    @Override
+    public long getDurationMs() {
+        AudioPlayer ap = player;
+        if (ap == null) {
+            return 0L;
+        }
+        AudioTrack track = ap.getPlayingTrack();
+        if (track == null) {
+            return 0L;
+        }
+        if (track.getInfo() != null && track.getInfo().isStream) {
+            return 0L;
+        }
+        long dur = track.getDuration();
+        return (dur > 0L && dur != Long.MAX_VALUE) ? dur : 0L;
+    }
+
+    @Override
+    public boolean canSeek() {
+        AudioPlayer ap = player;
+        if (ap == null) {
+            return false;
+        }
+        AudioTrack track = ap.getPlayingTrack();
+        return track != null && track.isSeekable() && !(track.getInfo() != null && track.getInfo().isStream);
+    }
+
+    @Override
+    public boolean isLive() {
+        AudioPlayer ap = player;
+        if (ap == null) {
+            return false;
+        }
+        AudioTrack track = ap.getPlayingTrack();
+        return track != null && track.getInfo() != null && track.getInfo().isStream;
+    }
+
+    @Override
+    public boolean isAlive() {
+        if (loading) {
+            return true;
+        }
+        AudioPlayer ap = player;
+        return ap != null && ap.getPlayingTrack() != null;
+    }
+
+    @Override
+    public synchronized void stop() {
+        requestSeq.incrementAndGet();
+        loading = false;
+        activeTitle = "";
+        activeCallback = null;
+        activeFatalFallback = null;
+
+        Future<Void> pending = pendingLoad;
+        pendingLoad = null;
+        if (pending != null) {
+            pending.cancel(true);
+        }
+
+        OpenAlStreamSink alSink = sink;
+        sink = null;
+        if (alSink != null) {
+            alSink.close();
+        }
+
+        AudioPlayer ap = player;
+        player = null;
+        if (ap != null) {
+            try {
+                ap.stopTrack();
+                ap.destroy();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    @Override
+    public String engineId() {
+        return "lavaplayer";
+    }
+
+    private final class TrackLifecycleListener extends AudioEventAdapter {
+        private final long reqId;
+
+        TrackLifecycleListener(long reqId) {
+            this.reqId = reqId;
+        }
+
+        @Override
+        public void onTrackEnd(AudioPlayer ap, AudioTrack track, AudioTrackEndReason endReason) {
+            if (requestSeq.get() != reqId || player != ap) {
+                return;
+            }
+            if (endReason == AudioTrackEndReason.FINISHED) {
+                try {
+                    AudioTrack clone = track.makeClone();
+                    OpenAlStreamSink alSink = sink;
+                    if (alSink != null) {
+                        alSink.requestFlush();
+                    }
+                    ap.startTrack(clone, false);
+                } catch (Throwable t) {
+                    LOGGER.debug("LavaPlayer loop restart failed: {}", t.toString());
+                }
+            }
+        }
+
+        @Override
+        public void onTrackException(AudioPlayer ap, AudioTrack track, FriendlyException exception) {
+            if (requestSeq.get() != reqId || player != ap) {
+                return;
+            }
+            String msg = exception.getMessage() != null ? exception.getMessage() : exception.toString();
+            failFinal(reqId, 1, exception, msg, 0);
+        }
+    }
+
+    private void notifyStatus(long reqId,
+                              @Nullable StatusCallback callback,
+                              YoutubeMusicPlayer.Status status,
+                              int attempt,
+                              String title,
+                              AudioErrorClassifier.ErrorKind kind,
+                              String detail) {
+        if (callback == null) {
+            return;
+        }
+        scheduleOnClient(() -> {
+            if (requestSeq.get() == reqId) {
+                callback.onUpdate(status, attempt, title, kind, detail);
+            }
+        });
+    }
+
+    private void runFatal(long reqId, @Nullable Runnable onFatalFallback) {
+        if (onFatalFallback == null) {
+            return;
+        }
+        scheduleOnClient(() -> {
+            if (requestSeq.get() == reqId) {
+                onFatalFallback.run();
+            }
+        });
+    }
+
+    private static String summarizeDetail(@Nullable String detail) {
+        if (detail == null || detail.isBlank()) {
+            return "Playback error";
+        }
+        String singleLine = detail.replace('\r', ' ').replace('\n', ' ').trim();
+        return singleLine.length() > 180 ? singleLine.substring(0, 177) + "..." : singleLine;
+    }
+
+    private static void scheduleOnClient(Runnable task) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null) {
+            mc.execute(task);
+        } else {
+            task.run();
+        }
+    }
+}

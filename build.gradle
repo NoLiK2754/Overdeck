@@ -43,6 +43,14 @@ repositories {
             includeGroup "maven.modrinth"
         }
     }
+    maven {
+        name = "Lavalink"
+        url = "https://maven.lavalink.dev/releases"
+    }
+    maven {
+        name = "JitPack"
+        url = "https://jitpack.io"
+    }
 }
 
 base {
@@ -83,15 +91,44 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime
+    embedAudio
+    implementation.extendsFrom embedAudio
+    additionalRuntimeClasspath.extendsFrom embedAudio
 }
 
 dependencies {
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484"
     compileOnly "maven.modrinth:watermedia:Gx14WSSj"
 
+    embedAudio("dev.arbjerg:lavaplayer:2.2.7") {
+        exclude group: 'org.slf4j'
+        exclude group: 'commons-io'
+        exclude group: 'commons-codec'
+        exclude group: 'commons-logging'
+        exclude group: 'org.apache.httpcomponents'
+        exclude group: 'org.jetbrains', module: 'annotations'
+    }
+    embedAudio("dev.lavalink.youtube:v2:1.18.2") {
+        exclude group: 'org.slf4j'
+        exclude group: 'commons-io'
+        exclude group: 'commons-codec'
+        exclude group: 'commons-logging'
+        exclude group: 'org.apache.httpcomponents'
+        exclude group: 'org.jetbrains', module: 'annotations'
+    }
+
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+afterEvaluate {
+    configurations.embedAudio.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+        def id = artifact.moduleVersion.id
+        dependencies.add("jarJar", "${id.group}:${id.name}:${id.version}") {
+            transitive = false
+        }
+    }
 }
 
 tasks.named('test', Test).configure {
