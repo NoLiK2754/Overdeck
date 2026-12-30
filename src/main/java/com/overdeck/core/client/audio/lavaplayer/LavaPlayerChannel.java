@@ -18,6 +18,8 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.SocketTimeoutException;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -25,10 +27,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * {@link RadioStreamChannel} backed by LavaPlayer + {@code youtube-source} streaming into {@link OpenAlStreamSink}.
+ * {@link RadioStreamChannel} backed by LavaPlayer + {@code youtube-source} streaming into {@link OpenAlStreamSink},
+ * with automatic stream recovery on transient HTTP 403 / timeout errors during seeking or playback.
  */
 public final class LavaPlayerChannel implements RadioStreamChannel {
     private static final Logger LOGGER = LoggerFactory.getLogger("overdeck");
+    private static final int MAX_STREAM_RECOVERIES = 2;
+
     private static final AtomicInteger RESOLVER_SEQ = new AtomicInteger(0);
     private static final ExecutorService DIRECT_RESOLVE_EXECUTOR = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "overdeck-lava-resolve-" + RESOLVER_SEQ.incrementAndGet());
@@ -47,6 +52,9 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
     private volatile boolean loading = false;
     private volatile boolean desiredPaused = false;
     private volatile long desiredStartPositionMs = 0L;
+    private volatile long lastSeekTargetMs = -1L;
+    private volatile long lastSeekIssuedMs = 0L;
+    private volatile int streamRecoveries = 0;
     private volatile float targetVolume = 0.10F;
     private volatile String activeUrl = "";
     private volatile String activeTitle = "";
@@ -70,6 +78,9 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
         targetVolume = Mth.clamp(initialVolume, 0.0F, 1.0F);
         desiredPaused = startPaused;
         desiredStartPositionMs = Math.max(0L, startPositionMs);
+        lastSeekTargetMs = -1L;
+        lastSeekIssuedMs = 0L;
+        streamRecoveries = 0;
         activeUrl = url != null ? url : "";
         activeTitle = activeUrl;
         activeCallback = callback;
@@ -98,14 +109,18 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
         notifyStatus(reqId, callback, YoutubeMusicPlayer.Status.LOADING, 1, activeTitle,
                 AudioErrorClassifier.ErrorKind.NONE, "");
 
-        startLoadAttempt(reqId, activeUrl, 1, false);
+        startLoadAttempt(reqId, activeUrl, 1, false, false);
     }
 
-    private void startLoadAttempt(long reqId, String targetUrl, int attempt, boolean resolvedDirect) {
+    private void startLoadAttempt(long reqId,
+                                  String targetUrl,
+                                  int attempt,
+                                  boolean resolvedDirect,
+                                  boolean useFallbackManager) {
         if (requestSeq.get() != reqId) {
             return;
         }
-        Future<Void> future = LavaPlayerEngine.loadItem(targetUrl, new AudioLoadResultHandler() {
+        AudioLoadResultHandler handler = new AudioLoadResultHandler() {
             @Override
             public void trackLoaded(AudioTrack track) {
                 onTrackReady(reqId, track, attempt);
@@ -134,7 +149,10 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                 onAttemptFailed(reqId, attempt, resolvedDirect, exception,
                         exception.getMessage() != null ? exception.getMessage() : exception.toString());
             }
-        });
+        };
+        Future<Void> future = useFallbackManager
+                ? LavaPlayerEngine.loadItemFallback(targetUrl, handler)
+                : LavaPlayerEngine.loadItem(targetUrl, handler);
         pendingLoad = future;
         if (future == null) {
             onAttemptFailed(reqId, attempt, resolvedDirect, null, "LavaPlayer manager unavailable");
@@ -157,29 +175,36 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                 : activeUrl;
         activeTitle = title;
 
+        long effectiveStartMs = 0L;
         long seekTarget = desiredStartPositionMs;
         if (seekTarget > 1500L && track.isSeekable()) {
             long dur = track.getDuration();
             if (dur > 0L && dur != Long.MAX_VALUE) {
-                track.setPosition(seekTarget % dur);
+                effectiveStartMs = seekTarget % dur;
             } else {
-                track.setPosition(seekTarget);
+                effectiveStartMs = seekTarget;
             }
+            track.setPosition(effectiveStartMs);
         }
 
         boolean pausedNow = desiredPaused;
         ap.setPaused(pausedNow);
         alSink.setVolume(targetVolume);
         alSink.setMuted(pausedNow || targetVolume <= 0.0F);
-        alSink.requestFlush();
+        if (effectiveStartMs > 0L) {
+            alSink.notifySeek(effectiveStartMs);
+        } else {
+            alSink.resetAudiblePosition(0L);
+            alSink.requestFlush();
+        }
         ap.startTrack(track, false);
 
         YoutubeMusicPlayer.Status status = pausedNow
                 ? YoutubeMusicPlayer.Status.PAUSED
                 : YoutubeMusicPlayer.Status.PLAYING;
         notifyStatus(reqId, activeCallback, status, attempt, title, AudioErrorClassifier.ErrorKind.NONE, "");
-        LOGGER.info("LavaPlayer/OpenAL started '{}' (title='{}', duration={}ms, live={})",
-                activeUrl, title, track.getDuration(), track.getInfo() != null && track.getInfo().isStream);
+        LOGGER.info("LavaPlayer/OpenAL started '{}' (title='{}', duration={}ms, live={}, startPos={}ms)",
+                activeUrl, title, track.getDuration(), track.getInfo() != null && track.getInfo().isStream, seekTarget);
     }
 
     private void onAttemptFailed(long reqId,
@@ -203,7 +228,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                     return;
                 }
                 if (res.success() && res.finalUri() != null) {
-                    startLoadAttempt(reqId, res.finalUri().toString(), 2, true);
+                    startLoadAttempt(reqId, res.finalUri().toString(), 2, true, false);
                 } else {
                     failFinal(reqId, 2, ex, res.errorDetail().isEmpty() ? detail : res.errorDetail(), res.httpStatus());
                 }
@@ -240,12 +265,15 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
         if (dur > 0L && dur != Long.MAX_VALUE) {
             clamped = Math.min(Math.max(0L, dur - 250L), clamped);
         }
+        lastSeekTargetMs = clamped;
+        lastSeekIssuedMs = System.currentTimeMillis();
+        desiredStartPositionMs = clamped;
         try {
-            track.setPosition(clamped);
             OpenAlStreamSink alSink = sink;
             if (alSink != null) {
-                alSink.requestFlush();
+                alSink.notifySeek(clamped);
             }
+            track.setPosition(clamped);
             return true;
         } catch (Throwable t) {
             LOGGER.debug("LavaPlayer seek failed: {}", t.toString());
@@ -276,7 +304,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
         ap.setPaused(paused);
         if (!paused && targetPositionMs >= 0L) {
             AudioTrack track = ap.getPlayingTrack();
-            if (track != null && track.isSeekable() && Math.abs(track.getPosition() - targetPositionMs) > 3000L) {
+            if (track != null && track.isSeekable() && Math.abs(getTimeMs() - targetPositionMs) > 3000L) {
                 seek(targetPositionMs);
             }
         }
@@ -314,6 +342,16 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
 
     @Override
     public long getTimeMs() {
+        if (loading) {
+            return Math.max(0L, desiredStartPositionMs);
+        }
+        OpenAlStreamSink alSink = sink;
+        if (alSink != null) {
+            long audible = alSink.getAudiblePositionMs();
+            if (audible >= 0L) {
+                return audible;
+            }
+        }
         AudioPlayer ap = player;
         if (ap == null) {
             return 0L;
@@ -372,6 +410,9 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
     public synchronized void stop() {
         requestSeq.incrementAndGet();
         loading = false;
+        lastSeekTargetMs = -1L;
+        lastSeekIssuedMs = 0L;
+        streamRecoveries = 0;
         activeTitle = "";
         activeCallback = null;
         activeFatalFallback = null;
@@ -418,9 +459,12 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             }
             if (endReason == AudioTrackEndReason.FINISHED) {
                 try {
+                    desiredStartPositionMs = 0L;
+                    lastSeekTargetMs = -1L;
                     AudioTrack clone = track.makeClone();
                     OpenAlStreamSink alSink = sink;
                     if (alSink != null) {
+                        alSink.resetAudiblePosition(0L);
                         alSink.requestFlush();
                     }
                     ap.startTrack(clone, false);
@@ -435,9 +479,78 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             if (requestSeq.get() != reqId || player != ap) {
                 return;
             }
+            if (isRecoverableStreamError(exception) && streamRecoveries < MAX_STREAM_RECOVERIES && !activeUrl.isEmpty()) {
+                int recoveryAttempt = ++streamRecoveries;
+                boolean recentSeek = lastSeekTargetMs >= 0L && (System.currentTimeMillis() - lastSeekIssuedMs) < 12_000L;
+                long resumePos = recentSeek ? lastSeekTargetMs : Math.max(0L, getTimeMs());
+                // If fallback also failed on a non-zero seek, restart cleanly from 0 on final recovery
+                boolean useFallbackMgr = (recoveryAttempt == 1);
+                if (recoveryAttempt >= MAX_STREAM_RECOVERIES && recentSeek) {
+                    resumePos = 0L;
+                }
+                desiredStartPositionMs = resumePos;
+                loading = true;
+                LOGGER.warn("LavaPlayer stream hit recoverable error ({}) for '{}'; recovering at {}ms (attempt {}/{}, fallbackClients={})",
+                        summarizeRootCause(exception), activeUrl, resumePos, recoveryAttempt, MAX_STREAM_RECOVERIES, useFallbackMgr);
+                notifyStatus(reqId, activeCallback, YoutubeMusicPlayer.Status.RETRYING, recoveryAttempt + 1, activeTitle,
+                        AudioErrorClassifier.ErrorKind.NONE, "");
+                OpenAlStreamSink alSink = sink;
+                if (alSink != null) {
+                    alSink.notifySeek(resumePos);
+                }
+                startLoadAttempt(reqId, activeUrl, recoveryAttempt + 1, false, useFallbackMgr);
+                return;
+            }
             String msg = exception.getMessage() != null ? exception.getMessage() : exception.toString();
-            failFinal(reqId, 1, exception, msg, 0);
+            failFinal(reqId, Math.max(1, streamRecoveries + 1), exception, msg, 0);
         }
+    }
+
+    private static boolean isRecoverableStreamError(@Nullable Throwable ex) {
+        Throwable cur = ex;
+        int depth = 0;
+        while (cur != null && depth < 12) {
+            if (cur instanceof SocketTimeoutException) {
+                return true;
+            }
+            String msg = cur.getMessage();
+            if (msg != null) {
+                String lower = msg.toLowerCase(Locale.ROOT);
+                if (lower.contains("403")
+                        || lower.contains("timed out")
+                        || lower.contains("connection reset")
+                        || lower.contains("premature end")
+                        || lower.contains("broken pipe")) {
+                    return true;
+                }
+            }
+            Throwable next = cur.getCause();
+            if (next == cur) {
+                break;
+            }
+            cur = next;
+            depth++;
+        }
+        return false;
+    }
+
+    private static String summarizeRootCause(@Nullable Throwable ex) {
+        Throwable cur = ex;
+        Throwable last = ex;
+        int depth = 0;
+        while (cur != null && depth < 12) {
+            last = cur;
+            Throwable next = cur.getCause();
+            if (next == cur) {
+                break;
+            }
+            cur = next;
+            depth++;
+        }
+        if (last == null) {
+            return "unknown";
+        }
+        return last.getMessage() != null ? last.getMessage() : last.getClass().getSimpleName();
     }
 
     private void notifyStatus(long reqId,

@@ -467,7 +467,9 @@ public final class TableMusicOverlay {
                 float r = wasModal
                         ? computeBarRatio(mouseX, geo.modalBarX, geo.modalBarW)
                         : computeBarRatio(mouseX, geo.bottomBarX, geo.bottomBarW);
-                onMusicControl.accept(TableMusicControlPayload.ControlAction.SEEK, Math.round((double) r * duration));
+                long target = Math.round((double) r * duration);
+                TableMusicManager.notifyOptimisticSeek(target);
+                onMusicControl.accept(TableMusicControlPayload.ControlAction.SEEK, target);
             }
             return true;
         }
@@ -737,6 +739,7 @@ public final class TableMusicOverlay {
         } else {
             target = Math.max(0L, target);
         }
+        TableMusicManager.notifyOptimisticSeek(target);
         onMusicControl.accept(TableMusicControlPayload.ControlAction.SEEK, target);
     }
 

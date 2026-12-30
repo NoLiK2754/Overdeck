@@ -4,18 +4,24 @@ import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
 import net.minecraft.util.Mth;
 import org.lwjgl.openal.AL10;
+import org.lwjgl.openal.AL11;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Streams 48 kHz 16-bit stereo PCM frames from a LavaPlayer {@link AudioPlayer}
  * directly into an LWJGL OpenAL source using a ring buffer on a dedicated daemon thread.
+ * Tracks the exact audible playback timecode via OpenAL's {@code AL_SEC_OFFSET} so the UI progress bar
+ * stays tightly synchronized with the audio actually coming out of the speakers.
  * Automatically recovers if Minecraft reloads its OpenAL context (e.g. F3+T or audio device switch).
  */
 final class OpenAlStreamSink {
@@ -24,8 +30,15 @@ final class OpenAlStreamSink {
 
     private static final int NUM_BUFFERS = 8;
     private static final int FRAMES_PER_BUFFER = 3; // 60 ms per OpenAL buffer (~480 ms total ring)
-    private static final int FRAME_BYTES = LavaPlayerEngine.FRAME_SAMPLE_COUNT * LavaPlayerEngine.CHANNELS * 2;
+    private static final int BYTES_PER_SAMPLE_FRAME = LavaPlayerEngine.CHANNELS * 2;
+    private static final int FRAME_BYTES = LavaPlayerEngine.FRAME_SAMPLE_COUNT * BYTES_PER_SAMPLE_FRAME;
     private static final int BUFFER_BYTES = FRAME_BYTES * FRAMES_PER_BUFFER;
+
+    private record QueuedChunk(int bufferId, long startTimecodeMs, long durationMs) {
+    }
+
+    private record FilledChunk(int byteCount, long startTimecodeMs, long durationMs) {
+    }
 
     private final AudioPlayer player;
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -33,6 +46,9 @@ final class OpenAlStreamSink {
 
     private volatile float volume = 0.10F;
     private volatile boolean muted = false;
+    private volatile long audiblePositionMs = -1L;
+    private volatile long pendingSeekMs = -1L;
+    private volatile long pendingSeekSetAtMs = 0L;
     private volatile Thread streamThread;
 
     OpenAlStreamSink(AudioPlayer player) {
@@ -61,6 +77,27 @@ final class OpenAlStreamSink {
         flushRequested.set(true);
     }
 
+    void notifySeek(long targetPositionMs) {
+        long clamped = Math.max(0L, targetPositionMs);
+        pendingSeekMs = clamped;
+        pendingSeekSetAtMs = System.currentTimeMillis();
+        audiblePositionMs = clamped;
+        flushRequested.set(true);
+    }
+
+    void resetAudiblePosition(long positionMs) {
+        long clamped = Math.max(0L, positionMs);
+        pendingSeekMs = -1L;
+        audiblePositionMs = clamped;
+    }
+
+    /**
+     * Returns the exact audible playback timestamp in milliseconds, or {@code -1L} if no audio has played yet.
+     */
+    long getAudiblePositionMs() {
+        return audiblePositionMs;
+    }
+
     void close() {
         running.set(false);
         Thread t = streamThread;
@@ -74,6 +111,7 @@ final class OpenAlStreamSink {
         int sourceId = 0;
         int[] buffers = new int[NUM_BUFFERS];
         boolean[] bufferInUse = new boolean[NUM_BUFFERS];
+        Deque<QueuedChunk> queuedChunks = new ArrayDeque<>(NUM_BUFFERS);
         boolean alInitialized = false;
         long observedContext = 0L;
 
@@ -84,6 +122,7 @@ final class OpenAlStreamSink {
                 if (ctx == 0L) {
                     alInitialized = false;
                     sourceId = 0;
+                    queuedChunks.clear();
                     sleepQuietly(100L);
                     continue;
                 }
@@ -97,6 +136,7 @@ final class OpenAlStreamSink {
                     for (int i = 0; i < NUM_BUFFERS; i++) {
                         bufferInUse[i] = false;
                     }
+                    queuedChunks.clear();
                     AL10.alSourcei(sourceId, AL10.AL_SOURCE_RELATIVE, AL10.AL_TRUE);
                     AL10.alSource3f(sourceId, AL10.AL_POSITION, 0.0F, 0.0F, 0.0F);
                     AL10.alSourcef(sourceId, AL10.AL_ROLLOFF_FACTOR, 0.0F);
@@ -109,45 +149,63 @@ final class OpenAlStreamSink {
                 if (flushRequested.compareAndSet(true, false)) {
                     AL10.alSourceStop(sourceId);
                     unqueueAll(sourceId, buffers, bufferInUse);
+                    queuedChunks.clear();
                 }
 
                 AL10.alSourcef(sourceId, AL10.AL_GAIN, effectiveGain());
 
-                // Reclaim finished OpenAL buffers
+                // Reclaim finished OpenAL buffers FIRST so AL_SEC_OFFSET is relative to the current head buffer
                 int processed = AL10.alGetSourcei(sourceId, AL10.AL_BUFFERS_PROCESSED);
                 while (processed-- > 0) {
                     int reclaimed = AL10.alSourceUnqueueBuffers(sourceId);
                     markBufferFree(reclaimed, buffers, bufferInUse);
+                    removeQueuedChunk(queuedChunks, reclaimed);
                 }
+
+                updateAudibleClock(sourceId, queuedChunks);
 
                 if (player.isPaused() || player.getPlayingTrack() == null) {
                     int state = AL10.alGetSourcei(sourceId, AL10.AL_SOURCE_STATE);
                     if (state == AL10.AL_PLAYING) {
                         AL10.alSourcePause(sourceId);
                     }
-                    sleepQuietly(25L);
+                    sleepQuietly(20L);
                     continue;
                 }
 
                 int freeSlot = findFreeBufferSlot(bufferInUse);
                 if (freeSlot < 0) {
                     ensurePlaying(sourceId);
-                    sleepQuietly(12L);
+                    sleepQuietly(10L);
                     continue;
                 }
 
-                int bytesFilled = fillPcmChunk(pcmScratch);
-                if (bytesFilled > 0) {
+                FilledChunk filled = fillPcmChunk(pcmScratch);
+                if (filled.byteCount() > 0) {
+                    // If a seek is pending, drop any stale pre-seek frames that slipped through before seek took effect
+                    long seekTarget = pendingSeekMs;
+                    if (seekTarget >= 0L && filled.startTimecodeMs() >= 0L) {
+                        long elapsedSinceSeek = System.currentTimeMillis() - pendingSeekSetAtMs;
+                        if (Math.abs(filled.startTimecodeMs() - seekTarget) <= 2500L || elapsedSinceSeek > 3500L) {
+                            pendingSeekMs = -1L;
+                        } else {
+                            // Still stale pre-seek frame; discard without queueing to OpenAL
+                            continue;
+                        }
+                    }
+
                     pcmScratch.position(0);
-                    pcmScratch.limit(bytesFilled);
+                    pcmScratch.limit(filled.byteCount());
                     int bufId = buffers[freeSlot];
                     AL10.alBufferData(bufId, AL10.AL_FORMAT_STEREO16, pcmScratch, LavaPlayerEngine.SAMPLE_RATE);
                     AL10.alSourceQueueBuffers(sourceId, bufId);
                     bufferInUse[freeSlot] = true;
+                    queuedChunks.addLast(new QueuedChunk(bufId, filled.startTimecodeMs(), filled.durationMs()));
                     ensurePlaying(sourceId);
+                    updateAudibleClock(sourceId, queuedChunks);
                 } else {
                     ensurePlaying(sourceId);
-                    sleepQuietly(15L);
+                    sleepQuietly(12L);
                 }
             }
         } catch (Throwable t) {
@@ -162,9 +220,31 @@ final class OpenAlStreamSink {
         }
     }
 
-    private int fillPcmChunk(ByteBuffer dst) {
+    private void updateAudibleClock(int sourceId, Deque<QueuedChunk> queuedChunks) {
+        if (pendingSeekMs >= 0L) {
+            if (System.currentTimeMillis() - pendingSeekSetAtMs > 4000L) {
+                pendingSeekMs = -1L;
+            } else {
+                audiblePositionMs = pendingSeekMs;
+                return;
+            }
+        }
+        QueuedChunk head = queuedChunks.peekFirst();
+        if (head == null || head.startTimecodeMs() < 0L) {
+            return;
+        }
+        float secOffset = AL10.alGetSourcef(sourceId, AL11.AL_SEC_OFFSET);
+        long offsetMs = 0L;
+        if (Float.isFinite(secOffset) && secOffset > 0.0F) {
+            offsetMs = Math.min(head.durationMs(), Math.round(secOffset * 1000.0F));
+        }
+        audiblePositionMs = Math.max(0L, head.startTimecodeMs() + offsetMs);
+    }
+
+    private FilledChunk fillPcmChunk(ByteBuffer dst) {
         dst.clear();
         int totalBytes = 0;
+        long firstTimecode = -1L;
         for (int i = 0; i < FRAMES_PER_BUFFER; i++) {
             if (!running.get() || flushRequested.get() || player.isPaused()) {
                 break;
@@ -180,14 +260,38 @@ final class OpenAlStreamSink {
             if (totalBytes + data.length > dst.capacity()) {
                 break;
             }
+            if (firstTimecode < 0L) {
+                long tc = frame.getTimecode();
+                if (tc >= 0L) {
+                    firstTimecode = tc;
+                }
+            }
             dst.put(data);
             totalBytes += data.length;
         }
-        return totalBytes;
+        long durationMs = totalBytes > 0
+                ? ((long) (totalBytes / BYTES_PER_SAMPLE_FRAME) * 1000L) / LavaPlayerEngine.SAMPLE_RATE
+                : 0L;
+        return new FilledChunk(totalBytes, firstTimecode, durationMs);
     }
 
     private float effectiveGain() {
         return (muted || player.isPaused()) ? 0.0F : volume;
+    }
+
+    private static void removeQueuedChunk(Deque<QueuedChunk> queue, int bufferId) {
+        QueuedChunk first = queue.peekFirst();
+        if (first != null && first.bufferId() == bufferId) {
+            queue.pollFirst();
+            return;
+        }
+        Iterator<QueuedChunk> it = queue.iterator();
+        while (it.hasNext()) {
+            if (it.next().bufferId() == bufferId) {
+                it.remove();
+                return;
+            }
+        }
     }
 
     private static void ensurePlaying(int sourceId) {

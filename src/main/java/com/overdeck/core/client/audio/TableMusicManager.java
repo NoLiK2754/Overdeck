@@ -163,12 +163,17 @@ public final class TableMusicManager {
                 && (YoutubeMusicPlayer.getDurationMs() > 0L || YoutubeMusicPlayer.isLive());
     }
 
+    public static void notifyOptimisticSeek(long targetMs) {
+        pendingSeekTargetMs = Math.max(0L, targetMs);
+        pendingSeekUntilMs = System.currentTimeMillis() + (isBuiltInTrackActive() ? 600L : 3500L);
+    }
+
     public static long getDisplayTimeMs() {
         if (isBuiltInTrackActive()) {
             long duration = getDisplayDurationMs();
             long realTime = LocalOggMusicPlayer.getTimeMs();
             if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
-                if (Math.abs(realTime - pendingSeekTargetMs) < 1000L) {
+                if (Math.abs(realTime - pendingSeekTargetMs) < 800L) {
                     pendingSeekTargetMs = -1L;
                 } else {
                     return duration > 0L ? Math.min(pendingSeekTargetMs, duration) : pendingSeekTargetMs;
@@ -177,12 +182,15 @@ public final class TableMusicManager {
             return duration > 0L ? Math.max(0L, Math.min(realTime, duration)) : Math.max(0L, realTime);
         }
         if (!isTrackReady()) {
+            if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
+                return pendingSeekTargetMs;
+            }
             return 0L;
         }
         long duration = getDisplayDurationMs();
         long realTime = YoutubeMusicPlayer.getTimeMs();
         if (pendingSeekTargetMs >= 0L && System.currentTimeMillis() < pendingSeekUntilMs) {
-            if (Math.abs(realTime - pendingSeekTargetMs) < 1500L) {
+            if (Math.abs(realTime - pendingSeekTargetMs) < 1200L) {
                 pendingSeekTargetMs = -1L;
             } else {
                 return duration > 0L ? Math.min(pendingSeekTargetMs, duration) : pendingSeekTargetMs;
@@ -410,7 +418,7 @@ public final class TableMusicManager {
         if (!trackChanged && YoutubeMusicPlayer.isPlayerAlive()) {
             if (isSeek) {
                 pendingSeekTargetMs = syncedPositionMs;
-                pendingSeekUntilMs = System.currentTimeMillis() + 700L;
+                pendingSeekUntilMs = System.currentTimeMillis() + 3500L;
                 YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, true);
             } else if (pauseChanged || revChanged || wasLocallyPaused) {
                 YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, false);

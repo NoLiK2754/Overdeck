@@ -175,15 +175,29 @@ public final class StandaloneRadioManager {
         return e != null && !e.url.isEmpty() && e.player.isPlayerAlive() && e.player.isLive();
     }
 
+    public static void notifyOptimisticSeek(BlockPos pos, long targetMs) {
+        Entry e = getEntry(pos);
+        if (e != null) {
+            e.pendingSeekTargetMs = Math.max(0L, targetMs);
+            e.pendingSeekUntilMs = System.currentTimeMillis() + 3500L;
+        }
+    }
+
     public static long getDisplayTimeMs(BlockPos pos) {
         Entry e = getEntry(pos);
-        if (e == null || !isTrackReady(pos)) {
-            return e != null ? Math.max(0L, e.positionMs) : 0L;
+        if (e == null) {
+            return 0L;
+        }
+        if (!isTrackReady(pos)) {
+            if (e.pendingSeekTargetMs >= 0L && System.currentTimeMillis() < e.pendingSeekUntilMs) {
+                return e.pendingSeekTargetMs;
+            }
+            return Math.max(0L, e.positionMs);
         }
         long duration = getDisplayDurationMs(pos);
         long realTime = e.player.getTimeMs();
         if (e.pendingSeekTargetMs >= 0L && System.currentTimeMillis() < e.pendingSeekUntilMs) {
-            if (Math.abs(realTime - e.pendingSeekTargetMs) < 1500L) {
+            if (Math.abs(realTime - e.pendingSeekTargetMs) < 1200L) {
                 e.pendingSeekTargetMs = -1L;
             } else {
                 return duration > 0L ? Math.min(e.pendingSeekTargetMs, duration) : e.pendingSeekTargetMs;
@@ -289,7 +303,7 @@ public final class StandaloneRadioManager {
         if (!trackChanged && entry.player.isPlayerAlive()) {
             if (isSeek) {
                 entry.pendingSeekTargetMs = entry.positionMs;
-                entry.pendingSeekUntilMs = System.currentTimeMillis() + 700L;
+                entry.pendingSeekUntilMs = System.currentTimeMillis() + 3500L;
                 entry.player.applyControl(entry.paused, entry.positionMs, true);
             } else if (pauseChanged || revChanged) {
                 entry.player.applyControl(entry.paused, entry.positionMs, false);

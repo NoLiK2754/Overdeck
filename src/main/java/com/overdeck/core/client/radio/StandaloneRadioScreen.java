@@ -317,6 +317,7 @@ public class StandaloneRadioScreen extends Screen {
         } else {
             target = Math.max(0L, target);
         }
+        StandaloneRadioManager.notifyOptimisticSeek(radioPos, target);
         PacketDistributor.sendToServer(new RadioControlPayload(
                 radioPos, RadioControlPayload.Action.SEEK, target));
     }
@@ -624,8 +625,10 @@ public class StandaloneRadioScreen extends Screen {
             long duration = StandaloneRadioManager.getDisplayDurationMs(radioPos);
             if (duration > 0L) {
                 float r = computeBarRatio(mouseX, barX, barW);
+                long target = Math.round((double) r * duration);
+                StandaloneRadioManager.notifyOptimisticSeek(radioPos, target);
                 PacketDistributor.sendToServer(new RadioControlPayload(
-                        radioPos, RadioControlPayload.Action.SEEK, Math.round((double) r * duration)));
+                        radioPos, RadioControlPayload.Action.SEEK, target));
             }
             return true;
         }

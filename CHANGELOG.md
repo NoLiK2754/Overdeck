@@ -3,6 +3,22 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.12.50] — 2026-12-30 (ветка `feat/radio-audio-backend`)
+
+### Добавлено
+- **Встроенный потоковый аудио-бэкенд `LavaPlayer + youtube-source → OpenAL` и выбор движка на весь сервер:**
+  - Добавлен чистый enum `RadioAudioBackend` (`LAVAPLAYER` по умолчанию, `AUTO`, `WATERMEDIA`) и серверное хранилище `RadioBackendSavedData` на Overworld с сетевой синхронизацией (`RadioSetBackendPayload`, `RadioBackendSyncPayload`) при изменении и при входе игрока на сервер.
+  - В `build.gradle` подключены и упакованы через NeoForge `jarJar` библиотеки `dev.arbjerg:lavaplayer:2.2.7` и `dev.lavalink.youtube:v2:2.0.0-rc.1` (с сохранением `watermedia` как `compileOnly`, слиянием `youtube:common` в `v2` без JPMS split-packages и переносом очищенных 64-битных десктопных нативов `win-x86-64`, `linux-x86-64`, `linux-aarch64`, `darwin` внутрь `lavaplayer` для совместимости с JPMS).
+  - Реализован пакет `com.overdeck.core.client.audio.lavaplayer` (`LavaPlayerEngine`, `LavaPlayerChannel`, `OpenAlStreamSink`): декодирование YouTube и прямых HTTP/M3U/PLS потоков в 48 kHz 16-bit PCM и воспроизведение через кольцевой буфер LWJGL OpenAL с плавной громкостью, 12-секундными HTTP-таймаутами, автовосстановлением при `403`/таймауте на перемотке, точными слышимыми часами (`AudioFrame.getTimecode()` + `AL_SEC_OFFSET`), оптимистичной синхронизацией полосы перемотки, зацикливанием и автовосстановлением при перезагрузке OpenAL-контекста.
+  - Реализованы `RadioStreamChannel`, `RadioBackendState` и `AutoFallbackChannel` (в режиме `Авто` сначала запускает LavaPlayer/OpenAL, а при ошибке переключается на WATERMeDIA при её наличии). Вся существующая логика и 3-ступенчатые фолбэки WATERMeDIA (`WaterMediaBridge`, `OverdeckAudioPlatform`) полностью сохранены.
+  - При переключении движка сервером `TableMusicManager` и `StandaloneRadioManager` бесшовно перезапускают активные треки на новом движке с текущей позиции.
+
+### Изменено
+- **Полный редизайн интерфейса радио (`RadioDeckChrome`, `StandaloneRadioScreen`, `TableMusicOverlay`, `TableGeometry`):**
+  - Интерфейсы настольного и отдельного радио переработаны в стиле винтажной радио-деки с шапкой, живым бейджем активного движка, дисплеем с анимированным 6-полосным эквалайзером, шкалой перемотки, кнопками быстрой вставки из буфера («Вст.») и очистки («✕»), а также 3-позиционным серверным переключателем движка (`LavaPlayer` / `Авто` / `WATERMeDIA`).
+  - В `StandaloneRadioScreen` ползунки громкости и радиуса встроены внутрь нижней панели корпуса.
+  - Синхронно обновлены переводы (`en_us.json`, `ru_ru.json`), `ARCHITECTURE.md` и юнит-тесты (`CoreModulesTest`).
+
 ## [1.12.49] — 2026-12-30 (ветка `overdeck`)
 
 ### Исправлено
