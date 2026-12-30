@@ -26,7 +26,9 @@ public record TableMusicControlPayload(
         SEEK,
         SEEK_DELTA,
         /** Kept for wire ordinal compatibility; volume is strictly client-local and ignored by the server. */
-        SET_VOLUME;
+        SET_VOLUME,
+        /** Stops playback, disconnects all engines, and resets table music to its initial state. */
+        STOP;
 
         public static ControlAction fromOrdinal(int ordinal) {
             ControlAction[] values = values();

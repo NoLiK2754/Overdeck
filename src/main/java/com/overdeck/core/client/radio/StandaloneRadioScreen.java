@@ -183,17 +183,25 @@ public class StandaloneRadioScreen extends Screen {
         this.radTrackH = 4;
 
         // Footer right: Stop button (modalY + 188)
-        int stopW = 70;
+        int stopW = 64;
         this.stopButton = new TableButton(
                 this.modalX + MODAL_W - pad - stopW, this.modalY + 188, stopW, 18,
                 Component.translatable("gui.overdeck.radio.stop"),
                 b -> {
                     invalidWarning = false;
-                    StandaloneRadioManager.clearPlaybackError(this.radioPos);
+                    userEditedUrl = false;
+                    StandaloneRadioManager.stopLocalEngine(this.radioPos);
+                    suppressEditClear = true;
+                    try {
+                        urlBox.setValue("");
+                    } finally {
+                        suppressEditClear = false;
+                    }
+                    updatePlayButtonState();
                     PacketDistributor.sendToServer(new RadioControlPayload(
                             this.radioPos, RadioControlPayload.Action.STOP, 0L));
                 },
-                TableButton.Style.RADIO_DARK);
+                TableButton.Style.RADIO_STOP);
         this.addWidget(this.stopButton);
 
         StandaloneRadioManager.clearLimitRejected(this.radioPos);
@@ -249,7 +257,7 @@ public class StandaloneRadioScreen extends Screen {
         togglePauseButton.active = backendAvailable && hasTrack && !loading && !isError;
         togglePauseButton.setMessage(Component.translatable(
                 paused ? "gui.overdeck.music.resume_btn" : "gui.overdeck.music.pause_btn"));
-        stopButton.active = hasTrack || loading || ready;
+        stopButton.active = true;
         forwardButton.active = canSeek;
     }
 

@@ -242,6 +242,21 @@ public final class StandaloneRadioManager {
         }
     }
 
+    public static void stopLocalEngine(BlockPos pos) {
+        Entry e = getEntry(pos);
+        if (e != null) {
+            e.url = "";
+            e.setByName = "";
+            e.paused = true;
+            e.positionMs = 0L;
+            e.pendingSeekTargetMs = -1L;
+            e.pendingSeekUntilMs = 0L;
+            e.limitRejected = false;
+            e.lastAppliedVolume = 0.0F;
+            e.player.resetChannel();
+        }
+    }
+
     public static void applySync(RadioSyncPayload payload) {
         BlockPos pos = payload.radioPos().immutable();
         Minecraft mc = Minecraft.getInstance();
@@ -292,7 +307,7 @@ public final class StandaloneRadioManager {
             entry.pendingSeekUntilMs = 0L;
             entry.limitRejected = false;
             entry.lastAppliedVolume = 0.0F;
-            entry.player.stop();
+            entry.player.resetChannel();
             return;
         }
         if (!YoutubeMusicPlayer.isBackendAvailable()) {

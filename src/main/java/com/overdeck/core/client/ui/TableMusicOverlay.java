@@ -34,6 +34,7 @@ public final class TableMusicOverlay {
     private TableButton musicButton;
     private EditBox musicUrlBox;
     private TableButton musicApplyButton;
+    private TableButton musicStopButton;
     private TableButton musicResetButton;
     private TableButton musicBackButton;
     private TableButton musicTogglePauseButton;
@@ -154,10 +155,32 @@ public final class TableMusicOverlay {
                 TableButton.Style.RADIO_PRIMARY);
         overlayWidgetAdder.accept(this.musicApplyButton);
 
-        // Footer right: Default button (mpy + 164)
-        int resetW = 84;
+        // Footer right: Stop + Default buttons (mpy + 164)
+        int resetW = 78;
+        int stopW = 54;
+        int resetX = mpx + mpw - pad - resetW;
+        int stopX = resetX - 4 - stopW;
+
+        this.musicStopButton = new TableButton(
+                stopX, mpy + 164, stopW, 18,
+                Component.translatable("gui.overdeck.radio.stop"),
+                b -> {
+                    invalidWarning = false;
+                    TableMusicManager.stopAllEnginesLocally();
+                    suppressEditClear = true;
+                    try {
+                        musicUrlBox.setValue("");
+                    } finally {
+                        suppressEditClear = false;
+                    }
+                    updateApplyButtonState();
+                    onMusicControl.accept(TableMusicControlPayload.ControlAction.STOP, 0L);
+                },
+                TableButton.Style.RADIO_STOP);
+        overlayWidgetAdder.accept(this.musicStopButton);
+
         this.musicResetButton = new TableButton(
-                mpx + mpw - pad - resetW, mpy + 164, resetW, 18,
+                resetX, mpy + 164, resetW, 18,
                 Component.translatable("gui.overdeck.music.reset"),
                 b -> {
                     invalidWarning = false;
@@ -203,6 +226,8 @@ public final class TableMusicOverlay {
         musicUrlBox.active = modalOpen;
         musicApplyButton.visible = modalOpen;
         updateApplyButtonState();
+        musicStopButton.visible = modalOpen;
+        musicStopButton.active = modalOpen;
         musicResetButton.visible = modalOpen;
         musicResetButton.active = modalOpen;
 
@@ -399,6 +424,10 @@ public final class TableMusicOverlay {
         }
         if (musicApplyButton != null && musicApplyButton.visible && musicApplyButton.mouseClicked(mouseX, mouseY, button)) {
             focusSetter.accept(musicApplyButton);
+            return true;
+        }
+        if (musicStopButton != null && musicStopButton.visible && musicStopButton.mouseClicked(mouseX, mouseY, button)) {
+            focusSetter.accept(musicStopButton);
             return true;
         }
         if (musicResetButton != null && musicResetButton.visible && musicResetButton.mouseClicked(mouseX, mouseY, button)) {
@@ -668,7 +697,7 @@ public final class TableMusicOverlay {
             syncedHint = syncedHint + " · " + changedBy;
         }
         graphics.drawString(font,
-                RadioDeckChrome.clipText(font, syncedHint, pw - 116),
+                RadioDeckChrome.clipText(font, syncedHint, pw - 168),
                 px + 12, py + 169, 0xFFD4B86A, false);
 
         // Render child widgets
@@ -687,6 +716,9 @@ public final class TableMusicOverlay {
         }
         if (musicApplyButton != null && musicApplyButton.visible) {
             musicApplyButton.render(graphics, mouseX, mouseY, partialTick);
+        }
+        if (musicStopButton != null && musicStopButton.visible) {
+            musicStopButton.render(graphics, mouseX, mouseY, partialTick);
         }
         if (musicResetButton != null && musicResetButton.visible) {
             musicResetButton.render(graphics, mouseX, mouseY, partialTick);

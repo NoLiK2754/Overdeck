@@ -52,9 +52,23 @@ public final class TableMusicState {
         setBy = normalizedUrl.isEmpty() ? "" : playerName;
     }
 
+    public void stop() {
+        url = "";
+        setBy = "";
+        paused = true;
+        positionMs = 0L;
+        anchorMs = 0L;
+        trackId++;
+        controlRev = 0;
+    }
+
     public void applyControl(TableMusicControlPayload.ControlAction action, long valueMs) {
         if (action == TableMusicControlPayload.ControlAction.SET_VOLUME) {
             // Volume is strictly client-local and ignored by the server.
+            return;
+        }
+        if (action == TableMusicControlPayload.ControlAction.STOP) {
+            stop();
             return;
         }
         long now = System.currentTimeMillis();
@@ -75,7 +89,7 @@ public final class TableMusicState {
             }
             case SEEK -> positionMs = Math.max(0L, valueMs);
             case SEEK_DELTA -> positionMs = Math.max(0L, currentPos + valueMs);
-            case SET_VOLUME -> {
+            case SET_VOLUME, STOP -> {
             }
         }
         anchorMs = now;

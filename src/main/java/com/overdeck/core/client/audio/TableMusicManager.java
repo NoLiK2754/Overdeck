@@ -399,8 +399,15 @@ public final class TableMusicManager {
         lastAppliedEffectiveVolume = effective;
 
         if (nextUrl.isEmpty()) {
-            YoutubeMusicPlayer.stop();
+            YoutubeMusicPlayer.resetChannel();
             LocalOggMusicPlayer.setVolume(effective);
+            if (paused && (trackChanged || syncedPositionMs == 0L)) {
+                LocalOggMusicPlayer.stop();
+                pendingSeekTargetMs = -1L;
+                pendingSeekUntilMs = 0L;
+                clearLimitRejected();
+                return;
+            }
             if (isSeek) {
                 pendingSeekTargetMs = syncedPositionMs;
                 pendingSeekUntilMs = System.currentTimeMillis() + 450L;
@@ -445,6 +452,19 @@ public final class TableMusicManager {
             lastVolumeUpdateNanos = System.nanoTime();
             YoutubeMusicPlayer.load(syncedTrackId, syncedUrl, false, resumePos, effective, null);
         }
+    }
+
+    public static void stopAllEnginesLocally() {
+        LocalOggMusicPlayer.stop();
+        YoutubeMusicPlayer.resetChannel();
+        syncedUrl = "";
+        syncedSetBy = "";
+        syncedPaused = true;
+        locallyPaused = false;
+        syncedPositionMs = 0L;
+        pendingSeekTargetMs = -1L;
+        pendingSeekUntilMs = 0L;
+        clearLimitRejected();
     }
 
     public static void onScreenClosed() {
