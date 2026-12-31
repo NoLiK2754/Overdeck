@@ -347,8 +347,8 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     private static final float[] GARLAND_BULB_X = new float[GARLAND_BULB_COUNT];
     private static final float[] GARLAND_BULB_Z = new float[GARLAND_BULB_COUNT];
     static {
-        float rimHalf = 1.42F;
-        float chamferLimit = 2.46F;
+        float rimHalf = 1.478F;
+        float chamferLimit = 2.54F;
         for (int i = 0; i < GARLAND_BULB_COUNT; i++) {
             double ang = (2.0 * Math.PI * i) / GARLAND_BULB_COUNT;
             float cx = (float) Math.cos(ang);
@@ -402,8 +402,8 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
             poseStack.translate(midX, GARLAND_BASE_Y, midZ);
             poseStack.mulPose(Axis.YP.rotation(yawRad));
             drawBox(wireVc, poseStack.last().pose(),
-                    -0.008F, 0.001F, -segLen * 0.5F,
-                    0.008F, 0.011F, segLen * 0.5F,
+                    -0.005F, 0.0005F, -segLen * 0.5F,
+                    0.005F, 0.0055F, segLen * 0.5F,
                     30, 56, 36, 255, LightTexture.pack(10, 10));
             poseStack.popPose();
         }
@@ -421,13 +421,13 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
             poseStack.pushPose();
             poseStack.translate(GARLAND_BULB_X[i], GARLAND_BASE_Y, GARLAND_BULB_Z[i]);
             Matrix4f mat = poseStack.last().pose();
-            drawBox(solidVc, mat, -0.017F, 0.0F, -0.017F, 0.017F, 0.016F, 0.017F,
+            drawBox(solidVc, mat, -0.014F, 0.0F, -0.014F, 0.014F, 0.015F, 0.014F,
                     58, 52, 46, 255, LightTexture.FULL_BRIGHT);
-            drawBox(solidVc, mat, -0.020F, 0.016F, -0.020F, 0.020F, 0.028F, 0.020F,
+            drawBox(solidVc, mat, -0.018F, 0.015F, -0.018F, 0.018F, 0.026F, 0.018F,
                     r, g, b, 255, LightTexture.FULL_BRIGHT);
-            drawBox(solidVc, mat, -0.030F, 0.028F, -0.030F, 0.030F, 0.062F, 0.030F,
+            drawBox(solidVc, mat, -0.026F, 0.026F, -0.026F, 0.026F, 0.058F, 0.026F,
                     r, g, b, 255, LightTexture.FULL_BRIGHT);
-            drawBox(solidVc, mat, -0.018F, 0.062F, -0.018F, 0.018F, 0.076F, 0.018F,
+            drawBox(solidVc, mat, -0.016F, 0.058F, -0.016F, 0.016F, 0.072F, 0.016F,
                     r, g, b, 255, LightTexture.FULL_BRIGHT);
             poseStack.popPose();
         }

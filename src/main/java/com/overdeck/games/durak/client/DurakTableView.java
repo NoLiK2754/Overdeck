@@ -415,10 +415,10 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED && !finalBluffCheck
                 && DurakTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
-                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb", ModKeyMappings.getSortHandDisplayName()),
-                    Component.translatable("gui.overdeck.tooltip.sort_3d_rmb",
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb",
                             Component.translatable(DurakTable3DInteraction.isSortModeActive()
-                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off"))
+                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off")),
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_auto", ModKeyMappings.getSortHandDisplayName())
             );
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
@@ -460,19 +460,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         DurakTable3DInteraction.updateHover(mouseX, mouseY, false);
 
         boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
-        if (!finalBluffCheck && DurakTable3DInteraction.isHoveredSortButton3D()) {
-            if (button == 1) {
-                toggleHandSortMode(snap);
-            } else {
-                if (DurakTable3DInteraction.isSortModeActive()) {
-                    DurakTable3DInteraction.setSortModeActive(false);
-                }
-                autoSortHand(snap);
-            }
-            return true;
-        }
         if (button != 0) {
             return false;
+        }
+        if (!finalBluffCheck && DurakTable3DInteraction.isHoveredSortButton3D()) {
+            toggleHandSortMode(snap);
+            return true;
         }
         if (!finalBluffCheck && DurakTable3DInteraction.isSortModeActive()) {
             int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();

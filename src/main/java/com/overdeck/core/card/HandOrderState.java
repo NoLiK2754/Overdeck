@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.random.RandomGenerator;
 
 /**
  * Pure Java client-local hand order and manual drag-and-drop sorting state shared across all card games.
@@ -142,6 +143,31 @@ public final class HandOrderState {
         }
         if (orderedIds.size() <= 1) {
             sortModeActive = false;
+        }
+    }
+
+    /**
+     * Performs a one-shot random shuffle of the local hand order (guaranteeing the visual order
+     * actually changes whenever at least two cards are held). Used by Queen of Spades.
+     */
+    public void randomShuffle(List<Card> serverHand) {
+        randomShuffle(serverHand, null);
+    }
+
+    public void randomShuffle(List<Card> serverHand, RandomGenerator random) {
+        draggingCardId = -1;
+        sortModeActive = false;
+        if (serverHand == null || serverHand.isEmpty()) {
+            orderedIds.clear();
+            return;
+        }
+        syncAndOrder(serverHand);
+        if (orderedIds.size() >= 2) {
+            if (random != null) {
+                HandShuffler.shuffleGuaranteedChange(orderedIds, random);
+            } else {
+                HandShuffler.shuffleGuaranteedChange(orderedIds);
+            }
         }
     }
 

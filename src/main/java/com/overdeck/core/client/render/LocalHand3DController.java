@@ -194,7 +194,15 @@ public final class LocalHand3DController {
 
     public void autoSort(@Nullable List<Card> rawHand, @Nullable Suit trumpSuit) {
         if (rawHand != null) {
+            handOrder.setSortModeActive(false);
             handOrder.autoSort(rawHand, trumpSuit);
+        }
+    }
+
+    public void randomShuffle(@Nullable List<Card> rawHand) {
+        if (rawHand != null) {
+            handOrder.setSortModeActive(false);
+            handOrder.randomShuffle(rawHand);
         }
     }
 

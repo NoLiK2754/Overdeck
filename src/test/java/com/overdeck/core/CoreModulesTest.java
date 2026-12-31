@@ -2,6 +2,7 @@ package com.overdeck.core;
 
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Deck;
+import com.overdeck.core.card.HandOrderState;
 import com.overdeck.core.card.HandShuffler;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.lobby.SeatPlayerInfo;
@@ -947,5 +948,25 @@ class CoreModulesTest {
         // Second call is a no-op
         assertFalse(registry.pruneInvalidMatchOccupants(Set.of(alice)));
         registry.assertInvariants();
+    }
+
+    @Test
+    void handOrderState_randomShuffle_changesOrderPreservesAllCardsAndClearsSortMode() {
+        List<Card> hand = List.of(
+                Card.fromId(0), Card.fromId(5), Card.fromId(12), Card.fromId(20), Card.fromId(31)
+        );
+        HandOrderState state = new HandOrderState();
+        List<Card> initial = state.syncAndOrder(hand);
+        assertEquals(hand, initial);
+
+        state.setSortModeActive(true);
+        assertTrue(state.isSortModeActive());
+
+        state.randomShuffle(hand, new Random(42L));
+        List<Card> shuffled = state.syncAndOrder(hand);
+        assertFalse(state.isSortModeActive());
+        assertEquals(hand.size(), shuffled.size());
+        assertEquals(new HashSet<>(hand), new HashSet<>(shuffled));
+        assertNotEquals(initial, shuffled);
     }
 }

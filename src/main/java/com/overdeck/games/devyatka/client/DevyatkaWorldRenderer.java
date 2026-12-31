@@ -13,7 +13,6 @@ import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
-import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
@@ -117,22 +116,13 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                                    int packedLight,
                                    long nowNs) {
         float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 210_000_000.0);
-        Rank minRank = state.deckSize().getMinRank();
         boolean themedDeck = DeckStyleRegistry.getActive().usesTintedSuitIcons();
 
         for (DevyatkaWorldRenderState.TrackVisual tv : state.tracks()) {
             Suit suit = tv.suit();
             int suitRgb = CardRenderer.getActiveSuitTextColorRgb(suit);
-            int laneAccentRgb = themedDeck ? suitRgb : 0xBC984A;
-            DevyatkaTable3DInteraction.BoardSlotPose minPose =
-                    DevyatkaTable3DInteraction.computeBoardSlotPose(suit, minRank, state.deckSize());
-            DevyatkaTable3DInteraction.BoardSlotPose maxPose =
-                    DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.ACE, state.deckSize());
             DevyatkaTable3DInteraction.BoardSlotPose centerPose =
                     DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.NINE, state.deckSize());
-            TablePropsRenderer.renderSuitLaneGuide(poseStack, bufferSource, packedLight,
-                    minPose.x(), maxPose.x(), centerPose.x(), centerPose.z(),
-                    centerPose.w(), centerPose.h(), laneAccentRgb);
 
             if (!tv.opened()) {
                 // Semi-transparent center anchor marker for unopened 9 slot tinted by active deck's suit color

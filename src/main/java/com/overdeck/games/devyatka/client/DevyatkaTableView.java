@@ -343,10 +343,10 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
         }
         if (snap.phase().isActivePlay() && DevyatkaTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
-                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb", ModKeyMappings.getSortHandDisplayName()),
-                    Component.translatable("gui.overdeck.tooltip.sort_3d_rmb",
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb",
                             Component.translatable(DevyatkaTable3DInteraction.isSortModeActive()
-                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off"))
+                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off")),
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_auto", ModKeyMappings.getSortHandDisplayName())
             );
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
@@ -431,19 +431,12 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
         DevyatkaTable3DInteraction.setLatestSnapshot(snap);
         DevyatkaTable3DInteraction.updateHover(mouseX, mouseY, false);
 
-        if (DevyatkaTable3DInteraction.isHoveredSortButton3D()) {
-            if (button == 1) {
-                toggleHandSortMode(snap);
-            } else {
-                if (DevyatkaTable3DInteraction.isSortModeActive()) {
-                    DevyatkaTable3DInteraction.setSortModeActive(false);
-                }
-                autoSortHand(snap);
-            }
-            return true;
-        }
         if (button != 0) {
             return false;
+        }
+        if (DevyatkaTable3DInteraction.isHoveredSortButton3D()) {
+            toggleHandSortMode(snap);
+            return true;
         }
         if (DevyatkaTable3DInteraction.isSortModeActive()) {
             int cardId = DevyatkaTable3DInteraction.getHoveredHandCardId();

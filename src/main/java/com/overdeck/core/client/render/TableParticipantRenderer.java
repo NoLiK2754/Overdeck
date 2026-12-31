@@ -484,9 +484,9 @@ public final class TableParticipantRenderer {
         if (maxAxis < 1e-4) {
             return;
         }
-        // Project onto the raised 3D wooden rail centerline so all seats sit flush atop the rail
-        float rimHalf = 1.422F;
-        float railTopY = 0.0608F;
+        // Sit toward the inner side of the raised 3D rail so outer perimeter garland never overlaps text
+        float rimHalf = 1.388F;
+        float railTopY = 0.0620F;
         float rx = (float) ((slot.dx() / maxAxis) * rimHalf);
         float rz = (float) ((slot.dz() / maxAxis) * rimHalf);
         float yawDeg = TableTransformMath.computeRimNameplateYawDegrees(slot.dx(), slot.dz(), viewerAngleDeg);
@@ -508,9 +508,9 @@ public final class TableParticipantRenderer {
         float textBlockW = totalW * scale;
         float contentW = pipSize + pipGap + textBlockW;
         float plaqueW = contentW + padX * 2.0F;
-        float plaqueH = 9.0F * scale + 0.030F;
-        float borderThick = 0.0075F;
-        float woodBezel = 0.0095F;
+        float plaqueH = 9.0F * scale + 0.026F;
+        float borderThick = 0.0065F;
+        float woodBezel = 0.0070F;
 
         int stR = (statusColorRgb >> 16) & 0xFF;
         int stG = (statusColorRgb >> 8) & 0xFF;

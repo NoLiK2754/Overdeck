@@ -160,7 +160,7 @@ final class QosTable3DInteraction {
 
     static void autoSortHand(@Nullable QosClientSnapshot snap) {
         if (snap != null) {
-            HAND.autoSort(snap.myHand(), null);
+            HAND.randomShuffle(snap.myHand());
         }
     }
 

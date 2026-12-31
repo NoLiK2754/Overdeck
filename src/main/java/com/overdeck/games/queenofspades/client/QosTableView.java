@@ -81,7 +81,10 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
 
         this.shuffleButton = new TableButton(btnX, bottomY, btnW, btnH,
                 Component.translatable("gui.overdeck.qos.button.shuffle"),
-                b -> context.sendAction(QosAction.simple(QosAction.ActionType.SHUFFLE_HAND)),
+                b -> {
+                    QosTable3DInteraction.autoSortHand(latestSnapshot);
+                    context.sendAction(QosAction.simple(QosAction.ActionType.SHUFFLE_HAND));
+                },
                 TableButton.Style.ROYAL_BLUE);
         context.addBaseWidget(this.shuffleButton);
 
@@ -339,10 +342,10 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         }
         if (snap.phase().isActivePlay() && QosTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
-                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb", ModKeyMappings.getSortHandDisplayName()),
-                    Component.translatable("gui.overdeck.tooltip.sort_3d_rmb",
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb",
                             Component.translatable(QosTable3DInteraction.isSortModeActive()
-                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off"))
+                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off")),
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_shuffle", ModKeyMappings.getSortHandDisplayName())
             );
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
@@ -406,19 +409,12 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         QosTable3DInteraction.setLatestSnapshot(snap);
         QosTable3DInteraction.updateHover(mouseX, mouseY, false);
 
-        if (QosTable3DInteraction.isHoveredSortButton3D()) {
-            if (button == 1) {
-                toggleHandSortMode(snap);
-            } else {
-                if (QosTable3DInteraction.isSortModeActive()) {
-                    QosTable3DInteraction.setSortModeActive(false);
-                }
-                autoSortHand(snap);
-            }
-            return true;
-        }
         if (button != 0) {
             return false;
+        }
+        if (QosTable3DInteraction.isHoveredSortButton3D()) {
+            toggleHandSortMode(snap);
+            return true;
         }
         if (QosTable3DInteraction.isSortModeActive()) {
             int cardId = QosTable3DInteraction.getHoveredHandCardId();
@@ -508,8 +504,12 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
             return false;
         }
         QosTable3DInteraction.autoSortHand(snap);
-        Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.2F, 0.7F));
+        if (snap.canShuffleHand()) {
+            context.sendAction(QosAction.simple(QosAction.ActionType.SHUFFLE_HAND));
+        } else {
+            Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.3F, 0.65F));
+        }
         return true;
     }
 
