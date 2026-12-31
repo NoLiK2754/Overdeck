@@ -8,7 +8,7 @@
 
 ```text
 com.overdeck
-├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule, QueenOfSpadesGameModule, DevyatkaGameModule, ChestGameModule) и core-реестры
+├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule, QueenOfSpadesGameModule, DevyatkaGameModule, ChestGameModule, KozelGameModule) и core-реестры
 ├── core/                                # Переиспользуемое ядро (НЕ знает о games.*)
 │   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler, HandOrderState
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, BotIdentityRegistry, TableHandHoverTracker, TableSeatRegistry
@@ -50,11 +50,16 @@ com.overdeck
 │   │   ├── engine/                      # Чистая Java: DevyatkaGameEngine, DevyatkaBoardState, DevyatkaSuitTrack, DevyatkaBotAI, enums, snapshot/action/event/world state
 │   │   ├── common/                      # Common MC: DevyatkaGameDefinition, DevyatkaCodecs
 │   │   └── client/                      # Dist.CLIENT: DevyatkaClientModule, DevyatkaTableView, DevyatkaWorldRenderer, DevyatkaTable3DInteraction
-│   └── chest/                           # «Сундучок» (Sunduchok / Go Fish, 36/52, Классика / Простой, Удачный добор, скрытые сундучки соперников, история вопросов)
-│       ├── ChestGameModule.java         # Common-регистрация игры (overdeck:chest)
-│       ├── engine/                      # Чистая Java: ChestGameEngine, ChestBotMemory, ChestBotAI, ChestQueryState, ChestQuestionRecord, enums, snapshot/action/event/world state
-│       ├── common/                      # Common MC: ChestGameDefinition, ChestCodecs
-│       └── client/                      # Dist.CLIENT: ChestClientModule, ChestTableView, ChestWorldRenderer, ChestTable3DInteraction
+│   ├── chest/                           # «Сундучок» (Sunduchok / Go Fish, 36/52, Классика / Простой, Удачный добор, скрытые сундучки соперников, история вопросов)
+│   │   ├── ChestGameModule.java         # Common-регистрация игры (overdeck:chest)
+│   │   ├── engine/                      # Чистая Java: ChestGameEngine, ChestBotMemory, ChestBotAI, ChestQueryState, ChestQuestionRecord, enums, snapshot/action/event/world state
+│   │   ├── common/                      # Common MC: ChestGameDefinition, ChestCodecs
+│   │   └── client/                      # Dist.CLIENT: ChestClientModule, ChestTableView, ChestWorldRenderer, ChestTable3DInteraction
+│   └── kozel/                           # «Козёл» (24 карты без 7/8/9, 2×2 напротив, постоянные трефы + Д + В с главной 6♣, 60:60 «яйца», тихая автопересдача, лимит 12/8)
+│       ├── KozelGameModule.java         # Common-регистрация игры (overdeck:kozel)
+│       ├── engine/                      # Чистая Java: KozelGameEngine, KozelRules, KozelBotAI, enums, snapshot/action/event/world state
+│       ├── common/                      # Common MC: KozelGameDefinition, KozelCodecs
+│       └── client/                      # Dist.CLIENT: KozelClientModule, KozelTableView, KozelWorldRenderer, KozelTable3DInteraction
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge, OverdeckAudioPlatform (единственный пакет с org.watermedia.*)
