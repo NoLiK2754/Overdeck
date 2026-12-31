@@ -13,7 +13,7 @@ import java.util.UUID;
 public final class QosPlayerSeatState {
     private final UUID uuid;
     private final String name;
-    private final int chairSlotIndex;
+    private int chairSlotIndex;
     private final List<Card> hand = new ArrayList<>();
     private boolean safe = false;
     private boolean leftTable = false;
@@ -35,6 +35,10 @@ public final class QosPlayerSeatState {
 
     public int getChairSlotIndex() {
         return chairSlotIndex;
+    }
+
+    public void setChairSlotIndex(int chairSlotIndex) {
+        this.chairSlotIndex = chairSlotIndex;
     }
 
     public List<Card> getHand() {

@@ -8,7 +8,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/NoLiK2754/Overdeck/releases/latest"><img src="https://img.shields.io/badge/version-2.0.0-2ea043?style=flat-square" alt="Version 2.0.0" /></a>
+    <a href="https://github.com/NoLiK2754/Overdeck/releases/latest"><img src="https://img.shields.io/badge/version-2.0.1-2ea043?style=flat-square" alt="Version 2.0.1" /></a>
     <img src="https://img.shields.io/badge/Minecraft-1.21.1-52a535?style=flat-square" alt="Minecraft 1.21.1" />
     <img src="https://img.shields.io/badge/NeoForge-21.1%2B-d97706?style=flat-square" alt="NeoForge 21.1+" />
     <img src="https://img.shields.io/badge/Java-21-007396?style=flat-square" alt="Java 21" />
@@ -59,8 +59,8 @@
 ## Installation
 
 1. Install **Minecraft 1.21.1** with **NeoForge 21.1+** (tested on `21.1.268`).
-2. Download **`overdeck-2.0.0.jar`** from [GitHub Releases](https://github.com/NoLiK2754/Overdeck/releases/latest) and place it in your `.minecraft/mods/` folder (**required on both client and server**).
-3. *(Optional, client-only)* For YouTube / online radio playback, download **`overdeck-lavaplayer-2.0.0.jar`** from the same release (recommended, self-contained LavaPlayer + OpenAL backend) or install **WATERMeDIA 3.0+**.
+2. Download **`overdeck-2.0.1.jar`** from [GitHub Releases](https://github.com/NoLiK2754/Overdeck/releases/latest) and place it in your `.minecraft/mods/` folder (**required on both client and server**).
+3. *(Optional, client-only)* For YouTube / online radio playback, download **`overdeck-lavaplayer-2.0.1.jar`** from the same release (recommended, self-contained LavaPlayer + OpenAL backend) or install **WATERMeDIA 3.0+**.
 4. *(Optional, client-only)* Compatible with **JEI** (`19.0+`).
 
 See [CHANGELOG.md](CHANGELOG.md) for the full release history.
@@ -75,7 +75,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full release history.
 - **Minecraft:** `1.21.1`
 - **NeoForge:** `21.1.268` (`[21.1,)`)
 - **Java:** `21`
-- **Current Version:** `2.0.0`
+- **Current Version:** `2.0.1`
 - **Optional Integrations:**
   - `overdeck_lavaplayer` — optional client-only LavaPlayer + OpenAL audio addon (`addons/overdeck-lavaplayer`)
   - `WATERMeDIA` (`3.0+`) — optional synced YouTube / media backend

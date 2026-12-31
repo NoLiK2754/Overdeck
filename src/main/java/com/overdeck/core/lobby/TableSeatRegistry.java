@@ -335,6 +335,31 @@ public final class TableSeatRegistry {
         return true;
     }
 
+    /**
+     * Relocates an already-registered human player to a different empty slot (e.g. when their
+     * original chair was broken mid-match and they sit on another free chair at the same table).
+     */
+    public boolean relocatePlayer(UUID playerUuid, int newSeatIndex) {
+        if (!isValidIndex(newSeatIndex) || playerUuid == null || BotIdentityRegistry.isBotUuid(playerUuid)) {
+            return false;
+        }
+        int oldIdx = findPlayerSeatIndex(playerUuid);
+        if (oldIdx < 0) {
+            return false;
+        }
+        if (oldIdx == newSeatIndex) {
+            return true;
+        }
+        if (!slots[newSeatIndex].isEmpty()) {
+            return false;
+        }
+        String name = slots[oldIdx].playerName;
+        slots[oldIdx].clearPlayer();
+        slots[newSeatIndex].setPlayer(playerUuid, name);
+        assertInvariants();
+        return true;
+    }
+
     public boolean onPlayerStandUp(UUID playerUuid, boolean matchActive) {
         if (playerUuid == null) {
             return false;

@@ -1415,9 +1415,9 @@ class DurakGameEngineTest {
         }
 
         double rate = (double) caughtCount / trials;
-        // WRONG_COLOR_DEFENSE base = 0.75 + early 6-card vigilance bonus (+0.25) -> clamped to ~0.95
-        assertTrue(rate > 0.85,
-                "Expected high early-round WRONG_COLOR_DEFENSE detection rate (~0.95), but got " + rate + " (" + caughtCount + "/" + trials + ")");
+        // Two-stage roll: elevated WRONG_COLOR_DEFENSE inspect (~0.98 in early round) * catch (~0.80) -> ~0.78
+        assertTrue(rate > 0.65 && rate < 0.92,
+                "Expected early-round WRONG_COLOR_DEFENSE two-stage catch rate (~0.78), but got " + rate + " (" + caughtCount + "/" + trials + ")");
     }
 
     @Test

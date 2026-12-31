@@ -1131,6 +1131,28 @@ public final class ChestGameEngine implements TableGameEngine {
         return false;
     }
 
+    @Override
+    public boolean relocatePlayerSeat(UUID playerUuid, int newChairSlotIndex) {
+        if (playerUuid == null || newChairSlotIndex < 0 || BotIdentityRegistry.isBotUuid(playerUuid) || !phase.isInMatch()) {
+            return false;
+        }
+        ChestPlayerSeatState target = findPlayer(playerUuid);
+        if (target == null) {
+            return false;
+        }
+        if (target.getChairSlotIndex() == newChairSlotIndex) {
+            return true;
+        }
+        for (ChestPlayerSeatState ps : matchPlayers) {
+            if (!ps.getUuid().equals(playerUuid) && ps.getChairSlotIndex() == newChairSlotIndex) {
+                return false;
+            }
+        }
+        target.setChairSlotIndex(newChairSlotIndex);
+        persistenceDirty = true;
+        return true;
+    }
+
     private void remapUuidReferences(UUID oldId, UUID newId, String newName) {
         if (queryState.hasQuery()) {
             UUID asker = oldId.equals(queryState.askerUuid()) ? newId : queryState.askerUuid();

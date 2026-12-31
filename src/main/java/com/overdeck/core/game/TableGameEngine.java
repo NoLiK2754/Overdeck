@@ -95,4 +95,8 @@ public interface TableGameEngine {
     default boolean replaceBotWithPlayer(int seatIndex, UUID playerUuid, String playerName) {
         return false;
     }
+
+    default boolean relocatePlayerSeat(UUID playerUuid, int newChairSlotIndex) {
+        return false;
+    }
 }

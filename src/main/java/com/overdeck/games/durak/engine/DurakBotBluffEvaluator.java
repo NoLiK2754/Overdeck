@@ -14,13 +14,13 @@ import java.util.Set;
 public final class DurakBotBluffEvaluator {
 
     public enum BluffCategory {
-        OBVIOUS_DEFENSE(0.85),
-        WRONG_COLOR_DEFENSE(0.75),
-        CLOSE_RANK_DEFENSE(0.60),
-        SAME_COLOR_DEFENSE(0.45),
-        THROW_IN_CLEAN_TABLE(0.78),
-        THROW_IN_MEDIUM_TABLE(0.65),
-        THROW_IN_BUSY_TABLE(0.50);
+        OBVIOUS_DEFENSE(0.95),
+        WRONG_COLOR_DEFENSE(0.88),
+        CLOSE_RANK_DEFENSE(0.75),
+        SAME_COLOR_DEFENSE(0.62),
+        THROW_IN_CLEAN_TABLE(0.90),
+        THROW_IN_MEDIUM_TABLE(0.78),
+        THROW_IN_BUSY_TABLE(0.65);
 
         private final double baseChance;
 
@@ -39,8 +39,8 @@ public final class DurakBotBluffEvaluator {
         IGNORE
     }
 
-    public static final double MIN_BLUFF_CHANCE = 0.25;
-    public static final double MAX_BLUFF_CHANCE = 0.95;
+    public static final double MIN_BLUFF_CHANCE = 0.45;
+    public static final double MAX_BLUFF_CHANCE = 0.98;
     public static final double MIN_BLUFF_CATCH_CHANCE = 0.35;
     public static final double MAX_BLUFF_CATCH_CHANCE = 0.92;
     public static final double MAX_HONEST_MISTAKE_CHANCE = 0.12;
@@ -113,7 +113,7 @@ public final class DurakBotBluffEvaluator {
 
     /**
      * Computes contextual probability of a bot inspecting a real uncovered bluff card.
-     * Clamped strictly to {@code [0.25, 0.95]} when {@code remainingAttempts > 0}; {@code 0.0} if no attempts remain.
+     * Clamped strictly to {@code [0.45, 0.98]} when {@code remainingAttempts > 0}; {@code 0.0} if no attempts remain.
      */
     public static double computeBluffInspectChance(BluffCategory category,
                                                    int pairsOnTable,
@@ -194,25 +194,13 @@ public final class DurakBotBluffEvaluator {
                                                 double botAttentionFactor,
                                                 int cardsPlayedInRound,
                                                 Random random) {
-        if (remainingAttempts <= 0 || isCoveredAttackBluff) {
+        if (remainingAttempts <= 0 || isCoveredAttackBluff || !isRealUncoveredBluff || bluffCategory == null) {
             return EvaluationAction.IGNORE;
         }
-        if (isRealUncoveredBluff) {
-            double chance = computeBluffInspectChance(
-                    bluffCategory, pairsOnTable, ownerCaughtBluffs, remainingAttempts,
-                    botAttentionFactor, cardsPlayedInRound);
-            return random.nextDouble() < chance ? EvaluationAction.INSPECT : EvaluationAction.IGNORE;
-        }
-        double mistakeChance = computeHonestMistakeChance(pairsOnTable, ownerCaughtBluffs, remainingAttempts);
-        if (random.nextDouble() < mistakeChance) {
-            return EvaluationAction.INSPECT;
-        }
-        double fakeHoverChance = (cardsPlayedInRound > 0 && cardsPlayedInRound <= EARLY_CARDS_WINDOW)
-                ? EARLY_CARDS_FAKE_HOVER_CHANCE : FAKE_HOVER_CHANCE;
-        if (random.nextDouble() < fakeHoverChance) {
-            return EvaluationAction.FAKE_HOVER;
-        }
-        return EvaluationAction.IGNORE;
+        double chance = computeBluffInspectChance(
+                bluffCategory, pairsOnTable, ownerCaughtBluffs, remainingAttempts,
+                botAttentionFactor, cardsPlayedInRound);
+        return random.nextDouble() < chance ? EvaluationAction.INSPECT : EvaluationAction.IGNORE;
     }
 
     /**

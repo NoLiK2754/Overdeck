@@ -453,10 +453,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         ensurePostLoadCleanup();
         reconcileSeatedPlayers();
         if (!isMatchActiveForSeats()) {
-            if (engine.isLobby()) {
-                reservedSlotToParticipant.clear();
-                participantToReservedSlot.clear();
-            }
+            reservedSlotToParticipant.clear();
+            participantToReservedSlot.clear();
             syncLobbyBotsWithEngine(new ArrayList<>(physicallySeated));
             return seatRegistry.isSlotBlockedForLobbySitting(seatIndex, playerUuid);
         }
@@ -498,11 +496,54 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level == null || level.isClientSide) {
             return;
         }
-        if (seatRegistry.hasBot(seatIndex) && !isMatchActiveForSeats()) {
+        boolean matchActive = isMatchActiveForSeats();
+        if (matchActive) {
+            UUID playerUuid = player.getUUID();
+            Integer oldReserved = participantToReservedSlot.get(playerUuid);
+            int oldRegSlot = seatRegistry.findPlayerSeatIndex(playerUuid);
+            int existingSlot = oldReserved != null ? oldReserved : oldRegSlot;
+            if (existingSlot >= 0 && existingSlot != seatIndex) {
+                relocateReservedPlayer(playerUuid, existingSlot, seatIndex, player.getGameProfile().getName());
+                return;
+            }
+        } else if (seatRegistry.hasBot(seatIndex)) {
             // Physical seating always wins over a lobby bot: move the bot (reconcile relocates it).
             reconcileSeatedPlayers();
         }
-        seatRegistry.seatPlayer(seatIndex, player.getUUID(), player.getGameProfile().getName(), isMatchActiveForSeats());
+        seatRegistry.seatPlayer(seatIndex, player.getUUID(), player.getGameProfile().getName(), matchActive);
+        setChanged();
+    }
+
+    private void relocateReservedPlayer(UUID playerUuid, int oldSlot, int newSlot, String playerName) {
+        if (oldSlot == newSlot || newSlot < 0) {
+            return;
+        }
+        List<TableChairSlots.Slot> slots = tableSlots();
+        if (newSlot >= slots.size()) {
+            return;
+        }
+        if (seatRegistry.isSlotOccupiedByOther(newSlot, playerUuid)) {
+            return;
+        }
+        UUID existingOwner = reservedSlotToParticipant.get(newSlot);
+        if (existingOwner != null && !existingOwner.equals(playerUuid)) {
+            return;
+        }
+        if (playerUuid.equals(reservedSlotToParticipant.get(oldSlot))) {
+            reservedSlotToParticipant.remove(oldSlot);
+        }
+        reservedSlotToParticipant.put(newSlot, playerUuid);
+        participantToReservedSlot.put(playerUuid, newSlot);
+        if (!seatRegistry.relocatePlayer(playerUuid, newSlot)) {
+            seatRegistry.seatPlayer(newSlot, playerUuid, playerName, true);
+        }
+        engine.relocatePlayerSeat(playerUuid, newSlot);
+        if (hoverTracker.clearSeat(oldSlot)) {
+            broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, oldSlot, -1));
+        }
+        float newAngle = slots.get(newSlot).angleRad();
+        humanSeatAngles.put(playerUuid, newAngle);
+        matchHumanSeatAngles.put(playerUuid, newAngle);
         setChanged();
     }
 
@@ -794,7 +835,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     public boolean hasLockedSeatAssignments() {
-        return !engine.isLobby() && !reservedSlotToParticipant.isEmpty();
+        return isMatchActiveForSeats() && !reservedSlotToParticipant.isEmpty();
     }
 
     @Nullable
@@ -832,7 +873,17 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         BlockPos reserved = tableBe.getReservedChairPos(player.getUUID());
         if (reserved != null) {
-            return reserved;
+            if (level.getBlockState(reserved).getBlock() instanceof ChairBlock) {
+                return reserved;
+            }
+            // Reserved chair was broken during the match: allow relocating onto any free unreserved chair.
+            if (!tableBe.isSlotReservedByOther(requestedChairPos, player.getUUID())) {
+                TableChairSlots.Slot reqSlot = TableChairSlots.findSlotForTable(level, tablePos, requestedChairPos);
+                if (reqSlot != null && !tableBe.isSlotOccupiedByOther(reqSlot.index(), player.getUUID())) {
+                    return requestedChairPos;
+                }
+            }
+            return null;
         }
         if (tableBe.isSlotReservedByOther(requestedChairPos, player.getUUID())) {
             return null;

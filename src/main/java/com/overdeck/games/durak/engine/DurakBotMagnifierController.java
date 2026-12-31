@@ -541,12 +541,19 @@ final class DurakBotMagnifierController {
 
             DurakTableSlot slot = slots.get(candidate.slotIndex());
             boolean isCoveredAttackBluff = !candidate.isDefenseCard() && slot.isDefended();
+            if (isCoveredAttackBluff) {
+                continue;
+            }
             BluffClassification cls = classifyCandidateBluff(slots, candidate, trumpSuit);
+            if (!cls.isRealUncoveredBluff()) {
+                // Strict target rule: bots only check cards that are actually a bluff, never honest cards.
+                continue;
+            }
 
             int ownerCaughtBluffs = magnifierManager.getCaughtBluffsForSeat(candidate.ownerSeatIndex());
             DurakBotBluffEvaluator.EvaluationAction action = DurakBotBluffEvaluator.evaluateCard(
-                    cls.isRealUncoveredBluff(),
-                    isCoveredAttackBluff,
+                    true,
+                    false,
                     cls.category(),
                     slots.size(),
                     ownerCaughtBluffs,
@@ -555,16 +562,14 @@ final class DurakBotMagnifierController {
                     engine.getCardsPlayedInRound(),
                     random);
 
-            // Strict target rule: bots never inspect honest cards (only real uncovered bluffs)
-            if (!cls.isRealUncoveredBluff() && action == DurakBotBluffEvaluator.EvaluationAction.INSPECT) {
-                action = DurakBotBluffEvaluator.EvaluationAction.IGNORE;
-            }
             if (action == DurakBotBluffEvaluator.EvaluationAction.IGNORE) {
                 continue;
             }
 
-            return scheduleNormalBoutTask(engine, botSeatIndex, botUuid, candidate, allInspectable,
-                    slots.size(), action, skipAwareness, random);
+            double catchChance = DurakBotBluffEvaluator.computeBluffCatchChance(
+                    cls.category(), slots.size(), ownerCaughtBluffs, remainingAttempts, attentionFactor);
+            return scheduleNormalBoutTask(engine, botSeatIndex, botUuid, candidate,
+                    slots.size(), action, catchChance, skipAwareness, random);
         }
         return false;
     }
@@ -573,34 +578,20 @@ final class DurakBotMagnifierController {
                                            int botSeatIndex,
                                            UUID botUuid,
                                            CandidateTarget candidate,
-                                           List<CandidateTarget> allInspectable,
                                            int slotCount,
                                            DurakBotBluffEvaluator.EvaluationAction action,
+                                           double catchChance,
                                            boolean skipAwareness,
                                            Random random) {
         int awarenessTicks = skipAwareness ? 0
                 : (randomRange(random, AWARENESS_MIN_TICKS, AWARENESS_MAX_TICKS) + slotCount * AWARENESS_PER_PAIR_TICKS);
 
-        boolean hasDecoy = false;
-        long decoyUid = -1L;
-        boolean decoyDef = false;
-        int decoyTicks = 0;
-        if (allInspectable.size() > 1 && random.nextDouble() < DECOY_HOVER_CHANCE) {
-            CandidateTarget decoy = pickDecoyTarget(allInspectable, candidate, random);
-            if (decoy != null) {
-                hasDecoy = true;
-                decoyUid = decoy.slotUid();
-                decoyDef = decoy.isDefenseCard();
-                decoyTicks = randomRange(random, DECOY_MIN_TICKS, DECOY_MAX_TICKS);
-            }
-        }
-
         BotTask task = new BotTask(
                 botSeatIndex, botUuid, candidate.slotUid(), candidate.isDefenseCard(), action,
-                false, 1.0,
+                false, catchChance,
                 randomJitterOffset(random), randomJitterOffset(random), awarenessTicks,
                 randomRange(random, FLIGHT_MIN_TICKS, FLIGHT_MAX_TICKS),
-                hasDecoy, decoyUid, decoyDef, decoyTicks,
+                false, -1L, false, 0,
                 randomRange(random, THINK_MIN_TICKS, THINK_MAX_TICKS),
                 randomRange(random, RETURN_MIN_TICKS, RETURN_MAX_TICKS));
         activeTasksBySeat.put(botSeatIndex, task);
@@ -772,19 +763,14 @@ final class DurakBotMagnifierController {
             }
             return true;
         }
-        if (task.isFinalBluffCheck) {
-            boolean caught = forcedFinalCheckCatchForTest != null
-                    ? forcedFinalCheckCatchForTest
-                    : (random.nextDouble() < task.bluffCatchChance);
-            if (caught) {
-                engine.inspectCardWithMagnifier(task.botUuid, targetSlotIdx, task.isDefenseCard);
-            } else {
-                task.acceptFinalAfterReturn = true;
-            }
-            finishOrReturnTask(engine, task);
-            return true;
+        boolean caught = forcedFinalCheckCatchForTest != null
+                ? forcedFinalCheckCatchForTest
+                : (random.nextDouble() < task.bluffCatchChance);
+        if (caught) {
+            engine.inspectCardWithMagnifier(task.botUuid, targetSlotIdx, task.isDefenseCard);
+        } else if (task.isFinalBluffCheck) {
+            task.acceptFinalAfterReturn = true;
         }
-        engine.inspectCardWithMagnifier(task.botUuid, targetSlotIdx, task.isDefenseCard);
         finishOrReturnTask(engine, task);
         return true;
     }

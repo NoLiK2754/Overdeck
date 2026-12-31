@@ -1499,6 +1499,35 @@ public final class DurakGameEngine implements TableGameEngine {
         return true;
     }
 
+    @Override
+    public boolean relocatePlayerSeat(UUID playerUuid, int newChairSlotIndex) {
+        if (playerUuid == null || newChairSlotIndex < 0 || isBotUuid(playerUuid) || !phase.isInMatch()) {
+            return false;
+        }
+        DurakPlayerSeatState target = DurakMoveValidator.findPlayer(matchPlayers, playerUuid);
+        if (target == null) {
+            return false;
+        }
+        int oldSlot = target.getChairSlotIndex();
+        if (oldSlot == newChairSlotIndex) {
+            return true;
+        }
+        for (DurakPlayerSeatState ps : matchPlayers) {
+            if (!ps.getUuid().equals(playerUuid) && ps.getChairSlotIndex() == newChairSlotIndex) {
+                return false;
+            }
+        }
+        target.setChairSlotIndex(newChairSlotIndex);
+        magnifierManager.relocateSeat(oldSlot, newChairSlotIndex);
+        for (DurakTableSlot slot : tableSlots) {
+            if (playerUuid.equals(slot.getAttackerUuid())) {
+                slot.setAttackerSeatIndex(newChairSlotIndex);
+            }
+        }
+        persistenceDirty = true;
+        return true;
+    }
+
     public boolean abortPausedMatch(UUID actorUuid) {
         if (phase != DurakGamePhase.PAUSED) return false;
         if (!seating.canControlTable(actorUuid, matchPlayers)) return false;

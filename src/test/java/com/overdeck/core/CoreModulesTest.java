@@ -640,6 +640,31 @@ class CoreModulesTest {
     }
 
     @Test
+    void seatRegistry_relocatePlayerMidMatchMovesToFreeSlotOnly() {
+        TableSeatRegistry registry = new TableSeatRegistry();
+        UUID p1 = UUID.randomUUID();
+        UUID p2 = UUID.randomUUID();
+
+        assertTrue(registry.seatPlayer(0, p1, "Alice", false));
+        assertTrue(registry.seatPlayer(2, p2, "Bob", false));
+        int botSlot = registry.addBot(idx -> true);
+        assertEquals(1, botSlot);
+
+        // Cannot relocate onto another human's slot or a bot's slot
+        assertFalse(registry.relocatePlayer(p1, 2));
+        assertFalse(registry.relocatePlayer(p1, 1));
+        assertEquals(0, registry.findPlayerSeatIndex(p1));
+
+        // Relocating to a free slot frees the old slot and preserves player name & invariants
+        assertTrue(registry.relocatePlayer(p1, 4));
+        assertEquals(4, registry.findPlayerSeatIndex(p1));
+        assertTrue(registry.isSlotFree(0));
+        assertEquals("Alice", registry.getSlot(4).getPlayerName());
+        assertTrue(registry.isValidSeatedPlayer(p1, true, true, 4));
+        assertFalse(registry.isValidSeatedPlayer(p1, true, true, 0));
+    }
+
+    @Test
     void seatRegistry_addBotFillsOnlyFreeSlotsAndNeverOverwritesPlayer() {
         int[] playerSeats = {0, 2, 4};
         for (int playerSeat : playerSeats) {

@@ -120,6 +120,20 @@ final class DurakMagnifierManager {
         return Collections.unmodifiableMap(caughtBluffsBySeat);
     }
 
+    void relocateSeat(int oldSeatIndex, int newSeatIndex) {
+        if (oldSeatIndex < 0 || newSeatIndex < 0 || oldSeatIndex == newSeatIndex) {
+            return;
+        }
+        Integer misses = missesBySeat.remove(oldSeatIndex);
+        if (misses != null && misses > 0) {
+            missesBySeat.put(newSeatIndex, misses);
+        }
+        Integer caught = caughtBluffsBySeat.remove(oldSeatIndex);
+        if (caught != null && caught > 0) {
+            caughtBluffsBySeat.put(newSeatIndex, caught);
+        }
+    }
+
     boolean canUseMagnifier(boolean bluffEnabled,
                             DurakGamePhase phase,
                             List<DurakPlayerSeatState> matchPlayers,

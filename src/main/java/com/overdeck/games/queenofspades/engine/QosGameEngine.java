@@ -915,6 +915,28 @@ public final class QosGameEngine implements TableGameEngine {
         return true;
     }
 
+    @Override
+    public boolean relocatePlayerSeat(UUID playerUuid, int newChairSlotIndex) {
+        if (playerUuid == null || newChairSlotIndex < 0 || BotIdentityRegistry.isBotUuid(playerUuid) || !phase.isInMatch()) {
+            return false;
+        }
+        QosPlayerSeatState target = findPlayer(playerUuid);
+        if (target == null) {
+            return false;
+        }
+        if (target.getChairSlotIndex() == newChairSlotIndex) {
+            return true;
+        }
+        for (QosPlayerSeatState ps : matchPlayers) {
+            if (!ps.getUuid().equals(playerUuid) && ps.getChairSlotIndex() == newChairSlotIndex) {
+                return false;
+            }
+        }
+        target.setChairSlotIndex(newChairSlotIndex);
+        persistenceDirty = true;
+        return true;
+    }
+
     public boolean abortPaused(UUID actorUuid) {
         if (phase != QosPhase.PAUSED || !canControlTable(actorUuid)) return false;
         return returnToLobby(actorUuid);
