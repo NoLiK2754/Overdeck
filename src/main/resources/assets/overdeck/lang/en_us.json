@@ -8,6 +8,7 @@
   "key.overdeck.table_interact": "Table Interaction",
   "key.overdeck.toggle_pov": "Toggle POV",
   "key.overdeck.sort_hand": "Auto-Sort Hand",
+  "key.overdeck.manual_sort_hand": "Manual Hand Reorder",
 
   "gui.overdeck.mode.podkidnoy": "Throw-in",
   "gui.overdeck.mode.perevodnoy": "Transfer",
@@ -335,7 +336,7 @@
   "gui.overdeck.menu.match_music_bar": "Match Mini-Player: %s",
   "gui.overdeck.toggle.on": "ON",
   "gui.overdeck.toggle.off": "OFF",
-  "gui.overdeck.tooltip.sort_3d_lmb": "LMB — Manual reorder (%s)",
+  "gui.overdeck.tooltip.sort_3d_lmb": "LMB / [%s] — Manual reorder (%s)",
   "gui.overdeck.tooltip.sort_3d_auto": "[%s] — Auto-sort hand",
   "gui.overdeck.tooltip.sort_3d_shuffle": "[%s] — Shuffle hand randomly",
   "gui.overdeck.bluff_short_ready": "Bluff ✓",

@@ -240,6 +240,7 @@ public final class CoreClientSetup {
         event.register(ModKeyMappings.TABLE_INTERACT.get());
         event.register(ModKeyMappings.TOGGLE_POV.get());
         event.register(ModKeyMappings.SORT_HAND.get());
+        event.register(ModKeyMappings.MANUAL_SORT_HAND.get());
         event.register(ModKeyMappings.TOGGLE_FOCUS_HUD.get());
         event.register(ModKeyMappings.TOGGLE_HIDE_HAND.get());
     }

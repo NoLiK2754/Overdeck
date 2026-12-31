@@ -343,6 +343,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         if (snap.phase().isActivePlay() && QosTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
                     Component.translatable("gui.overdeck.tooltip.sort_3d_lmb",
+                            ModKeyMappings.getManualSortHandDisplayName(),
                             Component.translatable(QosTable3DInteraction.isSortModeActive()
                                     ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off")),
                     Component.translatable("gui.overdeck.tooltip.sort_3d_shuffle", ModKeyMappings.getSortHandDisplayName())

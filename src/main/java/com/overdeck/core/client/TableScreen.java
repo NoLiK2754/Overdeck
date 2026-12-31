@@ -698,6 +698,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             }
         }
         if (!musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && ModKeyMappings.matchesMouse(ModKeyMappings.MANUAL_SORT_HAND.get(), button)) {
+            if (LocalHand3DController.isManualHandTucked()) {
+                LocalHand3DController.resetManualHandTucked();
+            }
+            if (gameView != null && gameView.toggleHandSortMode(snap)) {
+                return true;
+            }
+        }
+        if (!musicOverlay.isModalOpen()
                 && ModKeyMappings.matchesMouse(ModKeyMappings.TOGGLE_POV.get(), button)
                 && canToggleCamera(snap)) {
             toggleCameraView();
@@ -826,6 +836,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 && !emoteController.isPickerOpen()
                 && ModKeyMappings.matchesKey(ModKeyMappings.SORT_HAND.get(), keyCode, scanCode)) {
             if (gameView != null && gameView.autoSortHand(menu.getLatestSnapshotFor(this.activeViewGameId))) {
+                return true;
+            }
+        }
+        if (!musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && ModKeyMappings.matchesKey(ModKeyMappings.MANUAL_SORT_HAND.get(), keyCode, scanCode)) {
+            if (LocalHand3DController.isManualHandTucked()) {
+                LocalHand3DController.resetManualHandTucked();
+            }
+            if (gameView != null && gameView.toggleHandSortMode(menu.getLatestSnapshotFor(this.activeViewGameId))) {
                 return true;
             }
         }

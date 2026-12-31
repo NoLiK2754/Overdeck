@@ -8,6 +8,7 @@
   "key.overdeck.table_interact": "Взаимодействие со столом",
   "key.overdeck.toggle_pov": "Изменение POV",
   "key.overdeck.sort_hand": "Автосортировка карт",
+  "key.overdeck.manual_sort_hand": "Ручная перестановка карт",
 
   "gui.overdeck.mode.podkidnoy": "Подкидной",
   "gui.overdeck.mode.perevodnoy": "Переводной",
@@ -335,7 +336,7 @@
   "gui.overdeck.menu.match_music_bar": "Мини-плеер в игре: %s",
   "gui.overdeck.toggle.on": "ВКЛ",
   "gui.overdeck.toggle.off": "ВЫКЛ",
-  "gui.overdeck.tooltip.sort_3d_lmb": "ЛКМ — Ручная перестановка (%s)",
+  "gui.overdeck.tooltip.sort_3d_lmb": "ЛКМ / [%s] — Ручная перестановка (%s)",
   "gui.overdeck.tooltip.sort_3d_auto": "[%s] — Автосортировка карт",
   "gui.overdeck.tooltip.sort_3d_shuffle": "[%s] — Случайная перетасовка",
   "gui.overdeck.bluff_short_ready": "Блеф ✓",

@@ -344,6 +344,7 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
         if (snap.phase().isActivePlay() && DevyatkaTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
                     Component.translatable("gui.overdeck.tooltip.sort_3d_lmb",
+                            ModKeyMappings.getManualSortHandDisplayName(),
                             Component.translatable(DevyatkaTable3DInteraction.isSortModeActive()
                                     ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off")),
                     Component.translatable("gui.overdeck.tooltip.sort_3d_auto", ModKeyMappings.getSortHandDisplayName())

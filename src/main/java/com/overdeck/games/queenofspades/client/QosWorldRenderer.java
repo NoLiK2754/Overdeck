@@ -1,12 +1,15 @@
 package com.overdeck.games.queenofspades.client;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.card.Rank;
+import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.OverdeckClientConfig;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableGameWorldRenderer;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
+import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
@@ -104,7 +107,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         }
 
         if (hideOwnFan) {
-            renderLocalHand(snap, poseStack, bufferSource, packedLight);
+            renderLocalHand(snap, poseStack, bufferSource, packedLight, nowNs);
         }
 
         poseStack.popPose();
@@ -310,21 +313,31 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
 
     private void renderRevealedQueen(Card queen, PoseStack poseStack, MultiBufferSource bufferSource, long nowNs) {
         float pulse = 0.65F + 0.35F * (float) Math.sin(nowNs / 220_000_000.0);
+        float qw = QosTable3DInteraction.PLAY_CARD_W * 1.38F;
+        float qh = QosTable3DInteraction.PLAY_CARD_H * 1.38F;
+        int accentRgb = resolveQueenAccentRgb();
+        int ar = (accentRgb >> 16) & 0xFF;
+        int ag = (accentRgb >> 8) & 0xFF;
+        int ab = accentRgb & 0xFF;
+
         poseStack.pushPose();
         poseStack.translate(0.0F, 0.16F + (float) Math.sin(nowNs / 320_000_000.0) * 0.02F, 0.12F);
         poseStack.mulPose(Axis.XP.rotationDegrees(18.0F));
         TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                QosTable3DInteraction.PLAY_CARD_W * 1.55F, QosTable3DInteraction.PLAY_CARD_H * 1.48F,
-                LightTexture.FULL_BRIGHT, 165, 92, 235, Math.round(110 + 90 * pulse));
+                QosTable3DInteraction.PLAY_CARD_W * 1.60F, QosTable3DInteraction.PLAY_CARD_H * 1.52F,
+                LightTexture.FULL_BRIGHT, ar, ag, ab, Math.round(115 + 85 * pulse));
         poseStack.translate(0.0F, 0.004F, 0.0F);
+        renderQueenOfSpadesBackFrame(poseStack, bufferSource, qw, qh, pulse, accentRgb);
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
                 CardRenderer.getCardTexture(queen), CardRenderer.getCardEmissiveTexture(queen),
-                QosTable3DInteraction.PLAY_CARD_W * 1.38F, QosTable3DInteraction.PLAY_CARD_H * 1.38F,
-                LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
+                qw, qh, LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
+        TableBlockEntityRenderer.renderEnchantmentGlint3D(poseStack, bufferSource, qw, qh);
+        renderQueenOfSpadesCornerFlourishes(poseStack, bufferSource, qw, qh, pulse, accentRgb);
         poseStack.popPose();
     }
 
-    private void renderLocalHand(QosClientSnapshot snap, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+    private void renderLocalHand(QosClientSnapshot snap, PoseStack poseStack, MultiBufferSource bufferSource,
+                                 int packedLight, long nowNs) {
         List<Card> hand = QosTable3DInteraction.getOrderedHand(snap);
         if (hand.isEmpty()) {
             return;
@@ -340,10 +353,12 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 topIdx = i;
                 continue;
             }
-            renderSingleHandCard(c, i, hand.size(), selectedId, hoveredId, draggingId, sortMode, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(c, i, hand.size(), selectedId, hoveredId, draggingId, sortMode,
+                    poseStack, bufferSource, packedLight, nowNs);
         }
         if (topIdx >= 0) {
-            renderSingleHandCard(hand.get(topIdx), topIdx, hand.size(), selectedId, hoveredId, draggingId, sortMode, poseStack, bufferSource, packedLight);
+            renderSingleHandCard(hand.get(topIdx), topIdx, hand.size(), selectedId, hoveredId, draggingId, sortMode,
+                    poseStack, bufferSource, packedLight, nowNs);
         }
         if (QosTable3DInteraction.shouldShowSortButton(hand.size())) {
             HandSortButton3D.render(
@@ -357,40 +372,159 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
 
     private void renderSingleHandCard(Card c, int index, int count, int selectedId, int hoveredId,
                                       int draggingId, boolean sortMode,
-                                      PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+                                      PoseStack poseStack, MultiBufferSource bufferSource,
+                                      int packedLight, long nowNs) {
         QosTable3DInteraction.CardPose pose = QosTable3DInteraction.computeHandPose(index, count, c.getId());
         float w = QosTable3DInteraction.HAND_CARD_W * pose.scale();
         float h = QosTable3DInteraction.HAND_CARD_H * pose.scale();
+        boolean isQueenOfSpades = isQueenOfSpadesCard(c);
         boolean isSelected = (c.getId() == selectedId);
         boolean isHovered = (c.getId() == hoveredId);
         boolean isDragged = (c.getId() == draggingId);
-        int light = (isSelected || isHovered || isDragged) ? LightTexture.FULL_BRIGHT : packedLight;
+        int light = (isSelected || isHovered || isDragged || isQueenOfSpades) ? LightTexture.FULL_BRIGHT : packedLight;
+        float queenPulse = isQueenOfSpades
+                ? (0.62F + 0.38F * (float) Math.sin(nowNs / 230_000_000.0))
+                : 0.0F;
+        int queenAccentRgb = isQueenOfSpades ? resolveQueenAccentRgb() : 0;
+
         poseStack.pushPose();
         poseStack.translate(pose.x(), pose.y(), pose.z());
         poseStack.mulPose(Axis.YP.rotationDegrees(pose.yawDeg()));
         poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
+
         if (sortMode) {
-            poseStack.translate(0.0F, -0.002F, 0.0F);
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.0026F, 0.0F);
             int outlineA = isDragged ? 235 : (isHovered ? 205 : 140);
-            float pad = isDragged ? 0.028F : (isHovered ? 0.022F : 0.016F);
+            float pad = isDragged ? 0.032F : (isHovered ? 0.026F : 0.020F);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w + pad, h + pad,
                     LightTexture.FULL_BRIGHT,
                     isDragged ? 128 : 84, isDragged ? 255 : 226, isDragged ? 156 : 122, outlineA);
-            poseStack.translate(0.0F, 0.002F, 0.0F);
+            poseStack.popPose();
         } else if (isSelected) {
-            poseStack.translate(0.0F, -0.002F, 0.0F);
-            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.11F, h * 1.10F,
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.0026F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.13F, h * 1.12F,
                     LightTexture.FULL_BRIGHT, 242, 230, 180, 225);
-            poseStack.translate(0.0F, 0.002F, 0.0F);
+            poseStack.popPose();
         } else if (isHovered) {
-            poseStack.translate(0.0F, -0.002F, 0.0F);
-            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.08F, h * 1.07F,
+            poseStack.pushPose();
+            poseStack.translate(0.0F, -0.0026F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource, w * 1.10F, h * 1.09F,
                     LightTexture.FULL_BRIGHT, 255, 248, 210, 150);
-            poseStack.translate(0.0F, 0.002F, 0.0F);
+            poseStack.popPose();
         }
+
+        if (isQueenOfSpades) {
+            renderQueenOfSpadesBackFrame(poseStack, bufferSource, w, h, queenPulse, queenAccentRgb);
+        }
+
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
                 CardRenderer.getCardTexture(c), CardRenderer.getCardEmissiveTexture(c),
                 w, h, light, 255, 255, 255, 255);
+
+        if (isQueenOfSpades) {
+            TableBlockEntityRenderer.renderEnchantmentGlint3D(poseStack, bufferSource, w, h);
+            renderQueenOfSpadesCornerFlourishes(poseStack, bufferSource, w, h, queenPulse, queenAccentRgb);
+        }
         poseStack.popPose();
+    }
+
+    private static boolean isQueenOfSpadesCard(Card card) {
+        return card != null && card.suit() == Suit.SPADES && card.rank() == Rank.QUEEN;
+    }
+
+    /**
+     * Resolves a signature regal accent color for the Queen of Spades harmonized with the active deck:
+     * imperial amethyst for Classic/Obsidian/Gemstone, electric royal blue-violet for Error.
+     */
+    private static int resolveQueenAccentRgb() {
+        return DeckStyleRegistry.getActive().usesTintedSuitIcons()
+                ? CardRenderer.getActiveSuitTextColorRgb(Suit.SPADES)
+                : 0xA855F7;
+    }
+
+    /**
+     * Renders the signature obsidian-and-amethyst double bezel + pulsing imperial aura behind the
+     * Queen of Spades (exclusive to Queen of Spades game, works across every deck style).
+     */
+    private static void renderQueenOfSpadesBackFrame(PoseStack poseStack,
+                                                     MultiBufferSource bufferSource,
+                                                     float w, float h,
+                                                     float pulse,
+                                                     int accentRgb) {
+        int ar = (accentRgb >> 16) & 0xFF;
+        int ag = (accentRgb >> 8) & 0xFF;
+        int ab = accentRgb & 0xFF;
+
+        // Soft pulsing imperial outer aura
+        poseStack.pushPose();
+        poseStack.translate(0.0F, -0.0018F, 0.0F);
+        TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                w + 0.032F, h + 0.032F, LightTexture.FULL_BRIGHT,
+                ar, ag, ab, Math.round(78 + 68 * pulse));
+        poseStack.popPose();
+
+        // Crisp obsidian outer frame + bright royal-accent inner rim
+        poseStack.pushPose();
+        poseStack.translate(0.0F, -0.0011F, 0.0F);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource,
+                w + 0.020F, h + 0.020F, LightTexture.FULL_BRIGHT, 22, 12, 32);
+        poseStack.translate(0.0F, 0.0004F, 0.0F);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource,
+                w + 0.013F, h + 0.013F, LightTexture.FULL_BRIGHT,
+                Math.min(255, Math.round(ar * (0.78F + 0.22F * pulse))),
+                Math.min(255, Math.round(ag * (0.78F + 0.22F * pulse))),
+                Math.min(255, Math.round(ab * (0.78F + 0.22F * pulse))));
+        poseStack.popPose();
+    }
+
+    /**
+     * Renders four gilded L-shaped corner flourishes with glowing royal corner gems directly on the
+     * outer corners of the Queen of Spades face (clear of corner rank/suit indices).
+     */
+    private static void renderQueenOfSpadesCornerFlourishes(PoseStack poseStack,
+                                                            MultiBufferSource bufferSource,
+                                                            float w, float h,
+                                                            float pulse,
+                                                            int accentRgb) {
+        int ar = (accentRgb >> 16) & 0xFF;
+        int ag = (accentRgb >> 8) & 0xFF;
+        int ab = accentRgb & 0xFF;
+        int gr = Math.min(255, Math.round(224 + 28 * pulse));
+        int gg = Math.min(255, Math.round(186 + 32 * pulse));
+        int gb = Math.min(255, Math.round(86 + 34 * pulse));
+
+        float hw = w * 0.5F + 0.003F;
+        float hh = h * 0.5F + 0.003F;
+        float arm = Math.min(w * 0.16F, 0.044F);
+        float t = Math.min(w * 0.036F, 0.010F);
+        float gem = t * 1.45F;
+        float y = 0.0018F;
+
+        int[] sx = {-1, 1, -1, 1};
+        int[] sz = {-1, -1, 1, 1};
+        for (int i = 0; i < 4; i++) {
+            float cx = sx[i] * hw;
+            float cz = sz[i] * hh;
+            // Horizontal gold bar along corner edge
+            poseStack.pushPose();
+            poseStack.translate(cx - sx[i] * (arm * 0.5F), y, cz - sz[i] * (t * 0.5F));
+            TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource, arm, t,
+                    LightTexture.FULL_BRIGHT, gr, gg, gb);
+            poseStack.popPose();
+            // Vertical gold bar along corner edge
+            poseStack.pushPose();
+            poseStack.translate(cx - sx[i] * (t * 0.5F), y, cz - sz[i] * (arm * 0.5F));
+            TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource, t, arm,
+                    LightTexture.FULL_BRIGHT, gr, gg, gb);
+            poseStack.popPose();
+            // Glowing royal corner gem
+            poseStack.pushPose();
+            poseStack.translate(cx - sx[i] * (gem * 0.42F), y + 0.0004F, cz - sz[i] * (gem * 0.42F));
+            TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource, gem, gem,
+                    LightTexture.FULL_BRIGHT, ar, ag, ab);
+            poseStack.popPose();
+        }
     }
 }
