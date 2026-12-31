@@ -3,6 +3,14 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.12.58] — 2026-12-31 (ветка `lava`)
+
+### Изменено
+- **Вынос LavaPlayer в отдельный опциональный аддон-мод (`addons/overdeck-lavaplayer`, `overdeck_lavaplayer`):**
+  - Вся реализация потокового OpenAL-бэкенда (`LavaPlayerEngine`, `LavaPlayerChannel`, `OpenAlStreamSink`), зависимости `dev.arbjerg:lavaplayer:2.2.7` и `dev.lavalink.youtube:v2:2.0.0-rc.1`, а также Jar-in-Jar упаковка с JPMS-мерджем и 64-битными нативными библиотеками перенесены в отдельный клиентский подпроект Gradle `addons:overdeck-lavaplayer` без потери функционала.
+  - Основной мод `overdeck` больше не содержит библиотек LavaPlayer; аддон `OverdeckLavaPlayerMod` (`Dist.CLIENT`) автоматически регистрирует фабрику канала в `RadioBackendState` при запуске клиента.
+  - В меню радио (`TableMusicOverlay`, `StandaloneRadioScreen`) и локализациях (`en_us.json`, `ru_ru.json`) добавлены подсказки при отсутствии аддона `Overdeck LavaPlayer`; обновлены `neoforge.mods.toml` и `ARCHITECTURE.md`.
+
 ## [1.12.57] — 2026-12-31 (ветка `feat/devyatka`)
 
 ### Добавлено
