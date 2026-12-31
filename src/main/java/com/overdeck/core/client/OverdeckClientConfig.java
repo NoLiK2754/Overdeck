@@ -19,6 +19,11 @@ import java.util.Properties;
 public final class OverdeckClientConfig {
     private static final String FILE_NAME = "overdeck-client.properties";
     private static final String KEY_DECK_STYLE = "deck_style";
+    private static final String KEY_SHOW_OVERHEAD_NAMETAGS = "show_overhead_nametags";
+    private static final String KEY_SHOW_MATCH_MUSIC_BAR = "show_match_music_bar";
+
+    private static volatile boolean showOverheadNametags = false;
+    private static volatile boolean showMatchMusicBar = false;
 
     private OverdeckClientConfig() {
     }
@@ -27,8 +32,28 @@ public final class OverdeckClientConfig {
         return FMLPaths.CONFIGDIR.get().resolve(FILE_NAME);
     }
 
+    public static boolean isShowOverheadNametags() {
+        return showOverheadNametags;
+    }
+
+    public static void setShowOverheadNametags(boolean enabled) {
+        showOverheadNametags = enabled;
+        saveAll(DeckStyleRegistry.getActiveId());
+    }
+
+    public static boolean isShowMatchMusicBar() {
+        return showMatchMusicBar;
+    }
+
+    public static void setShowMatchMusicBar(boolean enabled) {
+        showMatchMusicBar = enabled;
+        saveAll(DeckStyleRegistry.getActiveId());
+    }
+
     public static void load() {
         DeckStyleRegistry.registerDefaults();
+        showOverheadNametags = false;
+        showMatchMusicBar = false;
         Path path = getConfigPath();
         if (!Files.isRegularFile(path)) {
             DeckStyleRegistry.setActive(DeckStyleRegistry.DEFAULT_STYLE_ID, false);
@@ -45,14 +70,22 @@ public final class OverdeckClientConfig {
             } else {
                 DeckStyleRegistry.setActive(raw, false);
             }
+            showOverheadNametags = Boolean.parseBoolean(props.getProperty(KEY_SHOW_OVERHEAD_NAMETAGS, "false"));
+            showMatchMusicBar = Boolean.parseBoolean(props.getProperty(KEY_SHOW_MATCH_MUSIC_BAR, "false"));
         } catch (IOException | IllegalArgumentException ex) {
-            OverdeckMod.LOGGER.warn("Failed to read {}; using default deck style '{}'",
-                    path.getFileName(), DeckStyleRegistry.DEFAULT_STYLE_ID, ex);
+            OverdeckMod.LOGGER.warn("Failed to read {}; using default client preferences",
+                    path.getFileName(), ex);
             DeckStyleRegistry.setActive(DeckStyleRegistry.DEFAULT_STYLE_ID, false);
+            showOverheadNametags = false;
+            showMatchMusicBar = false;
         }
     }
 
     public static void saveDeckStyle(String styleId) {
+        saveAll(styleId);
+    }
+
+    private static void saveAll(String styleId) {
         String safeId = DeckStyleRegistry.get(styleId).id();
         Path path = getConfigPath();
         Properties props = new Properties();
@@ -64,6 +97,8 @@ public final class OverdeckClientConfig {
             }
         }
         props.setProperty(KEY_DECK_STYLE, safeId);
+        props.setProperty(KEY_SHOW_OVERHEAD_NAMETAGS, Boolean.toString(showOverheadNametags));
+        props.setProperty(KEY_SHOW_MATCH_MUSIC_BAR, Boolean.toString(showMatchMusicBar));
         try {
             Path parent = path.getParent();
             if (parent != null) {

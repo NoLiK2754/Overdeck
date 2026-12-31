@@ -1,6 +1,7 @@
 package com.overdeck.games.durak.client;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.client.OverdeckClientConfig;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableGameWorldRenderer;
 import com.overdeck.core.client.TableScreen;
@@ -204,7 +205,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             }
         }
 
-        renderQueuedNametags(nametagScratch, poseStack, bufferSource);
+        boolean showOverheadTags = !isActiveOpenTable || OverdeckClientConfig.isShowOverheadNametags();
+        renderQueuedNametags(nametagScratch, showOverheadTags, poseStack, bufferSource);
         nametagScratch.clear();
     }
 
@@ -270,6 +272,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     }
 
     private static void renderQueuedNametags(List<QueuedNametag> nametags,
+                                             boolean showOverheadTags,
                                              PoseStack poseStack,
                                              MultiBufferSource bufferSource) {
         if (nametags.isEmpty()) {
@@ -279,16 +282,19 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             bs.endBatch();
         }
         for (QueuedNametag tag : nametags) {
-            TableParticipantRenderer.renderTwoLineBillboardNametag(
-                    poseStack, bufferSource,
-                    tag.topLine(), tag.topColor(),
-                    tag.bottomLine(), tag.bottomColor(),
-                    tag.x(), tag.y(), tag.z());
+            if (showOverheadTags) {
+                TableParticipantRenderer.renderTwoLineBillboardNametag(
+                        poseStack, bufferSource,
+                        tag.topLine(), tag.topColor(),
+                        tag.bottomLine(), tag.bottomColor(),
+                        tag.x(), tag.y(), tag.z());
+            }
             if (tag.holdingMagnifier()) {
                 int[] seatRgb = DurakMagnifierRenderer.getSeatColor(tag.seatIndex());
+                float magY = showOverheadTags ? (tag.y() + 0.34F) : (tag.y() + 0.14F);
                 DurakIcons.renderMagnifierIcon3D(
                         poseStack, bufferSource,
-                        tag.x(), tag.y() + 0.34F, tag.z(),
+                        tag.x(), magY, tag.z(),
                         0.20F, seatRgb[0], seatRgb[1], seatRgb[2], tag.isBot());
             }
         }

@@ -3,6 +3,7 @@ package com.overdeck.games.devyatka.client;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Rank;
 import com.overdeck.core.card.Suit;
+import com.overdeck.core.client.OverdeckClientConfig;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableGameWorldRenderer;
 import com.overdeck.core.client.TableScreen;
@@ -405,7 +406,8 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
             }
         }
 
-        if (!nametagScratch.isEmpty()) {
+        boolean showOverheadTags = !isActiveOpen || OverdeckClientConfig.isShowOverheadNametags();
+        if (showOverheadTags && !nametagScratch.isEmpty()) {
             if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
                 bs.endBatch();
             }
@@ -416,8 +418,8 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                         tag.bottomLine(), tag.bottomColor(),
                         tag.x(), tag.y(), tag.z());
             }
-            nametagScratch.clear();
         }
+        nametagScratch.clear();
     }
 
     private static SeatBadgeStyle resolveSeatBadgeStyle(DevyatkaWorldRenderState.SeatVisual seat) {

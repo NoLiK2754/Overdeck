@@ -1,6 +1,7 @@
 package com.overdeck.games.queenofspades.client;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.client.OverdeckClientConfig;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableGameWorldRenderer;
 import com.overdeck.core.client.TableScreen;
@@ -204,7 +205,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             }
         }
 
-        if (!tagScratch.isEmpty()) {
+        boolean showOverheadTags = !isActiveOpen || OverdeckClientConfig.isShowOverheadNametags();
+        if (showOverheadTags && !tagScratch.isEmpty()) {
             if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
                 bs.endBatch();
             }
@@ -212,8 +214,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 TableParticipantRenderer.renderTwoLineBillboardNametag(poseStack, bufferSource,
                         t.top(), t.topColor(), t.bottom(), t.bottomColor(), t.x(), t.y(), t.z());
             }
-            tagScratch.clear();
         }
+        tagScratch.clear();
     }
 
     private static SeatBadgeStyle resolveSeatBadgeStyle(QosWorldRenderState.SeatVisual seat, QosPhase phase) {
