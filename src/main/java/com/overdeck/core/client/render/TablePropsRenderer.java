@@ -215,7 +215,8 @@ public final class TablePropsRenderer {
                                            int packedLight,
                                            float minX, float maxX,
                                            float centerX, float z,
-                                           float cardW, float cardH) {
+                                           float cardW, float cardH,
+                                           int centerBracketRgb) {
         poseStack.pushPose();
         Matrix4f m = poseStack.last().pose();
         VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
@@ -228,15 +229,23 @@ public final class TablePropsRenderer {
         float yLane = 0.0007F;
         float yTrim = 0.0011F;
 
+        int br = (centerBracketRgb >> 16) & 0xFF;
+        int bg = (centerBracketRgb >> 8) & 0xFF;
+        int bb = centerBracketRgb & 0xFF;
+        // Softly muted lane border tint derived from bracket accent
+        int lr = Math.round(br * 0.58F + 42 * 0.42F);
+        int lg = Math.round(bg * 0.58F + 72 * 0.42F);
+        int lb = Math.round(bb * 0.58F + 46 * 0.42F);
+
         // Subtle deeper-emerald lane strip
         addTopQuad(vc, m, x1, z - halfH, x2, z + halfH, yLane, 15, 58, 32, 255, packedLight);
 
-        // Delicate horizontal brass hairlines along top/bottom lane edges
+        // Delicate horizontal hairlines along top/bottom lane edges
         float lineT = 0.0045F;
-        addTopQuad(vc, m, x1 + 0.02F, z - halfH, x2 - 0.02F, z - halfH + lineT, yTrim, 142, 118, 62, 255, packedLight);
-        addTopQuad(vc, m, x1 + 0.02F, z + halfH - lineT, x2 - 0.02F, z + halfH, yTrim, 142, 118, 62, 255, packedLight);
+        addTopQuad(vc, m, x1 + 0.02F, z - halfH, x2 - 0.02F, z - halfH + lineT, yTrim, lr, lg, lb, 255, packedLight);
+        addTopQuad(vc, m, x1 + 0.02F, z + halfH - lineT, x2 - 0.02F, z + halfH, yTrim, lr, lg, lb, 255, packedLight);
 
-        // Thin brass center-anchor corner brackets around the 9 slot
+        // Thin center-anchor corner brackets around the 9 slot in the active deck's suit accent color
         float hw = cardW * 0.52F;
         float hh = cardH * 0.52F;
         float arm = Math.min(0.045F, cardW * 0.24F);
@@ -245,14 +254,14 @@ public final class TablePropsRenderer {
         float cx2 = centerX + hw;
         float cz1 = z - hh;
         float cz2 = z + hh;
-        addTopQuad(vc, m, cx1, cz1, cx1 + arm, cz1 + t, yTrim, 188, 152, 74, 255, packedLight);
-        addTopQuad(vc, m, cx1, cz1, cx1 + t, cz1 + arm, yTrim, 188, 152, 74, 255, packedLight);
-        addTopQuad(vc, m, cx2 - arm, cz1, cx2, cz1 + t, yTrim, 188, 152, 74, 255, packedLight);
-        addTopQuad(vc, m, cx2 - t, cz1, cx2, cz1 + arm, yTrim, 188, 152, 74, 255, packedLight);
-        addTopQuad(vc, m, cx1, cz2 - t, cx1 + arm, cz2, yTrim, 188, 152, 74, 255, packedLight);
-        addTopQuad(vc, m, cx1, cz2 - arm, cx1 + t, cz2, yTrim, 188, 152, 74, 255, packedLight);
-        addTopQuad(vc, m, cx2 - arm, cz2 - t, cx2, cz2, yTrim, 188, 152, 74, 255, packedLight);
-        addTopQuad(vc, m, cx2 - t, cz2 - arm, cx2, cz2, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx1, cz1, cx1 + arm, cz1 + t, yTrim, br, bg, bb, 255, packedLight);
+        addTopQuad(vc, m, cx1, cz1, cx1 + t, cz1 + arm, yTrim, br, bg, bb, 255, packedLight);
+        addTopQuad(vc, m, cx2 - arm, cz1, cx2, cz1 + t, yTrim, br, bg, bb, 255, packedLight);
+        addTopQuad(vc, m, cx2 - t, cz1, cx2, cz1 + arm, yTrim, br, bg, bb, 255, packedLight);
+        addTopQuad(vc, m, cx1, cz2 - t, cx1 + arm, cz2, yTrim, br, bg, bb, 255, packedLight);
+        addTopQuad(vc, m, cx1, cz2 - arm, cx1 + t, cz2, yTrim, br, bg, bb, 255, packedLight);
+        addTopQuad(vc, m, cx2 - arm, cz2 - t, cx2, cz2, yTrim, br, bg, bb, 255, packedLight);
+        addTopQuad(vc, m, cx2 - t, cz2 - arm, cx2, cz2, yTrim, br, bg, bb, 255, packedLight);
 
         poseStack.popPose();
     }

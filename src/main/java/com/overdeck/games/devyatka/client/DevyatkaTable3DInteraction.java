@@ -60,6 +60,8 @@ final class DevyatkaTable3DInteraction {
     private static int selectedCardId = -1;
     private static int hoveredHandCardId = -1;
     private static int hoveredTargetCardId = -1;
+    @Nullable
+    private static Suit hoveredUnopenedSuit = null;
     private static boolean hoveredSortButton3D = false;
 
     private DevyatkaTable3DInteraction() {
@@ -87,6 +89,7 @@ final class DevyatkaTable3DInteraction {
         selectedCardId = -1;
         hoveredHandCardId = -1;
         hoveredTargetCardId = -1;
+        hoveredUnopenedSuit = null;
         hoveredSortButton3D = false;
         HAND.clearViewState();
     }
@@ -194,6 +197,11 @@ final class DevyatkaTable3DInteraction {
         return hoveredTargetCardId;
     }
 
+    @Nullable
+    static Suit getHoveredUnopenedSuit() {
+        return hoveredUnopenedSuit;
+    }
+
     static boolean isLegalCard(@Nullable DevyatkaClientSnapshot snap, int cardId) {
         return snap != null && snap.canPlayCard() && snap.legalCardIds().contains(cardId);
     }
@@ -236,6 +244,7 @@ final class DevyatkaTable3DInteraction {
     static void updateHover(double mouseX, double mouseY, boolean blocked) {
         hoveredHandCardId = -1;
         hoveredTargetCardId = -1;
+        hoveredUnopenedSuit = null;
         hoveredSortButton3D = false;
         if (blocked || activeTablePos == null || latestSnapshot == null) {
             return;
@@ -289,6 +298,19 @@ final class DevyatkaTable3DInteraction {
                         localRay, pose.x(), pose.y() + 0.005F, pose.z(), 0.0F, 0.0F,
                         pose.w() * 0.58, pose.h() * 0.54) > 0.0) {
                     hoveredTargetCardId = legalId;
+                    return;
+                }
+            }
+        }
+
+        // Fallback: hover unopened suit center markers to show deck-colored suit tooltip
+        for (DevyatkaClientSnapshot.TrackView tv : snap.tracks()) {
+            if (!tv.opened()) {
+                BoardSlotPose centerPose = computeBoardSlotPose(tv.suit(), Rank.NINE, snap.deckSize());
+                if (TableCameraRaycaster.intersectCardQuad(
+                        localRay, centerPose.x(), centerPose.y() + 0.004F, centerPose.z(), 0.0F, 0.0F,
+                        centerPose.w() * 0.54, centerPose.h() * 0.54) > 0.0) {
+                    hoveredUnopenedSuit = tv.suit();
                     return;
                 }
             }

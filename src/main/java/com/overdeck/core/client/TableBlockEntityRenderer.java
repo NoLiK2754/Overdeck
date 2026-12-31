@@ -1,6 +1,7 @@
 package com.overdeck.core.client;
 
 import com.overdeck.OverdeckMod;
+import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.render.CardRenderTypes;
@@ -138,7 +139,16 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
     public static void renderFlatQuad(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,
                                       float x, float y, float z, float w, float h, float rotYDeg, int packedLight) {
+        renderTintedFlatQuad(poseStack, bufferSource, texture, x, y, z, w, h, rotYDeg, packedLight, 0xFFFFFF);
+    }
+
+    public static void renderTintedFlatQuad(PoseStack poseStack, MultiBufferSource bufferSource, ResourceLocation texture,
+                                            float x, float y, float z, float w, float h, float rotYDeg,
+                                            int packedLight, int rgb) {
         int cardLight = boostCardLight(packedLight);
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
         poseStack.pushPose();
         poseStack.translate(x, y, z);
         if (rotYDeg != 0.0F) {
@@ -150,16 +160,30 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         float hw = w * 0.5F;
         float hh = h * 0.5F;
 
-        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(255, 255, 255, 255).setUv(0.0F, 0.0F)
+        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, 255).setUv(0.0F, 0.0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, -hw, 0.0F, hh).setColor(255, 255, 255, 255).setUv(0.0F, 1.0F)
+        vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, 255).setUv(0.0F, 1.0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, hw, 0.0F, hh).setColor(255, 255, 255, 255).setUv(1.0F, 1.0F)
+        vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, 255).setUv(1.0F, 1.0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, hw, 0.0F, -hh).setColor(255, 255, 255, 255).setUv(1.0F, 0.0F)
+        vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, 255).setUv(1.0F, 0.0F)
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
 
         poseStack.popPose();
+    }
+
+    /**
+     * Renders a flat tabletop suit emblem styled to match the currently selected deck style.
+     */
+    public static void renderActiveSuitEmblem(PoseStack poseStack, MultiBufferSource bufferSource, Suit suit,
+                                              float x, float y, float z, float size, float rotYDeg, int packedLight) {
+        if (suit == null) {
+            return;
+        }
+        renderTintedFlatQuad(poseStack, bufferSource,
+                CardRenderer.getActiveSuitTexture(suit),
+                x, y, z, size, size, rotYDeg, packedLight,
+                CardRenderer.getActiveSuitIconColorRgb(suit));
     }
 
     public static void renderCardQuad3D(PoseStack poseStack,

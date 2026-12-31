@@ -375,9 +375,9 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 }
             }
         } else if (state.trumpSuit() != null) {
-            TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
-                    CardRenderer.getSuitTexture(state.trumpSuit()),
-                    deckX, 0.0054F, deckZ, 0.24F, 0.24F, 0.0F, packedLight);
+            TableBlockEntityRenderer.renderActiveSuitEmblem(poseStack, bufferSource,
+                    state.trumpSuit(),
+                    deckX, 0.0054F, deckZ, 0.24F, 0.0F, packedLight);
         }
 
         if (state.discardCount() > 0) {

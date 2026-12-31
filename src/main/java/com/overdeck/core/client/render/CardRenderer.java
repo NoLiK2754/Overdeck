@@ -6,6 +6,10 @@ import com.overdeck.core.card.Suit;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,12 +29,15 @@ public final class CardRenderer {
             ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/trump_crown.png");
 
     private static final Map<Suit, ResourceLocation> SUIT_TEXTURES = new EnumMap<>(Suit.class);
+    private static final Map<Suit, ResourceLocation> SUIT_TINT_TEXTURES = new EnumMap<>(Suit.class);
     private static final ResourceLocation[] EMOTE_TEXTURES = new ResourceLocation[EMOTE_COUNT];
 
     static {
         for (Suit suit : Suit.values()) {
             SUIT_TEXTURES.put(suit, ResourceLocation.fromNamespaceAndPath(
                     OverdeckMod.MOD_ID, "textures/gui/suits/" + suit.getTextureKey() + ".png"));
+            SUIT_TINT_TEXTURES.put(suit, ResourceLocation.fromNamespaceAndPath(
+                    OverdeckMod.MOD_ID, "textures/gui/suits/" + suit.getTextureKey() + "_tint.png"));
         }
         for (int i = 0; i < EMOTE_COUNT; i++) {
             EMOTE_TEXTURES[i] = ResourceLocation.fromNamespaceAndPath(
@@ -61,6 +68,94 @@ public final class CardRenderer {
 
     public static ResourceLocation getSuitTexture(Suit suit) {
         return SUIT_TEXTURES.get(suit);
+    }
+
+    /**
+     * Returns the suit emblem texture appropriate for the currently selected deck style:
+     * classic pre-colored icon for Classic deck, or monochrome tintable icon for themed decks.
+     */
+    public static ResourceLocation getActiveSuitTexture(Suit suit) {
+        return DeckStyleRegistry.getActive().usesTintedSuitIcons()
+                ? SUIT_TINT_TEXTURES.get(suit)
+                : SUIT_TEXTURES.get(suit);
+    }
+
+    /**
+     * Returns the 24-bit RGB tint to apply when rendering {@link #getActiveSuitTexture(Suit)}.
+     */
+    public static int getActiveSuitIconColorRgb(Suit suit) {
+        return DeckStyleRegistry.getActive().getSuitIconColorRgb(suit);
+    }
+
+    /**
+     * Returns the 24-bit RGB text color matching the active deck style for a given suit
+     * (used in tooltips, status pills, and tabletop accents).
+     */
+    public static int getActiveSuitTextColorRgb(Suit suit) {
+        return DeckStyleRegistry.getActive().getSuitTextColorRgb(suit);
+    }
+
+    /**
+     * Returns a {@link Style} tinted with the active deck style's color for {@code suit}.
+     */
+    public static Style getActiveSuitTextStyle(Suit suit) {
+        return Style.EMPTY.withColor(TextColor.fromRgb(getActiveSuitTextColorRgb(suit)));
+    }
+
+    /**
+     * Colorizes suit symbols (and immediately preceding card ranks such as {@code 9♦}, {@code 10♣},
+     * {@code Q♠}) within plain text using the active deck style's suit colors.
+     */
+    public static MutableComponent colorizeSuitSymbols(String text) {
+        MutableComponent out = Component.empty();
+        if (text == null || text.isEmpty()) {
+            return out;
+        }
+        int len = text.length();
+        int segStart = 0;
+        for (int i = 0; i < len; i++) {
+            Suit matched = suitForChar(text.charAt(i));
+            if (matched == null) {
+                continue;
+            }
+            int tokenStart = i;
+            if (tokenStart > segStart && isRankSuffixChar(text.charAt(tokenStart - 1))) {
+                tokenStart--;
+                if (tokenStart > segStart && text.charAt(tokenStart) == '0' && text.charAt(tokenStart - 1) == '1') {
+                    tokenStart--;
+                }
+                if (tokenStart > segStart && Character.isLetterOrDigit(text.charAt(tokenStart - 1))) {
+                    tokenStart = i; // Part of a larger word/username, only tint the suit symbol itself
+                }
+            }
+            if (tokenStart > segStart) {
+                out.append(Component.literal(text.substring(segStart, tokenStart)));
+            }
+            out.append(Component.literal(text.substring(tokenStart, i + 1))
+                    .withStyle(getActiveSuitTextStyle(matched)));
+            segStart = i + 1;
+        }
+        if (segStart < len) {
+            out.append(Component.literal(text.substring(segStart)));
+        }
+        return out;
+    }
+
+    @Nullable
+    private static Suit suitForChar(char ch) {
+        return switch (ch) {
+            case '♥' -> Suit.HEARTS;
+            case '♦' -> Suit.DIAMONDS;
+            case '♣' -> Suit.CLUBS;
+            case '♠' -> Suit.SPADES;
+            default -> null;
+        };
+    }
+
+    private static boolean isRankSuffixChar(char ch) {
+        return (ch >= '2' && ch <= '9') || ch == '0'
+                || ch == 'J' || ch == 'Q' || ch == 'K' || ch == 'A'
+                || ch == 'В' || ch == 'Д' || ch == 'К' || ch == 'Т';
     }
 
     public static ResourceLocation getEmoteTexture(int emoteId) {
@@ -152,8 +247,14 @@ public final class CardRenderer {
     }
 
     public static void drawSuitIcon(GuiGraphics graphics, Suit suit, int x, int y, int size) {
+        int rgb = getActiveSuitIconColorRgb(suit);
+        float r = ((rgb >> 16) & 0xFF) / 255.0F;
+        float g = ((rgb >> 8) & 0xFF) / 255.0F;
+        float b = (rgb & 0xFF) / 255.0F;
         RenderSystem.enableBlend();
-        graphics.blit(getSuitTexture(suit), x, y, size, size, 0.0F, 0.0F, 24, 24, 24, 24);
+        RenderSystem.setShaderColor(r, g, b, 1.0F);
+        graphics.blit(getActiveSuitTexture(suit), x, y, size, size, 0.0F, 0.0F, 24, 24, 24, 24);
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     public static void drawEmote(GuiGraphics graphics, int emoteId, float centerX, float centerY,

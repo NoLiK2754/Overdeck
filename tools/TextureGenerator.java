@@ -334,6 +334,13 @@ public class TextureGenerator {
                 System.out.println("Regenerated card_table_round_top.png successfully!");
                 return;
             }
+            if ("--suit-tints".equals(arg)) {
+                for (String suit : new String[]{"hearts", "diamonds", "clubs", "spades"}) {
+                    savePng(generateTintableSuitIcon(suit), BASE_TEX_DIR + "/gui/suits/" + suit + "_tint.png");
+                }
+                System.out.println("Generated tintable suit icons successfully!");
+                return;
+            }
         }
         String[] suits = {"hearts", "diamonds", "clubs", "spades"};
         String[] ranks = {"6", "7", "8", "9", "10", "jack", "queen", "king", "ace"};
@@ -347,6 +354,8 @@ public class TextureGenerator {
             }
             BufferedImage suitIcon = generateSuitIcon(suit);
             savePng(suitIcon, BASE_TEX_DIR + "/gui/suits/" + suit + ".png");
+            BufferedImage tintSuitIcon = generateTintableSuitIcon(suit);
+            savePng(tintSuitIcon, BASE_TEX_DIR + "/gui/suits/" + suit + "_tint.png");
         }
 
         savePng(generateCardBack(), BASE_TEX_DIR + "/gui/card_back.png");
@@ -639,6 +648,27 @@ public class TextureGenerator {
             }
         }
         drawSpriteDetailed(img, big, ox, oy, mainColor, darkColor, hiColor);
+        return img;
+    }
+
+    /**
+     * Generates a shaded white monochrome suit icon with a subtle dark border so multiplying
+     * by any deck style's RGB color produces crisp, vibrant suit emblems on tabletop and HUD.
+     */
+    private static BufferedImage generateTintableSuitIcon(String suit) {
+        BufferedImage img = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
+        String[] big = SUIT_LARGE.get(suit);
+        int ox = 3, oy = 3;
+
+        int border = 0xFF36363A;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx != 0 || dy != 0) {
+                    drawSprite(img, big, ox + dx, oy + dy, border, false);
+                }
+            }
+        }
+        drawSpriteDetailed(img, big, ox, oy, 0xFFEAEAEA, 0xFFB8B8B8, 0xFFFFFFFF);
         return img;
     }
 

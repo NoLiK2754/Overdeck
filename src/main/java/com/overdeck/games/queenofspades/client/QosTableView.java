@@ -5,6 +5,7 @@ import com.overdeck.core.catalog.CardGameDescriptor;
 import com.overdeck.core.catalog.GameCatalogRegistry;
 import com.overdeck.core.client.ModKeyMappings;
 import com.overdeck.core.client.TableGameView;
+import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.GameInfoModal;
 import com.overdeck.core.client.ui.LobbyGameShowcasePanel;
@@ -252,13 +253,15 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     }
 
     private Component buildStatusComponent(QosClientSnapshot snap) {
+        Component raw;
         if (!snap.statusArg2().isEmpty()) {
-            return Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+            raw = Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+        } else if (!snap.statusArg1().isEmpty()) {
+            raw = Component.translatable(snap.statusKey(), snap.statusArg1());
+        } else {
+            raw = Component.translatable(snap.statusKey());
         }
-        if (!snap.statusArg1().isEmpty()) {
-            return Component.translatable(snap.statusKey(), snap.statusArg1());
-        }
-        return Component.translatable(snap.statusKey());
+        return CardRenderer.colorizeSuitSymbols(raw.getString());
     }
 
     private void drawRoundEndPanel(GuiGraphics graphics, Font font, TableGeometry geo, QosClientSnapshot snap) {

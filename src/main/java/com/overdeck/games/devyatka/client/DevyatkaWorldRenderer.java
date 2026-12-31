@@ -9,6 +9,7 @@ import com.overdeck.core.client.TableGameWorldRenderer;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
+import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
@@ -117,9 +118,12 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                                    long nowNs) {
         float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 210_000_000.0);
         Rank minRank = state.deckSize().getMinRank();
+        boolean themedDeck = DeckStyleRegistry.getActive().usesTintedSuitIcons();
 
         for (DevyatkaWorldRenderState.TrackVisual tv : state.tracks()) {
             Suit suit = tv.suit();
+            int suitRgb = CardRenderer.getActiveSuitTextColorRgb(suit);
+            int laneAccentRgb = themedDeck ? suitRgb : 0xBC984A;
             DevyatkaTable3DInteraction.BoardSlotPose minPose =
                     DevyatkaTable3DInteraction.computeBoardSlotPose(suit, minRank, state.deckSize());
             DevyatkaTable3DInteraction.BoardSlotPose maxPose =
@@ -128,15 +132,18 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                     DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.NINE, state.deckSize());
             TablePropsRenderer.renderSuitLaneGuide(poseStack, bufferSource, packedLight,
                     minPose.x(), maxPose.x(), centerPose.x(), centerPose.z(),
-                    centerPose.w(), centerPose.h());
+                    centerPose.w(), centerPose.h(), laneAccentRgb);
 
             if (!tv.opened()) {
-                // Semi-transparent center anchor marker for unopened 9 slot
+                // Semi-transparent center anchor marker for unopened 9 slot tinted by active deck's suit color
                 boolean isOpeningNineD = state.firstTurn() && suit == Suit.DIAMONDS;
-                int bgAlpha = isOpeningNineD ? Math.round(95 + 80 * pulse) : 52;
-                int r = isOpeningNineD ? 235 : 22;
-                int g = isOpeningNineD ? 196 : 64;
-                int b = isOpeningNineD ? 84 : 38;
+                int bgAlpha = isOpeningNineD ? Math.round(92 + 76 * pulse) : 58;
+                int sr = (suitRgb >> 16) & 0xFF;
+                int sg = (suitRgb >> 8) & 0xFF;
+                int sb = suitRgb & 0xFF;
+                int r = isOpeningNineD ? sr : (themedDeck ? Math.round(sr * 0.35F + 16) : 22);
+                int g = isOpeningNineD ? sg : (themedDeck ? Math.round(sg * 0.35F + 38) : 64);
+                int b = isOpeningNineD ? sb : (themedDeck ? Math.round(sb * 0.35F + 24) : 38);
 
                 poseStack.pushPose();
                 poseStack.translate(centerPose.x(), 0.002F, centerPose.z());
@@ -146,10 +153,9 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                 poseStack.popPose();
 
                 float iconSize = centerPose.w() * 0.58F;
-                TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
-                        CardRenderer.getSuitTexture(suit),
+                TableBlockEntityRenderer.renderActiveSuitEmblem(poseStack, bufferSource, suit,
                         centerPose.x(), 0.0038F, centerPose.z(),
-                        iconSize, iconSize, 0.0F,
+                        iconSize, 0.0F,
                         isOpeningNineD ? LightTexture.FULL_BRIGHT : packedLight);
             } else if (tv.low() != null && tv.high() != null) {
                 // Render outward from 9: first 9, then lower branch 8->low, then upper branch 10->high
@@ -179,10 +185,20 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                 DevyatkaTable3DInteraction.BoardSlotPose slotPose =
                         DevyatkaTable3DInteraction.computeBoardSlotPose(c.suit(), c.rank(), snap.deckSize());
                 boolean focused = (legalId == hoveredTargetId) || (hasSelected && legalId == selectedId);
-                int alpha = focused ? Math.round(145 + 75 * pulse) : Math.round(70 + 45 * pulse);
-                int r = focused ? 255 : 112;
-                int g = focused ? 228 : 238;
-                int b = focused ? 120 : 148;
+                int alpha = focused ? Math.round(145 + 75 * pulse) : Math.round(72 + 46 * pulse);
+                int suitRgb = CardRenderer.getActiveSuitTextColorRgb(c.suit());
+                int sr = (suitRgb >> 16) & 0xFF;
+                int sg = (suitRgb >> 8) & 0xFF;
+                int sb = suitRgb & 0xFF;
+                int r = themedDeck
+                        ? (focused ? Math.min(255, Math.round(sr * 0.78F + 56)) : sr)
+                        : (focused ? 255 : 112);
+                int g = themedDeck
+                        ? (focused ? Math.min(255, Math.round(sg * 0.78F + 56)) : sg)
+                        : (focused ? 228 : 238);
+                int b = themedDeck
+                        ? (focused ? Math.min(255, Math.round(sb * 0.78F + 56)) : sb)
+                        : (focused ? 120 : 148);
 
                 poseStack.pushPose();
                 poseStack.translate(slotPose.x(), slotPose.y() + 0.0025F, slotPose.z());

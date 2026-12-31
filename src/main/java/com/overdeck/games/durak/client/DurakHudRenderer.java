@@ -630,13 +630,15 @@ final class DurakHudRenderer {
                     Component cardComp = Component.empty()
                             .append(rankComp)
                             .append(s.getSymbol())
-                            .withStyle(s.isRed() ? ChatFormatting.RED : ChatFormatting.WHITE);
-                    Component suitName = Component.translatable("gui.overdeck.suit." + s.getTextureKey());
+                            .withStyle(CardRenderer.getActiveSuitTextStyle(s));
+                    Component suitName = Component.translatable("gui.overdeck.suit." + s.getTextureKey())
+                            .withStyle(CardRenderer.getActiveSuitTextStyle(s));
                     lines.add(Component.translatable("gui.overdeck.pile.trump_card", cardComp, suitName));
                 } else if (trumpSuit != null) {
                     Component symComp = Component.literal(trumpSuit.getSymbol())
-                            .withStyle(trumpSuit.isRed() ? ChatFormatting.RED : ChatFormatting.WHITE);
-                    Component suitName = Component.translatable("gui.overdeck.suit." + trumpSuit.getTextureKey());
+                            .withStyle(CardRenderer.getActiveSuitTextStyle(trumpSuit));
+                    Component suitName = Component.translatable("gui.overdeck.suit." + trumpSuit.getTextureKey())
+                            .withStyle(CardRenderer.getActiveSuitTextStyle(trumpSuit));
                     lines.add(Component.translatable("gui.overdeck.pile.trump_suit", symComp, suitName));
                 }
                 graphics.renderComponentTooltip(font, lines, mouseX, mouseY);

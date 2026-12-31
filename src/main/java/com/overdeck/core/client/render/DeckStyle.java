@@ -30,6 +30,23 @@ public final class DeckStyle {
     private final int tintR;
     private final int tintG;
     private final int tintB;
+    private final boolean tintedSuitIcons;
+    private final int[] suitIconColorsRgb;
+    private final int[] suitTextColorsRgb;
+
+    public static final int[] CLASSIC_SUIT_TEXT_RGB = {
+            0xFF5555, // HEARTS
+            0xFF5555, // DIAMONDS
+            0xF2F2F2, // CLUBS
+            0xF2F2F2  // SPADES
+    };
+
+    public static final int[] CLASSIC_SUIT_ICON_RGB = {
+            0xFFFFFF, // HEARTS
+            0xFFFFFF, // DIAMONDS
+            0xFFFFFF, // CLUBS
+            0xFFFFFF  // SPADES
+    };
 
     public DeckStyle(String id,
                      String translationKey,
@@ -42,6 +59,25 @@ public final class DeckStyle {
                      int tintR,
                      int tintG,
                      int tintB) {
+        this(id, translationKey, cardBackTexture, cardBackEmissiveTexture, cardTextures, cardEmissiveTextures,
+                previewFaceTexture, previewFaceEmissiveTexture, tintR, tintG, tintB,
+                false, CLASSIC_SUIT_ICON_RGB, CLASSIC_SUIT_TEXT_RGB);
+    }
+
+    public DeckStyle(String id,
+                     String translationKey,
+                     ResourceLocation cardBackTexture,
+                     @Nullable ResourceLocation cardBackEmissiveTexture,
+                     ResourceLocation[] cardTextures,
+                     @Nullable ResourceLocation @Nullable [] cardEmissiveTextures,
+                     ResourceLocation previewFaceTexture,
+                     @Nullable ResourceLocation previewFaceEmissiveTexture,
+                     int tintR,
+                     int tintG,
+                     int tintB,
+                     boolean tintedSuitIcons,
+                     int[] suitIconColorsRgb,
+                     int[] suitTextColorsRgb) {
         this.id = Objects.requireNonNull(id, "id");
         this.translationKey = Objects.requireNonNull(translationKey, "translationKey");
         this.cardBackTexture = Objects.requireNonNull(cardBackTexture, "cardBackTexture");
@@ -67,6 +103,17 @@ public final class DeckStyle {
         this.tintR = Math.max(0, Math.min(255, tintR));
         this.tintG = Math.max(0, Math.min(255, tintG));
         this.tintB = Math.max(0, Math.min(255, tintB));
+        this.tintedSuitIcons = tintedSuitIcons;
+        this.suitIconColorsRgb = copySuitPalette(suitIconColorsRgb, CLASSIC_SUIT_ICON_RGB);
+        this.suitTextColorsRgb = copySuitPalette(suitTextColorsRgb, CLASSIC_SUIT_TEXT_RGB);
+    }
+
+    private static int[] copySuitPalette(@Nullable int[] src, int[] fallback) {
+        int[] out = new int[Suit.values().length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = (src != null && i < src.length) ? (src[i] & 0x00FFFFFF) : fallback[i];
+        }
+        return out;
     }
 
     /**
@@ -75,11 +122,18 @@ public final class DeckStyle {
      * {@code card_back_emissive.png} and {@code <suit>_<rank>_emissive.png} when {@code hasEmissive} is true.
      */
     public static DeckStyle standard(String id, boolean hasEmissive) {
-        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, 255, 255, 255);
+        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, 255, 255, 255,
+                false, CLASSIC_SUIT_ICON_RGB, CLASSIC_SUIT_TEXT_RGB);
     }
 
     public static DeckStyle standard(String id, boolean hasEmissive, int tintR, int tintG, int tintB) {
-        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, tintR, tintG, tintB);
+        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, tintR, tintG, tintB,
+                false, CLASSIC_SUIT_ICON_RGB, CLASSIC_SUIT_TEXT_RGB);
+    }
+
+    public static DeckStyle standard(String id, boolean hasEmissive, int[] suitColorsRgb) {
+        return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, 255, 255, 255,
+                true, suitColorsRgb, suitColorsRgb);
     }
 
     public static DeckStyle standard(String id,
@@ -88,7 +142,10 @@ public final class DeckStyle {
                                      Card previewCard,
                                      int tintR,
                                      int tintG,
-                                     int tintB) {
+                                     int tintB,
+                                     boolean tintedSuitIcons,
+                                     int[] suitIconColorsRgb,
+                                     int[] suitTextColorsRgb) {
         String basePath = "textures/gui/decks/" + id + "/";
         ResourceLocation back = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, basePath + "card_back.png");
         ResourceLocation backEmissive = hasEmissive
@@ -122,7 +179,10 @@ public final class DeckStyle {
                 previewEmissive,
                 tintR,
                 tintG,
-                tintB
+                tintB,
+                tintedSuitIcons,
+                suitIconColorsRgb,
+                suitTextColorsRgb
         );
     }
 
@@ -175,5 +235,17 @@ public final class DeckStyle {
 
     public int tintB() {
         return tintB;
+    }
+
+    public boolean usesTintedSuitIcons() {
+        return tintedSuitIcons;
+    }
+
+    public int getSuitIconColorRgb(Suit suit) {
+        return suit == null ? 0xFFFFFF : suitIconColorsRgb[suit.ordinal()];
+    }
+
+    public int getSuitTextColorRgb(Suit suit) {
+        return suit == null ? 0xF2F2F2 : suitTextColorsRgb[suit.ordinal()];
     }
 }

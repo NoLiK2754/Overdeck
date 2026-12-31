@@ -1,9 +1,13 @@
 package com.overdeck.games.devyatka.client;
 
+import com.overdeck.core.card.Card;
+import com.overdeck.core.card.Rank;
+import com.overdeck.core.card.Suit;
 import com.overdeck.core.catalog.CardGameDescriptor;
 import com.overdeck.core.catalog.GameCatalogRegistry;
 import com.overdeck.core.client.ModKeyMappings;
 import com.overdeck.core.client.TableGameView;
+import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.GameInfoModal;
 import com.overdeck.core.client.ui.LobbyGameShowcasePanel;
@@ -243,13 +247,15 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
     }
 
     private Component buildStatusComponent(DevyatkaClientSnapshot snap) {
+        Component raw;
         if (!snap.statusArg2().isEmpty()) {
-            return Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+            raw = Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+        } else if (!snap.statusArg1().isEmpty()) {
+            raw = Component.translatable(snap.statusKey(), snap.statusArg1());
+        } else {
+            raw = Component.translatable(snap.statusKey());
         }
-        if (!snap.statusArg1().isEmpty()) {
-            return Component.translatable(snap.statusKey(), snap.statusArg1());
-        }
-        return Component.translatable(snap.statusKey());
+        return CardRenderer.colorizeSuitSymbols(raw.getString());
     }
 
     private void drawRoundEndPanel(GuiGraphics graphics, Font font, TableGeometry geo, DevyatkaClientSnapshot snap) {
@@ -343,6 +349,36 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
                                     ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off"))
             );
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+            return;
+        }
+        if (snap.phase().isActivePlay()) {
+            int targetId = DevyatkaTable3DInteraction.getHoveredTargetCardId();
+            if (targetId >= 0) {
+                Card c = Card.fromId(targetId);
+                Suit s = c.suit();
+                Component cardComp = Component.empty()
+                        .append(Component.translatable("gui.overdeck.rank." + c.rank().getTextureKey()))
+                        .append(s.getSymbol())
+                        .withStyle(CardRenderer.getActiveSuitTextStyle(s));
+                Component suitName = Component.translatable("gui.overdeck.suit." + s.getTextureKey())
+                        .withStyle(CardRenderer.getActiveSuitTextStyle(s));
+                graphics.renderTooltip(font,
+                        Component.empty().append(cardComp).append(Component.literal(" — ")).append(suitName),
+                        mouseX, mouseY);
+                return;
+            }
+            Suit unopenedSuit = DevyatkaTable3DInteraction.getHoveredUnopenedSuit();
+            if (unopenedSuit != null) {
+                Component nineComp = Component.empty()
+                        .append(Component.translatable("gui.overdeck.rank." + Rank.NINE.getTextureKey()))
+                        .append(unopenedSuit.getSymbol())
+                        .withStyle(CardRenderer.getActiveSuitTextStyle(unopenedSuit));
+                Component suitName = Component.translatable("gui.overdeck.suit." + unopenedSuit.getTextureKey())
+                        .withStyle(CardRenderer.getActiveSuitTextStyle(unopenedSuit));
+                graphics.renderTooltip(font,
+                        Component.empty().append(nineComp).append(Component.literal(" — ")).append(suitName),
+                        mouseX, mouseY);
+            }
         }
     }
 
