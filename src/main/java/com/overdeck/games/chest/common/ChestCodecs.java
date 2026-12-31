@@ -14,6 +14,7 @@ import com.overdeck.games.chest.engine.ChestPhase;
 import com.overdeck.games.chest.engine.ChestPlayerSeatState;
 import com.overdeck.games.chest.engine.ChestPlayerSessionStats;
 import com.overdeck.games.chest.engine.ChestQueryState;
+import com.overdeck.games.chest.engine.ChestQuestionRecord;
 import com.overdeck.games.chest.engine.ChestTurnOutcome;
 import com.overdeck.games.chest.engine.ChestWorldRenderState;
 import net.minecraft.core.Direction;
@@ -67,7 +68,7 @@ public final class ChestCodecs {
         buf.writeByte(safe.guessedSuitMask());
         buf.writeByte(safe.transferredCount());
         buf.writeByte(safe.outcome().ordinal());
-        writeOptRank(buf, safe.lastChestRank());
+        buf.writeBoolean(safe.chestCollected());
         writeOptUuid(buf, safe.lastChestCollectorUuid());
     }
 
@@ -81,12 +82,12 @@ public final class ChestCodecs {
         int guessedSuitMask = buf.readByte();
         int transferredCount = buf.readByte();
         ChestTurnOutcome outcome = ChestTurnOutcome.fromOrdinal(buf.readByte());
-        Rank lastChestRank = readOptRank(buf);
+        boolean chestCollected = buf.readBoolean();
         UUID lastChestCollectorUuid = readOptUuid(buf);
         return new ChestQueryState(
                 askerUuid, askerName, targetUuid, targetName,
                 askedRank, guessedCount, guessedSuitMask, transferredCount,
-                outcome, lastChestRank, lastChestCollectorUuid
+                outcome, chestCollected, lastChestCollectorUuid
         );
     }
 
@@ -168,9 +169,18 @@ public final class ChestCodecs {
             buf.writeUtf(p.name(), 64);
             buf.writeByte(p.chairSlotIndex());
             buf.writeVarInt(p.cardCount());
+            buf.writeByte(p.chestCount());
             buf.writeByte(p.collectedChests().size());
             for (Rank r : p.collectedChests()) {
                 buf.writeByte(r.ordinal());
+            }
+            buf.writeByte(p.recentQuestions().size());
+            for (ChestQuestionRecord qr : p.recentQuestions()) {
+                buf.writeUtf(qr.targetName() != null ? qr.targetName() : "", 64);
+                writeOptRank(buf, qr.askedRank());
+                buf.writeByte(qr.guessedCount());
+                buf.writeByte(qr.guessedSuitMask());
+                buf.writeByte(qr.outcome().ordinal());
             }
             int flags = (p.activeTurn() ? 1 : 0)
                     | (p.queryTarget() ? 2 : 0)
@@ -234,18 +244,30 @@ public final class ChestCodecs {
             int slotIdx = buf.readByte();
             int cardCount = buf.readVarInt();
             int chestCount = buf.readByte();
-            List<Rank> chests = new ArrayList<>(Math.max(0, chestCount));
-            for (int c = 0; c < chestCount; c++) {
+            int revealedCount = buf.readByte();
+            List<Rank> chests = new ArrayList<>(Math.max(0, revealedCount));
+            for (int c = 0; c < revealedCount; c++) {
                 int ord = buf.readByte();
                 if (ord >= 0 && ord < Rank.values().length) {
                     chests.add(Rank.fromOrdinal(ord));
                 }
             }
+            int historyCount = buf.readByte();
+            List<ChestQuestionRecord> history = new ArrayList<>(Math.max(0, historyCount));
+            for (int h = 0; h < historyCount; h++) {
+                String tName = buf.readUtf(64);
+                Rank qRank = readOptRank(buf);
+                int qCount = buf.readByte();
+                int qMask = buf.readByte();
+                ChestTurnOutcome qOut = ChestTurnOutcome.fromOrdinal(buf.readByte());
+                history.add(new ChestQuestionRecord(tName, qRank, qCount, qMask, qOut));
+            }
             int flags = buf.readByte();
             int wins = buf.readVarInt();
             int totalChests = buf.readVarInt();
             players.add(new ChestClientSnapshot.PlayerView(
-                    pid, name, slotIdx, cardCount, List.copyOf(chests),
+                    pid, name, slotIdx, cardCount, Math.max(0, chestCount),
+                    List.copyOf(chests), List.copyOf(history),
                     (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
                     wins, totalChests
             ));
@@ -345,7 +367,7 @@ public final class ChestCodecs {
             qt.putInt("SuitMask", q.guessedSuitMask());
             qt.putInt("Transferred", q.transferredCount());
             qt.putInt("Outcome", q.outcome().ordinal());
-            qt.putInt("ChestRank", q.lastChestRank() != null ? q.lastChestRank().ordinal() : -1);
+            qt.putBoolean("ChestCollected", q.chestCollected());
             if (q.lastChestCollectorUuid() != null) {
                 qt.putUUID("ChestCollector", q.lastChestCollectorUuid());
             }
@@ -365,7 +387,7 @@ public final class ChestCodecs {
                 st.putFloat("Angle", angle);
                 st.putInt("SlotIdx", slotIdx);
                 st.putInt("Cards", 0);
-                st.putIntArray("Chests", new int[0]);
+                st.putInt("ChestCount", 0);
                 st.putBoolean("ActiveTurn", false);
                 st.putBoolean("QueryTarget", false);
                 st.putBoolean("Left", false);
@@ -388,11 +410,7 @@ public final class ChestCodecs {
                 st.putFloat("Angle", angle);
                 st.putInt("SlotIdx", slotIdx);
                 st.putInt("Cards", ps.getHand().size());
-                int[] chestOrds = new int[ps.getCollectedChests().size()];
-                for (int i = 0; i < chestOrds.length; i++) {
-                    chestOrds[i] = ps.getCollectedChests().get(i).ordinal();
-                }
-                st.putIntArray("Chests", chestOrds);
+                st.putInt("ChestCount", ps.getChestCount());
                 st.putBoolean("ActiveTurn", engine.getPhase().isInteractiveTurn()
                         && Objects.equals(ps.getUuid(), activeUuid));
                 st.putBoolean("QueryTarget", Objects.equals(ps.getUuid(), targetUuid));
@@ -418,8 +436,7 @@ public final class ChestCodecs {
             if (qt.hasUUID("AskerId") && qt.hasUUID("TargetId")) {
                 int rankOrd = qt.getInt("Rank");
                 Rank askedRank = (rankOrd >= 0 && rankOrd < Rank.values().length) ? Rank.fromOrdinal(rankOrd) : null;
-                int chestOrd = qt.contains("ChestRank") ? qt.getInt("ChestRank") : -1;
-                Rank chestRank = (chestOrd >= 0 && chestOrd < Rank.values().length) ? Rank.fromOrdinal(chestOrd) : null;
+                boolean chestCollected = qt.getBoolean("ChestCollected");
                 UUID chestCollector = qt.hasUUID("ChestCollector") ? qt.getUUID("ChestCollector") : null;
                 query = new ChestQueryState(
                         qt.getUUID("AskerId"),
@@ -431,7 +448,7 @@ public final class ChestCodecs {
                         qt.getInt("SuitMask"),
                         qt.getInt("Transferred"),
                         ChestTurnOutcome.fromOrdinal(qt.getInt("Outcome")),
-                        chestRank,
+                        chestCollected,
                         chestCollector
                 );
             }
@@ -442,20 +459,13 @@ public final class ChestCodecs {
         for (int i = 0; i < seatsTag.size(); i++) {
             CompoundTag st = seatsTag.getCompound(i);
             if (!st.hasUUID("Id")) continue;
-            int[] chestOrds = st.getIntArray("Chests");
-            List<Rank> chests = new ArrayList<>(chestOrds.length);
-            for (int ord : chestOrds) {
-                if (ord >= 0 && ord < Rank.values().length) {
-                    chests.add(Rank.fromOrdinal(ord));
-                }
-            }
             seats.add(new ChestWorldRenderState.SeatVisual(
                     st.getUUID("Id"),
                     st.getString("Name"),
                     st.getFloat("Angle"),
                     st.contains("SlotIdx") ? st.getInt("SlotIdx") : -1,
                     st.getInt("Cards"),
-                    List.copyOf(chests),
+                    Math.max(0, st.getInt("ChestCount")),
                     st.getBoolean("ActiveTurn"),
                     st.getBoolean("QueryTarget"),
                     st.getBoolean("Left")

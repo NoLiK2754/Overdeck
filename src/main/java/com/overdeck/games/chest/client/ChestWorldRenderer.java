@@ -191,6 +191,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
                 && snap.phase() == ChestPhase.CHOOSE_QUERY
                 && Objects.equals(snap.viewerUuid(), snap.activePlayerUuid());
         int hoveredTargetIdx = localChoosingTarget ? ChestTable3DInteraction.getHoveredTargetSeatIndex() : -1;
+        int hovered2DTargetIdx = localChoosingTarget ? ChestTable3DInteraction.getHovered2DTargetSeatIndex() : -1;
         int selectedTargetIdx = localChoosingTarget ? ChestTable3DInteraction.getSelectedTargetSeatIndex() : -1;
 
         for (int seatListIdx = 0; seatListIdx < state.seats().size(); seatListIdx++) {
@@ -212,11 +213,13 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
                 ChestTable3DInteraction.recordSeatAnchor(seat.playerUuid(), anchor);
             }
 
-            // Render face-up collected chests neatly in front of this player's seat
-            renderSeatChests(seat, state, anchor, pulse, poseStack, bufferSource, packedLight);
+            // Render collected chests: face-up ONLY for local player's own chests (or at round end);
+            // ALWAYS face-down (card back) for other players during the match.
+            List<Rank> visibleRanks = resolveVisibleChestRanks(snap, seat.playerUuid(), isLocal, state.phase());
+            renderSeatChests(seat, state, visibleRanks, anchor, pulse, poseStack, bufferSource, packedLight);
 
-            // Render glowing target highlight pad when hovered/selected during CHOOSE_QUERY or answering
-            boolean isHoveredTarget = (seatListIdx == hoveredTargetIdx);
+            // Render glowing target highlight pad when hovered (2D or 3D) / selected during CHOOSE_QUERY or answering
+            boolean isHoveredTarget = (seatListIdx == hoveredTargetIdx) || (seatListIdx == hovered2DTargetIdx);
             boolean isSelectedTarget = (seatListIdx == selectedTargetIdx);
             boolean isAnsweringTarget = seat.queryTarget();
             if ((isHoveredTarget || isSelectedTarget || isAnsweringTarget) && !isLocal) {
@@ -273,27 +276,43 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
         nametagScratch.clear();
     }
 
+    private static List<Rank> resolveVisibleChestRanks(@Nullable ChestClientSnapshot snap,
+                                                       UUID seatUuid,
+                                                       boolean isLocal,
+                                                       ChestPhase phase) {
+        if (snap == null) return List.of();
+        if (!isLocal && phase != ChestPhase.ROUND_END) {
+            return List.of();
+        }
+        for (ChestClientSnapshot.PlayerView pv : snap.players()) {
+            if (Objects.equals(pv.uuid(), seatUuid)) {
+                return pv.collectedChests();
+            }
+        }
+        return List.of();
+    }
+
     private static void renderSeatChests(ChestWorldRenderState.SeatVisual seat,
                                          ChestWorldRenderState state,
+                                         List<Rank> visibleRanks,
                                          ChestTable3DInteraction.SeatAnchor anchor,
                                          float pulse,
                                          PoseStack poseStack,
                                          MultiBufferSource bufferSource,
                                          int packedLight) {
-        List<Rank> chests = seat.collectedChests();
-        if (chests.isEmpty()) {
+        int count = seat.chestCount();
+        if (count <= 0) {
             return;
         }
-        Rank latestChestRank = state.query() != null ? state.query().lastChestRank() : null;
+        boolean chestJustCollected = state.query() != null && state.query().chestCollected();
         UUID latestCollector = state.query() != null ? state.query().lastChestCollectorUuid() : null;
         boolean highlightNewest = state.phase() == ChestPhase.RESOLVE_RESULT
+                && chestJustCollected
                 && Objects.equals(seat.playerUuid(), latestCollector);
 
-        int count = chests.size();
         for (int i = 0; i < count; i++) {
-            Rank rank = chests.get(i);
             Vec3 pos = anchor.chestSlotPos(i, count);
-            boolean isNewest = highlightNewest && rank == latestChestRank;
+            boolean isNewest = highlightNewest && (i == count - 1);
 
             // Golden aura beneath a freshly completed chest
             if (isNewest) {
@@ -319,16 +338,28 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
                         anchor.yawDeg(), packedLight);
             }
 
-            // Top card rendered face-up (rank clearly readable on the tabletop)
-            Card faceCard = new Card(Suit.SPADES, rank);
-            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(faceCard),
-                    CardRenderer.getCardEmissiveTexture(faceCard),
-                    (float) pos.x, (float) pos.y + 0.0108F, (float) pos.z,
-                    ChestTable3DInteraction.CHEST_CARD_W,
-                    ChestTable3DInteraction.CHEST_CARD_H,
-                    anchor.yawDeg(),
-                    isNewest ? LightTexture.FULL_BRIGHT : packedLight);
+            // Top card: face-up ONLY if rank is revealed for this viewer (local player's own chests or ROUND_END);
+            // otherwise strictly face-down (card back) so opponents cannot see the rank.
+            Rank knownRank = i < visibleRanks.size() ? visibleRanks.get(i) : null;
+            if (knownRank != null) {
+                Card faceCard = new Card(Suit.SPADES, knownRank);
+                TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
+                        CardRenderer.getCardTexture(faceCard),
+                        CardRenderer.getCardEmissiveTexture(faceCard),
+                        (float) pos.x, (float) pos.y + 0.0108F, (float) pos.z,
+                        ChestTable3DInteraction.CHEST_CARD_W,
+                        ChestTable3DInteraction.CHEST_CARD_H,
+                        anchor.yawDeg(),
+                        isNewest ? LightTexture.FULL_BRIGHT : packedLight);
+            } else {
+                TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
+                        CardRenderer.getCardBackTexture(),
+                        (float) pos.x, (float) pos.y + 0.0108F, (float) pos.z,
+                        ChestTable3DInteraction.CHEST_CARD_W,
+                        ChestTable3DInteraction.CHEST_CARD_H,
+                        anchor.yawDeg(),
+                        isNewest ? LightTexture.FULL_BRIGHT : packedLight);
+            }
         }
     }
 
@@ -507,24 +538,25 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
     }
 
     private static SeatBadgeStyle resolveSeatBadgeStyle(ChestWorldRenderState.SeatVisual seat) {
-        String chestsText = I18n.get("gui.overdeck.chest.chests_short", seat.collectedChests().size());
+        int chests = seat.chestCount();
+        String chestsText = I18n.get("gui.overdeck.chest.chests_short", chests);
         if (seat.activeTurn()) {
             String tag = I18n.get("gui.overdeck.tag.chest.turn");
-            String full = seat.collectedChests().isEmpty() ? tag : tag + " · " + chestsText;
+            String full = chests == 0 ? tag : tag + " · " + chestsText;
             return new SeatBadgeStyle(0xFFFFD866, full, 0xFFFFD866, full, 0xFFD866, true);
         }
         if (seat.queryTarget()) {
             String tag = I18n.get("gui.overdeck.tag.chest.target");
-            String full = seat.collectedChests().isEmpty() ? tag : tag + " · " + chestsText;
+            String full = chests == 0 ? tag : tag + " · " + chestsText;
             return new SeatBadgeStyle(0xFF7CE8FF, full, 0xFF7CE8FF, full, 0x7CE8FF, false);
         }
         if (seat.cardCount() <= 0) {
             String tag = I18n.get("gui.overdeck.tag.chest.empty");
-            String full = seat.collectedChests().isEmpty() ? tag : chestsText;
+            String full = chests == 0 ? tag : chestsText;
             return new SeatBadgeStyle(0xFFBBBBBB, full, 0xFF9EDEA8, full, 0x9EDEA8, false);
         }
-        String tag = seat.collectedChests().isEmpty() ? I18n.get("gui.overdeck.tag.chest.waiting") : chestsText;
-        int col = seat.collectedChests().isEmpty() ? 0xFFAAAAAA : 0xFFE5CF8E;
+        String tag = chests == 0 ? I18n.get("gui.overdeck.tag.chest.waiting") : chestsText;
+        int col = chests == 0 ? 0xFFAAAAAA : 0xFFE5CF8E;
         return new SeatBadgeStyle(0xFFDDDDDD, tag, col, tag, col & 0xFFFFFF, false);
     }
 }

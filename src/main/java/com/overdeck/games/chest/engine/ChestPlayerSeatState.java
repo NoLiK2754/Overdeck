@@ -14,11 +14,14 @@ import java.util.UUID;
  * Per-seat mutable match state for a player or bot in Sunduchok (Chest).
  */
 public final class ChestPlayerSeatState {
+    public static final int MAX_QUESTION_HISTORY = 2;
+
     private final UUID uuid;
     private String name;
     private int chairSlotIndex;
     private final List<Card> hand = new ArrayList<>();
     private final List<Rank> collectedChests = new ArrayList<>();
+    private final List<ChestQuestionRecord> recentQuestions = new ArrayList<>(MAX_QUESTION_HISTORY);
     private boolean leftTable = false;
 
     public ChestPlayerSeatState(UUID uuid, String name, int chairSlotIndex) {
@@ -57,6 +60,18 @@ public final class ChestPlayerSeatState {
 
     public int getChestCount() {
         return collectedChests.size();
+    }
+
+    public List<ChestQuestionRecord> getRecentQuestions() {
+        return recentQuestions;
+    }
+
+    public void recordQuestion(ChestQuestionRecord record) {
+        if (record == null) return;
+        recentQuestions.add(0, record);
+        while (recentQuestions.size() > MAX_QUESTION_HISTORY) {
+            recentQuestions.remove(recentQuestions.size() - 1);
+        }
     }
 
     public boolean isLeftTable() {

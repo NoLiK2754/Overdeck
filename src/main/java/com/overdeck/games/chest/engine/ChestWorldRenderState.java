@@ -1,6 +1,5 @@
 package com.overdeck.games.chest.engine;
 
-import com.overdeck.core.card.Rank;
 import com.overdeck.core.game.TableWorldState;
 
 import java.util.List;
@@ -31,7 +30,7 @@ public record ChestWorldRenderState(
             float angleRad,
             int chairSlotIndex,
             int cardCount,
-            List<Rank> collectedChests,
+            int chestCount,
             boolean activeTurn,
             boolean queryTarget,
             boolean leftTable

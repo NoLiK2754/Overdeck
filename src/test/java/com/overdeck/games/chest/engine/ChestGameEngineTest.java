@@ -121,14 +121,32 @@ class ChestGameEngineTest {
         assertFalse(engine.handleAction(P1, ChestAction.guessSuits(badMask)));
 
         // Step 3: P1 guesses DIAMONDS + CLUBS -> transfers both Aces, immediately collects ACE chest!
+        engine.drainPendingEvents();
         int correctMask = ChestPlayerSeatState.suitBit(Suit.DIAMONDS) | ChestPlayerSeatState.suitBit(Suit.CLUBS);
         assertTrue(engine.handleAction(P1, ChestAction.guessSuits(correctMask)));
         assertEquals(ChestPhase.RESOLVE_RESULT, engine.getPhase());
         assertEquals(ChestTurnOutcome.HIT_TRANSFER, engine.getQueryState().outcome());
-        assertEquals(Rank.ACE, engine.getQueryState().lastChestRank());
+        assertTrue(engine.getQueryState().chestCollected());
         assertEquals(List.of(Rank.ACE), engine.getMatchPlayersView().get(0).getCollectedChests());
         assertEquals(2, engine.getMatchPlayersView().get(0).getHand().size());
         assertEquals(2, engine.getMatchPlayersView().get(1).getHand().size());
+
+        // Anti-cheat check: CHEST_COLLECTED event hides rank (valueA == -1);
+        // P1 sees own collected chest rank, while P2 sees only chestCount == 1 and empty collectedChests!
+        assertTrue(engine.drainPendingEvents().stream().anyMatch(e ->
+                e instanceof ChestEvent ce
+                        && ce.type() == ChestEvent.EventType.CHEST_COLLECTED
+                        && ce.valueA() == -1
+                        && ce.valueB() == 1));
+        ChestClientSnapshot afterHitP1 = engine.buildSnapshotFor(P1);
+        ChestClientSnapshot afterHitP2 = engine.buildSnapshotFor(P2);
+        assertEquals(1, afterHitP1.players().get(0).chestCount());
+        assertEquals(List.of(Rank.ACE), afterHitP1.players().get(0).collectedChests());
+        assertEquals(1, afterHitP2.players().get(0).chestCount());
+        assertTrue(afterHitP2.players().get(0).collectedChests().isEmpty(),
+                "Opponents must NOT receive collected chest ranks during an active match");
+        assertEquals(1, afterHitP2.players().get(0).recentQuestions().size());
+        assertEquals(Rank.ACE, afterHitP2.players().get(0).recentQuestions().get(0).askedRank());
 
         // After resolve timer, P1 keeps their turn!
         advanceTimer(engine, ChestGameEngine.RESOLVE_RESULT_TICKS + 2);
@@ -362,5 +380,41 @@ class ChestGameEngineTest {
         assertTrue(engine.replaceBotWithPlayer(botChairSlot, P3, "Player3"));
         assertEquals(0, engine.buildSnapshotFor(P1).availableBotSeats().size());
         assertEquals(P3, engine.getMatchPlayersView().get(1).getUuid());
+    }
+
+    @Test
+    void questionHistoryRetainsAtMostTwoMostRecentQuestionsPerPlayer() {
+        ChestGameEngine engine = new ChestGameEngine(new Random(123));
+        engine.syncSeatedPlayers(seats(P1, P2));
+        engine.setMode(ChestMode.SIMPLE);
+
+        List<Card> p1Hand = List.of(
+                new Card(Suit.SPADES, Rank.SIX),
+                new Card(Suit.HEARTS, Rank.SEVEN),
+                new Card(Suit.DIAMONDS, Rank.EIGHT),
+                new Card(Suit.CLUBS, Rank.NINE)
+        );
+        List<Card> p2Hand = List.of(
+                new Card(Suit.CLUBS, Rank.SIX),
+                new Card(Suit.DIAMONDS, Rank.SEVEN),
+                new Card(Suit.SPADES, Rank.EIGHT),
+                new Card(Suit.HEARTS, Rank.TEN)
+        );
+        List<Card> deck = buildDeterministicDeck36(List.of(p1Hand, p2Hand), List.of());
+
+        assertTrue(engine.startWithDeck(deck));
+        advanceTimer(engine, ChestGameEngine.DEAL_DURATION_TICKS + 2);
+
+        // P1 asks 3 consecutive hits in Simple mode (SIX -> SEVEN -> EIGHT)
+        assertTrue(engine.handleAction(P1, ChestAction.askRank(1, Rank.SIX)));
+        advanceTimer(engine, ChestGameEngine.RESOLVE_RESULT_TICKS + 2);
+        assertTrue(engine.handleAction(P1, ChestAction.askRank(1, Rank.SEVEN)));
+        advanceTimer(engine, ChestGameEngine.RESOLVE_RESULT_TICKS + 2);
+        assertTrue(engine.handleAction(P1, ChestAction.askRank(1, Rank.EIGHT)));
+
+        List<ChestQuestionRecord> history = engine.buildSnapshotFor(P2).players().get(0).recentQuestions();
+        assertEquals(2, history.size(), "Question history must be capped at 2 entries per player");
+        assertEquals(Rank.EIGHT, history.get(0).askedRank(), "Newest question must be first");
+        assertEquals(Rank.SEVEN, history.get(1).askedRank(), "Second newest question must be second");
     }
 }

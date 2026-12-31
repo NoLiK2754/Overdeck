@@ -50,9 +50,9 @@ com.overdeck
 │   │   ├── engine/                      # Чистая Java: DevyatkaGameEngine, DevyatkaBoardState, DevyatkaSuitTrack, DevyatkaBotAI, enums, snapshot/action/event/world state
 │   │   ├── common/                      # Common MC: DevyatkaGameDefinition, DevyatkaCodecs
 │   │   └── client/                      # Dist.CLIENT: DevyatkaClientModule, DevyatkaTableView, DevyatkaWorldRenderer, DevyatkaTable3DInteraction
-│   └── chest/                           # «Сундучок» (Sunduchok / Go Fish, 36/52, Классика / Простой, Удачный добор, открытые сундучки)
+│   └── chest/                           # «Сундучок» (Sunduchok / Go Fish, 36/52, Классика / Простой, Удачный добор, скрытые сундучки соперников, история вопросов)
 │       ├── ChestGameModule.java         # Common-регистрация игры (overdeck:chest)
-│       ├── engine/                      # Чистая Java: ChestGameEngine, ChestBotMemory, ChestBotAI, ChestQueryState, enums, snapshot/action/event/world state
+│       ├── engine/                      # Чистая Java: ChestGameEngine, ChestBotMemory, ChestBotAI, ChestQueryState, ChestQuestionRecord, enums, snapshot/action/event/world state
 │       ├── common/                      # Common MC: ChestGameDefinition, ChestCodecs
 │       └── client/                      # Dist.CLIENT: ChestClientModule, ChestTableView, ChestWorldRenderer, ChestTable3DInteraction
 └── compat/                              # Опциональные интеграции (compileOnly)

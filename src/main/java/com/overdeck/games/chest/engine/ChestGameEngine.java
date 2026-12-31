@@ -518,9 +518,9 @@ public final class ChestGameEngine implements TableGameEngine {
             drawPile.add(deck.get(cursor++));
         }
 
-        // Check if anyone was dealt a complete 4-of-a-kind chest immediately
+        // Check if anyone was dealt a complete 4-of-a-kind chest immediately (rank stays private)
         for (ChestPlayerSeatState ps : matchPlayers) {
-            resolveChestsAndRefill(ps, false);
+            resolveChestsAndRefill(ps, false, null);
         }
 
         int starter = Math.floorMod(roundsPlayed, matchPlayers.size());
@@ -592,7 +592,7 @@ public final class ChestGameEngine implements TableGameEngine {
                 target.getUuid(), target.getName(),
                 askedRank, 0, 0, 0,
                 ChestTurnOutcome.ASKED_HAS_RANK,
-                null, null
+                false, null
         );
         pendingEvents.add(new ChestEvent(
                 ChestEvent.EventType.RANK_CONFIRMED,
@@ -640,7 +640,7 @@ public final class ChestGameEngine implements TableGameEngine {
                 target.getUuid(), target.getName(),
                 askedRank, guessedCount, 0, 0,
                 ChestTurnOutcome.COUNT_CONFIRMED,
-                null, null
+                false, null
         );
         phase = ChestPhase.GUESS_SUITS;
         setStatus("gui.overdeck.chest.status.guess_suits", active.getName(), String.valueOf(guessedCount));
@@ -696,12 +696,16 @@ public final class ChestGameEngine implements TableGameEngine {
                 askedRank.ordinal(), transferred.size()
         ));
 
-        Rank chestFromActive = resolveChestsAndRefill(active, true);
-        Rank chestFromTarget = resolveChestsAndRefill(target, true);
+        Rank chestFromActive = resolveChestsAndRefill(active, true, askedRank);
+        Rank chestFromTarget = resolveChestsAndRefill(target, true, null);
 
-        Rank reportedChestRank = chestFromActive != null ? chestFromActive : chestFromTarget;
+        boolean chestCollected = chestFromActive != null || chestFromTarget != null;
         UUID reportedChestCollector = chestFromActive != null ? active.getUuid()
                 : (chestFromTarget != null ? target.getUuid() : null);
+
+        active.recordQuestion(new ChestQuestionRecord(
+                target.getName(), askedRank, guessedCount, suitMask, ChestTurnOutcome.HIT_TRANSFER
+        ));
 
         queryTargetIndex = targetIdx;
         queryState = new ChestQueryState(
@@ -709,7 +713,7 @@ public final class ChestGameEngine implements TableGameEngine {
                 target.getUuid(), target.getName(),
                 askedRank, guessedCount, suitMask, transferred.size(),
                 ChestTurnOutcome.HIT_TRANSFER,
-                reportedChestRank, reportedChestCollector
+                chestCollected, reportedChestCollector
         );
         pendingKeepTurn = true;
         phase = ChestPhase.RESOLVE_RESULT;
@@ -748,8 +752,12 @@ public final class ChestGameEngine implements TableGameEngine {
             }
         }
 
-        Rank chestRank = resolveChestsAndRefill(active, true);
+        Rank chestRank = resolveChestsAndRefill(active, true, luckyBonus ? askedRank : null);
         ChestTurnOutcome finalOutcome = luckyBonus ? ChestTurnOutcome.LUCKY_DRAW_BONUS : missOutcome;
+
+        active.recordQuestion(new ChestQuestionRecord(
+                target.getName(), askedRank, guessedCount, suitMask, finalOutcome
+        ));
 
         queryTargetIndex = targetIdx;
         queryState = new ChestQueryState(
@@ -757,7 +765,7 @@ public final class ChestGameEngine implements TableGameEngine {
                 target.getUuid(), target.getName(),
                 askedRank, guessedCount, suitMask, 0,
                 finalOutcome,
-                chestRank, chestRank != null ? active.getUuid() : null
+                chestRank != null, chestRank != null ? active.getUuid() : null
         );
         pendingKeepTurn = luckyBonus;
         phase = ChestPhase.RESOLVE_RESULT;
@@ -768,10 +776,12 @@ public final class ChestGameEngine implements TableGameEngine {
     /**
      * Collects any complete 4-of-a-kind chests in {@code seat}'s hand and immediately draws 1 card
      * if the hand becomes empty while {@link #drawPile} is non-empty.
+     * Chest rank is NEVER leaked in public events; bot memory is only notified if the completed rank
+     * was publicly deducible (e.g. just transferred or lucky-drawn).
      *
      * @return the last collected chest rank (or {@code null} if none was collected).
      */
-    private Rank resolveChestsAndRefill(ChestPlayerSeatState seat, boolean emitDrawEvents) {
+    private Rank resolveChestsAndRefill(ChestPlayerSeatState seat, boolean emitDrawEvents, Rank publicDeducedRank) {
         Rank lastCollected = null;
         boolean progress = true;
         while (progress) {
@@ -785,12 +795,14 @@ public final class ChestGameEngine implements TableGameEngine {
                     Rank r = entry.getKey();
                     seat.removeCardsOfRank(r);
                     seat.getCollectedChests().add(r);
-                    botMemory.onChestCollected(r);
+                    if (r == publicDeducedRank) {
+                        botMemory.onChestCollected(r);
+                    }
                     lastCollected = r;
                     pendingEvents.add(new ChestEvent(
                             ChestEvent.EventType.CHEST_COLLECTED,
                             seat.getUuid(), null,
-                            r.ordinal(), seat.getChestCount()
+                            -1, seat.getChestCount()
                     ));
                     progress = true;
                 }
@@ -887,7 +899,7 @@ public final class ChestGameEngine implements TableGameEngine {
             // Final safety check: if any player holds cards with empty deck and no opponent has cards,
             // resolve chests and end round cleanly (prevents any theoretical deadlock).
             for (ChestPlayerSeatState ps : matchPlayers) {
-                resolveChestsAndRefill(ps, false);
+                resolveChestsAndRefill(ps, false, null);
             }
             finishRound();
             return true;
@@ -1070,6 +1082,7 @@ public final class ChestGameEngine implements TableGameEngine {
                     ChestPlayerSeatState replacement = new ChestPlayerSeatState(subUuid, subName, old.getChairSlotIndex());
                     replacement.getHand().addAll(old.getHand());
                     replacement.getCollectedChests().addAll(old.getCollectedChests());
+                    replacement.getRecentQuestions().addAll(old.getRecentQuestions());
                     matchPlayers.set(i, replacement);
                     botMemory.remapPlayer(oldId, subUuid);
                     remapUuidReferences(oldId, subUuid, subName);
@@ -1103,6 +1116,7 @@ public final class ChestGameEngine implements TableGameEngine {
                 ChestPlayerSeatState human = new ChestPlayerSeatState(playerUuid, cleanName, chairSlotIndex);
                 human.getHand().addAll(ps.getHand());
                 human.getCollectedChests().addAll(ps.getCollectedChests());
+                human.getRecentQuestions().addAll(ps.getRecentQuestions());
                 matchPlayers.set(i, human);
                 botMemory.remapPlayer(oldBotId, playerUuid);
                 remapUuidReferences(oldBotId, playerUuid, cleanName);
@@ -1128,7 +1142,7 @@ public final class ChestGameEngine implements TableGameEngine {
                     asker, askerName, target, targetName,
                     queryState.askedRank(), queryState.guessedCount(), queryState.guessedSuitMask(),
                     queryState.transferredCount(), queryState.outcome(),
-                    queryState.lastChestRank(), collector
+                    queryState.chestCollected(), collector
             );
         }
         for (int i = 0; i < winnerUuids.size(); i++) {
@@ -1173,7 +1187,7 @@ public final class ChestGameEngine implements TableGameEngine {
                 ChestPlayerSessionStats st = sessionStats.get(info.uuid());
                 views.add(new ChestClientSnapshot.PlayerView(
                         info.uuid(), info.name(), info.chairSlotIndex(),
-                        0, List.of(), false, false, false,
+                        0, 0, List.of(), List.of(), false, false, false,
                         st != null ? st.getWins() : 0,
                         st != null ? st.getTotalChests() : 0
                 ));
@@ -1181,9 +1195,14 @@ public final class ChestGameEngine implements TableGameEngine {
         } else {
             for (ChestPlayerSeatState ps : matchPlayers) {
                 ChestPlayerSessionStats st = sessionStats.get(ps.getUuid());
+                boolean revealOwnChests = phase == ChestPhase.ROUND_END
+                        || (viewerUuid != null && ps.getUuid().equals(viewerUuid));
                 views.add(new ChestClientSnapshot.PlayerView(
                         ps.getUuid(), ps.getName(), ps.getChairSlotIndex(),
-                        ps.getHand().size(), List.copyOf(ps.getCollectedChests()),
+                        ps.getHand().size(),
+                        ps.getChestCount(),
+                        revealOwnChests ? List.copyOf(ps.getCollectedChests()) : List.of(),
+                        List.copyOf(ps.getRecentQuestions()),
                         ps.getUuid().equals(activeUuid),
                         ps.getUuid().equals(targetUuid),
                         ps.isLeftTable(),
@@ -1276,7 +1295,7 @@ public final class ChestGameEngine implements TableGameEngine {
                         angle,
                         ps.getChairSlotIndex(),
                         ps.getHand().size(),
-                        List.copyOf(ps.getCollectedChests()),
+                        ps.getChestCount(),
                         ps.getUuid().equals(activeUuid) && phase.isInteractiveTurn(),
                         ps.getUuid().equals(targetUuid),
                         ps.isLeftTable()
@@ -1293,7 +1312,7 @@ public final class ChestGameEngine implements TableGameEngine {
                         angle,
                         info.chairSlotIndex(),
                         0,
-                        List.of(),
+                        0,
                         false,
                         false,
                         false

@@ -24,6 +24,7 @@ import com.overdeck.games.chest.engine.ChestEvent;
 import com.overdeck.games.chest.engine.ChestMode;
 import com.overdeck.games.chest.engine.ChestPhase;
 import com.overdeck.games.chest.engine.ChestQueryState;
+import com.overdeck.games.chest.engine.ChestQuestionRecord;
 import com.overdeck.games.chest.engine.ChestTurnOutcome;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -55,6 +56,22 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         }
     }
 
+    private record PanelRect(int x, int y, int w, int h) {
+        static final PanelRect EMPTY = new PanelRect(0, 0, 0, 0);
+
+        boolean isEmpty() {
+            return w <= 0 || h <= 0;
+        }
+
+        int bottom() {
+            return y + h;
+        }
+
+        boolean contains(double mx, double my) {
+            return !isEmpty() && mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+    }
+
     private Context context;
     private final LobbyGameShowcasePanel lobbyShowcase = new LobbyGameShowcasePanel();
     private final GameInfoModal gameInfoModal = new GameInfoModal();
@@ -78,6 +95,8 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
     private final List<ChipRect> suitChips = new ArrayList<>(4);
     @Nullable
     private ChipRect confirmSuitsRect = null;
+    private PanelRect interrogationPanelRect = PanelRect.EMPTY;
+    private PanelRect historyPanelRect = PanelRect.EMPTY;
 
     private boolean isEffectiveSpectator(@Nullable ChestClientSnapshot snap) {
         if (snap == null || snap.spectator()) return true;
@@ -174,8 +193,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
             case QUERY_MISSED -> sm.play(SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 0.72F, 0.65F));
             case CHEST_COLLECTED -> {
                 sm.play(SimpleSoundInstance.forUI(ModSounds.CARD_PLAY.get(), 1.36F, 0.90F));
-                Rank r = (ce.valueA() >= 0 && ce.valueA() < Rank.values().length) ? Rank.fromOrdinal(ce.valueA()) : null;
-                ChestTable3DInteraction.spawnChestCollectFlight(ce.actorUuid(), r, ce.valueB());
+                ChestTable3DInteraction.spawnChestCollectFlight(ce.actorUuid(), ce.valueB());
             }
             case ROUND_ENDED -> sm.play(SimpleSoundInstance.forUI(ModSounds.CARD_PLAY.get(), 1.18F, 0.90F));
         }
@@ -227,15 +245,21 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
     @Override
     public void render(GuiGraphics graphics, Font font, @Nullable ChestClientSnapshot snap,
                        float partialTick, int mouseX, int mouseY) {
+        boolean overPrev2DPanel = interrogationPanelRect.contains(mouseX, mouseY)
+                || historyPanelRect.contains(mouseX, mouseY);
         targetChips.clear();
         countChips.clear();
         suitChips.clear();
         confirmSuitsRect = null;
+        interrogationPanelRect = PanelRect.EMPTY;
+        historyPanelRect = PanelRect.EMPTY;
+        ChestTable3DInteraction.setHovered2DTargetSeatIndex(-1);
 
         if (snap == null) return;
         this.latestSnapshot = snap;
 
         boolean block3D = chromeModalOpen
+                || overPrev2DPanel
                 || snap.phase() == ChestPhase.LOBBY
                 || snap.phase() == ChestPhase.PAUSED
                 || snap.phase() == ChestPhase.ROUND_END;
@@ -264,6 +288,13 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
             if (isLocalActiveTurn(snap) && !ChestTable3DInteraction.isSortModeActive()) {
                 renderInterrogationPanel(graphics, font, geo, snap, mouseX, mouseY);
             }
+            if (!context.isFocusMode()) {
+                renderQuestionHistoryPanel(graphics, font, geo, snap);
+            }
+            // Guarantee zero 3D raycast bleed-through whenever the cursor sits over a 2D panel
+            if (interrogationPanelRect.contains(mouseX, mouseY) || historyPanelRect.contains(mouseX, mouseY)) {
+                ChestTable3DInteraction.clearHover();
+            }
         } else if (snap.phase() == ChestPhase.ROUND_END) {
             drawRoundEndPanel(graphics, font, geo, snap);
         }
@@ -274,7 +305,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         if (snap.phase().isActivePlay()) {
             int collected = 0;
             for (ChestClientSnapshot.PlayerView pv : snap.players()) {
-                collected += pv.collectedChests().size();
+                collected += pv.chestCount();
             }
             Component counter = Component.translatable("gui.overdeck.chest.chests_counter",
                     collected, snap.totalChestsCount());
@@ -337,9 +368,8 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         };
         if (base == null) return null;
         String full = base.getString();
-        if (q.lastChestRank() != null) {
-            full += "  " + Component.translatable("gui.overdeck.chest.feed.chest_formed",
-                    rankDisplay(q.lastChestRank())).getString();
+        if (q.chestCollected()) {
+            full += "  " + Component.translatable("gui.overdeck.chest.feed.chest_formed").getString();
         }
         return CardRenderer.colorizeSuitSymbols(full);
     }
@@ -390,13 +420,15 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         int pw = Math.min(geo.screenW - 20, Math.max(font.width(prompt) + 24, rowW + 20));
         int ph = 42;
         int px = geo.centerX - pw / 2;
+        interrogationPanelRect = new PanelRect(px, panelY, pw, ph);
         graphics.fill(px, panelY, px + pw, panelY + ph, 0xD80B2617);
         graphics.renderOutline(px, panelY, pw, ph, selectedRank != null ? 0xFFF2D27A : 0xFF7FA88E);
         graphics.drawCenteredString(font, prompt, geo.centerX, panelY + 5,
                 selectedRank != null ? 0xFFFFE599 : 0xFFDCEADF);
 
+        boolean mouseInsidePanel = interrogationPanelRect.contains(mouseX, mouseY);
         int selectedTarget = ChestTable3DInteraction.getSelectedTargetSeatIndex();
-        int hovered3DTarget = ChestTable3DInteraction.getHoveredTargetSeatIndex();
+        int hovered3DTarget = mouseInsidePanel ? -1 : ChestTable3DInteraction.getHoveredTargetSeatIndex();
         int cx = geo.centerX - rowW / 2;
         int cy = panelY + 19;
         for (int i = 0; i < opponentIndices.size(); i++) {
@@ -405,7 +437,11 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
             ChipRect rect = new ChipRect(cx, cy, w, chipH, seatIdx, true);
             targetChips.add(rect);
 
-            boolean hovered = rect.contains(mouseX, mouseY) || seatIdx == hovered3DTarget;
+            boolean chipHovered = rect.contains(mouseX, mouseY);
+            if (chipHovered) {
+                ChestTable3DInteraction.setHovered2DTargetSeatIndex(seatIdx);
+            }
+            boolean hovered = chipHovered || seatIdx == hovered3DTarget;
             boolean selected = seatIdx == selectedTarget;
             int bg = selected ? 0xFF285C3A : (hovered ? 0xFF1F4E32 : 0xFF133322);
             int border = selected ? 0xFFFFD866 : (hovered ? 0xFF8EF0AE : 0xFF5A8A6E);
@@ -431,6 +467,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         int pw = Math.min(geo.screenW - 20, Math.max(font.width(prompt) + 28, rowW + 28));
         int ph = 44;
         int px = geo.centerX - pw / 2;
+        interrogationPanelRect = new PanelRect(px, panelY, pw, ph);
 
         graphics.fill(px, panelY, px + pw, panelY + ph, 0xDF0B2617);
         graphics.renderOutline(px, panelY, pw, ph, 0xFF7CE8FF);
@@ -472,6 +509,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         int pw = Math.min(geo.screenW - 20, Math.max(font.width(prompt) + 28, rowW + 24));
         int ph = 46;
         int px = geo.centerX - pw / 2;
+        interrogationPanelRect = new PanelRect(px, panelY, pw, ph);
 
         graphics.fill(px, panelY, px + pw, panelY + ph, 0xDF0B2617);
         graphics.renderOutline(px, panelY, pw, ph, 0xFFFFD866);
@@ -509,6 +547,90 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
                 canConfirm ? 0xFFFFFFFF : 0xFF76857C);
     }
 
+    private void renderQuestionHistoryPanel(GuiGraphics graphics, Font font, TableGeometry geo, ChestClientSnapshot snap) {
+        if (snap.players().isEmpty()) return;
+
+        int pw = geo.compactLayout ? 136 : 158;
+        int px = 8;
+        // Never collide with the top-center interrogation panel even on narrow/compact GUI scales
+        int py = 30;
+        if (!interrogationPanelRect.isEmpty() && (px + pw + 8) > interrogationPanelRect.x()) {
+            py = interrogationPanelRect.bottom() + 6;
+        }
+
+        int maxBottom = Math.max(py + 40, geo.bottomMusicY - 30);
+        int contentH = 16; // header
+        for (ChestClientSnapshot.PlayerView pv : snap.players()) {
+            int qLines = Math.min(2, pv.recentQuestions().size());
+            contentH += 11 + (qLines * 10) + 3;
+        }
+        int ph = Math.min(contentH + 4, Math.max(36, maxBottom - py));
+        if (ph < 32) return;
+
+        historyPanelRect = new PanelRect(px, py, pw, ph);
+        graphics.fill(px, py, px + pw, py + ph, 0xB8091E12);
+        graphics.renderOutline(px, py, pw, ph, 0xAA8E7944);
+
+        Component header = Component.translatable("gui.overdeck.chest.history.title");
+        graphics.drawString(font, header, px + 6, py + 4, 0xFFE5CF8E, false);
+        graphics.fill(px + 4, py + 14, px + pw - 4, py + 15, 0x55CFA24A);
+
+        int y = py + 17;
+        for (ChestClientSnapshot.PlayerView pv : snap.players()) {
+            int neededH = 11 + Math.min(2, pv.recentQuestions().size()) * 10;
+            if (y + 10 > py + ph - 2) {
+                break;
+            }
+            boolean isViewer = Objects.equals(pv.uuid(), snap.viewerUuid());
+            int nameCol = pv.activeTurn() ? 0xFFFFD866
+                    : (pv.queryTarget() ? 0xFF7CE8FF : (isViewer ? 0xFF9AF0B4 : 0xFFE2EBE4));
+            String meta = pv.cardCount() + " · " + pv.chestCount() + "★";
+            int metaW = font.width(meta);
+            int maxNameW = Math.max(32, pw - 14 - metaW);
+            String trimmedName = font.plainSubstrByWidth(pv.name(), maxNameW);
+            graphics.drawString(font, trimmedName, px + 6, y, nameCol, false);
+            graphics.drawString(font, meta, px + pw - 6 - metaW, y, 0xFFB8C9B8, false);
+            y += 10;
+
+            List<ChestQuestionRecord> history = pv.recentQuestions();
+            for (int i = 0; i < Math.min(2, history.size()); i++) {
+                if (y + 9 > py + ph - 2) {
+                    break;
+                }
+                ChestQuestionRecord qr = history.get(i);
+                Component line = formatHistoryLine(font, qr, pw - 14);
+                int lineCol = switch (qr.outcome()) {
+                    case HIT_TRANSFER -> 0xFFA8F5C2;
+                    case LUCKY_DRAW_BONUS -> 0xFFFFE58A;
+                    default -> 0xFFC5CFC8;
+                };
+                graphics.drawString(font, line, px + 8, y, lineCol, false);
+                y += 10;
+            }
+            y += 3;
+        }
+    }
+
+    private Component formatHistoryLine(Font font, ChestQuestionRecord qr, int maxWidth) {
+        String target = font.plainSubstrByWidth(qr.targetName(), Math.max(28, maxWidth / 2));
+        String rank = rankDisplay(qr.askedRank());
+        StringBuilder sb = new StringBuilder();
+        sb.append("→ ").append(target).append(": ").append(rank);
+        if (qr.guessedCount() > 0) {
+            sb.append(" ×").append(qr.guessedCount());
+        }
+        if (qr.guessedSuitMask() > 0) {
+            sb.append(' ').append(formatSuitMask(qr.guessedSuitMask()));
+        }
+        String suffix = switch (qr.outcome()) {
+            case HIT_TRANSFER -> " ✓";
+            case LUCKY_DRAW_BONUS -> " ★";
+            default -> " ✕";
+        };
+        sb.append(suffix);
+        return CardRenderer.colorizeSuitSymbols(font.plainSubstrByWidth(sb.toString(), maxWidth));
+    }
+
     private Component buildStatusComponent(ChestClientSnapshot snap) {
         Component raw;
         if (!snap.statusArg2().isEmpty()) {
@@ -523,7 +645,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
 
     private void drawRoundEndPanel(GuiGraphics graphics, Font font, TableGeometry geo, ChestClientSnapshot snap) {
         List<ChestClientSnapshot.PlayerView> ranked = new ArrayList<>(snap.players());
-        ranked.sort(Comparator.comparingInt((ChestClientSnapshot.PlayerView p) -> p.collectedChests().size()).reversed());
+        ranked.sort(Comparator.comparingInt(ChestClientSnapshot.PlayerView::chestCount).reversed());
 
         int rows = Math.min(6, ranked.size());
         int pw = 282;
@@ -550,7 +672,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
             ChestClientSnapshot.PlayerView p = ranked.get(i);
             boolean isWinner = snap.winnerUuids().contains(p.uuid());
             Component rowText = Component.translatable("gui.overdeck.chest.round_end.row",
-                    i + 1, p.name(), p.collectedChests().size());
+                    i + 1, p.name(), p.chestCount());
             String line = font.plainSubstrByWidth(
                     rowText.getString() + "  [" + p.wins() + "W · " + p.totalChests() + "★]", pw - 20);
             graphics.drawCenteredString(font, Component.literal(line), geo.centerX, y,
@@ -618,6 +740,11 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
             }
         }
 
+        // Never show 3D hover tooltips through 2D HUD panels
+        if (interrogationPanelRect.contains(mouseX, mouseY) || historyPanelRect.contains(mouseX, mouseY)) {
+            return;
+        }
+
         if (ChestTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
                     Component.translatable("gui.overdeck.tooltip.sort_3d_lmb",
@@ -640,11 +767,16 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         int hoveredTargetIdx = ChestTable3DInteraction.getHoveredTargetSeatIndex();
         if (hoveredTargetIdx >= 0 && hoveredTargetIdx < snap.players().size()) {
             ChestClientSnapshot.PlayerView pv = snap.players().get(hoveredTargetIdx);
-            List<Component> lines = List.of(
-                    Component.literal(pv.name()),
-                    Component.translatable("gui.overdeck.cards_count", pv.cardCount()),
-                    Component.translatable("gui.overdeck.chest.chests_short", pv.collectedChests().size())
-            );
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.literal(pv.name()));
+            lines.add(Component.translatable("gui.overdeck.cards_count", pv.cardCount()));
+            lines.add(Component.translatable("gui.overdeck.chest.chests_short", pv.chestCount()));
+            if (!pv.recentQuestions().isEmpty()) {
+                lines.add(Component.translatable("gui.overdeck.chest.history.tooltip_header"));
+                for (ChestQuestionRecord qr : pv.recentQuestions()) {
+                    lines.add(formatHistoryLine(font, qr, 170));
+                }
+            }
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }
@@ -725,6 +857,11 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
                     return true;
                 }
             }
+        }
+
+        // Swallow clicks anywhere inside 2D HUD panels so they never click through to 3D seats/cards behind them
+        if (interrogationPanelRect.contains(mouseX, mouseY) || historyPanelRect.contains(mouseX, mouseY)) {
+            return true;
         }
 
         // 2. 3D interaction (sort button, hand drag, rank selection, opponent seat picking)

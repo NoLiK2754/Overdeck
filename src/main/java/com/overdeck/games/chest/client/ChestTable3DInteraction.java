@@ -102,6 +102,7 @@ final class ChestTable3DInteraction {
     @Nullable
     private static Rank hoveredRank = null;
     private static int hoveredTargetSeatIndex = -1;
+    private static int hovered2DTargetSeatIndex = -1;
     private static boolean hoveredDrawPile = false;
     private static boolean hoveredSortButton3D = false;
 
@@ -135,6 +136,7 @@ final class ChestTable3DInteraction {
         hoveredHandCardId = -1;
         hoveredRank = null;
         hoveredTargetSeatIndex = -1;
+        hovered2DTargetSeatIndex = -1;
         hoveredDrawPile = false;
         hoveredSortButton3D = false;
         seatAnchors.clear();
@@ -231,7 +233,17 @@ final class ChestTable3DInteraction {
     @Nullable
     static Rank getHoveredRank() { return hoveredRank; }
     static int getHoveredTargetSeatIndex() { return hoveredTargetSeatIndex; }
+    static int getHovered2DTargetSeatIndex() { return hovered2DTargetSeatIndex; }
+    static void setHovered2DTargetSeatIndex(int idx) { hovered2DTargetSeatIndex = idx; }
     static boolean isHoveredDrawPile() { return hoveredDrawPile; }
+
+    static void clearHover() {
+        hoveredHandCardId = -1;
+        hoveredRank = null;
+        hoveredTargetSeatIndex = -1;
+        hoveredDrawPile = false;
+        hoveredSortButton3D = false;
+    }
 
     static HandCardPose computeHandCardPose(int index, int count, int cardId) {
         HandFanLayout.CardPose p = HAND.computeCardPose(index, count, cardId);
@@ -288,17 +300,18 @@ final class ChestTable3DInteraction {
         ));
     }
 
-    static void spawnChestCollectFlight(@Nullable UUID collectorUuid, @Nullable Rank rank, int newChestCount) {
+    static void spawnChestCollectFlight(@Nullable UUID collectorUuid, int newChestCount) {
         SeatAnchor anchor = collectorUuid != null ? seatAnchors.get(collectorUuid) : null;
-        if (anchor == null || rank == null) return;
+        if (anchor == null) return;
         long now = System.nanoTime();
         int total = Math.max(1, newChestCount);
         Vec3 start = anchor.pointAtRadius(FLIGHT_SEAT_RADIUS, 0.20F);
         Vec3 end = anchor.chestSlotPos(total - 1, total).add(0.0, 0.025, 0.0);
+        // Always fly face-down so opponents cannot see the rank of a newly formed chest
         activeFlights.add(new FlightCard(
                 start, end, 0.18F,
                 anchor.yawDeg(), anchor.yawDeg(),
-                new Card(Suit.SPADES, rank), now, CHEST_FLIGHT_NS
+                null, now, CHEST_FLIGHT_NS
         ));
     }
 
@@ -323,6 +336,7 @@ final class ChestTable3DInteraction {
         hoveredHandCardId = -1;
         hoveredRank = null;
         hoveredTargetSeatIndex = -1;
+        hovered2DTargetSeatIndex = -1;
         hoveredDrawPile = false;
         hoveredSortButton3D = false;
         if (blocked || activeTablePos == null || latestSnapshot == null) {

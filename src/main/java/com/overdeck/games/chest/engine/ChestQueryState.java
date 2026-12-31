@@ -18,11 +18,11 @@ public record ChestQueryState(
         int guessedSuitMask,
         int transferredCount,
         ChestTurnOutcome outcome,
-        Rank lastChestRank,
+        boolean chestCollected,
         UUID lastChestCollectorUuid
 ) {
     public static final ChestQueryState EMPTY = new ChestQueryState(
-            null, "", null, "", null, 0, 0, 0, ChestTurnOutcome.NONE, null, null
+            null, "", null, "", null, 0, 0, 0, ChestTurnOutcome.NONE, false, null
     );
 
     public boolean hasQuery() {
