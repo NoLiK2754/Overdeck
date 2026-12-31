@@ -411,6 +411,7 @@
   "gui.overdeck.setting.kozel_limit_12": "Limit: 12 pts",
   "gui.overdeck.setting.kozel_limit_8": "Limit: 8 pts",
   "gui.overdeck.kozel.status.dealing": "Dealing cards...",
+  "gui.overdeck.kozel.status.first_turn": "%s opens the match with A♦",
   "gui.overdeck.kozel.status.turn": "%s's turn",
   "gui.overdeck.kozel.status.trick_won": "%s takes the trick (+%s pts)",
   "gui.overdeck.kozel.status.round_draw": "60:60 Eggs! Carried penalty: +%s",
@@ -428,5 +429,15 @@
   "gui.overdeck.kozel.button.next_match": "Next Match",
   "gui.overdeck.tag.kozel.turn": "➜ TURN",
   "gui.overdeck.tag.kozel.team1": "★ TEAM 1",
-  "gui.overdeck.tag.kozel.team2": "◆ TEAM 2"
+  "gui.overdeck.tag.kozel.team2": "◆ TEAM 2",
+  "gui.overdeck.kozel.lobby.team1": "★ Team 1 (opposite)",
+  "gui.overdeck.kozel.lobby.team1_you": "★ Team 1 (Your Team)",
+  "gui.overdeck.kozel.lobby.team2": "◆ Team 2 (opposite)",
+  "gui.overdeck.kozel.lobby.team2_you": "◆ Team 2 (Your Team)",
+  "gui.overdeck.kozel.notepad.tooltip_title": "Score Notepad — click to open",
+  "gui.overdeck.kozel.notepad.tooltip_score": "Penalties: %d : %d (limit %d)",
+  "gui.overdeck.kozel.notepad.title": "Kozel Notepad (limit %d)",
+  "gui.overdeck.kozel.notepad.cur_round": "%d pts (%d tr.)",
+  "gui.overdeck.kozel.notepad.eggs_bank": "Carried Eggs: +%d penalty",
+  "gui.overdeck.kozel.notepad.pts_legend": "Format: points (tricks) +penalty"
 }

@@ -296,4 +296,41 @@ class KozelGameEngineTest {
         assertTrue(engine.getMatchPlayersView().stream().anyMatch(p -> BotIdentityRegistry.isBotUuid(p.getUuid())
                 && p.getName().contains("Bob")));
     }
+
+    @Test
+    void firstTurnOfFirstMatchRequiresStrictAceOfDiamondsAndNewGameWorksMidMatch() {
+        UUID h1 = UUID.randomUUID();
+        KozelGameEngine engine = new KozelGameEngine(new Random(2027));
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(h1, "Host", 0)));
+        assertTrue(engine.startGame(h1));
+        for (int i = 0; i < KozelGameEngine.DEAL_DURATION_TICKS; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(KozelPhase.PLAYING, engine.getPhase());
+        assertTrue(engine.isMandatoryOpeningAceOfDiamonds());
+
+        KozelPlayerSeatState opener = engine.getMatchPlayersView().get(engine.getActivePlayerIndex());
+        // Playing any card other than A♦ must be rejected!
+        Card nonAceD = opener.getHand().stream()
+                .filter(c -> !c.equals(KozelRules.FIRST_ROUND_LEAD_CARD))
+                .findFirst().orElseThrow();
+        assertFalse(engine.playCard(opener.getUuid(), nonAceD.getId()),
+                "First card of Round 1 Match 1 must strictly be A♦");
+
+        // Snapshot for opener must restrict legalCardIds strictly to [A♦]
+        KozelClientSnapshot snap = engine.buildSnapshotFor(opener.getUuid());
+        assertTrue(snap.mandatoryFirstTurn());
+        assertEquals(List.of(KozelRules.FIRST_ROUND_LEAD_CARD.getId()), snap.legalCardIds());
+
+        // Playing A♦ succeeds and clears mandatoryFirstTurn
+        assertTrue(engine.playCard(opener.getUuid(), KozelRules.FIRST_ROUND_LEAD_CARD.getId()));
+        assertFalse(engine.isMandatoryOpeningAceOfDiamonds());
+
+        // NEW_GAME must work mid-match from PLAYING phase!
+        assertTrue(engine.handleAction(h1, KozelAction.simple(KozelAction.ActionType.NEW_GAME)));
+        assertEquals(KozelPhase.DEALING, engine.getPhase());
+        assertEquals(1, engine.getRoundNumber());
+        assertEquals(0, engine.getMatchesPlayed());
+        assertTrue(engine.getRoundHistoryView().isEmpty());
+    }
 }

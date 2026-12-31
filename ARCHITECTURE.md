@@ -57,9 +57,9 @@ com.overdeck
 │   │   └── client/                      # Dist.CLIENT: ChestClientModule, ChestTableView, ChestWorldRenderer, ChestTable3DInteraction
 │   └── kozel/                           # «Козёл» (24 карты без 7/8/9, 2×2 напротив, постоянные трефы + Д + В с главной 6♣, 60:60 «яйца», тихая автопересдача, лимит 12/8)
 │       ├── KozelGameModule.java         # Common-регистрация игры (overdeck:kozel)
-│       ├── engine/                      # Чистая Java: KozelGameEngine, KozelRules, KozelBotAI, enums, snapshot/action/event/world state
+│       ├── engine/                      # Чистая Java: KozelGameEngine, KozelRules, KozelBotAI, KozelRoundRecord, enums, snapshot/action/event/world state
 │       ├── common/                      # Common MC: KozelGameDefinition, KozelCodecs
-│       └── client/                      # Dist.CLIENT: KozelClientModule, KozelTableView, KozelWorldRenderer, KozelTable3DInteraction
+│       └── client/                      # Dist.CLIENT: KozelClientModule, KozelTableView, KozelNotepadModal, KozelWorldRenderer, KozelTable3DInteraction
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge, OverdeckAudioPlatform (единственный пакет с org.watermedia.*)

@@ -50,6 +50,7 @@ public final class KozelGameEngine implements TableGameEngine {
     private final List<KozelPlayerSeatState> matchPlayers = new ArrayList<>();
     private final Map<UUID, KozelPlayerSessionStats> sessionStats = new HashMap<>();
     private final List<KozelTrickCard> currentTrick = new ArrayList<>();
+    private final List<KozelRoundRecord> roundHistory = new ArrayList<>();
 
     private int roundNumber = 0;
     private int matchesPlayed = 0;
@@ -138,6 +139,7 @@ public final class KozelGameEngine implements TableGameEngine {
     public List<KozelPlayerSeatState> getMutableMatchPlayers() { return matchPlayers; }
     public List<KozelTrickCard> getCurrentTrickView() { return Collections.unmodifiableList(currentTrick); }
     public List<KozelTrickCard> getMutableCurrentTrick() { return currentTrick; }
+    public List<KozelRoundRecord> getRoundHistoryView() { return Collections.unmodifiableList(roundHistory); }
     public List<SeatPlayerInfo> getCurrentlySeatedView() { return Collections.unmodifiableList(currentlySeated); }
     public Map<UUID, KozelPlayerSessionStats> getSessionStatsView() { return Collections.unmodifiableMap(sessionStats); }
     public void putSessionStats(UUID uuid, KozelPlayerSessionStats stats) {
@@ -186,6 +188,7 @@ public final class KozelGameEngine implements TableGameEngine {
         matchPlayers.clear();
         sessionStats.clear();
         currentTrick.clear();
+        roundHistory.clear();
         roundNumber = 0;
         matchesPlayed = 0;
         roundLeadSeatIndex = 0;
@@ -519,13 +522,14 @@ public final class KozelGameEngine implements TableGameEngine {
     }
 
     public boolean startNewSession(UUID actorUuid) {
-        if ((phase != KozelPhase.MATCH_END && phase != KozelPhase.LOBBY) || !canControlTable(actorUuid)) {
+        if (!canControlTable(actorUuid)) {
             return false;
         }
         sessionStats.clear();
         matchesPlayed = 0;
         autoContinueTicks = 0;
-        if (humanSeated.isEmpty() || currentlySeated.size() != PLAYER_COUNT) {
+        rebuildEffectiveSeated();
+        if (currentlySeated.size() != PLAYER_COUNT) {
             return false;
         }
         return startMatchInternal(null);
@@ -560,6 +564,7 @@ public final class KozelGameEngine implements TableGameEngine {
         team0Penalty = 0;
         team1Penalty = 0;
         eggsPenalty = 0;
+        roundHistory.clear();
         roundNumber = 1;
         roundLeadSeatIndex = 0;
         lastRoundWinningTeam = -1;
@@ -650,6 +655,19 @@ public final class KozelGameEngine implements TableGameEngine {
         return -1;
     }
 
+    /**
+     * Returns true on the very first card of Round 1 of Match 1, where the lead player
+     * MUST open strictly with the Ace of Diamonds (A♦).
+     */
+    public boolean isMandatoryOpeningAceOfDiamonds() {
+        return phase == KozelPhase.PLAYING
+                && matchesPlayed == 0
+                && roundNumber == 1
+                && getTeamRoundTricks(0) == 0
+                && getTeamRoundTricks(1) == 0
+                && currentTrick.isEmpty();
+    }
+
     public boolean playCard(UUID actorUuid, int cardId) {
         if (phase != KozelPhase.PLAYING || actorUuid == null) {
             return false;
@@ -669,6 +687,11 @@ public final class KozelGameEngine implements TableGameEngine {
             }
         }
         if (card == null) {
+            return false;
+        }
+        if (isMandatoryOpeningAceOfDiamonds()
+                && active.getHand().contains(KozelRules.FIRST_ROUND_LEAD_CARD)
+                && !KozelRules.FIRST_ROUND_LEAD_CARD.equals(card)) {
             return false;
         }
         Card leadCard = currentTrick.isEmpty() ? null : currentTrick.get(0).card();
@@ -742,6 +765,10 @@ public final class KozelGameEngine implements TableGameEngine {
                 team1Penalty += outcome.appliedPenalty();
             }
         }
+        roundHistory.add(new KozelRoundRecord(
+                roundNumber, t0Pts, t1Pts, t0Tricks, t1Tricks,
+                outcome.draw(), outcome.winningTeam(), outcome.appliedPenalty(), eggsPenalty
+        ));
 
         pendingEvents.add(new KozelEvent(KozelEvent.EventType.ROUND_ENDED, null, outcome.winningTeam(), outcome.appliedPenalty()));
 
@@ -781,7 +808,10 @@ public final class KozelGameEngine implements TableGameEngine {
 
     private void updatePlayingStatus() {
         if (activePlayerIndex >= 0 && activePlayerIndex < matchPlayers.size()) {
-            setStatus("gui.overdeck.kozel.status.turn", matchPlayers.get(activePlayerIndex).getName(), "");
+            String key = isMandatoryOpeningAceOfDiamonds()
+                    ? "gui.overdeck.kozel.status.first_turn"
+                    : "gui.overdeck.kozel.status.turn";
+            setStatus(key, matchPlayers.get(activePlayerIndex).getName(), "");
         }
     }
 
@@ -903,12 +933,17 @@ public final class KozelGameEngine implements TableGameEngine {
             return false;
         }
         KozelPlayerSeatState bot = matchPlayers.get(activePlayerIndex);
-        Card chosen = KozelBotAI.chooseCard(
-                activePlayerIndex,
-                bot.getTeamIndex(),
-                bot.getHandView(),
-                currentTrick,
-                matchPlayers);
+        Card chosen;
+        if (isMandatoryOpeningAceOfDiamonds() && bot.getHand().contains(KozelRules.FIRST_ROUND_LEAD_CARD)) {
+            chosen = KozelRules.FIRST_ROUND_LEAD_CARD;
+        } else {
+            chosen = KozelBotAI.chooseCard(
+                    activePlayerIndex,
+                    bot.getTeamIndex(),
+                    bot.getHandView(),
+                    currentTrick,
+                    matchPlayers);
+        }
         if (chosen == null) {
             return false;
         }
@@ -1114,11 +1149,16 @@ public final class KozelGameEngine implements TableGameEngine {
         boolean isViewerTurn = phase == KozelPhase.PLAYING
                 && viewerSeat != null
                 && Objects.equals(getActivePlayerUuid(), viewerUuid);
+        boolean mandatoryFirst = isMandatoryOpeningAceOfDiamonds();
         List<Integer> legalIds = new ArrayList<>();
         if (isViewerTurn) {
-            Card leadCard = currentTrick.isEmpty() ? null : currentTrick.get(0).card();
-            for (Card c : KozelRules.getLegalPlays(viewerSeat.getHand(), leadCard)) {
-                legalIds.add(c.getId());
+            if (mandatoryFirst && viewerSeat.getHand().contains(KozelRules.FIRST_ROUND_LEAD_CARD)) {
+                legalIds.add(KozelRules.FIRST_ROUND_LEAD_CARD.getId());
+            } else {
+                Card leadCard = currentTrick.isEmpty() ? null : currentTrick.get(0).card();
+                for (Card c : KozelRules.getLegalPlays(viewerSeat.getHand(), leadCard)) {
+                    legalIds.add(c.getId());
+                }
             }
         }
 
@@ -1151,10 +1191,12 @@ public final class KozelGameEngine implements TableGameEngine {
                 lastRoundPenaltyApplied,
                 lastRoundDraw,
                 winningTeamIndex,
+                mandatoryFirst,
                 isViewerTurn && !legalIds.isEmpty(),
                 legalIds,
                 viewerHand,
                 trickViews,
+                new ArrayList<>(roundHistory),
                 getPausedLeaverNames(),
                 pauseReplaceVotes.size(),
                 getPauseReplaceVotesRequired(),

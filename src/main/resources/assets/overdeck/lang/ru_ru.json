@@ -411,6 +411,7 @@
   "gui.overdeck.setting.kozel_limit_12": "Лимит: 12 очк.",
   "gui.overdeck.setting.kozel_limit_8": "Лимит: 8 очк.",
   "gui.overdeck.kozel.status.dealing": "Раздача карт...",
+  "gui.overdeck.kozel.status.first_turn": "%s открывает партию с Т♦",
   "gui.overdeck.kozel.status.turn": "Ходит %s",
   "gui.overdeck.kozel.status.trick_won": "%s забирает взятку (+%s очк.)",
   "gui.overdeck.kozel.status.round_draw": "60:60 — «Яйца»! Банк штрафа: +%s",
@@ -428,5 +429,15 @@
   "gui.overdeck.kozel.button.next_match": "След. партия",
   "gui.overdeck.tag.kozel.turn": "➜ ХОДИТ",
   "gui.overdeck.tag.kozel.team1": "★ КОМАНДА 1",
-  "gui.overdeck.tag.kozel.team2": "◆ КОМАНДА 2"
+  "gui.overdeck.tag.kozel.team2": "◆ КОМАНДА 2",
+  "gui.overdeck.kozel.lobby.team1": "★ Команда 1 (напротив)",
+  "gui.overdeck.kozel.lobby.team1_you": "★ Команда 1 (Ваша)",
+  "gui.overdeck.kozel.lobby.team2": "◆ Команда 2 (напротив)",
+  "gui.overdeck.kozel.lobby.team2_you": "◆ Команда 2 (Ваша)",
+  "gui.overdeck.kozel.notepad.tooltip_title": "Блокнот счёта — нажмите, чтобы открыть",
+  "gui.overdeck.kozel.notepad.tooltip_score": "Штрафы: %d : %d (до %d)",
+  "gui.overdeck.kozel.notepad.title": "Блокнот — Козёл (до %d)",
+  "gui.overdeck.kozel.notepad.cur_round": "%d очк. (%d вз.)",
+  "gui.overdeck.kozel.notepad.eggs_bank": "Яйца в банке: +%d штр.",
+  "gui.overdeck.kozel.notepad.pts_legend": "Формат: очки (взятки) +штраф"
 }

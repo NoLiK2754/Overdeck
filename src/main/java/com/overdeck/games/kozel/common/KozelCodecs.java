@@ -10,6 +10,7 @@ import com.overdeck.games.kozel.engine.KozelGameEngine;
 import com.overdeck.games.kozel.engine.KozelPhase;
 import com.overdeck.games.kozel.engine.KozelPlayerSeatState;
 import com.overdeck.games.kozel.engine.KozelPlayerSessionStats;
+import com.overdeck.games.kozel.engine.KozelRoundRecord;
 import com.overdeck.games.kozel.engine.KozelScoreLimit;
 import com.overdeck.games.kozel.engine.KozelTrickCard;
 import com.overdeck.games.kozel.engine.KozelWorldRenderState;
@@ -94,6 +95,7 @@ public final class KozelCodecs {
         buf.writeVarInt(s.lastRoundPenaltyApplied());
         buf.writeBoolean(s.lastRoundDraw());
         buf.writeByte(s.winningTeamIndex());
+        buf.writeBoolean(s.mandatoryFirstTurn());
         buf.writeBoolean(s.canPlayCard());
 
         buf.writeVarInt(s.legalCardIds().size());
@@ -111,6 +113,19 @@ public final class KozelCodecs {
             buf.writeByte(tc.seatIndex());
             buf.writeUUID(tc.playerUuid());
             buf.writeByte(tc.card().getId());
+        }
+
+        buf.writeVarInt(s.roundHistory().size());
+        for (KozelRoundRecord rec : s.roundHistory()) {
+            buf.writeVarInt(rec.roundNumber());
+            buf.writeVarInt(rec.team0Points());
+            buf.writeVarInt(rec.team1Points());
+            buf.writeByte(rec.team0Tricks());
+            buf.writeByte(rec.team1Tricks());
+            buf.writeBoolean(rec.draw());
+            buf.writeByte(rec.winningTeam());
+            buf.writeVarInt(rec.penaltyApplied());
+            buf.writeVarInt(rec.eggsAfter());
         }
 
         buf.writeUtf(s.pausedMissingNames() != null ? s.pausedMissingNames() : "", 128);
@@ -165,6 +180,7 @@ public final class KozelCodecs {
         int lastRoundPen = buf.readVarInt();
         boolean lastRoundDraw = buf.readBoolean();
         int winTeam = buf.readByte();
+        boolean mandatoryFirst = buf.readBoolean();
         boolean canPlayCard = buf.readBoolean();
 
         int legalCount = buf.readVarInt();
@@ -191,6 +207,22 @@ public final class KozelCodecs {
             if (cid >= 0 && cid < Card.TOTAL_CARDS) {
                 trick.add(new KozelClientSnapshot.TrickCardView(seatIdx, pid, Card.fromId(cid)));
             }
+        }
+
+        int histCount = buf.readVarInt();
+        List<KozelRoundRecord> roundHistory = new ArrayList<>(histCount);
+        for (int i = 0; i < histCount; i++) {
+            roundHistory.add(new KozelRoundRecord(
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readByte(),
+                    buf.readByte(),
+                    buf.readBoolean(),
+                    buf.readByte(),
+                    buf.readVarInt(),
+                    buf.readVarInt()
+            ));
         }
 
         String pausedMissingNames = buf.readUtf(128);
@@ -226,8 +258,8 @@ public final class KozelCodecs {
                 phase, scoreLimit, catalogIdx, roundNumber, matchesPlayed, lobbyBotCount,
                 hostUuid, viewerUuid, spectator, viewerTeam, activeUuid, trickWinnerUuid,
                 t0Pen, t1Pen, eggsPen, t0Pts, t1Pts, t0Tricks, t1Tricks,
-                lastRoundWin, lastRoundPen, lastRoundDraw, winTeam, canPlayCard,
-                legalIds, viewerHand, trick,
+                lastRoundWin, lastRoundPen, lastRoundDraw, winTeam, mandatoryFirst, canPlayCard,
+                legalIds, viewerHand, trick, roundHistory,
                 pausedMissingNames, pauseVotes, pauseVotesReq, viewerVoted,
                 statusKey, statusArg1, statusArg2, autoContinueTicks, players
         );

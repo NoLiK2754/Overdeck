@@ -44,6 +44,7 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
     private Context context;
     private final LobbyGameShowcasePanel lobbyShowcase = new LobbyGameShowcasePanel();
     private final GameInfoModal gameInfoModal = new GameInfoModal();
+    private final KozelNotepadModal notepadModal = new KozelNotepadModal();
 
     private TableButton nextMatchButton;
     private TableButton newGameButton;
@@ -110,6 +111,7 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
 
     @Override
     public void onClosed() {
+        notepadModal.close();
         KozelTable3DInteraction.clearViewState();
     }
 
@@ -188,11 +190,13 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 || snap.phase() == KozelPhase.LOBBY
                 || snap.phase() == KozelPhase.PAUSED
                 || snap.phase() == KozelPhase.MATCH_END
-                || gameInfoModal.isOpen();
+                || gameInfoModal.isOpen()
+                || notepadModal.isOpen();
         KozelTable3DInteraction.setLatestSnapshot(snap);
         KozelTable3DInteraction.updateHover(mouseX, mouseY, block3D);
 
         if (snap.phase() == KozelPhase.LOBBY) {
+            notepadModal.close();
             if (!chromeModalOpen) {
                 renderLobbyShowcase(graphics, font, snap, mouseX, mouseY);
             }
@@ -200,7 +204,7 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         }
 
         if (!chromeModalOpen) {
-            renderMatchHud(graphics, font, snap);
+            renderMatchHud(graphics, font, snap, mouseX, mouseY);
             if (snap.phase() == KozelPhase.MATCH_END) {
                 renderMatchEndPanel(graphics, font, snap);
             }
@@ -214,12 +218,16 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             gameInfoModal.render(graphics, font, context.geometry(), mouseX, mouseY);
             return;
         }
+        if (snap != null && !chromeModalOpen && snap.phase() != KozelPhase.LOBBY && notepadModal.isOpen()) {
+            notepadModal.renderModal(graphics, font, context.geometry(), snap, mouseX, mouseY);
+            return;
+        }
         if (snap != null && !chromeModalOpen && snap.phase() == KozelPhase.PAUSED) {
             renderPausedOverlay(graphics, font, snap);
         }
     }
 
-    private void renderMatchHud(GuiGraphics graphics, Font font, KozelClientSnapshot snap) {
+    private void renderMatchHud(GuiGraphics graphics, Font font, KozelClientSnapshot snap, int mouseX, int mouseY) {
         TableGeometry geo = context.geometry();
 
         // Top-center compact status pill
@@ -231,39 +239,8 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         graphics.renderOutline(stX, stY, stW, 18, 0xAA6A5A3A);
         graphics.drawCenteredString(font, statusText, geo.centerX, stY + 5, 0xFFEFE6D0);
 
-        // Top-left compact 2v2 scoreboard panel
-        int px = 10;
-        int py = 10;
-        int pw = 148;
-        int ph = snap.eggsPenalty() > 0 ? 74 : 60;
-        graphics.fill(px, py, px + pw, py + ph, 0xBB151A20);
-        graphics.renderOutline(px, py, pw, ph, 0xAA5A4D35);
-
-        Component roundHeader = Component.translatable("gui.overdeck.kozel.hud.round_num", Math.max(1, snap.roundNumber()));
-        graphics.drawString(font, roundHeader, px + 6, py + 4, 0xFFD9C59A, false);
-
-        int limit = snap.scoreLimit().getPoints();
-        renderTeamRow(graphics, font, px + 6, py + 17, 0, snap.viewerTeamIndex() == 0,
-                snap.team0Penalty(), limit, snap.team0RoundPoints(), snap.team0RoundTricks(), 0xFF77E6A0);
-        renderTeamRow(graphics, font, px + 6, py + 37, 1, snap.viewerTeamIndex() == 1,
-                snap.team1Penalty(), limit, snap.team1RoundPoints(), snap.team1RoundTricks(), 0xFF88C8FF);
-
-        if (snap.eggsPenalty() > 0) {
-            Component eggsText = Component.translatable("gui.overdeck.kozel.hud.eggs", snap.eggsPenalty());
-            graphics.drawString(font, eggsText, px + 6, py + 58, 0xFFFFD866, false);
-        }
-    }
-
-    private void renderTeamRow(GuiGraphics graphics, Font font, int x, int y, int teamIdx, boolean isViewerTeam,
-                               int penalty, int limit, int roundPts, int roundTricks, int color) {
-        String prefix = isViewerTeam ? "★ " : "  ";
-        Component name = Component.literal(prefix).append(
-                Component.translatable("gui.overdeck.kozel.hud.team", teamIdx + 1));
-        Component pen = Component.translatable("gui.overdeck.kozel.hud.penalty", penalty, limit);
-        Component pts = Component.translatable("gui.overdeck.kozel.hud.round_pts", roundPts, roundTricks);
-        graphics.drawString(font, name, x, y, color, false);
-        graphics.drawString(font, pen, x + 76, y, penalty >= limit ? 0xFFFF6666 : 0xFFEFE6D0, false);
-        graphics.drawString(font, pts, x + 8, y + 9, 0xFFB8C2CC, false);
+        // Top-left interactive Score Notepad icon
+        notepadModal.renderIconButton(graphics, font, snap, mouseX, mouseY);
     }
 
     private void renderMatchEndPanel(GuiGraphics graphics, Font font, KozelClientSnapshot snap) {
@@ -327,6 +304,13 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
             return;
         }
+        if (notepadModal.isOpen()) {
+            return;
+        }
+        if (notepadModal.isHoveringIcon(mouseX, mouseY)) {
+            notepadModal.renderIconTooltip(graphics, font, snap, mouseX, mouseY);
+            return;
+        }
         if (snap.phase().isActivePlay() && KozelTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
                     Component.translatable("gui.overdeck.tooltip.sort_3d_lmb",
@@ -371,6 +355,9 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         if (gameInfoModal.isOpen()) {
             return gameInfoModal.mouseClicked(context.geometry(), mouseX, mouseY, button);
         }
+        if (snap != null && !chromeModalOpen && snap.phase() != KozelPhase.LOBBY && notepadModal.isOpen()) {
+            return notepadModal.mouseClicked(context.geometry(), mouseX, mouseY, button);
+        }
         if (snap != null && snap.phase() == KozelPhase.PAUSED) {
             if (voteReplaceBotButton != null && voteReplaceBotButton.visible
                     && voteReplaceBotButton.mouseClicked(mouseX, mouseY, button)) {
@@ -397,6 +384,12 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 return true;
             }
             return lobbyShowcase.mouseClicked(context.geometry(), mouseX, mouseY, button, cbs);
+        }
+        if (button == 0 && snap != null && !chromeModalOpen && snap.phase() != KozelPhase.LOBBY
+                && notepadModal.mouseClicked(context.geometry(), mouseX, mouseY, button)) {
+            Minecraft.getInstance().getSoundManager().play(
+                    SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.15F, 0.7F));
+            return true;
         }
         if (button != 0 || snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay()) {
             return false;
@@ -527,6 +520,9 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
 
     @Override
     public boolean keyPressed(@Nullable KozelClientSnapshot snap, int keyCode, int scanCode, int modifiers) {
+        if (notepadModal.keyPressed(keyCode)) {
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE && KozelTable3DInteraction.isSortModeActive()) {
             KozelTable3DInteraction.setSortModeActive(false);
             return true;
@@ -562,6 +558,69 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 disabledReason,
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
+
+        // Clear 2v2 Team Roster Bar directly below the lobby showcase when Kozel is selected
+        if (selected != null && Objects.equals(selected.id(), KozelGameModule.GAME_ID) && !snap.players().isEmpty()) {
+            renderLobbyTeamRosterBar(graphics, font, snap);
+        }
+    }
+
+    private void renderLobbyTeamRosterBar(GuiGraphics graphics, Font font, KozelClientSnapshot snap) {
+        TableGeometry geo = context.geometry();
+        int barW = Math.min(372, geo.screenW - 24);
+        int barH = 26;
+        int bx = geo.centerX - barW / 2;
+        int by = Math.min(geo.bottomMusicY - barH - 6, geo.screenH - barH - 36);
+
+        graphics.fill(bx + 2, by + 2, bx + barW + 2, by + barH + 2, 0x77000000);
+        graphics.fillGradient(bx, by, bx + barW, by + barH, 0xEE103621, 0xF4081B10);
+        graphics.renderOutline(bx, by, barW, barH, 0xFFCFA24A);
+
+        int halfW = barW / 2 - 14;
+        // Team 1 (left, emerald)
+        graphics.fill(bx + 2, by + 2, bx + 2 + halfW, by + barH - 2, 0x3334B866);
+        // Team 2 (right, sapphire)
+        graphics.fill(bx + barW - 2 - halfW, by + 2, bx + barW - 2, by + barH - 2, 0x334488DD);
+
+        String t1Names = formatLobbyTeamNames(snap, 0);
+        String t2Names = formatLobbyTeamNames(snap, 1);
+        Component t1Header = Component.translatable(
+                snap.viewerTeamIndex() == 0 ? "gui.overdeck.kozel.lobby.team1_you" : "gui.overdeck.kozel.lobby.team1");
+        Component t2Header = Component.translatable(
+                snap.viewerTeamIndex() == 1 ? "gui.overdeck.kozel.lobby.team2_you" : "gui.overdeck.kozel.lobby.team2");
+
+        int leftCx = bx + 2 + halfW / 2;
+        int rightCx = bx + barW - 2 - halfW / 2;
+        graphics.drawCenteredString(font, t1Header, leftCx, by + 3, 0xFF77E6A0);
+        graphics.drawCenteredString(font, clip(font, t1Names, halfW - 6), leftCx, by + 14, 0xFFE6FAEE);
+
+        graphics.drawCenteredString(font, Component.literal("VS"), geo.centerX, by + 9, 0xFFF2D27A);
+
+        graphics.drawCenteredString(font, t2Header, rightCx, by + 3, 0xFF88C8FF);
+        graphics.drawCenteredString(font, clip(font, t2Names, halfW - 6), rightCx, by + 14, 0xFFE6F2FF);
+    }
+
+    private static String formatLobbyTeamNames(KozelClientSnapshot snap, int teamIdx) {
+        StringBuilder sb = new StringBuilder();
+        for (KozelClientSnapshot.PlayerView pv : snap.players()) {
+            if (pv.teamIndex() == teamIdx) {
+                if (!sb.isEmpty()) sb.append("  +  ");
+                String name = BotNameLocalizer.localize(pv.uuid(), pv.name());
+                sb.append("#").append(pv.chairSlotIndex() + 1).append(" ").append(name);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String clip(Font font, String text, int maxWidth) {
+        if (font.width(text) <= maxWidth) return text;
+        String ellipsis = "…";
+        int ellW = font.width(ellipsis);
+        String trimmed = text;
+        while (!trimmed.isEmpty() && font.width(trimmed) + ellW > maxWidth) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed + ellipsis;
     }
 
     private List<LobbyGameShowcasePanel.SettingDisplayItem> buildLobbySettings(KozelClientSnapshot snap,
