@@ -43,14 +43,6 @@ repositories {
             includeGroup "maven.modrinth"
         }
     }
-    maven {
-        name = "Lavalink"
-        url = "https://maven.lavalink.dev/releases"
-    }
-    maven {
-        name = "JitPack"
-        url = "https://jitpack.io"
-    }
 }
 
 base {
@@ -91,145 +83,15 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime
-    embedAudio
-    implementation.extendsFrom embedAudio
-    additionalRuntimeClasspath.extendsFrom embedAudio
 }
 
 dependencies {
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484"
     compileOnly "maven.modrinth:watermedia:Gx14WSSj"
 
-    embedAudio("dev.arbjerg:lavaplayer:2.2.7") {
-        exclude group: 'org.slf4j'
-        exclude group: 'commons-io'
-        exclude group: 'commons-codec'
-        exclude group: 'commons-logging'
-        exclude group: 'org.apache.httpcomponents'
-        exclude group: 'org.jetbrains', module: 'annotations'
-    }
-    embedAudio("dev.lavalink.youtube:v2:2.0.0-rc.1") {
-        exclude group: 'org.slf4j'
-        exclude group: 'commons-io'
-        exclude group: 'commons-codec'
-        exclude group: 'commons-logging'
-        exclude group: 'org.apache.httpcomponents'
-        exclude group: 'org.jetbrains', module: 'annotations'
-    }
-
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-afterEvaluate {
-    configurations.embedAudio.resolvedConfiguration.resolvedArtifacts.each { artifact ->
-        def id = artifact.moduleVersion.id
-        // Merge dev.lavalink.youtube:common into v2 (JPMS split-package fix)
-        // and merge trimmed lavaplayer-natives into lavaplayer (JPMS Class.getResourceAsStream fix)
-        if ((id.group == 'dev.lavalink.youtube' && id.name == 'common')
-                || (id.group == 'dev.arbjerg' && id.name == 'lavaplayer-natives')) {
-            return
-        }
-        dependencies.add("jarJar", "${id.group}:${id.name}:${id.version}") {
-            transitive = false
-        }
-    }
-}
-
-tasks.named('jarJar').configure {
-    doLast {
-        def jarJarDir = layout.buildDirectory.dir("generated/jarJar/META-INF/jarjar").get().asFile
-        if (!jarJarDir.isDirectory()) return
-
-        // 1. Merge dev.lavalink.youtube:common into v2-*.jar so JPMS has no split package in dev.lavalink.youtube.clients*
-        def ytCommonFile = project.configurations.embedAudio.resolvedConfiguration.resolvedArtifacts.find {
-            it.moduleVersion.id.group == 'dev.lavalink.youtube' && it.moduleVersion.id.name == 'common'
-        }?.file
-        def ytV2Jar = jarJarDir.listFiles()?.find { it.name.startsWith('v2-') && it.name.endsWith('.jar') }
-        if (ytCommonFile != null && ytCommonFile.isFile() && ytV2Jar != null && ytV2Jar.isFile()) {
-            def mergedTmp = new File(jarJarDir, ytV2Jar.name + '.merged')
-            def seen = new HashSet<String>()
-            new java.util.zip.ZipOutputStream(new FileOutputStream(mergedTmp)).withCloseable { zout ->
-                [ytV2Jar, ytCommonFile].each { srcJar ->
-                    new java.util.zip.ZipFile(srcJar).withCloseable { zin ->
-                        zin.entries().each { entry ->
-                            def name = entry.name
-                            if (!seen.add(name)) return
-                            if (srcJar == ytCommonFile && name.startsWith('META-INF/')) return
-                            def outEntry = new java.util.zip.ZipEntry(name)
-                            outEntry.time = entry.time
-                            zout.putNextEntry(outEntry)
-                            if (!entry.isDirectory()) {
-                                zin.getInputStream(entry).withCloseable { input -> input.transferTo(zout) }
-                            }
-                            zout.closeEntry()
-                        }
-                    }
-                }
-            }
-            if (!ytV2Jar.delete() || !mergedTmp.renameTo(ytV2Jar)) {
-                throw new GradleException("Failed to merge dev.lavalink.youtube:common into ${ytV2Jar.name}")
-            }
-            logger.lifecycle("Merged {} into {} (JPMS split-package fix)", ytCommonFile.name, ytV2Jar.name)
-        }
-
-        // 2. Merge trimmed 64-bit desktop natives from lavaplayer-natives into lavaplayer-*.jar
-        //    so ConnectorNativeLibLoader.class.getResourceAsStream("/natives/...") resolves inside the lavaplayer JPMS module
-        def nativesFile = project.configurations.embedAudio.resolvedConfiguration.resolvedArtifacts.find {
-            it.moduleVersion.id.group == 'dev.arbjerg' && it.moduleVersion.id.name == 'lavaplayer-natives'
-        }?.file
-        def lavaplayerJar = jarJarDir.listFiles()?.find { it.name.startsWith('lavaplayer-') && !it.name.contains('natives') && it.name.endsWith('.jar') }
-        if (nativesFile != null && nativesFile.isFile() && lavaplayerJar != null && lavaplayerJar.isFile()) {
-            def keepPrefixes = [
-                    'natives/win-x86-64/',
-                    'natives/linux-x86-64/',
-                    'natives/linux-aarch64/',
-                    'natives/darwin/'
-            ]
-            def mergedLpTmp = new File(jarJarDir, lavaplayerJar.name + '.withnatives')
-            def seen = new HashSet<String>()
-            new java.util.zip.ZipOutputStream(new FileOutputStream(mergedLpTmp)).withCloseable { zout ->
-                zout.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
-                // Copy all entries from lavaplayer jar
-                new java.util.zip.ZipFile(lavaplayerJar).withCloseable { zin ->
-                    zin.entries().each { entry ->
-                        def name = entry.name
-                        if (!seen.add(name)) return
-                        def outEntry = new java.util.zip.ZipEntry(name)
-                        outEntry.time = entry.time
-                        zout.putNextEntry(outEntry)
-                        if (!entry.isDirectory()) {
-                            zin.getInputStream(entry).withCloseable { input -> input.transferTo(zout) }
-                        }
-                        zout.closeEntry()
-                    }
-                }
-                // Append trimmed 64-bit desktop native binaries
-                new java.util.zip.ZipFile(nativesFile).withCloseable { zin ->
-                    zin.entries().each { entry ->
-                        def name = entry.name
-                        boolean keep = keepPrefixes.any { name.startsWith(it) }
-                        if (!keep || !seen.add(name)) return
-                        def outEntry = new java.util.zip.ZipEntry(name)
-                        outEntry.time = entry.time
-                        zout.putNextEntry(outEntry)
-                        if (!entry.isDirectory()) {
-                            zin.getInputStream(entry).withCloseable { input -> input.transferTo(zout) }
-                        }
-                        zout.closeEntry()
-                    }
-                }
-            }
-            if (!lavaplayerJar.delete() || !mergedLpTmp.renameTo(lavaplayerJar)) {
-                throw new GradleException("Failed to merge trimmed natives into ${lavaplayerJar.name}")
-            }
-            logger.lifecycle("Merged trimmed 64-bit natives from {} into {} ({} MB)",
-                    nativesFile.name,
-                    lavaplayerJar.name,
-                    String.format(java.util.Locale.ROOT, "%.2f", lavaplayerJar.length() / (1024.0 * 1024.0)))
-        }
-    }
 }
 
 tasks.named('test', Test).configure {

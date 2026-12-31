@@ -8,7 +8,7 @@ import java.util.Locale;
  * Pure Java enum representing the server-synchronized audio playback backend for Overdeck radios.
  */
 public enum RadioAudioBackend {
-    /** Built-in LavaPlayer + youtube-source streaming directly into OpenAL (no external mod required). */
+    /** LavaPlayer + youtube-source streaming directly into OpenAL (provided by optional overdeck_lavaplayer addon). */
     LAVAPLAYER("lavaplayer", "gui.overdeck.radio.backend.lavaplayer"),
     /** Automatic mode: starts with LavaPlayer (OpenAL) and falls back to WATERMeDIA if available. */
     AUTO("auto", "gui.overdeck.radio.backend.auto"),

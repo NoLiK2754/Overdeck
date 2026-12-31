@@ -649,9 +649,11 @@ public final class TableMusicOverlay {
                     : new StatusText(Component.translatable("gui.overdeck.music.now_default").getString(), 0xFFFFFFFF);
         }
         if (!YoutubeMusicPlayer.isBackendAvailable()) {
-            String key = RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA
-                    ? "gui.overdeck.music.need_watermedia"
-                    : "gui.overdeck.radio.backend.unavailable";
+            String key = switch (RadioBackendState.getActiveBackend()) {
+                case WATERMEDIA -> "gui.overdeck.music.need_watermedia";
+                case LAVAPLAYER -> "gui.overdeck.music.need_lavaplayer";
+                default -> "gui.overdeck.radio.backend.unavailable";
+            };
             return new StatusText(Component.translatable(key).getString(), 0xFFFFC266);
         }
         if (ytStatus == YoutubeMusicPlayer.Status.LOADING || ytStatus == YoutubeMusicPlayer.Status.RETRYING) {
@@ -688,6 +690,10 @@ public final class TableMusicOverlay {
         if (!invalidWarning && !RadioBackendState.isWaterMediaAvailable()
                 && RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA) {
             return new StatusText(Component.translatable("gui.overdeck.radio.backend.wm_missing_hint").getString(), 0xFFFFC266);
+        }
+        if (!invalidWarning && !RadioBackendState.isLavaPlayerAvailable()
+                && RadioBackendState.getActiveBackend() == RadioAudioBackend.LAVAPLAYER) {
+            return new StatusText(Component.translatable("gui.overdeck.radio.backend.lava_missing_hint").getString(), 0xFFFFC266);
         }
         return new StatusText("", 0xFF8FA896);
     }

@@ -1,4 +1,4 @@
-package com.overdeck.core.client.audio.lavaplayer;
+package com.overdeck.lavaplayer;
 
 import com.overdeck.core.client.audio.RadioStreamChannel;
 import com.overdeck.core.client.audio.YoutubeMusicPlayer;

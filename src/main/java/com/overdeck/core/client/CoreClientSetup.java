@@ -3,8 +3,6 @@ package com.overdeck.core.client;
 import com.overdeck.OverdeckMod;
 import com.overdeck.core.client.audio.RadioBackendState;
 import com.overdeck.core.client.audio.TableMusicManager;
-import com.overdeck.core.client.audio.lavaplayer.LavaPlayerChannel;
-import com.overdeck.core.client.audio.lavaplayer.LavaPlayerEngine;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.overdeck.core.client.camera.TableRadioInteraction;
@@ -84,9 +82,6 @@ public final class CoreClientSetup {
     public static void onClientSetup(FMLClientSetupEvent event) {
         DeckStyleRegistry.registerDefaults();
         OverdeckClientConfig.load();
-        if (LavaPlayerEngine.init()) {
-            RadioBackendState.registerLavaPlayerFactory(LavaPlayerChannel::new);
-        }
         ClientPacketRouter.registerHandler(new ClientPacketHandler());
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
             clearClientSessionState(true);

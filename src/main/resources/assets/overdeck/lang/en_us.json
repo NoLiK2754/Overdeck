@@ -73,6 +73,7 @@
   "gui.overdeck.music.err.generic": "Failed to play audio stream",
   "gui.overdeck.music.err.limit_reached": "Limit reached: at most 2 radios can play simultaneously",
   "gui.overdeck.music.need_watermedia": "Install WATERMeDIA mod for online music",
+  "gui.overdeck.music.need_lavaplayer": "Install Overdeck LavaPlayer addon for online music",
   "gui.overdeck.music.set_by": "Set by: %s",
   "gui.overdeck.music.live": "● LIVE",
   "gui.overdeck.music.back10": "-10s",
@@ -92,6 +93,7 @@
   "gui.overdeck.radio.engine.badge": "Engine: %s",
   "gui.overdeck.radio.engine.builtin": "Local OGG",
   "gui.overdeck.radio.backend.wm_missing_hint": "WATERMeDIA is not installed on your client",
+  "gui.overdeck.radio.backend.lava_missing_hint": "Overdeck LavaPlayer addon is not installed on your client",
   "gui.overdeck.radio.backend.unavailable": "Selected audio engine is unavailable",
   "gui.overdeck.radio.backend.synced_hint": "Synced across server",
 

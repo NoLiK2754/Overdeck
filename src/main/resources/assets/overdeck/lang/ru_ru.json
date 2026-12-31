@@ -73,6 +73,7 @@
   "gui.overdeck.music.err.generic": "Не удалось воспроизвести аудиопоток",
   "gui.overdeck.music.err.limit_reached": "Достигнут лимит: одновременно может играть не более 2 радио",
   "gui.overdeck.music.need_watermedia": "Для онлайн-музыки установите мод WATERMeDIA",
+  "gui.overdeck.music.need_lavaplayer": "Для онлайн-музыки установите аддон Overdeck LavaPlayer",
   "gui.overdeck.music.set_by": "Включил: %s",
   "gui.overdeck.music.live": "● LIVE",
   "gui.overdeck.music.back10": "-10с",
@@ -92,6 +93,7 @@
   "gui.overdeck.radio.engine.badge": "Движок: %s",
   "gui.overdeck.radio.engine.builtin": "Локальный OGG",
   "gui.overdeck.radio.backend.wm_missing_hint": "WATERMeDIA не установлен на вашем клиенте",
+  "gui.overdeck.radio.backend.lava_missing_hint": "Аддон Overdeck LavaPlayer не установлен на вашем клиенте",
   "gui.overdeck.radio.backend.unavailable": "Выбранный аудиодвижок недоступен",
   "gui.overdeck.radio.backend.synced_hint": "Синхронизировано на весь сервер",
 

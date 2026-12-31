@@ -31,7 +31,6 @@ com.overdeck
 │       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableParticipantRenderer, TableRadioRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableVolumeSlider, TableEmoteController, TableMusicOverlay, RadioDeckChrome, TableDeckStyleOverlay, LobbyGameShowcasePanel, GameInfoModal, RadioMusicScreen
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer, RadioStreamChannel, RadioBackendState, AutoFallbackChannel
-│       │   └── lavaplayer/              # LavaPlayerEngine, LavaPlayerChannel, OpenAlStreamSink (встроенный потоковый OpenAL-бэкенд)
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen
 ├── games/                               # Изолированные модули конкретных игр (знают только core.*)
 │   ├── durak/
@@ -54,6 +53,9 @@ com.overdeck
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge, OverdeckAudioPlatform (единственный пакет с org.watermedia.*)
+
+addons/overdeck-lavaplayer/              # Опциональный клиентский аддон-мод (`overdeck_lavaplayer`, Dist.CLIENT)
+└── com.overdeck.lavaplayer/             # OverdeckLavaPlayerMod, LavaPlayerEngine, LavaPlayerChannel, OpenAlStreamSink (Jar-in-Jar LavaPlayer + youtube-source + 64-bit natives)
 ```
 
 ---

@@ -1,4 +1,4 @@
-package com.overdeck.core.client.audio.lavaplayer;
+package com.overdeck.lavaplayer;
 
 import com.sedmelluq.discord.lavaplayer.format.Pcm16AudioDataFormat;
 import com.sedmelluq.discord.lavaplayer.player.AudioConfiguration;

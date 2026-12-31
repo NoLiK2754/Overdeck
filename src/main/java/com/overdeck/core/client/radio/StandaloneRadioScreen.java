@@ -359,9 +359,12 @@ public class StandaloneRadioScreen extends Screen {
             statusLine = Component.translatable("gui.overdeck.music.err.limit_reached").getString();
             statusColor = 0xFFFF6B6B;
         } else if (!YoutubeMusicPlayer.isBackendAvailable()) {
-            statusLine = RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA
-                    ? Component.translatable("gui.overdeck.music.need_watermedia").getString()
-                    : Component.translatable("gui.overdeck.radio.backend.unavailable").getString();
+            String key = switch (RadioBackendState.getActiveBackend()) {
+                case WATERMEDIA -> "gui.overdeck.music.need_watermedia";
+                case LAVAPLAYER -> "gui.overdeck.music.need_lavaplayer";
+                default -> "gui.overdeck.radio.backend.unavailable";
+            };
+            statusLine = Component.translatable(key).getString();
             statusColor = 0xFFFFC266;
         } else if (syncedUrl.isEmpty()) {
             statusLine = Component.translatable("gui.overdeck.radio.idle").getString();
@@ -401,6 +404,10 @@ public class StandaloneRadioScreen extends Screen {
         } else if (!invalidWarning && !RadioBackendState.isWaterMediaAvailable()
                 && RadioBackendState.getActiveBackend() == RadioAudioBackend.WATERMEDIA) {
             subtitle = Component.translatable("gui.overdeck.radio.backend.wm_missing_hint").getString();
+            subtitleColor = 0xFFFFC266;
+        } else if (!invalidWarning && !RadioBackendState.isLavaPlayerAvailable()
+                && RadioBackendState.getActiveBackend() == RadioAudioBackend.LAVAPLAYER) {
+            subtitle = Component.translatable("gui.overdeck.radio.backend.lava_missing_hint").getString();
             subtitleColor = 0xFFFFC266;
         }
 
