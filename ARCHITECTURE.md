@@ -8,7 +8,7 @@
 
 ```text
 com.overdeck
-├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule, QueenOfSpadesGameModule) и core-реестры
+├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule, QueenOfSpadesGameModule, DevyatkaGameModule) и core-реестры
 ├── core/                                # Переиспользуемое ядро (НЕ знает о games.*)
 │   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler, HandOrderState
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, BotIdentityRegistry, TableHandHoverTracker, TableSeatRegistry
@@ -41,11 +41,16 @@ com.overdeck
 │   │   └── client/                      # Dist.CLIENT: DurakClientModule, DurakTableView, DurakWorldRenderer,
 │   │                                    #   DurakTable3DInteraction, DurakCardFlightAnimator, DurakTableLayout,
 │   │                                    #   DurakHudRenderer, DurakAnimationController, DurakIcons, DurakMagnifierRenderer
-│   └── queenofspades/                   # «Пиковая дама» (Old Maid, 24/36/52, По цвету / Любая масть, Классика / Реверс)
-│       ├── QueenOfSpadesGameModule.java # Common-регистрация игры (overdeck:queen_of_spades)
-│       ├── engine/                      # Чистая Java: QosGameEngine, QosPairFinder, enums, snapshot/action/event/world state
-│       ├── common/                      # Common MC: QosGameDefinition, QosCodecs
-│       └── client/                      # Dist.CLIENT: QosClientModule, QosTableView, QosWorldRenderer, QosTable3DInteraction
+│   ├── queenofspades/                   # «Пиковая дама» (Old Maid, 24/36/52, По цвету / Любая масть, Классика / Реверс)
+│   │   ├── QueenOfSpadesGameModule.java # Common-регистрация игры (overdeck:queen_of_spades)
+│   │   ├── engine/                      # Чистая Java: QosGameEngine, QosPairFinder, enums, snapshot/action/event/world state
+│   │   ├── common/                      # Common MC: QosGameDefinition, QosCodecs
+│   │   └── client/                      # Dist.CLIENT: QosClientModule, QosTableView, QosWorldRenderer, QosTable3DInteraction
+│   └── devyatka/                        # «Девятка» (Nines / Fantan, 36/52, старт с 9♦, 1-й победитель / до последнего, Свободный пас)
+│       ├── DevyatkaGameModule.java      # Common-регистрация игры (overdeck:devyatka)
+│       ├── engine/                      # Чистая Java: DevyatkaGameEngine, DevyatkaBoardState, DevyatkaSuitTrack, DevyatkaBotAI, enums, snapshot/action/event/world state
+│       ├── common/                      # Common MC: DevyatkaGameDefinition, DevyatkaCodecs
+│       └── client/                      # Dist.CLIENT: DevyatkaClientModule, DevyatkaTableView, DevyatkaWorldRenderer, DevyatkaTable3DInteraction
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge, OverdeckAudioPlatform (единственный пакет с org.watermedia.*)
