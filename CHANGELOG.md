@@ -3,6 +3,17 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [1.12.66] — 2026-12-31 (ветка `overdeck`)
+
+### Изменено
+- **Классическая колода как стандартная (`DeckStyle`, `DeckStyleRegistry`, `textures/gui/cards/`):**
+  - Удалены неиспользуемые устаревшие текстуры стандартной колоды (`textures/gui/cards/` и `textures/gui/card_back.png`); на их место перенесена колода `classic` (папка `textures/gui/decks/classic/` удалена).
+- **Иконки игр в лобби (`IconAndMysteryCardGenerator`, `textures/gui/games/*.png`):**
+  - Перегенерированы 128×128 иконки всех 4 игр («Дурак», «Пиковая дама», «Девятка», «Сундучок») с использованием реальных карт `classic`-колоды.
+- **Локализация имён ботов (`BotIdentityRegistry`, `BotNameLocalizer`, `en_us.json`, `ru_ru.json`):**
+  - Все имена ботов (`Bot Steve`, `Bot Alex`, `Bot Villager`, `Bot Golem`, `Bot Piglin`, а также подменные боты `Bot (%s)`) переведены и корректно локализуются на английский и русский языки в лобби, 3D-табличках, HUD, статусах, истории вопросов и итогах раунда (с обратной совместимостью для сохранённых русских имён).
+  - Добавлен юнит-тест локализации имён ботов в `CoreModulesTest`.
+
 ## [1.12.64] — 2026-12-31 (ветка `feat/chest-game`)
 
 ### Добавлено
