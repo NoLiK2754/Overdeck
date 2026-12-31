@@ -1,11 +1,15 @@
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="${mod_license}"
+issueTrackerURL="https://github.com/NoLiK2754/DurakMod/issues"
 
 [[mods]]
 modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
+displayURL="https://github.com/NoLiK2754/DurakMod"
+logoFile="logo.png"
+logoBlur=false
 authors="${mod_authors}"
 description='''${mod_description}'''
 
@@ -22,6 +26,13 @@ description='''${mod_description}'''
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="jei"
+    type="optional"
+    versionRange="[19.0.0,)"
+    ordering="NONE"
+    side="CLIENT"
 
 [[dependencies.${mod_id}]]
     modId="watermedia"

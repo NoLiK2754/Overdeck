@@ -4,6 +4,7 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
+import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
@@ -35,6 +36,7 @@ public final class IconAndMysteryCardGenerator {
         save(generateQueenOfSpadesIcon(), TEX_ROOT + "/games/queen_of_spades.png");
         save(generateDevyatkaIcon(), TEX_ROOT + "/games/devyatka.png");
         save(generateChestIcon(), TEX_ROOT + "/games/chest.png");
+        save(generateModLogo(), "src/main/resources/logo.png");
     }
 
     private static BufferedImage loadCard(String name) throws IOException {
@@ -249,6 +251,90 @@ public final class IconAndMysteryCardGenerator {
 
         drawSparkle(g, 16, 20, 6, GOLD_BRIGHT);
         drawSparkle(g, 112, 20, 6, GOLD_BRIGHT);
+
+        g.dispose();
+        return img;
+    }
+
+    /**
+     * Generates the 512x512 square Overdeck mod icon (for NeoForge Mods screen, CurseForge, and Modrinth):
+     * dark walnut frame, warm lamp-lit emerald baize felt, double antique-brass rings, and a 4-card royal fan
+     * representing Overdeck's games (Queen of Spades, 9 of Diamonds, Ace of Clubs, Ace of Hearts).
+     */
+    private static BufferedImage generateModLogo() throws IOException {
+        int s = 512;
+        BufferedImage img = new BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = smoothGraphics(img);
+
+        // Rounded dark walnut outer tile
+        int pad = 12;
+        int outerSize = s - pad * 2;
+        RoundRectangle2D outer = new RoundRectangle2D.Double(pad, pad, outerSize, outerSize, 72, 72);
+        g.setPaint(new GradientPaint(0, pad, new Color(0x4E, 0x30, 0x1B), 0, s - pad, new Color(0x23, 0x13, 0x09)));
+        g.fill(outer);
+
+        // Outer antique-brass bevel border
+        g.setColor(GOLD_DARK);
+        g.setStroke(new BasicStroke(10f));
+        g.draw(new RoundRectangle2D.Double(pad + 5, pad + 5, outerSize - 10, outerSize - 10, 68, 68));
+        g.setColor(GOLD);
+        g.setStroke(new BasicStroke(3.5f));
+        g.draw(new RoundRectangle2D.Double(pad + 14, pad + 14, outerSize - 28, outerSize - 28, 60, 60));
+
+        // Emerald baize tabletop circle with warm central lamp vignette
+        int feltMargin = 42;
+        int feltDiam = s - feltMargin * 2;
+        Ellipse2D felt = new Ellipse2D.Double(feltMargin, feltMargin, feltDiam, feltDiam);
+        g.setPaint(new RadialGradientPaint(
+                s / 2f, s * 0.44f, feltDiam * 0.56f,
+                new float[]{0.0f, 0.55f, 1.0f},
+                new Color[]{
+                        new Color(0x24, 0x6F, 0x45),
+                        new Color(0x14, 0x49, 0x2C),
+                        new Color(0x0B, 0x2B, 0x1A)
+                }
+        ));
+        g.fill(felt);
+
+        // Double antique-brass tabletop ring
+        g.setColor(GOLD_DARK);
+        g.setStroke(new BasicStroke(10f));
+        g.draw(felt);
+        g.setColor(GOLD);
+        g.setStroke(new BasicStroke(3.5f));
+        g.draw(new Ellipse2D.Double(feltMargin + 14, feltMargin + 14, feltDiam - 28, feltDiam - 28));
+        g.setColor(new Color(0xCF, 0xA2, 0x4A, 110));
+        g.setStroke(new BasicStroke(1.8f));
+        g.draw(new Ellipse2D.Double(feltMargin + 26, feltMargin + 26, feltDiam - 52, feltDiam - 52));
+
+        // Soft ambient glow behind cards
+        g.setPaint(new RadialGradientPaint(
+                s / 2f, s * 0.50f, 170f,
+                new float[]{0.0f, 1.0f},
+                new Color[]{new Color(0xF3, 0xD5, 0x78, 55), new Color(0xF3, 0xD5, 0x78, 0)}
+        ));
+        g.fillOval(s / 2 - 170, s / 2 - 170, 340, 340);
+
+        // 4-card royal fan using actual classic deck sprites
+        BufferedImage[] fan = new BufferedImage[]{
+                loadCard("clubs_ace"),
+                loadCard("diamonds_9"),
+                loadCard("spades_queen"),
+                loadCard("hearts_ace")
+        };
+        double[] cx = {166, 224, 286, 346};
+        double[] cy = {284, 250, 246, 280};
+        double[] angles = {-24.0, -8.5, 8.0, 24.0};
+        boolean[] goldRim = {false, false, true, true};
+        for (int i = 0; i < fan.length; i++) {
+            drawCardSprite(g, fan[i], cx[i], cy[i], 144, 216, angles[i], goldRim[i], 0.0f);
+        }
+
+        // Subtle corner brass accents & sparkles
+        drawSparkle(g, 92, 92, 16, GOLD_BRIGHT);
+        drawSparkle(g, s - 92, 92, 16, GOLD_BRIGHT);
+        drawSparkle(g, 92, s - 92, 12, GOLD);
+        drawSparkle(g, s - 92, s - 92, 12, GOLD);
 
         g.dispose();
         return img;
