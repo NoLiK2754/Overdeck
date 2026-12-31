@@ -334,5 +334,9 @@
   "gui.overdeck.menu.overhead_tags": "Ники над головой: %s",
   "gui.overdeck.menu.match_music_bar": "Мини-плеер в игре: %s",
   "gui.overdeck.toggle.on": "ВКЛ",
-  "gui.overdeck.toggle.off": "ВЫКЛ"
+  "gui.overdeck.toggle.off": "ВЫКЛ",
+  "gui.overdeck.tooltip.sort_3d_lmb": "ЛКМ / [%s] — Автосортировка",
+  "gui.overdeck.tooltip.sort_3d_rmb": "ПКМ — Ручная перестановка (%s)",
+  "gui.overdeck.bluff_short_ready": "Блеф ✓",
+  "gui.overdeck.bluff_short_used": "Блеф ✕"
 }

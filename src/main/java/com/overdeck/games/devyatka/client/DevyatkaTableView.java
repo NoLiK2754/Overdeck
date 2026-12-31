@@ -45,7 +45,6 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
     private final LobbyGameShowcasePanel lobbyShowcase = new LobbyGameShowcasePanel();
     private final GameInfoModal gameInfoModal = new GameInfoModal();
 
-    private TableButton autoSortButton;
     private TableButton passButton;
     private TableButton nextRoundButton;
     private TableButton newGameButton;
@@ -81,13 +80,7 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
         int btnW = 112;
         int btnH = 20;
         int btnX = geo.screenW - btnW - 10;
-        int btnY = geo.bottomMusicY - 32;
-
-        this.autoSortButton = new TableButton(btnX, Math.max(26, btnY - 24), btnW, btnH,
-                Component.translatable("gui.overdeck.button.auto_sort"),
-                b -> autoSortHand(latestSnapshot != null ? latestSnapshot : DevyatkaTable3DInteraction.getLatestSnapshot()),
-                TableButton.Style.ROYAL_BLUE);
-        context.addBaseWidget(this.autoSortButton);
+        int btnY = Math.max(40, geo.screenH - 28);
 
         this.passButton = new TableButton(btnX, btnY, btnW, btnH,
                 Component.translatable("gui.overdeck.devyatka.button.pass"),
@@ -172,9 +165,6 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
             spectatorPreviewCatalogIndex = -1;
         }
         boolean inPlay = snap.phase().isActivePlay() && !spectator;
-        boolean canAutoSort = inPlay && snap.viewerHand().size() > 1;
-        autoSortButton.visible = canAutoSort;
-        autoSortButton.active = canAutoSort;
 
         boolean showPass = inPlay && snap.canPass();
         passButton.visible = showPass;
@@ -208,7 +198,6 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
     }
 
     private void setAllVisible(boolean v) {
-        autoSortButton.visible = v;
         passButton.visible = v;
         nextRoundButton.visible = v;
         newGameButton.visible = v;
@@ -344,10 +333,14 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
             return;
         }
-        if (autoSortButton != null && autoSortButton.visible && autoSortButton.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font,
-                    Component.translatable("gui.overdeck.tooltip.auto_sort", ModKeyMappings.getSortHandDisplayName()),
-                    mouseX, mouseY);
+        if (snap.phase().isActivePlay() && DevyatkaTable3DInteraction.isHoveredSortButton3D()) {
+            List<Component> lines = List.of(
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb", ModKeyMappings.getSortHandDisplayName()),
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_rmb",
+                            Component.translatable(DevyatkaTable3DInteraction.isSortModeActive()
+                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off"))
+            );
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }
 
@@ -394,15 +387,25 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
             }
             return lobbyShowcase.mouseClicked(context.geometry(), mouseX, mouseY, button, cbs);
         }
-        if (button != 0 || snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay()) {
+        if ((button != 0 && button != 1) || snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay()) {
             return false;
         }
         DevyatkaTable3DInteraction.setLatestSnapshot(snap);
         DevyatkaTable3DInteraction.updateHover(mouseX, mouseY, false);
 
         if (DevyatkaTable3DInteraction.isHoveredSortButton3D()) {
-            toggleHandSortMode(snap);
+            if (button == 1) {
+                toggleHandSortMode(snap);
+            } else {
+                if (DevyatkaTable3DInteraction.isSortModeActive()) {
+                    DevyatkaTable3DInteraction.setSortModeActive(false);
+                }
+                autoSortHand(snap);
+            }
             return true;
+        }
+        if (button != 0) {
+            return false;
         }
         if (DevyatkaTable3DInteraction.isSortModeActive()) {
             int cardId = DevyatkaTable3DInteraction.getHoveredHandCardId();

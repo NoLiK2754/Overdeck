@@ -179,7 +179,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     private void initTakeBotButtons() {
         int botBtnX = 8;
-        int botBtnYStart = geometry.cameraBtnY + geometry.cameraBtnH + 22;
+        int botBtnYStart = 26;
         int botBtnW = 116;
         int botBtnH = 18;
         for (int i = 0; i < takeBotButtons.length; i++) {

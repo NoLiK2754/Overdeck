@@ -334,5 +334,9 @@
   "gui.overdeck.menu.overhead_tags": "Overhead Names: %s",
   "gui.overdeck.menu.match_music_bar": "Match Mini-Player: %s",
   "gui.overdeck.toggle.on": "ON",
-  "gui.overdeck.toggle.off": "OFF"
+  "gui.overdeck.toggle.off": "OFF",
+  "gui.overdeck.tooltip.sort_3d_lmb": "LMB / [%s] — Auto-sort hand",
+  "gui.overdeck.tooltip.sort_3d_rmb": "RMB — Manual reorder (%s)",
+  "gui.overdeck.bluff_short_ready": "Bluff ✓",
+  "gui.overdeck.bluff_short_used": "Bluff ✕"
 }

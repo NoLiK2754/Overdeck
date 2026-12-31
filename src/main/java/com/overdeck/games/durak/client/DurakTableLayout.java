@@ -35,19 +35,22 @@ final class DurakTableLayout {
     int actionBtnH;
     int actionGap;
     int actionBtnX;
+    int actionBottomY;
     int buttonsStartY;
     int finY;
+    TableGeometry.RectHitBox topPillBounds = new TableGeometry.RectHitBox(0, 0, 0, 0);
 
     void recompute(TableGeometry geometry) {
         this.geo = geometry;
         this.panelTop = geometry.centerY - LOBBY_PANEL_H / 2 + 6;
 
-        // Place gameplay action buttons on the right edge above the Music button
-        this.actionBtnW = geometry.compactLayout ? 68 : 74;
-        this.actionBtnH = 18;
-        this.actionGap = 21;
+        // Place contextual gameplay action buttons neatly anchored to bottom-right
+        this.actionBtnW = geometry.compactLayout ? 72 : 80;
+        this.actionBtnH = 19;
+        this.actionGap = 22;
         this.actionBtnX = geometry.screenW - this.actionBtnW - 10;
-        this.buttonsStartY = Math.max(30, geometry.musicBtnY - this.actionGap * 3 - 8);
+        this.actionBottomY = Math.max(40, geometry.screenH - 28);
+        this.buttonsStartY = Math.max(30, this.actionBottomY - this.actionGap * 2);
 
         this.finY = Math.max(geometry.centerY + 40, geometry.screenH - 32);
     }

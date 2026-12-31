@@ -42,7 +42,6 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     private final LobbyGameShowcasePanel lobbyShowcase = new LobbyGameShowcasePanel();
     private final GameInfoModal gameInfoModal = new GameInfoModal();
 
-    private TableButton autoSortButton;
     private TableButton shuffleButton;
     private TableButton discardPairButton;
     private TableButton nextRoundButton;
@@ -77,21 +76,15 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         int btnW = 104;
         int btnH = 20;
         int btnX = geo.screenW - btnW - 10;
-        int btnY = geo.bottomMusicY - 56;
+        int bottomY = Math.max(40, geo.screenH - 28);
 
-        this.autoSortButton = new TableButton(btnX, Math.max(26, btnY - 24), btnW, btnH,
-                Component.translatable("gui.overdeck.button.auto_sort"),
-                b -> autoSortHand(latestSnapshot != null ? latestSnapshot : QosTable3DInteraction.getLatestSnapshot()),
-                TableButton.Style.ROYAL_BLUE);
-        context.addBaseWidget(this.autoSortButton);
-
-        this.shuffleButton = new TableButton(btnX, btnY, btnW, btnH,
+        this.shuffleButton = new TableButton(btnX, bottomY, btnW, btnH,
                 Component.translatable("gui.overdeck.qos.button.shuffle"),
                 b -> context.sendAction(QosAction.simple(QosAction.ActionType.SHUFFLE_HAND)),
                 TableButton.Style.ROYAL_BLUE);
         context.addBaseWidget(this.shuffleButton);
 
-        this.discardPairButton = new TableButton(btnX, btnY + 24, btnW, btnH,
+        this.discardPairButton = new TableButton(btnX, bottomY, btnW, btnH,
                 Component.translatable("gui.overdeck.qos.button.discard_pair"),
                 b -> {
                     if (selectedCardId >= 0) {
@@ -176,15 +169,23 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         boolean spectator = isEffectiveSpectator(snap);
         if (snap.phase() != QosPhase.LOBBY || !spectator) spectatorPreviewCatalogIndex = -1;
         boolean inPlay = snap.phase().isActivePlay() && !spectator;
-        boolean canAutoSort = inPlay && snap.myHand().size() > 1;
-        autoSortButton.visible = canAutoSort;
-        autoSortButton.active = canAutoSort;
 
         shuffleButton.visible = inPlay && snap.canShuffleHand();
         shuffleButton.active = !spectator && snap.canShuffleHand();
 
         discardPairButton.visible = inPlay && snap.canDiscardPair();
         discardPairButton.active = !spectator && snap.canDiscardPair();
+
+        TableGeometry geo = context.geometry();
+        int btnX = geo.screenW - 114;
+        int curY = Math.max(40, geo.screenH - 28);
+        if (discardPairButton.visible) {
+            discardPairButton.setPosition(btnX, curY);
+            curY -= 24;
+        }
+        if (shuffleButton.visible) {
+            shuffleButton.setPosition(btnX, curY);
+        }
 
         boolean fin = snap.phase() == QosPhase.ROUND_END;
         nextRoundButton.visible = fin && !spectator;
@@ -208,7 +209,6 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     }
 
     private void setAllVisible(boolean v) {
-        autoSortButton.visible = v;
         shuffleButton.visible = v;
         discardPairButton.visible = v;
         nextRoundButton.visible = v;
@@ -332,10 +332,14 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
             return;
         }
-        if (autoSortButton != null && autoSortButton.visible && autoSortButton.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font,
-                    Component.translatable("gui.overdeck.tooltip.auto_sort", ModKeyMappings.getSortHandDisplayName()),
-                    mouseX, mouseY);
+        if (snap.phase().isActivePlay() && QosTable3DInteraction.isHoveredSortButton3D()) {
+            List<Component> lines = List.of(
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb", ModKeyMappings.getSortHandDisplayName()),
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_rmb",
+                            Component.translatable(QosTable3DInteraction.isSortModeActive()
+                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off"))
+            );
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }
         if (snap.phase().isInMatch() && snap.phase() != QosPhase.PAUSED && snap.phase() != QosPhase.ROUND_END
@@ -391,15 +395,25 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
             }
             return lobbyShowcase.mouseClicked(context.geometry(), mouseX, mouseY, button, cbs);
         }
-        if (button != 0 || snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay()) {
+        if ((button != 0 && button != 1) || snap == null || isEffectiveSpectator(snap) || !snap.phase().isActivePlay()) {
             return false;
         }
         QosTable3DInteraction.setLatestSnapshot(snap);
         QosTable3DInteraction.updateHover(mouseX, mouseY, false);
 
         if (QosTable3DInteraction.isHoveredSortButton3D()) {
-            toggleHandSortMode(snap);
+            if (button == 1) {
+                toggleHandSortMode(snap);
+            } else {
+                if (QosTable3DInteraction.isSortModeActive()) {
+                    QosTable3DInteraction.setSortModeActive(false);
+                }
+                autoSortHand(snap);
+            }
             return true;
+        }
+        if (button != 0) {
+            return false;
         }
         if (QosTable3DInteraction.isSortModeActive()) {
             int cardId = QosTable3DInteraction.getHoveredHandCardId();

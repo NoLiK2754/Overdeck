@@ -43,7 +43,6 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     private final LobbyGameShowcasePanel lobbyShowcase = new LobbyGameShowcasePanel();
     private final GameInfoModal gameInfoModal = new GameInfoModal();
 
-    private TableButton autoSortButton;
     private TableButton bitoPassButton;
     private TableButton takeButton;
     private TableButton transferButton;
@@ -81,30 +80,23 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         TableGeometry geo = context.geometry();
         DurakTable3DInteraction.setActiveTable(context.tablePos());
 
-        // In-match action buttons along the right edge above Music button
-        this.autoSortButton = new TableButton(
-                layout.actionBtnX, Math.max(26, layout.buttonsStartY - layout.actionGap), layout.actionBtnW, layout.actionBtnH,
-                Component.translatable("gui.overdeck.button.auto_sort"),
-                b -> autoSortHand(previousSnapshot != null ? previousSnapshot : DurakTable3DInteraction.getLatestSnapshot()),
-                TableButton.Style.ROYAL_BLUE);
-        context.addBaseWidget(this.autoSortButton);
-
+        // Contextual in-match action buttons dynamically stacked from bottom-right
         this.bitoPassButton = new TableButton(
-                layout.actionBtnX, layout.buttonsStartY, layout.actionBtnW, layout.actionBtnH,
+                layout.actionBtnX, layout.actionBottomY, layout.actionBtnW, layout.actionBtnH,
                 Component.translatable("gui.overdeck.button.bito"),
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.PASS_OR_BITO)),
                 TableButton.Style.EMERALD);
         context.addBaseWidget(this.bitoPassButton);
 
         this.takeButton = new TableButton(
-                layout.actionBtnX, layout.buttonsStartY + layout.actionGap, layout.actionBtnW, layout.actionBtnH,
+                layout.actionBtnX, layout.actionBottomY, layout.actionBtnW, layout.actionBtnH,
                 Component.translatable("gui.overdeck.button.take"),
                 b -> context.sendAction(DurakAction.simple(DurakAction.ActionType.TAKE)),
                 TableButton.Style.CRIMSON);
         context.addBaseWidget(this.takeButton);
 
         this.transferButton = new TableButton(
-                layout.actionBtnX, layout.buttonsStartY + layout.actionGap * 2, layout.actionBtnW, layout.actionBtnH,
+                layout.actionBtnX, layout.actionBottomY, layout.actionBtnW, layout.actionBtnH,
                 Component.translatable("gui.overdeck.button.transfer"),
                 b -> {
                     if (selectedCardId >= 0) {
@@ -116,7 +108,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         context.addBaseWidget(this.transferButton);
 
         this.acceptFinalBluffButton = new TableButton(
-                layout.actionBtnX, layout.buttonsStartY, layout.actionBtnW, layout.actionBtnH,
+                layout.actionBtnX, layout.actionBottomY, layout.actionBtnW, layout.actionBtnH,
                 Component.translatable("gui.overdeck.button.accept_final_check"),
                 b -> context.sendAction(DurakAction.acceptFinalBluffCheck()),
                 TableButton.Style.EMERALD);
@@ -231,17 +223,17 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
         if (!lobby || !spectator) spectatorPreviewCatalogIndex = -1;
 
-        boolean canAutoSort = inMatch && !paused && !finalBluffCheck && !spectator && snap.myHand().size() > 1;
-        autoSortButton.visible = canAutoSort;
-        autoSortButton.active = canAutoSort;
-
-        bitoPassButton.visible = inMatch && !paused && !finalBluffCheck && !spectator && snap.phase() != DurakGamePhase.DRAWING;
-        bitoPassButton.active = !spectator && !finalBluffCheck && snap.canBitoOrPass();
+        boolean showBito = inMatch && !paused && !finalBluffCheck && !spectator
+                && snap.phase() != DurakGamePhase.DRAWING && snap.canBitoOrPass();
+        bitoPassButton.visible = showBito;
+        bitoPassButton.active = showBito;
         bitoPassButton.setMessage(Component.translatable(
                 snap.phase() == DurakGamePhase.ATTACKING ? "gui.overdeck.button.bito" : "gui.overdeck.button.pass"));
 
-        takeButton.visible = inMatch && !paused && !finalBluffCheck && !spectator && snap.phase() != DurakGamePhase.DRAWING;
-        takeButton.active = !spectator && !finalBluffCheck && snap.canTake();
+        boolean showTake = inMatch && !paused && !finalBluffCheck && !spectator
+                && snap.phase() != DurakGamePhase.DRAWING && snap.canTake();
+        takeButton.visible = showTake;
+        takeButton.active = showTake;
 
         boolean isDefending = snap.phase() == DurakGamePhase.DEFENDING && Objects.equals(snap.viewerUuid(), snap.defenderUuid());
         boolean noDefendedCards = snap.tableSlots().stream().noneMatch(DurakClientSnapshot.TableSlotView::isDefended);
@@ -257,6 +249,8 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 && snap.canAcceptFinalBluffCheck() && !snap.hasAcceptedFinalBluffCheck();
         acceptFinalBluffButton.visible = showAcceptFinal;
         acceptFinalBluffButton.active = showAcceptFinal;
+
+        packContextualActionButtons();
 
         continueButton.visible = finished && !spectator;
         continueButton.active = !spectator && snap.canContinueSession();
@@ -280,8 +274,18 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         abortPausedButton.active = !spectator && snap.canAbortPausedMatch();
     }
 
+    private void packContextualActionButtons() {
+        int y = layout.actionBottomY;
+        TableButton[] bottomToTop = {takeButton, bitoPassButton, transferButton, acceptFinalBluffButton};
+        for (TableButton btn : bottomToTop) {
+            if (btn != null && btn.visible) {
+                btn.setPosition(layout.actionBtnX, y);
+                y -= layout.actionGap;
+            }
+        }
+    }
+
     private void setAllButtonsVisible(boolean visible) {
-        autoSortButton.visible = visible;
         bitoPassButton.visible = visible;
         takeButton.visible = visible;
         transferButton.visible = visible;
@@ -362,9 +366,6 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             if (gameInfoModal.isOpen()) {
                 gameInfoModal.close();
             }
-            if (snap.phase().isInMatch() && !snap.spectator() && snap.phase() != DurakGamePhase.FINISHED) {
-                DurakHudRenderer.drawMyRoleBanner(graphics, font, layout, snap, now);
-            }
             DurakHudRenderer.drawViewerSessionPlaque(graphics, font, layout, snap, playerTooltipZones);
             if (snap.phase() == DurakGamePhase.FINISHED) {
                 graphics.flush();
@@ -403,13 +404,19 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
             return;
         }
-        if (autoSortButton != null && autoSortButton.visible && autoSortButton.isMouseOver(mouseX, mouseY)) {
-            graphics.renderTooltip(font,
-                    Component.translatable("gui.overdeck.tooltip.auto_sort", ModKeyMappings.getSortHandDisplayName()),
-                    mouseX, mouseY);
+        boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
+        if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED && !finalBluffCheck
+                && DurakTable3DInteraction.isHoveredSortButton3D()) {
+            List<Component> lines = List.of(
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_lmb", ModKeyMappings.getSortHandDisplayName()),
+                    Component.translatable("gui.overdeck.tooltip.sort_3d_rmb",
+                            Component.translatable(DurakTable3DInteraction.isSortModeActive()
+                                    ? "gui.overdeck.toggle.on" : "gui.overdeck.toggle.off"))
+            );
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }
-        DurakHudRenderer.renderTooltips(graphics, font, snap, playerTooltipZones, mouseX, mouseY);
+        DurakHudRenderer.renderTooltips(graphics, font, layout, snap, playerTooltipZones, mouseX, mouseY);
     }
 
     @Override
@@ -438,7 +445,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         if (snap != null && snap.phase() == DurakGamePhase.LOBBY && !chromeModalOpen) {
             return handleLobbyClick(snap, mouseX, mouseY, button);
         }
-        if (button != 0 || snap == null || isEffectiveSpectator(snap) || !snap.phase().isInMatch() || snap.phase() == DurakGamePhase.PAUSED) {
+        if ((button != 0 && button != 1) || snap == null || isEffectiveSpectator(snap) || !snap.phase().isInMatch() || snap.phase() == DurakGamePhase.PAUSED) {
             return false;
         }
 
@@ -447,8 +454,18 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
         boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
         if (!finalBluffCheck && DurakTable3DInteraction.isHoveredSortButton3D()) {
-            toggleHandSortMode(snap);
+            if (button == 1) {
+                toggleHandSortMode(snap);
+            } else {
+                if (DurakTable3DInteraction.isSortModeActive()) {
+                    DurakTable3DInteraction.setSortModeActive(false);
+                }
+                autoSortHand(snap);
+            }
             return true;
+        }
+        if (button != 0) {
+            return false;
         }
         if (!finalBluffCheck && DurakTable3DInteraction.isSortModeActive()) {
             int hoveredHandId = DurakTable3DInteraction.getHoveredHandCardId();

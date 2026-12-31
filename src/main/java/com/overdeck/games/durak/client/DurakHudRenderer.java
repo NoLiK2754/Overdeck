@@ -34,50 +34,42 @@ final class DurakHudRenderer {
     static void drawTopHeaderAndTurnBar(GuiGraphics graphics, Font font, DurakTableLayout layout,
                                         DurakClientSnapshot snap, long nowNs) {
         TableGeometry geo = layout.geo;
-        drawModeAndSpectatorBadges(graphics, font, geo, snap);
+        drawSpectatorBadge(graphics, font, snap);
 
-        int barY = 21;
+        int barY = 6;
         if (snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
-            drawFinalBluffCheckBanner(graphics, font, geo, snap, barY, nowNs);
+            drawFinalBluffCheckBanner(graphics, font, layout, snap, barY, nowNs);
         } else if (snap.phase() == DurakGamePhase.TAKING_THROW_IN) {
-            drawTakingBanner(graphics, font, geo, snap, barY, nowNs);
+            drawTakingBanner(graphics, font, layout, snap, barY, nowNs);
         } else if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.DRAWING && snap.phase() != DurakGamePhase.PAUSED) {
-            drawAttackDefendTurnBar(graphics, font, geo, snap, barY);
+            drawAttackDefendTurnBar(graphics, font, layout, snap, barY);
         } else {
-            drawGenericStatusBar(graphics, font, geo, snap, barY);
+            drawGenericStatusBar(graphics, font, layout, snap, barY);
         }
     }
 
-    private static void drawModeAndSpectatorBadges(GuiGraphics graphics, Font font, TableGeometry geo, DurakClientSnapshot snap) {
-        int topY = 4;
-        Component modeComp = Component.translatable(
-                snap.mode() == DurakGameMode.PEREVODNOY ? "gui.overdeck.mode.perevodnoy" : "gui.overdeck.mode.podkidnoy");
-        String infoText = modeComp.getString();
-        if (snap.roundsPlayed() > 0) {
-            infoText += " | " + Component.translatable("gui.overdeck.round_num", snap.roundsPlayed()).getString();
+    private static void drawSpectatorBadge(GuiGraphics graphics, Font font, DurakClientSnapshot snap) {
+        if (!snap.spectator()) {
+            return;
         }
-        if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED) {
-            infoText += " | " + Component.translatable("gui.overdeck.bout_limit", snap.maxBoutCards()).getString();
-        }
-        int badgeW = font.width(infoText) + 12;
-        int badgeX = (geo.screenW - badgeW) / 2;
-        graphics.fill(badgeX, topY, badgeX + badgeW, topY + 14, 0xCC102918);
-        CardRenderer.drawBorder(graphics, badgeX, topY, badgeW, 14, 1, 0x88CFA24A);
-        graphics.drawString(font, infoText, badgeX + 6, topY + 3, 0xFFE5D8A8, false);
-
-        if (snap.spectator()) {
-            Component specText = Component.translatable("gui.overdeck.spectator");
-            int sw = font.width(specText) + 10;
-            int sx = 8;
-            int sy = geo.cameraBtnY + geo.cameraBtnH + 4;
-            graphics.fill(sx, sy, sx + sw, sy + 14, 0xCC4A3518);
-            CardRenderer.drawBorder(graphics, sx, sy, sw, 14, 1, TableGeometry.GOLD_TRIM);
-            graphics.drawString(font, specText, sx + 5, sy + 3, 0xFFFFD875, false);
-        }
+        Component specText = Component.translatable("gui.overdeck.spectator");
+        int sw = font.width(specText) + 10;
+        int sx = 8;
+        int sy = 6;
+        graphics.fill(sx, sy, sx + sw, sy + 16, 0xCC4A3518);
+        CardRenderer.drawBorder(graphics, sx, sy, sw, 16, 1, TableGeometry.GOLD_TRIM);
+        graphics.drawString(font, specText, sx + 5, sy + 4, 0xFFFFD875, false);
     }
 
-    private static void drawFinalBluffCheckBanner(GuiGraphics graphics, Font font, TableGeometry geo,
+    private static String modePrefix(DurakClientSnapshot snap) {
+        return Component.translatable(
+                snap.mode() == DurakGameMode.PEREVODNOY ? "gui.overdeck.mode.perevodnoy" : "gui.overdeck.mode.podkidnoy")
+                .getString();
+    }
+
+    private static void drawFinalBluffCheckBanner(GuiGraphics graphics, Font font, DurakTableLayout layout,
                                                   DurakClientSnapshot snap, int barY, long nowNs) {
+        TableGeometry geo = layout.geo;
         int remTicks = Math.max(0, snap.finalBluffCheckRemainingTicks());
         int secs = Math.max(0, (remTicks + 19) / 20);
         boolean paused = snap.finalBluffCheckPaused();
@@ -105,59 +97,89 @@ final class DurakHudRenderer {
         if (fillW > 0) {
             graphics.fill(pBarX, pBarY, pBarX + fillW, pBarY + 2, paused ? 0xFFFFCC44 : 0xFF66E699);
         }
+        layout.topPillBounds = new TableGeometry.RectHitBox(sx, barY, statusW, statusH);
     }
 
-    private static void drawTakingBanner(GuiGraphics graphics, Font font, TableGeometry geo,
+    private static void drawTakingBanner(GuiGraphics graphics, Font font, DurakTableLayout layout,
                                          DurakClientSnapshot snap, int barY, long nowNs) {
+        TableGeometry geo = layout.geo;
         String defName = findPlayerName(snap, snap.defenderUuid());
-        String takeText = Component.translatable("gui.overdeck.banner.taking_alert", defName).getString();
+        String takeText = modePrefix(snap) + " • " + Component.translatable("gui.overdeck.banner.taking_alert", defName).getString();
         float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 160_000_000.0);
         int statusW = font.width(takeText) + 20;
+        int statusH = 18;
         int sx = geo.centerX - statusW / 2;
         int bg = TableGeometry.pulseColor(0xFF5A1111, 0xFF8C1E1E, pulse);
         int brd = TableGeometry.pulseColor(0xFFFF5544, 0xFFFFC266, pulse);
-        graphics.fill(sx, barY, sx + statusW, barY + 15, (0xE8 << 24) | (bg & 0x00FFFFFF));
-        CardRenderer.drawBorder(graphics, sx, barY, statusW, 15, 2, brd);
-        graphics.drawCenteredString(font, takeText, geo.centerX, barY + 4, 0xFFFFF0D4);
+        graphics.fill(sx, barY, sx + statusW, barY + statusH, (0xE8 << 24) | (bg & 0x00FFFFFF));
+        CardRenderer.drawBorder(graphics, sx, barY, statusW, statusH, 2, brd);
+        graphics.drawCenteredString(font, takeText, geo.centerX, barY + 5, 0xFFFFF0D4);
+        layout.topPillBounds = new TableGeometry.RectHitBox(sx, barY, statusW, statusH);
     }
 
-    private static void drawAttackDefendTurnBar(GuiGraphics graphics, Font font, TableGeometry geo,
+    private static void drawAttackDefendTurnBar(GuiGraphics graphics, Font font, DurakTableLayout layout,
                                                 DurakClientSnapshot snap, int barY) {
+        TableGeometry geo = layout.geo;
+        String modeTag = modePrefix(snap) + " • ";
         String atkName = findPlayerName(snap, snap.mainAttackerUuid());
         String defName = findPlayerName(snap, snap.defenderUuid());
         String atkTag = "⚔ " + atkName;
         String arrow = " → ";
 
+        int wMode = font.width(modeTag);
         int wAtk = font.width(atkTag) + 10;
         int wArr = font.width(arrow);
         int shieldPad = 10;
         int wDef = font.width(defName) + 10 + shieldPad;
-        int totalW = wAtk + wArr + wDef + 8;
+        int totalW = wMode + wAtk + wArr + wDef + 14;
+        int barH = 18;
         int bx = geo.centerX - totalW / 2;
 
-        graphics.fill(bx, barY, bx + totalW, barY + 15, 0xCC0A1F12);
-        CardRenderer.drawBorder(graphics, bx, barY, totalW, 15, 1, 0x88CFA24A);
+        boolean isMeDefender = !snap.spectator() && Objects.equals(snap.viewerUuid(), snap.defenderUuid());
+        boolean isMeAttacker = !snap.spectator() && Objects.equals(snap.viewerUuid(), snap.mainAttackerUuid());
+        int frameColor = isMeDefender ? DurakTableLayout.COL_DEFEND_BRIGHT
+                : (isMeAttacker ? DurakTableLayout.COL_ATTACK_BRIGHT : TableGeometry.GOLD_TRIM);
 
-        graphics.fill(bx + 2, barY + 2, bx + 2 + wAtk, barY + 13, DurakTableLayout.COL_ATTACK_BG);
-        graphics.drawString(font, atkTag, bx + 7, barY + 4, 0xFFFFC978, false);
-        graphics.drawString(font, arrow, bx + 4 + wAtk, barY + 4, 0xFFE8D8A0, false);
+        graphics.fill(bx, barY, bx + totalW, barY + barH, 0xD80A2113);
+        CardRenderer.drawBorder(graphics, bx, barY, totalW, barH, 1, frameColor);
 
-        int defX = bx + 4 + wAtk + wArr;
-        graphics.fill(defX, barY + 2, defX + wDef, barY + 13, DurakTableLayout.COL_DEFEND_BG);
-        DurakIcons.drawShieldIcon(graphics, defX + 5, barY + 4);
-        graphics.drawString(font, defName, defX + 5 + shieldPad, barY + 4, 0xFF8CE0FF, false);
+        int curX = bx + 6;
+        graphics.drawString(font, modeTag, curX, barY + 5, 0xFFE5D8A8, false);
+        curX += wMode;
+
+        graphics.fill(curX, barY + 3, curX + wAtk, barY + barH - 3, DurakTableLayout.COL_ATTACK_BG);
+        graphics.drawString(font, atkTag, curX + 5, barY + 5, 0xFFFFC978, false);
+        curX += wAtk;
+
+        graphics.drawString(font, arrow, curX, barY + 5, 0xFFE8D8A0, false);
+        curX += wArr;
+
+        graphics.fill(curX, barY + 3, curX + wDef, barY + barH - 3, DurakTableLayout.COL_DEFEND_BG);
+        DurakIcons.drawShieldIcon(graphics, curX + 5, barY + 5);
+        graphics.drawString(font, defName, curX + 5 + shieldPad, barY + 5, 0xFF8CE0FF, false);
+
+        layout.topPillBounds = new TableGeometry.RectHitBox(bx, barY, totalW, barH);
     }
 
-    private static void drawGenericStatusBar(GuiGraphics graphics, Font font, TableGeometry geo,
+    private static void drawGenericStatusBar(GuiGraphics graphics, Font font, DurakTableLayout layout,
                                              DurakClientSnapshot snap, int barY) {
+        TableGeometry geo = layout.geo;
         Component statusComp = buildStatusComponent(snap);
-        int statusW = font.width(statusComp) + 16;
+        String text = statusComp.getString();
+        if (text.isEmpty()) {
+            text = modePrefix(snap);
+        } else if (snap.phase() != DurakGamePhase.LOBBY) {
+            text = modePrefix(snap) + " • " + text;
+        }
+        int statusW = font.width(text) + 18;
+        int barH = 18;
         int sx = geo.centerX - statusW / 2;
-        int bg = snap.phase() == DurakGamePhase.DRAWING ? DurakTableLayout.COL_DRAW_BG : 0xCC0C2415;
-        int brd = snap.phase() == DurakGamePhase.DRAWING ? DurakTableLayout.COL_DRAW_BRIGHT : 0x88CFA24A;
-        graphics.fill(sx, barY, sx + statusW, barY + 14, bg);
-        CardRenderer.drawBorder(graphics, sx, barY, statusW, 14, 1, brd);
-        graphics.drawCenteredString(font, statusComp, geo.centerX, barY + 3, 0xFFFFF4D2);
+        int bg = snap.phase() == DurakGamePhase.DRAWING ? DurakTableLayout.COL_DRAW_BG : 0xD80C2415;
+        int brd = snap.phase() == DurakGamePhase.DRAWING ? DurakTableLayout.COL_DRAW_BRIGHT : TableGeometry.GOLD_TRIM;
+        graphics.fill(sx, barY, sx + statusW, barY + barH, bg);
+        CardRenderer.drawBorder(graphics, sx, barY, statusW, barH, 1, brd);
+        graphics.drawCenteredString(font, text, geo.centerX, barY + 5, 0xFFFFF4D2);
+        layout.topPillBounds = new TableGeometry.RectHitBox(sx, barY, statusW, barH);
     }
 
     static String findPlayerName(DurakClientSnapshot snap, @Nullable UUID id) {
@@ -361,24 +383,36 @@ final class DurakHudRenderer {
             return;
         }
 
-        String scoreLine = Component.translatable("gui.overdeck.score_short", me.wins(), me.losses()).getString();
-        String bluffLine = Component.translatable(
-                snap.viewerCanBluff() ? "gui.overdeck.bluff_ready" : "gui.overdeck.bluff_used").getString();
+        // Compact single-line session badge right beside the bottom-left Emotes icon
+        String scoreText = me.wins() + "/" + me.losses();
+        boolean showBluff = snap.bluffEnabled();
+        String bluffText = showBluff
+                ? Component.translatable(snap.viewerCanBluff()
+                        ? "gui.overdeck.bluff_short_ready" : "gui.overdeck.bluff_short_used").getString()
+                : "";
+        String sep = " • ";
 
-        int textOffset = me.epoletLevel() > 0 ? 20 : 5;
-        int px = 10;
-        int py = Math.max(8, layout.geo.screenH - 58);
-        int pw = Math.max(106, textOffset + Math.max(font.width(scoreLine), font.width(bluffLine)) + 8);
-        int ph = 28;
-        graphics.fill(px, py, px + pw, py + ph, 0xCC0D2315);
-        CardRenderer.drawBorder(graphics, px, py, pw, ph, 1, 0x88CFA24A);
+        int iconPad = me.epoletLevel() > 0 ? 18 : 6;
+        int textW = font.width(scoreText) + (showBluff ? font.width(sep) + font.width(bluffText) : 0);
+        int px = layout.geo.emoteBtnX + layout.geo.emoteBtnW + 5;
+        int py = layout.geo.emoteBtnY + 1;
+        int ph = 20;
+        int pw = iconPad + textW + 7;
 
-        int tx = px + textOffset;
+        graphics.fill(px, py, px + pw, py + ph, 0xD80C2315);
+        CardRenderer.drawBorder(graphics, px, py, pw, ph, 1, TableGeometry.GOLD_TRIM);
+
+        int tx = px + iconPad;
         if (me.epoletLevel() > 0) {
-            DurakIcons.drawEpoletIcon(graphics, me.epoletLevel(), px + 3, py + 7, 14);
+            DurakIcons.drawEpoletIcon(graphics, me.epoletLevel(), px + 3, py + 3, 14);
         }
-        graphics.drawString(font, scoreLine, tx, py + 4, 0xFFFFE599, false);
-        graphics.drawString(font, bluffLine, tx, py + 15, snap.viewerCanBluff() ? 0xFF9EFFB8 : 0xFFFF8888, false);
+        graphics.drawString(font, scoreText, tx, py + 6, 0xFFFFE599, false);
+        if (showBluff) {
+            int sepX = tx + font.width(scoreText);
+            graphics.drawString(font, sep, sepX, py + 6, 0xFF9EB09E, false);
+            graphics.drawString(font, bluffText, sepX + font.width(sep), py + 6,
+                    snap.viewerCanBluff() ? 0xFF9EFFB8 : 0xFFFF8888, false);
+        }
 
         outTooltipZones.add(new DurakTableLayout.PlayerTooltipZone(px, py, pw, ph, me));
     }
@@ -526,11 +560,25 @@ final class DurakHudRenderer {
 
     static void renderTooltips(GuiGraphics graphics,
                                Font font,
+                               DurakTableLayout layout,
                                @Nullable DurakClientSnapshot snap,
                                List<DurakTableLayout.PlayerTooltipZone> tooltipZones,
                                int mouseX,
                                int mouseY) {
         if (snap == null) {
+            return;
+        }
+        if (layout.topPillBounds.contains(mouseX, mouseY) && snap.phase() != DurakGamePhase.LOBBY) {
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.translatable(
+                    snap.mode() == DurakGameMode.PEREVODNOY ? "gui.overdeck.mode.perevodnoy" : "gui.overdeck.mode.podkidnoy"));
+            if (snap.roundsPlayed() > 0) {
+                lines.add(Component.translatable("gui.overdeck.round_num", snap.roundsPlayed()));
+            }
+            if (snap.phase().isInMatch() && snap.phase() != DurakGamePhase.PAUSED) {
+                lines.add(Component.translatable("gui.overdeck.bout_limit", snap.maxBoutCards()));
+            }
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             return;
         }
         for (DurakTableLayout.PlayerTooltipZone zone : tooltipZones) {
