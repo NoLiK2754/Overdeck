@@ -8,6 +8,7 @@ import com.overdeck.core.game.TableGameAction;
 public record KozelAction(ActionType type, int value) implements TableGameAction {
     public enum ActionType {
         CYCLE_SCORE_LIMIT,
+        CYCLE_TEAM_PAIRING,
         START_GAME,
         PLAY_CARD,
         NEXT_MATCH,

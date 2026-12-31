@@ -47,7 +47,8 @@ public final class KozelGameModule {
                 1,
                 4,
                 List.of(
-                        new CardGameDescriptor.GameSettingEntry("score_limit", "gui.overdeck.setting.kozel_limit_12", true)
+                        new CardGameDescriptor.GameSettingEntry("score_limit", "gui.overdeck.setting.kozel_limit_12", true),
+                        new CardGameDescriptor.GameSettingEntry("teams", "gui.overdeck.setting.kozel_teams_swap", true)
                 )
         ));
     }

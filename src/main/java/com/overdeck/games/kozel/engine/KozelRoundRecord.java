@@ -10,6 +10,7 @@ public record KozelRoundRecord(
         int team0Tricks,
         int team1Tricks,
         boolean draw,
+        boolean queenClubsCaptured,
         int winningTeam,
         int penaltyApplied,
         int eggsAfter

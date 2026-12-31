@@ -59,7 +59,7 @@ com.overdeck
 │       ├── KozelGameModule.java         # Common-регистрация игры (overdeck:kozel)
 │       ├── engine/                      # Чистая Java: KozelGameEngine, KozelRules, KozelBotAI, KozelRoundRecord, enums, snapshot/action/event/world state
 │       ├── common/                      # Common MC: KozelGameDefinition, KozelCodecs
-│       └── client/                      # Dist.CLIENT: KozelClientModule, KozelTableView, KozelNotepadModal, KozelWorldRenderer, KozelTable3DInteraction
+│       └── client/                      # Dist.CLIENT: KozelClientModule, KozelTableView, KozelNotepadModal, KozelLastTrickModal, KozelWorldRenderer, KozelTable3DInteraction
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge, OverdeckAudioPlatform (единственный пакет с org.watermedia.*)

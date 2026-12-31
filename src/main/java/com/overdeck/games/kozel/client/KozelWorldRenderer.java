@@ -11,6 +11,7 @@ import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
+import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.kozel.engine.KozelClientSnapshot;
@@ -49,6 +50,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
     }
 
     private final List<QueuedNametag> nametagScratch = new ArrayList<>(4);
+    private final List<QueuedNametag> tableTagsScratch = new ArrayList<>(6);
     private final Set<Integer> humanOccupiedScratch = new HashSet<>(6);
 
     @Override
@@ -92,18 +94,59 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         renderParticipants(tablePos, state, viewerUuid, viewerAngle, isActiveOpen, hideOwnFan, partialTick,
                 poseStack, bufferSource, packedLight, packedOverlay);
 
-        // 2. Client-rotated tabletop surface: center trick cards, drop zone, and local 3D hand
+        // 2. Client-rotated tabletop surface: center trick cards, team trick piles, drop zone, and local 3D hand
         long nowNs = System.nanoTime();
+        tableTagsScratch.clear();
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
+        renderTeamTrickPiles(state, poseStack, bufferSource, packedLight);
         renderCenterTrick(state, snap, isActiveOpen, clientAngle, poseStack, bufferSource, packedLight, nowNs);
 
         if (hideOwnFan && KozelTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
         }
 
+        // Flush cards before rendering tabletop billboard tags (trick piles + card turn order)
+        if (!tableTagsScratch.isEmpty()) {
+            if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
+                bs.endBatch();
+            }
+            for (QueuedNametag tag : tableTagsScratch) {
+                TableParticipantRenderer.renderTwoLineBillboardNametag(
+                        poseStack, bufferSource,
+                        tag.topLine(), tag.topColor(),
+                        tag.bottomLine(), tag.bottomColor(),
+                        tag.x(), tag.y(), tag.z());
+            }
+            tableTagsScratch.clear();
+        }
+
         poseStack.popPose();
+    }
+
+    private void renderTeamTrickPiles(KozelWorldRenderState state,
+                                      PoseStack poseStack,
+                                      MultiBufferSource bufferSource,
+                                      int packedLight) {
+        if (state.team0RoundTricks() > 0) {
+            float px = -0.66F;
+            float pz = -0.10F;
+            int stackCards = Math.min(18, state.team0RoundTricks() * 3);
+            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, px, 0.0F, pz, stackCards, -14.0F);
+            String top = I18n.get("gui.overdeck.tag.kozel.team1");
+            String bot = I18n.get("gui.overdeck.kozel.pile.tricks", state.team0RoundTricks(), state.team0RoundPoints());
+            tableTagsScratch.add(new QueuedNametag(top, 0xFF77E6A0, bot, 0xFFE6FAEE, px, 0.16F + stackCards * 0.003F, pz));
+        }
+        if (state.team1RoundTricks() > 0) {
+            float px = 0.66F;
+            float pz = -0.10F;
+            int stackCards = Math.min(18, state.team1RoundTricks() * 3);
+            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, px, 0.0F, pz, stackCards, 14.0F);
+            String top = I18n.get("gui.overdeck.tag.kozel.team2");
+            String bot = I18n.get("gui.overdeck.kozel.pile.tricks", state.team1RoundTricks(), state.team1RoundPoints());
+            tableTagsScratch.add(new QueuedNametag(top, 0xFF88C8FF, bot, 0xFFE6F2FF, px, 0.16F + stackCards * 0.003F, pz));
+        }
     }
 
     private void renderCenterTrick(KozelWorldRenderState state,
@@ -142,6 +185,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
             boolean isWinnerCard = state.phase() == KozelPhase.TRICK_PAUSE
                     && trickWinner != null && Objects.equals(trickWinner, tc.playerUuid());
 
+            boolean isLead = (i == 0);
             if (isWinnerCard) {
                 poseStack.pushPose();
                 poseStack.translate(pose.x(), pose.y() - 0.0014F, pose.z());
@@ -150,6 +194,14 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                         pose.w() * 1.12F, pose.h() * 1.10F,
                         LightTexture.FULL_BRIGHT, 248, 210, 96, Math.round(150 + 70 * pulse));
                 poseStack.popPose();
+            } else if (isLead) {
+                poseStack.pushPose();
+                poseStack.translate(pose.x(), pose.y() - 0.0014F, pose.z());
+                poseStack.mulPose(Axis.YP.rotationDegrees(pose.rotDeg()));
+                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                        pose.w() * 1.07F, pose.h() * 1.06F,
+                        LightTexture.FULL_BRIGHT, 210, 185, 110, 130);
+                poseStack.popPose();
             }
 
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
@@ -157,7 +209,17 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                     CardRenderer.getCardEmissiveTexture(tc.card()),
                     pose.x(), pose.y(), pose.z(),
                     pose.w(), pose.h(), pose.rotDeg(),
-                    isWinnerCard ? LightTexture.FULL_BRIGHT : packedLight);
+                    (isWinnerCard || isLead) ? LightTexture.FULL_BRIGHT : packedLight);
+
+            // Clear turn-order & owner label above each played card on the table
+            String owner = BotNameLocalizer.localize(tc.playerUuid(), tc.playerName());
+            String orderLabel = isWinnerCard
+                    ? I18n.get("gui.overdeck.kozel.trick_tag.winner", i + 1)
+                    : (isLead ? I18n.get("gui.overdeck.kozel.trick_tag.lead") : ("#" + (i + 1)));
+            int orderCol = isWinnerCard ? 0xFFFFD866 : (isLead ? 0xFFF2D27A : 0xFFCCCCCC);
+            int ownerCol = tc.teamIndex() == 0 ? 0xFF77E6A0 : 0xFF88C8FF;
+            tableTagsScratch.add(new QueuedNametag(orderLabel, orderCol, owner, ownerCol,
+                    pose.x(), pose.y() + 0.12F + i * 0.015F, pose.z()));
         }
     }
 

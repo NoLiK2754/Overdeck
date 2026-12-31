@@ -17,17 +17,23 @@ public record KozelWorldRenderState(
         int team0Penalty,
         int team1Penalty,
         int eggsPenalty,
+        int team0RoundPoints,
+        int team1RoundPoints,
+        int team0RoundTricks,
+        int team1RoundTricks,
         List<TrickCardVisual> trickCards,
         List<SeatVisual> seats
 ) implements TableWorldState {
 
     public static final KozelWorldRenderState EMPTY = new KozelWorldRenderState(
-            KozelPhase.LOBBY, KozelScoreLimit.LIMIT_12, null, null, 0, 0, 0, List.of(), List.of()
+            KozelPhase.LOBBY, KozelScoreLimit.LIMIT_12, null, null, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of()
     );
 
     public record TrickCardVisual(
             int seatIndex,
             UUID playerUuid,
+            String playerName,
+            int teamIndex,
             float seatAngleRad,
             Card card
     ) {

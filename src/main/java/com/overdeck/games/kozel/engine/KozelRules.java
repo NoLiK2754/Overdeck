@@ -29,7 +29,10 @@ public final class KozelRules {
     public static final int PLAYER_COUNT = 4;
     public static final int TOTAL_DECK_POINTS = 120;
     public static final int EGGS_INCREMENT = 2;
+    public static final int QUEEN_CLUBS_CAPTURE_PENALTY = 4;
     public static final Card FIRST_ROUND_LEAD_CARD = new Card(Suit.DIAMONDS, Rank.ACE);
+    public static final Card SIX_OF_CLUBS = new Card(Suit.CLUBS, Rank.SIX);
+    public static final Card QUEEN_OF_CLUBS = new Card(Suit.CLUBS, Rank.QUEEN);
 
     private static final Rank[] KOZEL_RANKS = {
             Rank.SIX, Rank.TEN, Rank.JACK, Rank.QUEEN, Rank.KING, Rank.ACE

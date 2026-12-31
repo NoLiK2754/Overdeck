@@ -31,9 +31,9 @@ import java.util.UUID;
 public final class KozelGameEngine implements TableGameEngine {
     public static final int PLAYER_COUNT = KozelRules.PLAYER_COUNT;
     public static final int DEAL_DURATION_TICKS = 14;
-    public static final int TRICK_PAUSE_TICKS = 24;
-    public static final int ROUND_SUMMARY_TICKS = 50;
-    public static final int BOT_ACTION_DELAY_TICKS = 18;
+    public static final int TRICK_PAUSE_TICKS = 55;
+    public static final int ROUND_SUMMARY_TICKS = 80;
+    public static final int BOT_ACTION_DELAY_TICKS = 20;
     public static final int MAX_REDEAL_ATTEMPTS = 50;
     public static final int DEFAULT_CATALOG_INDEX = 4;
 
@@ -45,11 +45,15 @@ public final class KozelGameEngine implements TableGameEngine {
     private KozelPhase phase = KozelPhase.LOBBY;
     private KozelPhase phaseBeforePause = KozelPhase.LOBBY;
     private KozelScoreLimit scoreLimit = KozelScoreLimit.LIMIT_12;
+    private int lobbyTeamPairing = 0; // 0: (0+2 vs 1+3), 1: (0+1 vs 2+3), 2: (0+3 vs 1+2)
     private int selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
 
     private final List<KozelPlayerSeatState> matchPlayers = new ArrayList<>();
     private final Map<UUID, KozelPlayerSessionStats> sessionStats = new HashMap<>();
     private final List<KozelTrickCard> currentTrick = new ArrayList<>();
+    private final List<KozelTrickCard> lastCompletedTrick = new ArrayList<>();
+    private UUID lastTrickWinnerUuid = null;
+    private int lastTrickPoints = 0;
     private final List<KozelRoundRecord> roundHistory = new ArrayList<>();
 
     private int roundNumber = 0;
@@ -96,6 +100,17 @@ public final class KozelGameEngine implements TableGameEngine {
     public void setPhaseBeforePause(KozelPhase p) { if (p != null) this.phaseBeforePause = p; }
     public KozelScoreLimit getScoreLimit() { return scoreLimit; }
     public void setScoreLimit(KozelScoreLimit limit) { if (limit != null) this.scoreLimit = limit; }
+    public int getLobbyTeamPairing() { return lobbyTeamPairing; }
+    public void setLobbyTeamPairing(int pairing) { this.lobbyTeamPairing = Math.floorMod(pairing, 3); }
+
+    public int teamIndexForSeat(int seatIndex) {
+        int s = Math.floorMod(seatIndex, PLAYER_COUNT);
+        return switch (lobbyTeamPairing) {
+            case 1 -> (s == 0 || s == 1) ? 0 : 1;
+            case 2 -> (s == 0 || s == 3) ? 0 : 1;
+            default -> (s == 0 || s == 2) ? 0 : 1;
+        };
+    }
     public int getSelectedCatalogIndex() { return selectedCatalogIndex; }
     public void setSelectedCatalogIndex(int idx) { this.selectedCatalogIndex = Math.max(0, idx); }
     public int getRoundNumber() { return roundNumber; }
@@ -139,6 +154,9 @@ public final class KozelGameEngine implements TableGameEngine {
     public List<KozelPlayerSeatState> getMutableMatchPlayers() { return matchPlayers; }
     public List<KozelTrickCard> getCurrentTrickView() { return Collections.unmodifiableList(currentTrick); }
     public List<KozelTrickCard> getMutableCurrentTrick() { return currentTrick; }
+    public List<KozelTrickCard> getLastCompletedTrickView() { return Collections.unmodifiableList(lastCompletedTrick); }
+    public UUID getLastTrickWinnerUuid() { return lastTrickWinnerUuid; }
+    public int getLastTrickPoints() { return lastTrickPoints; }
     public List<KozelRoundRecord> getRoundHistoryView() { return Collections.unmodifiableList(roundHistory); }
     public List<SeatPlayerInfo> getCurrentlySeatedView() { return Collections.unmodifiableList(currentlySeated); }
     public Map<UUID, KozelPlayerSessionStats> getSessionStatsView() { return Collections.unmodifiableMap(sessionStats); }
@@ -188,6 +206,9 @@ public final class KozelGameEngine implements TableGameEngine {
         matchPlayers.clear();
         sessionStats.clear();
         currentTrick.clear();
+        lastCompletedTrick.clear();
+        lastTrickWinnerUuid = null;
+        lastTrickPoints = 0;
         roundHistory.clear();
         roundNumber = 0;
         matchesPlayed = 0;
@@ -206,6 +227,7 @@ public final class KozelGameEngine implements TableGameEngine {
         pausedMissingPlayerUuids.clear();
         pauseReplaceVotes.clear();
         scoreLimit = KozelScoreLimit.LIMIT_12;
+        lobbyTeamPairing = 0;
         selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
         rebuildEffectiveSeated();
         setStatus("gui.overdeck.status.lobby_waiting", "", "");
@@ -478,6 +500,7 @@ public final class KozelGameEngine implements TableGameEngine {
         if (!(action instanceof KozelAction kozel)) return false;
         boolean changed = switch (kozel.type()) {
             case CYCLE_SCORE_LIMIT -> cycleScoreLimit(actorUuid);
+            case CYCLE_TEAM_PAIRING -> cycleTeamPairing(actorUuid);
             case START_GAME -> startGame(actorUuid);
             case PLAY_CARD -> playCard(actorUuid, kozel.value());
             case NEXT_MATCH -> startNextMatch(actorUuid);
@@ -497,6 +520,14 @@ public final class KozelGameEngine implements TableGameEngine {
             return false;
         }
         scoreLimit = scoreLimit.toggle();
+        return true;
+    }
+
+    public boolean cycleTeamPairing(UUID actorUuid) {
+        if (phase != KozelPhase.LOBBY || !canControlTable(actorUuid)) {
+            return false;
+        }
+        lobbyTeamPairing = (lobbyTeamPairing + 1) % 3;
         return true;
     }
 
@@ -557,13 +588,16 @@ public final class KozelGameEngine implements TableGameEngine {
         matchPlayers.clear();
         for (int i = 0; i < PLAYER_COUNT; i++) {
             SeatPlayerInfo seat = currentlySeated.get(i);
-            int teamIndex = i % 2; // 0 & 2 -> Team 0; 1 & 3 -> Team 1
+            int teamIndex = teamIndexForSeat(i);
             matchPlayers.add(new KozelPlayerSeatState(seat.uuid(), seat.name(), seat.chairSlotIndex(), teamIndex));
             sessionStats.computeIfAbsent(seat.uuid(), k -> new KozelPlayerSessionStats());
         }
         team0Penalty = 0;
         team1Penalty = 0;
         eggsPenalty = 0;
+        lastCompletedTrick.clear();
+        lastTrickWinnerUuid = null;
+        lastTrickPoints = 0;
         roundHistory.clear();
         roundNumber = 1;
         roundLeadSeatIndex = 0;
@@ -722,11 +756,22 @@ public final class KozelGameEngine implements TableGameEngine {
 
     private void resolveCompletedTrick() {
         int pts = KozelRules.trickPoints(currentTrick);
+        int queenClubsLosingTeam = findQueenClubsCapturedLosingTeam(currentTrick);
+        lastCompletedTrick.clear();
+        lastCompletedTrick.addAll(currentTrick);
+        lastTrickWinnerUuid = trickWinnerUuid;
+        lastTrickPoints = pts;
         if (pendingTrickWinnerSeat >= 0 && pendingTrickWinnerSeat < matchPlayers.size()) {
             matchPlayers.get(pendingTrickWinnerSeat).addTrick(pts);
         }
         currentTrick.clear();
         trickWinnerUuid = null;
+
+        if (queenClubsLosingTeam >= 0) {
+            pendingTrickWinnerSeat = -1;
+            finishRoundByQueenClubsCapture(queenClubsLosingTeam);
+            return;
+        }
 
         boolean roundDone = true;
         for (KozelPlayerSeatState ps : matchPlayers) {
@@ -744,6 +789,80 @@ public final class KozelGameEngine implements TableGameEngine {
             pendingTrickWinnerSeat = -1;
             finishRound();
         }
+    }
+
+    /**
+     * Hard rule: if both 6♣ and Q♣ are played in the same trick, 6♣ beats Q♣ and
+     * Q♣'s team immediately suffers +4 penalty (plus carried eggs) and the round ends at once.
+     */
+    private int findQueenClubsCapturedLosingTeam(List<KozelTrickCard> trick) {
+        boolean hasSixClubs = false;
+        int queenClubsTeam = -1;
+        for (KozelTrickCard tc : trick) {
+            if (KozelRules.SIX_OF_CLUBS.equals(tc.card())) {
+                hasSixClubs = true;
+            } else if (KozelRules.QUEEN_OF_CLUBS.equals(tc.card())) {
+                if (tc.seatIndex() >= 0 && tc.seatIndex() < matchPlayers.size()) {
+                    queenClubsTeam = matchPlayers.get(tc.seatIndex()).getTeamIndex();
+                }
+            }
+        }
+        return (hasSixClubs && queenClubsTeam >= 0) ? queenClubsTeam : -1;
+    }
+
+    private void finishRoundByQueenClubsCapture(int losingTeam) {
+        int winningTeam = 1 - losingTeam;
+        int t0Pts = getTeamRoundPoints(0);
+        int t1Pts = getTeamRoundPoints(1);
+        int t0Tricks = getTeamRoundTricks(0);
+        int t1Tricks = getTeamRoundTricks(1);
+
+        int applied = KozelRules.QUEEN_CLUBS_CAPTURE_PENALTY + Math.max(0, eggsPenalty);
+        eggsPenalty = 0;
+        lastRoundDraw = false;
+        lastRoundWinningTeam = winningTeam;
+        lastRoundPenaltyApplied = applied;
+
+        if (losingTeam == 0) {
+            team0Penalty += applied;
+        } else {
+            team1Penalty += applied;
+        }
+        roundHistory.add(new KozelRoundRecord(
+                roundNumber, t0Pts, t1Pts, t0Tricks, t1Tricks,
+                false, true, winningTeam, applied, 0
+        ));
+
+        pendingEvents.add(new KozelEvent(KozelEvent.EventType.ROUND_ENDED, null, winningTeam, applied));
+
+        int limit = scoreLimit.getPoints();
+        if (team0Penalty >= limit || team1Penalty >= limit) {
+            winningTeamIndex = team0Penalty >= limit ? 1 : 0;
+            matchesPlayed++;
+            for (KozelPlayerSeatState ps : matchPlayers) {
+                KozelPlayerSessionStats stats = sessionStats.computeIfAbsent(ps.getUuid(), k -> new KozelPlayerSessionStats());
+                if (ps.getTeamIndex() == winningTeamIndex) {
+                    stats.recordWin();
+                } else {
+                    stats.recordLoss();
+                }
+            }
+            phase = KozelPhase.MATCH_END;
+            activePlayerIndex = -1;
+            autoContinueTicks = AUTO_CONTINUE_TICKS;
+            setStatus("gui.overdeck.kozel.status.match_end",
+                    String.valueOf(winningTeamIndex + 1),
+                    String.valueOf(1 - winningTeamIndex + 1));
+            pendingEvents.add(new KozelEvent(KozelEvent.EventType.MATCH_ENDED, null, winningTeamIndex, limit));
+        } else {
+            phase = KozelPhase.ROUND_SUMMARY;
+            phaseTimerTicks = ROUND_SUMMARY_TICKS;
+            activePlayerIndex = -1;
+            setStatus("gui.overdeck.kozel.status.queen_clubs_beaten",
+                    String.valueOf(losingTeam + 1),
+                    String.valueOf(applied));
+        }
+        persistenceDirty = true;
     }
 
     private void finishRound() {
@@ -767,7 +886,7 @@ public final class KozelGameEngine implements TableGameEngine {
         }
         roundHistory.add(new KozelRoundRecord(
                 roundNumber, t0Pts, t1Pts, t0Tricks, t1Tricks,
-                outcome.draw(), outcome.winningTeam(), outcome.appliedPenalty(), eggsPenalty
+                outcome.draw(), false, outcome.winningTeam(), outcome.appliedPenalty(), eggsPenalty
         ));
 
         pendingEvents.add(new KozelEvent(KozelEvent.EventType.ROUND_ENDED, null, outcome.winningTeam(), outcome.appliedPenalty()));
@@ -1116,7 +1235,7 @@ public final class KozelGameEngine implements TableGameEngine {
                         seat.uuid(),
                         seat.name(),
                         seat.chairSlotIndex(),
-                        i % 2,
+                        teamIndexForSeat(i),
                         0,
                         0,
                         0,
@@ -1138,7 +1257,7 @@ public final class KozelGameEngine implements TableGameEngine {
             if (!spectator) {
                 for (int i = 0; i < currentlySeated.size(); i++) {
                     if (currentlySeated.get(i).uuid().equals(viewerUuid)) {
-                        viewerTeam = i % 2;
+                        viewerTeam = teamIndexForSeat(i);
                         break;
                     }
                 }
@@ -1166,10 +1285,15 @@ public final class KozelGameEngine implements TableGameEngine {
         for (KozelTrickCard tc : currentTrick) {
             trickViews.add(new KozelClientSnapshot.TrickCardView(tc.seatIndex(), tc.playerUuid(), tc.card()));
         }
+        List<KozelClientSnapshot.TrickCardView> lastTrickViews = new ArrayList<>(lastCompletedTrick.size());
+        for (KozelTrickCard tc : lastCompletedTrick) {
+            lastTrickViews.add(new KozelClientSnapshot.TrickCardView(tc.seatIndex(), tc.playerUuid(), tc.card()));
+        }
 
         return new KozelClientSnapshot(
                 phase,
                 scoreLimit,
+                lobbyTeamPairing,
                 selectedCatalogIndex,
                 roundNumber,
                 matchesPlayed,
@@ -1196,6 +1320,9 @@ public final class KozelGameEngine implements TableGameEngine {
                 legalIds,
                 viewerHand,
                 trickViews,
+                lastTrickViews,
+                lastTrickWinnerUuid,
+                lastTrickPoints,
                 new ArrayList<>(roundHistory),
                 getPausedLeaverNames(),
                 pauseReplaceVotes.size(),

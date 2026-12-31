@@ -72,6 +72,7 @@ public final class KozelCodecs {
     public static void encodeSnapshot(RegistryFriendlyByteBuf buf, KozelClientSnapshot s) {
         buf.writeByte(s.phase().ordinal());
         buf.writeByte(s.scoreLimit().ordinal());
+        buf.writeByte(s.teamPairing());
         buf.writeVarInt(s.selectedCatalogIndex());
         buf.writeVarInt(s.roundNumber());
         buf.writeVarInt(s.matchesPlayed());
@@ -115,6 +116,15 @@ public final class KozelCodecs {
             buf.writeByte(tc.card().getId());
         }
 
+        buf.writeVarInt(s.lastCompletedTrick().size());
+        for (KozelClientSnapshot.TrickCardView tc : s.lastCompletedTrick()) {
+            buf.writeByte(tc.seatIndex());
+            buf.writeUUID(tc.playerUuid());
+            buf.writeByte(tc.card().getId());
+        }
+        writeOptUuid(buf, s.lastTrickWinnerUuid());
+        buf.writeVarInt(s.lastTrickPoints());
+
         buf.writeVarInt(s.roundHistory().size());
         for (KozelRoundRecord rec : s.roundHistory()) {
             buf.writeVarInt(rec.roundNumber());
@@ -123,6 +133,7 @@ public final class KozelCodecs {
             buf.writeByte(rec.team0Tricks());
             buf.writeByte(rec.team1Tricks());
             buf.writeBoolean(rec.draw());
+            buf.writeBoolean(rec.queenClubsCaptured());
             buf.writeByte(rec.winningTeam());
             buf.writeVarInt(rec.penaltyApplied());
             buf.writeVarInt(rec.eggsAfter());
@@ -157,6 +168,7 @@ public final class KozelCodecs {
     public static KozelClientSnapshot decodeSnapshot(RegistryFriendlyByteBuf buf) {
         KozelPhase phase = KozelPhase.fromOrdinal(buf.readByte());
         KozelScoreLimit scoreLimit = KozelScoreLimit.fromOrdinal(buf.readByte());
+        int teamPairing = buf.readByte();
         int catalogIdx = buf.readVarInt();
         int roundNumber = buf.readVarInt();
         int matchesPlayed = buf.readVarInt();
@@ -209,6 +221,19 @@ public final class KozelCodecs {
             }
         }
 
+        int lastTrickCount = buf.readVarInt();
+        List<KozelClientSnapshot.TrickCardView> lastTrick = new ArrayList<>(lastTrickCount);
+        for (int i = 0; i < lastTrickCount; i++) {
+            int seatIdx = buf.readByte();
+            UUID pid = buf.readUUID();
+            int cid = buf.readByte();
+            if (cid >= 0 && cid < Card.TOTAL_CARDS) {
+                lastTrick.add(new KozelClientSnapshot.TrickCardView(seatIdx, pid, Card.fromId(cid)));
+            }
+        }
+        UUID lastTrickWinner = readOptUuid(buf);
+        int lastTrickPoints = buf.readVarInt();
+
         int histCount = buf.readVarInt();
         List<KozelRoundRecord> roundHistory = new ArrayList<>(histCount);
         for (int i = 0; i < histCount; i++) {
@@ -218,6 +243,7 @@ public final class KozelCodecs {
                     buf.readVarInt(),
                     buf.readByte(),
                     buf.readByte(),
+                    buf.readBoolean(),
                     buf.readBoolean(),
                     buf.readByte(),
                     buf.readVarInt(),
@@ -255,11 +281,11 @@ public final class KozelCodecs {
         }
 
         return new KozelClientSnapshot(
-                phase, scoreLimit, catalogIdx, roundNumber, matchesPlayed, lobbyBotCount,
+                phase, scoreLimit, teamPairing, catalogIdx, roundNumber, matchesPlayed, lobbyBotCount,
                 hostUuid, viewerUuid, spectator, viewerTeam, activeUuid, trickWinnerUuid,
                 t0Pen, t1Pen, eggsPen, t0Pts, t1Pts, t0Tricks, t1Tricks,
                 lastRoundWin, lastRoundPen, lastRoundDraw, winTeam, mandatoryFirst, canPlayCard,
-                legalIds, viewerHand, trick, roundHistory,
+                legalIds, viewerHand, trick, lastTrick, lastTrickWinner, lastTrickPoints, roundHistory,
                 pausedMissingNames, pauseVotes, pauseVotesReq, viewerVoted,
                 statusKey, statusArg1, statusArg2, autoContinueTicks, players
         );
@@ -320,6 +346,10 @@ public final class KozelCodecs {
         view.putInt("Team0Pen", engine.getTeam0Penalty());
         view.putInt("Team1Pen", engine.getTeam1Penalty());
         view.putInt("EggsPen", engine.getEggsPenalty());
+        view.putInt("Team0Pts", engine.getTeamRoundPoints(0));
+        view.putInt("Team1Pts", engine.getTeamRoundPoints(1));
+        view.putInt("Team0Tricks", engine.getTeamRoundTricks(0));
+        view.putInt("Team1Tricks", engine.getTeamRoundTricks(1));
 
         float[] seatAngles = new float[KozelGameEngine.PLAYER_COUNT];
         ListTag seatsTag = new ListTag();
@@ -337,7 +367,7 @@ public final class KozelCodecs {
                 if (i < seatAngles.length) seatAngles[i] = angle;
                 st.putFloat("Angle", angle);
                 st.putInt("SlotIdx", slotIdx);
-                st.putInt("Team", i % 2);
+                st.putInt("Team", engine.teamIndexForSeat(i));
                 st.putInt("Cards", 0);
                 st.putInt("Tricks", 0);
                 st.putBoolean("ActiveTurn", false);
@@ -375,10 +405,17 @@ public final class KozelCodecs {
         view.put("Seats", seatsTag);
 
         ListTag trickTag = new ListTag();
+        var matchPlayers = engine.getMatchPlayersView();
         for (KozelTrickCard tc : engine.getCurrentTrickView()) {
             CompoundTag tt = new CompoundTag();
             tt.putInt("Seat", tc.seatIndex());
             tt.putUUID("Id", tc.playerUuid());
+            String pName = (tc.seatIndex() >= 0 && tc.seatIndex() < matchPlayers.size())
+                    ? matchPlayers.get(tc.seatIndex()).getName() : "";
+            int pTeam = (tc.seatIndex() >= 0 && tc.seatIndex() < matchPlayers.size())
+                    ? matchPlayers.get(tc.seatIndex()).getTeamIndex() : 0;
+            tt.putString("Name", pName);
+            tt.putInt("Team", pTeam);
             float ang = (tc.seatIndex() >= 0 && tc.seatIndex() < seatAngles.length)
                     ? seatAngles[tc.seatIndex()]
                     : 0.0F;
@@ -398,6 +435,10 @@ public final class KozelCodecs {
         int t0Pen = view.getInt("Team0Pen");
         int t1Pen = view.getInt("Team1Pen");
         int eggsPen = view.getInt("EggsPen");
+        int t0Pts = view.getInt("Team0Pts");
+        int t1Pts = view.getInt("Team1Pts");
+        int t0Tricks = view.getInt("Team0Tricks");
+        int t1Tricks = view.getInt("Team1Tricks");
 
         List<KozelWorldRenderState.TrickCardVisual> trickCards = new ArrayList<>();
         ListTag trickTag = view.getList("Trick", Tag.TAG_COMPOUND);
@@ -409,6 +450,8 @@ public final class KozelCodecs {
                 trickCards.add(new KozelWorldRenderState.TrickCardVisual(
                         tt.getInt("Seat"),
                         tt.getUUID("Id"),
+                        tt.getString("Name"),
+                        tt.getInt("Team"),
                         tt.getFloat("Angle"),
                         Card.fromId(cid)
                 ));
@@ -434,7 +477,9 @@ public final class KozelCodecs {
         }
 
         return new KozelWorldRenderState(
-                phase, scoreLimit, active, trickWinner, t0Pen, t1Pen, eggsPen, trickCards, seats
+                phase, scoreLimit, active, trickWinner,
+                t0Pen, t1Pen, eggsPen, t0Pts, t1Pts, t0Tricks, t1Tricks,
+                trickCards, seats
         );
     }
 

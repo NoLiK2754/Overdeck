@@ -40,6 +40,31 @@ public final class KozelBotAI {
         }
 
         // Following in an existing trick
+        // Hard rule awareness: 6♣ beating Q♣ instantly ends the round with +4 penalty to Q♣'s team!
+        if (legal.contains(KozelRules.SIX_OF_CLUBS)) {
+            KozelTrickCard enemyQueenClubs = null;
+            boolean partnerPlayedQueenClubs = false;
+            for (KozelTrickCard tc : currentTrick) {
+                if (KozelRules.QUEEN_OF_CLUBS.equals(tc.card())) {
+                    int tcTeam = (tc.seatIndex() >= 0 && tc.seatIndex() < players.size())
+                            ? players.get(tc.seatIndex()).getTeamIndex() : -1;
+                    if (tcTeam == myTeamIndex) {
+                        partnerPlayedQueenClubs = true;
+                    } else {
+                        enemyQueenClubs = tc;
+                    }
+                }
+            }
+            if (enemyQueenClubs != null) {
+                return KozelRules.SIX_OF_CLUBS;
+            }
+            if (partnerPlayedQueenClubs && legal.size() > 1) {
+                List<Card> safe = new ArrayList<>(legal);
+                safe.remove(KozelRules.SIX_OF_CLUBS);
+                legal = safe;
+            }
+        }
+
         KozelTrickCard currentWinner = KozelRules.determineTrickWinner(currentTrick);
         boolean partnerWinning = currentWinner != null
                 && currentWinner.seatIndex() >= 0

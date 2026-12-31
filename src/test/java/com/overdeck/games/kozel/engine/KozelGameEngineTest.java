@@ -333,4 +333,87 @@ class KozelGameEngineTest {
         assertEquals(0, engine.getMatchesPlayed());
         assertTrue(engine.getRoundHistoryView().isEmpty());
     }
+
+    @Test
+    void lobbyTeamPairingCyclesAllThree2v2PairingsWithoutReseating() {
+        UUID h1 = UUID.randomUUID();
+        UUID h2 = UUID.randomUUID();
+        KozelGameEngine engine = new KozelGameEngine(new Random(55));
+        // Adjacent chairs: slots 0 and 1 -> seat indices 0 and 1
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(h1, "Alice", 0),
+                new SeatPlayerInfo(h2, "Bob", 1)
+        ));
+        // Default pairing 0: (0,2) vs (1,3) -> Alice & Bob on different teams
+        assertEquals(0, engine.getLobbyTeamPairing());
+        KozelClientSnapshot s0 = engine.buildSnapshotFor(h1);
+        int bobTeam0 = s0.players().stream().filter(p -> p.uuid().equals(h2)).findFirst().orElseThrow().teamIndex();
+        assertNotEquals(s0.viewerTeamIndex(), bobTeam0);
+
+        // Cycle to pairing 1: (0,1) vs (2,3) -> Alice & Bob on SAME team without moving chairs!
+        assertTrue(engine.handleAction(h1, KozelAction.simple(KozelAction.ActionType.CYCLE_TEAM_PAIRING)));
+        assertEquals(1, engine.getLobbyTeamPairing());
+        KozelClientSnapshot s1 = engine.buildSnapshotFor(h1);
+        int bobTeam1 = s1.players().stream().filter(p -> p.uuid().equals(h2)).findFirst().orElseThrow().teamIndex();
+        assertEquals(s1.viewerTeamIndex(), bobTeam1);
+
+        // Starting match preserves the chosen pairing
+        assertTrue(engine.startGame(h1));
+        int matchAlice = engine.getMatchPlayersView().stream().filter(p -> p.getUuid().equals(h1)).findFirst().orElseThrow().getTeamIndex();
+        int matchBob = engine.getMatchPlayersView().stream().filter(p -> p.getUuid().equals(h2)).findFirst().orElseThrow().getTeamIndex();
+        assertEquals(matchAlice, matchBob);
+    }
+
+    @Test
+    void sixOfClubsBeatingQueenOfClubsImmediatelyEndsRoundWithFourPenalty() {
+        UUID h1 = UUID.randomUUID();
+        KozelGameEngine engine = new KozelGameEngine(new Random(7));
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(h1, "Host", 0)));
+
+        // Build deterministic 24-card deck dealt round-robin to seats 0, 1, 2, 3:
+        // Round 1 (trick 1) must start with A♦; give A♦ to seat 0, but put Q♣ on seat 1 (Team 1),
+        // and 6♣ on seat 2 (Team 0), plus void Diamonds on seats 1 & 2 so they can play trumps on trick 1!
+        List<Card> ordered = List.of(
+                // Deal pass 1 (seats 0, 1, 2, 3)
+                new Card(Suit.DIAMONDS, Rank.ACE),   // seat 0 (Team 0) - leads A♦
+                new Card(Suit.CLUBS, Rank.QUEEN),    // seat 1 (Team 1) - plays Q♣ (void in Diamonds!)
+                new Card(Suit.CLUBS, Rank.SIX),      // seat 2 (Team 0) - beats Q♣ with 6♣!
+                new Card(Suit.DIAMONDS, Rank.SIX),   // seat 3 (Team 1) - follows Diamonds
+                // Pass 2
+                new Card(Suit.CLUBS, Rank.KING), new Card(Suit.SPADES, Rank.ACE), new Card(Suit.HEARTS, Rank.ACE), new Card(Suit.DIAMONDS, Rank.TEN),
+                // Pass 3
+                new Card(Suit.SPADES, Rank.TEN), new Card(Suit.SPADES, Rank.KING), new Card(Suit.HEARTS, Rank.TEN), new Card(Suit.DIAMONDS, Rank.KING),
+                // Pass 4
+                new Card(Suit.SPADES, Rank.SIX), new Card(Suit.HEARTS, Rank.KING), new Card(Suit.HEARTS, Rank.SIX), new Card(Suit.SPADES, Rank.QUEEN),
+                // Pass 5
+                new Card(Suit.HEARTS, Rank.QUEEN), new Card(Suit.DIAMONDS, Rank.QUEEN), new Card(Suit.CLUBS, Rank.JACK), new Card(Suit.SPADES, Rank.JACK),
+                // Pass 6
+                new Card(Suit.HEARTS, Rank.JACK), new Card(Suit.DIAMONDS, Rank.JACK), new Card(Suit.CLUBS, Rank.ACE), new Card(Suit.CLUBS, Rank.TEN)
+        );
+        assertTrue(engine.startMatchWithDeck(Deck.fromCards(ordered)));
+        for (int i = 0; i < KozelGameEngine.DEAL_DURATION_TICKS; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(KozelPhase.PLAYING, engine.getPhase());
+
+        var players = engine.getMatchPlayersView();
+        // Trick 1: seat 0 plays A♦, seat 1 plays Q♣, seat 2 (bot) should choose 6♣, seat 3 plays 6♦
+        assertTrue(engine.playCard(players.get(0).getUuid(), new Card(Suit.DIAMONDS, Rank.ACE).getId()));
+        assertTrue(engine.playCard(players.get(1).getUuid(), KozelRules.QUEEN_OF_CLUBS.getId()));
+        assertTrue(engine.tickBotStep()); // seat 2 is bot holding 6♣ -> must beat enemy Q♣!
+        assertEquals(KozelRules.SIX_OF_CLUBS, engine.getCurrentTrickView().get(2).card());
+        assertTrue(engine.playCard(players.get(3).getUuid(), new Card(Suit.DIAMONDS, Rank.SIX).getId()));
+
+        assertEquals(KozelPhase.TRICK_PAUSE, engine.getPhase());
+        for (int i = 0; i < KozelGameEngine.TRICK_PAUSE_TICKS; i++) {
+            engine.tickEngine();
+        }
+
+        // Round MUST end immediately (even though players still have 5 cards each!) with +4 penalty to Team 1
+        assertEquals(KozelPhase.ROUND_SUMMARY, engine.getPhase());
+        assertEquals(0, engine.getTeam0Penalty());
+        assertEquals(4, engine.getTeam1Penalty());
+        assertEquals(1, engine.getRoundHistoryView().size());
+        assertTrue(engine.getRoundHistoryView().get(0).queenClubsCaptured());
+    }
 }

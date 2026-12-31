@@ -14,6 +14,7 @@ import java.util.UUID;
 public record KozelClientSnapshot(
         KozelPhase phase,
         KozelScoreLimit scoreLimit,
+        int teamPairing,
         int selectedCatalogIndex,
         int roundNumber,
         int matchesPlayed,
@@ -40,6 +41,9 @@ public record KozelClientSnapshot(
         List<Integer> legalCardIds,
         List<Card> viewerHand,
         List<TrickCardView> currentTrick,
+        List<TrickCardView> lastCompletedTrick,
+        UUID lastTrickWinnerUuid,
+        int lastTrickPoints,
         List<KozelRoundRecord> roundHistory,
         String pausedMissingNames,
         int pauseReplaceVoteCount,
