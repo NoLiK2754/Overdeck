@@ -92,6 +92,9 @@ public final class TableRadioRenderer {
         poseStack.translate(RADIO_X, 0.0F, RADIO_Z);
         poseStack.mulPose(Axis.YP.rotationDegrees(RADIO_YAW_DEG));
 
+        // 0. Dedicated walnut & brass coaster mat grounding the radio in the peripheral zone
+        TablePropsRenderer.renderRadioCoaster(poseStack, bufferSource, packedLight);
+
         // 1. Textured retro radio body (separate render passes per texture so we never hold two VertexConsumers)
         Matrix4f m = poseStack.last().pose();
 

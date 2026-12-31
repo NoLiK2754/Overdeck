@@ -328,6 +328,13 @@ public class TextureGenerator {
     );
 
     public static void main(String[] args) throws IOException {
+        for (String arg : args) {
+            if ("--round-table-top".equals(arg)) {
+                savePng(generateRoundTableTop(), BASE_TEX_DIR + "/block/card_table_round_top.png");
+                System.out.println("Regenerated card_table_round_top.png successfully!");
+                return;
+            }
+        }
         String[] suits = {"hearts", "diamonds", "clubs", "spades"};
         String[] ranks = {"6", "7", "8", "9", "10", "jack", "queen", "king", "ace"};
 
@@ -681,22 +688,39 @@ public class TextureGenerator {
                     img.setRGB(x, y, col);
                 } else {
                     int base = feltPalette[(x + y * 3 + rng.nextInt(2)) % feltPalette.length];
-                    float radialFactor = 1.08f - (float) Math.min(1.0, r / 68.0) * 0.16f;
+                    // Inner central playfield (r <= 34.8 px ~= 0.81 blocks) vs slightly deeper outer accessory ring
+                    boolean inOuterRing = r > 35.8;
+                    float radialFactor = inOuterRing
+                            ? (0.94f - (float) Math.min(1.0, (r - 35.8) / 30.0) * 0.10f)
+                            : (1.07f - (float) Math.min(1.0, r / 42.0) * 0.08f);
                     int col = darken(base, radialFactor);
                     if (((x ^ y) & 3) == 0) {
                         col = darken(col, 0.96f); // Subtle woven cloth cross-hatch
                     }
                     if (d < 9.6) {
-                        col = darken(col, 0.80f); // Soft inner lip shadow
+                        col = darken(col, 0.82f); // Soft inner lip shadow near wooden border
                     }
-                    if (Math.abs(d - 23.0) < 0.85) {
-                        col = blendRgb(col, C_FRAME_GOLD, 0.40f);
+                    // Salon-style circular brass inlay zoning ring separating center playfield from outer prop ring
+                    double ringDist = Math.abs(r - 35.4);
+                    if (ringDist < 0.72) {
+                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.72f);
+                    } else if (ringDist < 1.35) {
+                        col = blendRgb(col, C_FRAME_GOLD_DK, 0.58f);
+                    } else if (r > 32.8 && r < 34.0) {
+                        col = darken(col, 0.88f); // Subtle recessed shadow inside brass ring
                     }
+                    // Delicate 8-way cardinal/diagonal brass compass ticks along the zoning ring
+                    double deg = Math.toDegrees(angle);
+                    double mod45 = Math.abs(((deg % 45.0) + 45.0) % 45.0);
+                    if (r >= 33.4 && r <= 37.4 && (mod45 < 1.6 || mod45 > 43.4)) {
+                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.62f);
+                    }
+                    // Subtle center filigree emblem (does not compete with cards)
                     double manhattan = Math.abs(dx) + Math.abs(dy);
-                    if (Math.abs(manhattan - 12.0) < 1.1) {
-                        col = blendRgb(col, C_FRAME_GOLD, 0.36f);
-                    } else if (manhattan < 4.4) {
-                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.46f);
+                    if (Math.abs(manhattan - 9.5) < 0.85) {
+                        col = blendRgb(col, C_FRAME_GOLD, 0.24f);
+                    } else if (manhattan < 2.8) {
+                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.30f);
                     }
                     img.setRGB(x, y, col);
                 }

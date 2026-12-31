@@ -9,6 +9,7 @@ import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
+import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.ChairBlock;
@@ -303,9 +304,18 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                       long nowNs) {
         float deckX = DurakTable3DInteraction.DECK_X;
         float deckZ = DurakTable3DInteraction.DECK_Z;
+        // Peripheral deck tray (open +X lip for peeking bottom trump) and framed discard mat
+        TablePropsRenderer.renderDeckTray(poseStack, bufferSource, packedLight,
+                deckX, deckZ, DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                0.0F, true);
+        TablePropsRenderer.renderDiscardZoneMat(poseStack, bufferSource, packedLight,
+                DurakTable3DInteraction.DISCARD_X, DurakTable3DInteraction.DISCARD_Z,
+                DurakTable3DInteraction.PLAY_CARD_W + 0.08F, DurakTable3DInteraction.PLAY_CARD_H + 0.08F,
+                -18.0F);
+
         float deckShuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, nowNs);
         if (deckShuffleP >= 0.0F && state.deckCount() > 0) {
-            TableVisualSyncState.renderDeckShuffleAnimation(poseStack, bufferSource, packedLight, deckX, 0.004F, deckZ, deckShuffleP);
+            TableVisualSyncState.renderDeckShuffleAnimation(poseStack, bufferSource, packedLight, deckX, 0.006F, deckZ, deckShuffleP);
             return;
         }
         boolean canDraw = isActiveOpenTable && snap != null && snap.canDrawFromDeck();
@@ -315,7 +325,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 190_000_000.0);
             int alpha = Math.round(95 + 110 * pulse);
             poseStack.pushPose();
-            poseStack.translate(deckX + 0.05F, 0.001F, deckZ);
+            poseStack.translate(deckX + 0.05F, 0.0046F, deckZ);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
                     DurakTable3DInteraction.PLAY_CARD_W * 1.55F,
                     DurakTable3DInteraction.PLAY_CARD_H * 1.18F,
@@ -328,7 +338,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
                     CardRenderer.getCardTexture(state.bottomTrumpCard()),
                     CardRenderer.getCardEmissiveTexture(state.bottomTrumpCard()),
-                    deckX + 0.14F, 0.002F + trumpLift, deckZ,
+                    deckX + 0.14F, 0.0052F + trumpLift, deckZ,
                     DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H, -90.0F, packedLight);
             if (state.deckCount() > 1) {
                 int layers = Math.min(10, Math.max(1, (state.deckCount() - 1) / 3 + 1));
@@ -339,7 +349,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                     float jz = deckZ + ((i % 3 == 0) ? 0.003F : -0.003F);
                     TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
                             CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                            jx, 0.006F + i * 0.004F + topBoost, jz,
+                            jx, 0.0092F + i * 0.004F + topBoost, jz,
                             DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                             jitterRot, packedLight);
                 }
@@ -347,7 +357,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         } else if (state.trumpSuit() != null) {
             TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
                     CardRenderer.getSuitTexture(state.trumpSuit()),
-                    deckX + 0.05F, 0.003F, deckZ, 0.28F, 0.28F, 0.0F, packedLight);
+                    deckX, 0.0054F, deckZ, 0.24F, 0.24F, 0.0F, packedLight);
         }
 
         if (state.discardCount() > 0) {
@@ -358,7 +368,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                 float jz = DurakTable3DInteraction.DISCARD_Z + ((i % 3 == 0) ? 0.003F : -0.003F);
                 TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
                         CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                        jx, 0.002F + i * 0.004F, jz,
+                        jx, 0.0032F + i * 0.004F, jz,
                         DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                         jitterRot, packedLight);
             }

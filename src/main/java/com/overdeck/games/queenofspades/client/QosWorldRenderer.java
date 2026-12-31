@@ -9,6 +9,7 @@ import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
+import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.ChairBlock;
@@ -241,6 +242,10 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
     }
 
     private void renderDiscardPile(QosWorldRenderState state, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        TablePropsRenderer.renderDiscardZoneMat(poseStack, bufferSource, packedLight,
+                QosTable3DInteraction.DISCARD_X, QosTable3DInteraction.DISCARD_Z,
+                QosTable3DInteraction.PLAY_CARD_W * 1.95F, QosTable3DInteraction.PLAY_CARD_H + 0.08F,
+                0.0F);
         if (state.discardPileCount() <= 0) return;
         int layers = Math.min(8, Math.max(1, state.discardPileCount() / 4));
         float topY = 0.004F;

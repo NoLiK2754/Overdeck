@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
+import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakGamePhase;
@@ -382,14 +383,18 @@ final class DurakMagnifierRenderer {
         float bz = DurakTable3DInteraction.MAGNIFIER_BASE_Z;
         float lift = (!locked && hovered) ? 0.008F : 0.0F;
 
+        // Stitched leather resting pad in the left peripheral zone
+        TablePropsRenderer.renderLeatherPad(poseStack, bufferSource, packedLight,
+                bx, bz, 0.28F, 0.38F, -24.0F);
+
         poseStack.pushPose();
-        poseStack.translate(bx, 0.012F + lift, bz);
+        poseStack.translate(bx, 0.014F + lift, bz);
         poseStack.mulPose(Axis.YP.rotationDegrees(-24.0F));
 
-        // Soft hover halo under base
+        // Soft hover halo under base (above leather pad surface)
         if (hovered && !locked) {
             poseStack.pushPose();
-            poseStack.translate(0.0F, -0.008F, 0.0F);
+            poseStack.translate(0.0F, -0.0082F, 0.0F);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
                     0.26F, 0.36F, LightTexture.FULL_BRIGHT, 255, 224, 130, 115);
             poseStack.popPose();
