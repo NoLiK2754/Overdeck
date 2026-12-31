@@ -30,7 +30,7 @@ public final class DeckStyleRegistry {
             return;
         }
         defaultsRegistered = true;
-        register(DeckStyle.standard(DEFAULT_STYLE_ID, false, 218, 214, 206));
+        register(DeckStyle.classicDefault(DEFAULT_STYLE_ID, 218, 214, 206));
         // Suit color order: {HEARTS, DIAMONDS, CLUBS, SPADES}
         register(DeckStyle.standard("obsidian", true, new int[]{0xFF3E63, 0xF7CC52, 0x46E0FF, 0xB46BFF}));
         register(DeckStyle.standard("gemstone", true, new int[]{0xF03552, 0x4BE6FF, 0x2ED668, 0x9F4CFF}));

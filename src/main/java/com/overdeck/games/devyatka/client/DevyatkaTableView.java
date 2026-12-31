@@ -9,6 +9,7 @@ import com.overdeck.core.client.ModKeyMappings;
 import com.overdeck.core.client.TableGameView;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.client.ui.GameInfoModal;
 import com.overdeck.core.client.ui.LobbyGameShowcasePanel;
 import com.overdeck.core.client.ui.TableButton;
@@ -249,9 +250,11 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
     private Component buildStatusComponent(DevyatkaClientSnapshot snap) {
         Component raw;
         if (!snap.statusArg2().isEmpty()) {
-            raw = Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+            raw = Component.translatable(snap.statusKey(),
+                    BotNameLocalizer.localize(snap.statusArg1()),
+                    BotNameLocalizer.localize(snap.statusArg2()));
         } else if (!snap.statusArg1().isEmpty()) {
-            raw = Component.translatable(snap.statusKey(), snap.statusArg1());
+            raw = Component.translatable(snap.statusKey(), BotNameLocalizer.localize(snap.statusArg1()));
         } else {
             raw = Component.translatable(snap.statusKey());
         }
@@ -273,7 +276,7 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
         String winnerName = "";
         for (DevyatkaClientSnapshot.PlayerView p : ranked) {
             if (Objects.equals(p.uuid(), snap.winnerUuid()) || p.finishPlace() == 1) {
-                winnerName = p.name();
+                winnerName = BotNameLocalizer.localize(p.uuid(), p.name());
                 break;
             }
         }
@@ -284,9 +287,10 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
         int y = py + 24;
         for (int i = 0; i < rows; i++) {
             DevyatkaClientSnapshot.PlayerView p = ranked.get(i);
+            String playerName = BotNameLocalizer.localize(p.uuid(), p.name());
             Component rowText = p.cardCount() == 0
-                    ? Component.translatable("gui.overdeck.devyatka.round_end.place_out", p.finishPlace(), p.name())
-                    : Component.translatable("gui.overdeck.devyatka.round_end.place", p.finishPlace(), p.name(), p.cardCount());
+                    ? Component.translatable("gui.overdeck.devyatka.round_end.place_out", p.finishPlace(), playerName)
+                    : Component.translatable("gui.overdeck.devyatka.round_end.place", p.finishPlace(), playerName, p.cardCount());
             String line = font.plainSubstrByWidth(rowText.getString() + "  [" + p.wins() + "/" + p.losses() + "]", pw - 20);
             int color = p.finishPlace() == 1 ? 0xFF7BFF9E : 0xFFE6EAD8;
             graphics.drawCenteredString(font, Component.literal(line), geo.centerX, y, color);

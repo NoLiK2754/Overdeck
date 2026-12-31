@@ -76,6 +76,49 @@ class CoreModulesTest {
     }
 
     @Test
+    void botIdentityRegistry_localizesCanonicalAndLegacyBotNames() {
+        java.util.Map<String, String> en = java.util.Map.of(
+                "gui.overdeck.bot.name.steve", "Bot Steve",
+                "gui.overdeck.bot.name.alex", "Bot Alex",
+                "gui.overdeck.bot.name.villager", "Bot Villager",
+                "gui.overdeck.bot.name.golem", "Bot Golem",
+                "gui.overdeck.bot.name.piglin", "Bot Piglin"
+        );
+        java.util.Map<String, String> ru = java.util.Map.of(
+                "gui.overdeck.bot.name.steve", "Бот Стив",
+                "gui.overdeck.bot.name.alex", "Бот Алекс",
+                "gui.overdeck.bot.name.villager", "Бот Житель",
+                "gui.overdeck.bot.name.golem", "Бот Голем",
+                "gui.overdeck.bot.name.piglin", "Бот Пиглин"
+        );
+
+        SeatPlayerInfo bot0 = BotIdentityRegistry.getBotInfo(0);
+        assertEquals("Bot Steve", bot0.name());
+        assertEquals("Bot Steve", BotIdentityRegistry.localizeBotName(
+                bot0.uuid(), "Бот Стив", en::get, (k, o) -> "Bot (" + o + ")"));
+        assertEquals("Бот Стив", BotIdentityRegistry.localizeBotName(
+                bot0.uuid(), "Bot Steve", ru::get, (k, o) -> "Бот (" + o + ")"));
+
+        // Legacy Russian and canonical English raw names without UUID (e.g., status args / history)
+        assertEquals("Bot Villager", BotIdentityRegistry.localizeBotName(
+                null, "Бот Житель", en::get, (k, o) -> "Bot (" + o + ")"));
+        assertEquals("Бот Пиглин", BotIdentityRegistry.localizeBotName(
+                null, "Bot Piglin", ru::get, (k, o) -> "Бот (" + o + ")"));
+
+        // Substitute bots & comma-separated tie lists
+        assertEquals("Bot (NoLiK)", BotIdentityRegistry.localizeBotName(
+                null, "Бот (NoLiK)", en::get, (k, o) -> "Bot (" + o + ")"));
+        assertEquals("Бот (NoLiK)", BotIdentityRegistry.localizeBotName(
+                null, BotIdentityRegistry.formatSubBotName("NoLiK"), ru::get, (k, o) -> "Бот (" + o + ")"));
+        assertEquals("Bot Steve, Bot Alex", BotIdentityRegistry.localizeBotName(
+                null, "Бот Стив, Бот Алекс", en::get, (k, o) -> "Bot (" + o + ")"));
+
+        // Human names pass through untouched
+        assertEquals("NoLiK2754", BotIdentityRegistry.localizeBotName(
+                null, "NoLiK2754", en::get, (k, o) -> "Bot (" + o + ")"));
+    }
+
+    @Test
     void youtubeUrlValidator_normalizesYouTubeAndAcceptsDirectHttpStreams() {
         assertEquals("", YoutubeUrlValidator.normalizeOrNull(null));
         assertEquals("", YoutubeUrlValidator.normalizeOrNull("  "));

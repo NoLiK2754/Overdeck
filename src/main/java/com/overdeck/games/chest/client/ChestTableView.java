@@ -9,6 +9,7 @@ import com.overdeck.core.client.ModKeyMappings;
 import com.overdeck.core.client.TableGameView;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.client.ui.GameInfoModal;
 import com.overdeck.core.client.ui.LobbyGameShowcasePanel;
 import com.overdeck.core.client.ui.TableButton;
@@ -349,21 +350,23 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
     private Component buildFeedComponent(ChestQueryState q) {
         if (q == null || !q.hasQuery()) return null;
         String rankLabel = rankDisplay(q.askedRank());
+        String askerName = BotNameLocalizer.localize(q.askerUuid(), q.askerName());
+        String targetName = BotNameLocalizer.localize(q.targetUuid(), q.targetName());
         Component base = switch (q.outcome()) {
             case ASKED_HAS_RANK -> Component.translatable("gui.overdeck.chest.feed.ask_yes",
-                    q.askerName(), q.targetName(), rankLabel);
+                    askerName, targetName, rankLabel);
             case COUNT_CONFIRMED -> Component.translatable("gui.overdeck.chest.feed.count_yes",
-                    q.askerName(), q.targetName(), rankLabel, q.guessedCount());
+                    askerName, targetName, rankLabel, q.guessedCount());
             case HIT_TRANSFER -> Component.translatable("gui.overdeck.chest.feed.hit",
-                    q.askerName(), rankLabel, q.transferredCount(), q.targetName());
+                    askerName, rankLabel, q.transferredCount(), targetName);
             case MISS_NO_RANK -> Component.translatable("gui.overdeck.chest.feed.miss_rank",
-                    q.askerName(), q.targetName(), rankLabel);
+                    askerName, targetName, rankLabel);
             case MISS_WRONG_COUNT -> Component.translatable("gui.overdeck.chest.feed.miss_count",
-                    q.askerName(), q.targetName(), rankLabel, q.guessedCount());
+                    askerName, targetName, rankLabel, q.guessedCount());
             case MISS_WRONG_SUITS -> Component.translatable("gui.overdeck.chest.feed.miss_suits",
-                    q.askerName(), q.targetName(), rankLabel, formatSuitMask(q.guessedSuitMask()));
+                    askerName, targetName, rankLabel, formatSuitMask(q.guessedSuitMask()));
             case LUCKY_DRAW_BONUS -> Component.translatable("gui.overdeck.chest.feed.lucky",
-                    q.askerName(), rankLabel);
+                    askerName, rankLabel);
             default -> null;
         };
         if (base == null) return null;
@@ -409,7 +412,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         int rowW = 0;
         for (int idx : opponentIndices) {
             ChestClientSnapshot.PlayerView pv = snap.players().get(idx);
-            String label = font.plainSubstrByWidth(pv.name(), 74) + " (" + pv.cardCount() + ")";
+            String label = font.plainSubstrByWidth(BotNameLocalizer.localize(pv.uuid(), pv.name()), 74) + " (" + pv.cardCount() + ")";
             int w = Math.max(54, font.width(label) + 12);
             labels.add(label);
             widths.add(w);
@@ -458,7 +461,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         ChestQueryState q = snap.query();
         int maxValid = Math.max(1, Math.min(3, snap.maxValidGuessCount()));
         Component prompt = Component.translatable("gui.overdeck.chest.prompt.guess_count",
-                q.targetName(), rankDisplay(q.askedRank()));
+                BotNameLocalizer.localize(q.targetUuid(), q.targetName()), rankDisplay(q.askedRank()));
 
         int btnW = 44;
         int btnH = 19;
@@ -587,7 +590,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
             String meta = pv.cardCount() + " · " + pv.chestCount() + "★";
             int metaW = font.width(meta);
             int maxNameW = Math.max(32, pw - 14 - metaW);
-            String trimmedName = font.plainSubstrByWidth(pv.name(), maxNameW);
+            String trimmedName = font.plainSubstrByWidth(BotNameLocalizer.localize(pv.uuid(), pv.name()), maxNameW);
             graphics.drawString(font, trimmedName, px + 6, y, nameCol, false);
             graphics.drawString(font, meta, px + pw - 6 - metaW, y, 0xFFB8C9B8, false);
             y += 10;
@@ -612,7 +615,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
     }
 
     private Component formatHistoryLine(Font font, ChestQuestionRecord qr, int maxWidth) {
-        String target = font.plainSubstrByWidth(qr.targetName(), Math.max(28, maxWidth / 2));
+        String target = font.plainSubstrByWidth(BotNameLocalizer.localize(qr.targetName()), Math.max(28, maxWidth / 2));
         String rank = rankDisplay(qr.askedRank());
         StringBuilder sb = new StringBuilder();
         sb.append("→ ").append(target).append(": ").append(rank);
@@ -634,9 +637,11 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
     private Component buildStatusComponent(ChestClientSnapshot snap) {
         Component raw;
         if (!snap.statusArg2().isEmpty()) {
-            raw = Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+            raw = Component.translatable(snap.statusKey(),
+                    BotNameLocalizer.localize(snap.statusArg1()),
+                    BotNameLocalizer.localize(snap.statusArg2()));
         } else if (!snap.statusArg1().isEmpty()) {
-            raw = Component.translatable(snap.statusKey(), snap.statusArg1());
+            raw = Component.translatable(snap.statusKey(), BotNameLocalizer.localize(snap.statusArg1()));
         } else {
             raw = Component.translatable(snap.statusKey());
         }
@@ -658,7 +663,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         List<String> winnerNames = new ArrayList<>();
         for (ChestClientSnapshot.PlayerView p : ranked) {
             if (snap.winnerUuids().contains(p.uuid())) {
-                winnerNames.add(p.name());
+                winnerNames.add(BotNameLocalizer.localize(p.uuid(), p.name()));
             }
         }
         Component header = winnerNames.size() > 1
@@ -672,7 +677,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
             ChestClientSnapshot.PlayerView p = ranked.get(i);
             boolean isWinner = snap.winnerUuids().contains(p.uuid());
             Component rowText = Component.translatable("gui.overdeck.chest.round_end.row",
-                    i + 1, p.name(), p.chestCount());
+                    i + 1, BotNameLocalizer.localize(p.uuid(), p.name()), p.chestCount());
             String line = font.plainSubstrByWidth(
                     rowText.getString() + "  [" + p.wins() + "W · " + p.totalChests() + "★]", pw - 20);
             graphics.drawCenteredString(font, Component.literal(line), geo.centerX, y,
@@ -768,7 +773,7 @@ public final class ChestTableView implements TableGameView<ChestClientSnapshot> 
         if (hoveredTargetIdx >= 0 && hoveredTargetIdx < snap.players().size()) {
             ChestClientSnapshot.PlayerView pv = snap.players().get(hoveredTargetIdx);
             List<Component> lines = new ArrayList<>();
-            lines.add(Component.literal(pv.name()));
+            lines.add(Component.literal(BotNameLocalizer.localize(pv.uuid(), pv.name())));
             lines.add(Component.translatable("gui.overdeck.cards_count", pv.cardCount()));
             lines.add(Component.translatable("gui.overdeck.chest.chests_short", pv.chestCount()));
             if (!pv.recentQuestions().isEmpty()) {

@@ -104,6 +104,12 @@
   "gui.overdeck.lobby.empty_hint": "Sit on chairs around the table (2-6 players)",
 
   "gui.overdeck.role.bot": "Bot",
+  "gui.overdeck.bot.name.steve": "Bot Steve",
+  "gui.overdeck.bot.name.alex": "Bot Alex",
+  "gui.overdeck.bot.name.villager": "Bot Villager",
+  "gui.overdeck.bot.name.golem": "Bot Golem",
+  "gui.overdeck.bot.name.piglin": "Bot Piglin",
+  "gui.overdeck.bot.name.sub": "Bot (%s)",
   "gui.overdeck.role.passed": "Pass",
   "gui.overdeck.role.finished": "Safe",
   "gui.overdeck.role.left": "Left",

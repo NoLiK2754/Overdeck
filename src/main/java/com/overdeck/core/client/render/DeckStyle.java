@@ -136,6 +136,13 @@ public final class DeckStyle {
                 true, suitColorsRgb, suitColorsRgb);
     }
 
+    public static DeckStyle classicDefault(String id, int tintR, int tintG, int tintB) {
+        return create(id, "gui.overdeck.deck." + id,
+                "textures/gui/cards/", "textures/gui/card_back.png",
+                false, DEFAULT_PREVIEW_CARD, tintR, tintG, tintB,
+                false, CLASSIC_SUIT_ICON_RGB, CLASSIC_SUIT_TEXT_RGB);
+    }
+
     public static DeckStyle standard(String id,
                                      String translationKey,
                                      boolean hasEmissive,
@@ -147,9 +154,27 @@ public final class DeckStyle {
                                      int[] suitIconColorsRgb,
                                      int[] suitTextColorsRgb) {
         String basePath = "textures/gui/decks/" + id + "/";
-        ResourceLocation back = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, basePath + "card_back.png");
+        return create(id, translationKey, basePath, basePath + "card_back.png",
+                hasEmissive, previewCard, tintR, tintG, tintB,
+                tintedSuitIcons, suitIconColorsRgb, suitTextColorsRgb);
+    }
+
+    private static DeckStyle create(String id,
+                                    String translationKey,
+                                    String cardsBasePath,
+                                    String cardBackPath,
+                                    boolean hasEmissive,
+                                    Card previewCard,
+                                    int tintR,
+                                    int tintG,
+                                    int tintB,
+                                    boolean tintedSuitIcons,
+                                    int[] suitIconColorsRgb,
+                                    int[] suitTextColorsRgb) {
+        ResourceLocation back = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, cardBackPath);
         ResourceLocation backEmissive = hasEmissive
-                ? ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, basePath + "card_back_emissive.png")
+                ? ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID,
+                cardBackPath.replace(".png", "_emissive.png"))
                 : null;
 
         ResourceLocation[] faces = new ResourceLocation[Card.TOTAL_CARDS];
@@ -157,10 +182,10 @@ public final class DeckStyle {
         for (int i = 0; i < Card.TOTAL_CARDS; i++) {
             Card c = Card.fromId(i);
             String name = c.getTextureName();
-            faces[i] = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, basePath + name + ".png");
+            faces[i] = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, cardsBasePath + name + ".png");
             if (faceEmissives != null) {
                 faceEmissives[i] = ResourceLocation.fromNamespaceAndPath(
-                        OverdeckMod.MOD_ID, basePath + name + "_emissive.png");
+                        OverdeckMod.MOD_ID, cardsBasePath + name + "_emissive.png");
             }
         }
 

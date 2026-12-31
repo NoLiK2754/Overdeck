@@ -5,6 +5,7 @@ import com.overdeck.core.card.Rank;
 import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.util.ApproximateCardCount;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakEpoletRank;
@@ -186,7 +187,7 @@ final class DurakHudRenderer {
         if (id == null) return "?";
         for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
             if (p.uuid().equals(id)) {
-                return p.name();
+                return BotNameLocalizer.localize(p.uuid(), p.name());
             }
         }
         return "?";
@@ -196,7 +197,9 @@ final class DurakHudRenderer {
         if (snap.statusKey() == null || snap.statusKey().isEmpty()) {
             return Component.empty();
         }
-        return Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+        return Component.translatable(snap.statusKey(),
+                BotNameLocalizer.localize(snap.statusArg1()),
+                BotNameLocalizer.localize(snap.statusArg2()));
     }
 
     static void drawLobbyPanel(GuiGraphics graphics, Font font, DurakTableLayout layout, DurakClientSnapshot snap) {
@@ -220,7 +223,7 @@ final class DurakHudRenderer {
         for (int i = 0; i < snap.players().size(); i++) {
             DurakClientSnapshot.PlayerPublicInfo p = snap.players().get(i);
             StringBuilder line = new StringBuilder();
-            line.append(i + 1).append(". ").append(p.name());
+            line.append(i + 1).append(". ").append(BotNameLocalizer.localize(p.uuid(), p.name()));
             if (p.bot()) {
                 line.append(" [").append(Component.translatable("gui.overdeck.role.bot").getString()).append("]");
             }
@@ -331,7 +334,7 @@ final class DurakHudRenderer {
         int textCx = cx + textOffsetX;
         int availW = boxW - (p.epoletLevel() > 0 ? 22 : 8);
 
-        String name = p.name();
+        String name = BotNameLocalizer.localize(p.uuid(), p.name());
         if (font.width(name) > availW) {
             name = font.plainSubstrByWidth(name, Math.max(20, availW - 6)) + "...";
         }
@@ -538,7 +541,7 @@ final class DurakHudRenderer {
         StringBuilder statsLine = new StringBuilder();
         for (DurakClientSnapshot.PlayerPublicInfo p : snap.players()) {
             if (statsLine.length() > 0) statsLine.append("  |  ");
-            statsLine.append(p.name()).append(": ").append(p.wins()).append("/").append(p.losses());
+            statsLine.append(BotNameLocalizer.localize(p.uuid(), p.name())).append(": ").append(p.wins()).append("/").append(p.losses());
         }
         if (statsLine.length() > 0) {
             String clipped = font.plainSubstrByWidth(statsLine.toString(), pw - 16);
@@ -587,7 +590,7 @@ final class DurakHudRenderer {
                 DurakEpoletRank rank = DurakEpoletRank.fromLevel(p.epoletLevel());
                 Rank nextRank = rank.getNextTargetRank();
                 List<Component> lines = new ArrayList<>();
-                lines.add(Component.literal(p.name()));
+                lines.add(Component.literal(BotNameLocalizer.localize(p.uuid(), p.name())));
                 lines.add(Component.translatable("gui.overdeck.tooltip.score", p.wins(), p.losses()));
                 lines.add(Component.translatable("gui.overdeck.tooltip.rank",
                         Component.translatable(rank.getTranslationKey())));

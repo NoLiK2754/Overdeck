@@ -7,6 +7,7 @@ import com.overdeck.core.client.ModKeyMappings;
 import com.overdeck.core.client.TableGameView;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.client.ui.GameInfoModal;
 import com.overdeck.core.client.ui.LobbyGameShowcasePanel;
 import com.overdeck.core.client.ui.TableButton;
@@ -258,9 +259,11 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
     private Component buildStatusComponent(QosClientSnapshot snap) {
         Component raw;
         if (!snap.statusArg2().isEmpty()) {
-            raw = Component.translatable(snap.statusKey(), snap.statusArg1(), snap.statusArg2());
+            raw = Component.translatable(snap.statusKey(),
+                    BotNameLocalizer.localize(snap.statusArg1()),
+                    BotNameLocalizer.localize(snap.statusArg2()));
         } else if (!snap.statusArg1().isEmpty()) {
-            raw = Component.translatable(snap.statusKey(), snap.statusArg1());
+            raw = Component.translatable(snap.statusKey(), BotNameLocalizer.localize(snap.statusArg1()));
         } else {
             raw = Component.translatable(snap.statusKey());
         }
@@ -277,7 +280,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         String holderName = "";
         for (QosClientSnapshot.PlayerPublicInfo p : snap.players()) {
             if (Objects.equals(p.uuid(), snap.finalHolderUuid())) {
-                holderName = p.name();
+                holderName = BotNameLocalizer.localize(p.uuid(), p.name());
                 break;
             }
         }
@@ -289,7 +292,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         StringBuilder statsLine = new StringBuilder();
         for (QosClientSnapshot.PlayerPublicInfo p : snap.players()) {
             if (statsLine.length() > 0) statsLine.append("  |  ");
-            statsLine.append(p.name()).append(": ").append(p.wins()).append("/").append(p.losses());
+            statsLine.append(BotNameLocalizer.localize(p.uuid(), p.name())).append(": ").append(p.wins()).append("/").append(p.losses());
         }
         String clipped = font.plainSubstrByWidth(statsLine.toString(), pw - 16);
         graphics.drawCenteredString(font, Component.literal(clipped), geo.centerX, py + 34, 0xFFE6EAD8);
@@ -321,7 +324,8 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
             graphics.fill(geo.centerX - 130, geo.centerY - 36, geo.centerX + 130, geo.centerY + 46, 0xE60C2A19);
             graphics.renderOutline(geo.centerX - 130, geo.centerY - 36, 260, 82, 0xFFCFA24A);
             graphics.drawCenteredString(font,
-                    Component.translatable("gui.overdeck.status.paused_player_left", snap.pausedPlayerName()),
+                    Component.translatable("gui.overdeck.status.paused_player_left",
+                            BotNameLocalizer.localize(snap.pausedPlayerName())),
                     geo.centerX, geo.centerY - 22, 0xFFFFE599);
             if (voteReplaceBotButton != null && voteReplaceBotButton.visible) {
                 voteReplaceBotButton.render(graphics, mouseX, mouseY, partialTick);

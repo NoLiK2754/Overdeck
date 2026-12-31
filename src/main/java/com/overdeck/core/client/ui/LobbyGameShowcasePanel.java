@@ -338,7 +338,8 @@ public final class LobbyGameShowcasePanel {
                 label = (i + 1) + ". " + Component.translatable("gui.overdeck.lobby.empty_slot").getString();
                 color = 0xFF7B8E82;
             } else if (entry.bot()) {
-                label = (i + 1) + ". " + entry.name() + " [" + Component.translatable("gui.overdeck.role.bot").getString() + "]";
+                String localizedName = BotNameLocalizer.localize(entry.uuid(), entry.name());
+                label = (i + 1) + ". " + localizedName + " [" + Component.translatable("gui.overdeck.role.bot").getString() + "]";
                 color = 0xFFBCE6FF;
             } else {
                 label = (i + 1) + ". " + entry.name();

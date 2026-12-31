@@ -2,6 +2,7 @@ package com.overdeck.core.client.render;
 
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.camera.TableCameraManager;
+import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.registry.ModBlocks;
@@ -414,7 +415,7 @@ public final class TableParticipantRenderer {
         if ((topLine == null || topLine.isEmpty()) && (bottomLine == null || bottomLine.isEmpty())) {
             return;
         }
-        String line1 = topLine != null ? topLine : "";
+        String line1 = topLine != null ? BotNameLocalizer.localize(topLine) : "";
         String line2 = bottomLine != null ? bottomLine : "";
         Minecraft mc = Minecraft.getInstance();
         Font font = mc.font;
@@ -476,7 +477,7 @@ public final class TableParticipantRenderer {
         if (isLocal && TableCameraManager.isTopDownActive()) {
             return;
         }
-        String pureName = RimNameplateFormat.stripBotPrefixOrSuffix(rawName);
+        String pureName = RimNameplateFormat.stripBotPrefixOrSuffix(BotNameLocalizer.localize(rawName));
         if (pureName.isEmpty() || slot == null) {
             return;
         }

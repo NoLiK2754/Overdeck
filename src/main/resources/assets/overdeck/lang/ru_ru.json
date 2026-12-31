@@ -104,6 +104,12 @@
   "gui.overdeck.lobby.empty_hint": "Сядьте на стулья вокруг стола (2–6 игроков)",
 
   "gui.overdeck.role.bot": "Бот",
+  "gui.overdeck.bot.name.steve": "Бот Стив",
+  "gui.overdeck.bot.name.alex": "Бот Алекс",
+  "gui.overdeck.bot.name.villager": "Бот Житель",
+  "gui.overdeck.bot.name.golem": "Бот Голем",
+  "gui.overdeck.bot.name.piglin": "Бот Пиглин",
+  "gui.overdeck.bot.name.sub": "Бот (%s)",
   "gui.overdeck.role.passed": "Пас",
   "gui.overdeck.role.finished": "Вышел",
   "gui.overdeck.role.left": "Покинул",
