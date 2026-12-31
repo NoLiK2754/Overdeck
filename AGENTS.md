@@ -43,7 +43,7 @@
 
 ## Git & GitHub Workflow
 - **Repository:** `https://github.com/NoLiK2754/Overdeck` (public, default branch `main`, remote `origin`).
-- **Windows tools:** If `git` is not in PATH, use `C:\Program Files\Git\cmd\git.exe`. Invoke GitHub CLI via `& "C:\Users\V\.gemini\config\plugins\github\skills\github\scripts\gh.cmd"` (account `NoLiK2754`). Never run `gh auth setup-git` and never chain `gh` and `git` in one command.
+- **Windows tools:** If `git` is not in PATH, use `C:\Program Files\Git\cmd\git.exe`. Invoke GitHub CLI via `& "$env:USERPROFILE\.gemini\config\plugins\github\skills\github\scripts\gh.cmd"` (account `NoLiK2754`). Never run `gh auth setup-git` and never chain `gh` and `git` in one command.
 - **Safe branching policy:**
   - Major refactors, architectural changes, MultiLoader migrations, and new game modules MUST be developed on a dedicated branch (`refactor/*` or `feat/*`), never directly on `main`.
   - **NEVER merge into `main` or push to `origin main` automatically** — any commit, merge, or push to `main` (including minor bugfixes) requires explicit user approval.
