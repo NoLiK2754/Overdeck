@@ -15,8 +15,8 @@ This document contains everything needed to publish **Overdeck** (and its option
 | **Minecraft Version** | `1.21.1` |
 | **Mod Loader** | `NeoForge` (`21.1+`) |
 | **Environment** | **Client & Server** (required on both) |
-| **Source Code** | `https://github.com/NoLiK2754/DurakMod` |
-| **Issues** | `https://github.com/NoLiK2754/DurakMod/issues` |
+| **Source Code** | `https://github.com/NoLiK2754/Overdeck` |
+| **Issues** | `https://github.com/NoLiK2754/Overdeck/issues` |
 | **Modrinth Categories** | `Decoration`, `Social`, `Game Mechanics` (or `Minigames` / `Equipment`) |
 | **CurseForge Categories** | `Cosmetic`, `Addons` / `Server Utility`, `Miscellaneous` (or `Armor, Tools, and Weapons` → no, pick `Cosmetic` + `Server Utility` + `Miscellaneous`) |
 | **Summary (short, ≤ 150 chars)** | `A modular card games mod for Minecraft.` |

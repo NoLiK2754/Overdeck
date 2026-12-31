@@ -8,7 +8,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/NoLiK2754/DurakMod/releases/latest"><img src="https://img.shields.io/badge/версия-2.0.0-2ea043?style=flat-square" alt="Версия 2.0.0" /></a>
+    <a href="https://github.com/NoLiK2754/Overdeck/releases/latest"><img src="https://img.shields.io/badge/версия-2.0.0-2ea043?style=flat-square" alt="Версия 2.0.0" /></a>
     <img src="https://img.shields.io/badge/Minecraft-1.21.1-52a535?style=flat-square" alt="Minecraft 1.21.1" />
     <img src="https://img.shields.io/badge/NeoForge-21.1%2B-d97706?style=flat-square" alt="NeoForge 21.1+" />
     <img src="https://img.shields.io/badge/Java-21-007396?style=flat-square" alt="Java 21" />
@@ -57,14 +57,14 @@
 ## Установка
 
 1. Установите **Minecraft 1.21.1** с **NeoForge 21.1+** (проверено на `21.1.268`).
-2. Скачайте **`overdeck-2.0.0.jar`** со страницы [GitHub Releases](https://github.com/NoLiK2754/DurakMod/releases/latest) и поместите в папку `.minecraft/mods/` (**обязателен на клиенте и на сервере**).
+2. Скачайте **`overdeck-2.0.0.jar`** со страницы [GitHub Releases](https://github.com/NoLiK2754/Overdeck/releases/latest) и поместите в папку `.minecraft/mods/` (**обязателен на клиенте и на сервере**).
 3. *(Опционально, только клиент)* Для воспроизведения YouTube и онлайн-радио скачайте **`overdeck-lavaplayer-2.0.0.jar`** из того же релиза (рекомендуется, встроенный движок LavaPlayer + OpenAL) либо установите **WATERMeDIA 3.0+**.
 4. *(Опционально, только клиент)* Поддерживается совместимость с **JEI** (`19.0+`).
 
 Полная история изменений доступна в [CHANGELOG.md](CHANGELOG.md).
 
 > **Ищете классическую версию DurakMod (только «Дурак»)?**
-> Предыдущая версия мода (`durakmod` **v1.12.3**) сохранена в отдельной ветке [`Durak`](https://github.com/NoLiK2754/DurakMod/tree/Durak) и доступна в релизе [v1.12.3](https://github.com/NoLiK2754/DurakMod/releases/tag/v1.12.3).
+> Предыдущая версия мода (`durakmod` **v1.12.3**) сохранена в отдельной ветке [`Durak`](https://github.com/NoLiK2754/Overdeck/tree/Durak) и доступна в релизе [v1.12.3](https://github.com/NoLiK2754/Overdeck/releases/tag/v1.12.3).
 
 ---
 
