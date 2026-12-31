@@ -3,6 +3,20 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [2.0.0] — 2026-12-31 (ветка `overdeck`)
+
+### Добавлено
+- **Подготовка к публичному релизу (CurseForge & Modrinth):**
+  - Добавлен файл лицензии `LICENSE` (MIT) с автоматической упаковкой в `META-INF/LICENSE` для основного мода (`overdeck`) и клиентского аддона (`overdeck-lavaplayer`).
+  - Сгенерирована 512×512 иконка мода `src/main/resources/logo.png` (через `IconAndMysteryCardGenerator`) и подключена в `neoforge.mods.toml` (`logoFile="logo.png"`, `logoBlur=false`).
+  - Добавлено руководство и готовый пакет материалов для публикации в `docs/PUBLISHING.md` (метаданные, зависимости, готовое описание для CurseForge/Modrinth и чек-лист релиза).
+
+### Изменено
+- **Нумерация версий и метаданные (`gradle.properties`, `neoforge.mods.toml`, `pack.mcmeta`, `README.md`):**
+  - Отсчёт публичных версий переведён на `2.0.0`.
+  - В `neoforge.mods.toml` (основного мода и аддона `overdeck-lavaplayer`) добавлены `issueTrackerURL`, `displayURL`, опциональная зависимость `jei`, обновлён список авторов (`NoLiK2754, Antigravity`) и лаконичное описание мода (`A modular card games mod for Minecraft.`).
+  - Исправлено устаревшее описание ресурспака в `pack.mcmeta` (`Overdeck resources`) и полностью обновлён `README.md` под публичный релиз.
+
 ## [1.12.66] — 2026-12-31 (ветка `overdeck`)
 
 ### Изменено
