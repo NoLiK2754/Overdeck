@@ -327,5 +327,12 @@
   "gui.overdeck.tag.devyatka.turn": "➜ ХОДИТ",
   "gui.overdeck.tag.devyatka.passed": "✕ ПАС",
   "gui.overdeck.tag.devyatka.finished": "✔ #%d",
-  "gui.overdeck.tag.devyatka.waiting": "● ЖДЁТ"
+  "gui.overdeck.tag.devyatka.waiting": "● ЖДЁТ",
+  "gui.overdeck.dock.music_tooltip": "Радио и музыка",
+  "gui.overdeck.dock.menu_tooltip": "Меню и настройки стола",
+  "gui.overdeck.dock.emotes_tooltip": "Эмоции",
+  "gui.overdeck.menu.overhead_tags": "Ники над головой: %s",
+  "gui.overdeck.menu.match_music_bar": "Мини-плеер в игре: %s",
+  "gui.overdeck.toggle.on": "ВКЛ",
+  "gui.overdeck.toggle.off": "ВЫКЛ"
 }

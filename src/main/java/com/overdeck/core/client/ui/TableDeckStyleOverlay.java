@@ -79,7 +79,9 @@ public final class TableDeckStyleOverlay {
     }
 
     public void updateLayout(TableGeometry geo, boolean inLobby, boolean showButton) {
-        this.buttonVisible = showButton;
+        // Attached graphical card-stack tab is shown beside the lobby panel; during matches
+        // the compact top-right dock icon triggers this overlay instead.
+        this.buttonVisible = inLobby && showButton;
 
         int btnW = geo.compactLayout ? 34 : 38;
         int btnH = geo.compactLayout ? 44 : 50;
@@ -89,10 +91,7 @@ public final class TableDeckStyleOverlay {
             int by = lobby.y() + Math.min(38, Math.max(10, (lobby.h() - btnH) / 5));
             this.buttonBounds = new TableGeometry.RectHitBox(bx, by, btnW, btnH);
         } else {
-            int bx = 10;
-            int minY = geo.cameraBtnY + geo.cameraBtnH + 6;
-            int by = Math.max(minY, geo.screenH - 64 - btnH);
-            this.buttonBounds = new TableGeometry.RectHitBox(bx, by, btnW, btnH);
+            this.buttonBounds = new TableGeometry.RectHitBox(0, 0, 0, 0);
         }
 
         int mw = Mth.clamp(geo.screenW - 40, 248, 344);

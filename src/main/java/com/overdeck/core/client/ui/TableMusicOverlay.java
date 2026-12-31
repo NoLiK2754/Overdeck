@@ -31,7 +31,6 @@ public final class TableMusicOverlay {
     private final BiConsumer<TableMusicControlPayload.ControlAction, Long> onMusicControl;
     private final Runnable onOpeningModal;
 
-    private TableButton musicButton;
     private EditBox musicUrlBox;
     private TableButton musicApplyButton;
     private TableButton musicStopButton;
@@ -76,13 +75,6 @@ public final class TableMusicOverlay {
                      Font font,
                      Consumer<AbstractWidget> baseWidgetAdder,
                      Consumer<AbstractWidget> overlayWidgetAdder) {
-        this.musicButton = new TableButton(
-                geo.musicBtnX, geo.musicBtnY, geo.musicBtnW, geo.musicBtnH,
-                Component.translatable("gui.overdeck.button.music"),
-                b -> toggleModal(),
-                TableButton.Style.WOOD_GOLD);
-        baseWidgetAdder.accept(this.musicButton);
-
         int mpx = geo.musicModalX;
         int mpy = geo.musicModalY;
         int mpw = TableGeometry.MUSIC_MODAL_W;
@@ -210,14 +202,12 @@ public final class TableMusicOverlay {
     }
 
     public void updateState(boolean allowMusicControls) {
-        if (musicButton == null) {
+        if (musicUrlBox == null) {
             return;
         }
         if (!allowMusicControls && modalOpen) {
             closeModal();
         }
-        musicButton.visible = allowMusicControls;
-        musicButton.active = allowMusicControls;
 
         boolean hasBar = TableMusicManager.hasMusicBarTrack();
         boolean loading = TableMusicManager.isLoadingCurrentTrack();
@@ -273,7 +263,7 @@ public final class TableMusicOverlay {
         updateApplyButtonState();
     }
 
-    private void toggleModal() {
+    public void toggleModal() {
         if (modalOpen) {
             closeModal();
             return;

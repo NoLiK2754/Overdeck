@@ -50,6 +50,11 @@ public final class TableGeometry {
     public int cameraBtnW = 96;
     public int cameraBtnH = 16;
 
+    public int dockBtnSize = 20;
+    public int dockGap = 4;
+    public int dockRightX;
+    public int dockY = 6;
+
     public int sliderX;
     public int sliderY;
     public int sliderW = 74;
@@ -57,8 +62,8 @@ public final class TableGeometry {
 
     public int emoteBtnX;
     public int emoteBtnY;
-    public int emoteBtnW = 58;
-    public int emoteBtnH = 18;
+    public int emoteBtnW = 22;
+    public int emoteBtnH = 22;
     public int emotePickerX;
     public int emotePickerY;
 
@@ -108,17 +113,22 @@ public final class TableGeometry {
         this.cameraBtnX = 8;
         this.cameraBtnY = 4;
 
-        this.sliderW = 74;
-        this.sliderH = 14;
-        this.sliderX = screenWidth - this.sliderW - 8;
-        this.sliderY = 4;
+        this.dockBtnSize = 20;
+        this.dockGap = 4;
+        this.dockRightX = screenWidth - 8;
+        this.dockY = 6;
 
-        this.emoteBtnW = 58;
-        this.emoteBtnH = 18;
-        this.emoteBtnX = 10;
-        this.emoteBtnY = Math.max(8, screenHeight - 26);
+        this.sliderW = 128;
+        this.sliderH = 15;
+        this.sliderX = screenWidth - this.sliderW - 12;
+        this.sliderY = this.dockY + this.dockBtnSize + 8;
 
-        this.emotePickerX = 10;
+        this.emoteBtnW = 22;
+        this.emoteBtnH = 22;
+        this.emoteBtnX = 8;
+        this.emoteBtnY = Math.max(8, screenHeight - 30);
+
+        this.emotePickerX = 8;
         this.emotePickerY = Mth.clamp(
                 this.emoteBtnY - EMOTE_PANEL_H - 4,
                 6,

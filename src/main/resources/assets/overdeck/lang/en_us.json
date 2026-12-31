@@ -327,5 +327,12 @@
   "gui.overdeck.tag.devyatka.turn": "➜ TURN",
   "gui.overdeck.tag.devyatka.passed": "✕ PASSED",
   "gui.overdeck.tag.devyatka.finished": "✔ #%d",
-  "gui.overdeck.tag.devyatka.waiting": "● WAITING"
+  "gui.overdeck.tag.devyatka.waiting": "● WAITING",
+  "gui.overdeck.dock.music_tooltip": "Radio & Music",
+  "gui.overdeck.dock.menu_tooltip": "Table Menu & Settings",
+  "gui.overdeck.dock.emotes_tooltip": "Emotes",
+  "gui.overdeck.menu.overhead_tags": "Overhead Names: %s",
+  "gui.overdeck.menu.match_music_bar": "Match Mini-Player: %s",
+  "gui.overdeck.toggle.on": "ON",
+  "gui.overdeck.toggle.off": "OFF"
 }
