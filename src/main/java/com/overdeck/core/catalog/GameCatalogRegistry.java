@@ -70,37 +70,6 @@ public final class GameCatalogRegistry {
     }
 
     public static void registerUpcomingShowcaseGames() {
-        register(new CardGameDescriptor(
-                CHEST_ID,
-                "gui.overdeck.game.chest.title",
-                "gui.overdeck.game.chest.players",
-                "gui.overdeck.game.chest.short_desc",
-                List.of(
-                        new CardGameDescriptor.RuleSection(
-                                "gui.overdeck.rules.section.goal",
-                                "gui.overdeck.game.chest.rules.goal"),
-                        new CardGameDescriptor.RuleSection(
-                                "gui.overdeck.rules.section.setup",
-                                "gui.overdeck.game.chest.rules.setup"),
-                        new CardGameDescriptor.RuleSection(
-                                "gui.overdeck.rules.section.turn_steps",
-                                "gui.overdeck.game.chest.rules.turn_steps"),
-                        new CardGameDescriptor.RuleSection(
-                                "gui.overdeck.rules.section.mechanics",
-                                "gui.overdeck.game.chest.rules.mechanics"),
-                        new CardGameDescriptor.RuleSection(
-                                "gui.overdeck.rules.section.settings",
-                                "gui.overdeck.game.chest.rules.settings")
-                ),
-                ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/games/chest.png"),
-                false,
-                2,
-                6,
-                List.of(
-                        new CardGameDescriptor.GameSettingEntry("deck_36", "gui.overdeck.setting.deck_36", false),
-                        new CardGameDescriptor.GameSettingEntry("sets_4", "gui.overdeck.setting.chest_sets", false),
-                        new CardGameDescriptor.GameSettingEntry("coming_soon", "gui.overdeck.setting.in_dev", false)
-                )
-        ));
+        // All currently showcased games (Durak, Queen of Spades, Devyatka, Chest) are playable modules.
     }
 }

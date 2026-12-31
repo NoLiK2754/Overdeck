@@ -13,6 +13,7 @@ import com.overdeck.core.registry.ModMenus;
 import com.overdeck.core.registry.ModSounds;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
 import com.overdeck.core.table.entity.SeatEntity;
+import com.overdeck.games.chest.ChestGameModule;
 import com.overdeck.games.devyatka.DevyatkaGameModule;
 import com.overdeck.games.durak.DurakGameModule;
 import com.overdeck.games.queenofspades.QueenOfSpadesGameModule;
@@ -38,6 +39,7 @@ public class OverdeckMod {
         DurakGameModule.register();
         QueenOfSpadesGameModule.register();
         DevyatkaGameModule.register();
+        ChestGameModule.register();
         GameCatalogRegistry.registerUpcomingShowcaseGames();
 
         ModBlocks.BLOCKS.register(modEventBus);
