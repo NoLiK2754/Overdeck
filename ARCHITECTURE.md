@@ -1,6 +1,6 @@
 # Architecture — Overdeck (`com.overdeck`)
 
-Модульная архитектура для NeoForge 1.21.1 / Java 21, разделяющая переиспользуемое ядро стола (`core`), изолированные модули игр (`games.<name>`) и опциональную интеграцию (`compat`).
+Модульная архитектура для NeoForge 1.21.1 / Java 21, разделяющая переиспользуемое ядро стола (`core`), изолированные модули игр (`games.<name>`), опциональные интеграции (`compat`) и клиентский аудио-аддон (`addons/overdeck-lavaplayer`).
 
 ---
 
@@ -23,8 +23,8 @@ com.overdeck
 │   │   ├── entity/                      # SeatEntity (сиденье стула)
 │   │   └── menu/                        # TableMenu (tablePos + gameId + TableGameSnapshot)
 │   ├── network/                         # Common MC: CoreNetworking, ClientPacketRouter (БЕЗ client.*)
-│   │   └── payload/                     # Общие пакеты C2S/S2C (table: action, state, event, sync, emote, music, take_bot_seat; radio: control, sync, open, music, limit, backend)
-│   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModSounds и др.)
+│   │   └── payload/                     # Общие пакеты C2S/S2C (table: action, state, event, sync, reopen, select_game, emote, music, take_bot_seat, hand_hover, hand_shuffle, deck_shuffle; radio: control, sync, open, music, limit, backend)
+│   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModBlockEntities, ModEntities, ModMenus, ModSounds, ModCreativeTabs)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster, TableRadioInteraction (гибридная камера и 3D-рейкаст)
@@ -73,11 +73,12 @@ addons/overdeck-lavaplayer/              # Опциональный клиент
 | `core.catalog`, `core.table`, `core.radio`, `core.network`, `core.registry`, `games.*.common`, `OverdeckMod` | `*.client.*`, `compat.jei`, `compat.watermedia` | **ЗАПРЕЩЕНО** (риск краша на выделенном сервере) |
 | `core.card`, `core.lobby`, `core.game`, `core.media`, `core.util`, `games.*.engine` | `net.minecraft.*`, `net.neoforged.*`, `com.mojang.*` | **ЗАПРЕЩЕНО** (чистая Java для быстрых JUnit-тестов) |
 | `games.<A>.*` | `games.<B>.*` | **ЗАПРЕЩЕНО** (игры не зависят друг от друга) |
+| `com.overdeck.*` | `com.overdeck.lavaplayer.*` | **ЗАПРЕЩЕНО** (опциональный аддон подключается через `RadioBackendState.registerLavaPlayerFactory`) |
 
 **Нейминг и совместимость:**
 - Классы в `core.*` — нейтральные имена без префикса `Durak` (`TableBlock`, `ChairBlock`, `TableScreen`, `TableButton`).
 - Классы в `games.<game>.*` — с префиксом игры (`DurakGameEngine`, `DurakAction`, `DurakCodecs`, `DurakTableView`).
-- Корневой пакет `com.overdeck`, `MOD_ID = "overdeck"`, все registry ID (`card_table`, `card_chair`, `seat`, `overdeck_tab`, звуки) и пути ассетов/локализации **не меняются**.
+- Корневой пакет `com.overdeck`, `MOD_ID = "overdeck"`, все registry ID (`card_table`, `card_table_part`, `card_chair`, `radio`, `seat`, `overdeck_tab`, звуки) и пути ассетов/локализации **не меняются**.
 - **Не дублировать** общую инфраструктуру (стол, стулья, посадку, ботов-идентификаторы, музыку, эмоции, базовые карты/колоду, общие пакеты сети, базовые кнопки/слайдер) внутри пакетов конкретных игр.
 
 ---
@@ -87,27 +88,28 @@ addons/overdeck-lavaplayer/              # Опциональный клиент
 1. **Pure Java движок** (`com.overdeck.games.<name>.engine`, 0 импортов Minecraft):
    - Реализуйте `TableGameEngine` (правила, боты, `handleAction`, `drainPendingEvents`, `consumePersistenceDirty`, `buildSnapshotFor`).
    - Реализуйте контракты: `<Name>ClientSnapshot` (`TableGameSnapshot`), `<Name>Action` (`TableGameAction`), `<Name>Event` (`TableGameEvent`, если нужны разовые FX-события), `<Name>WorldRenderState` (`TableWorldState`).
-   - Переиспользуйте `core.card.{Suit, Rank, Card, Deck}` и `core.lobby.{SeatPlayerInfo, BotIdentityRegistry}`.
+   - Переиспользуйте `core.card.{Suit, Rank, Card, Deck, HandOrderState, HandShuffler}`, `core.lobby.{SeatPlayerInfo, SeatRing, BotIdentityRegistry}`, `core.game.TableAutoContinueController` и `core.util.TableTransformMath`.
 2. **Common MC-адаптер** (`com.overdeck.games.<name>.common`):
    - Создайте `<Name>Codecs` (бинарный encode/decode для action/snapshot/event, `saveNbt`/`loadNbt`, `writeWorldState`/`readWorldState`).
-   - Реализуйте `TableGameDefinition` в `<Name>GameDefinition`.
-   - Создайте `com.overdeck.games.<name>.<Name>GameModule` с `GAME_ID = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "<name>")` и методом `register()`.
+   - Реализуйте `TableGameDefinition` в `<Name>GameDefinition`. В `writeWorldState(...)` индексы слотов стульев **обязательно** вычисляйте через `TableChairSlots.getSlotsForFacing(tableFacing)` (а не через NORTH-слоты по умолчанию), чтобы повёрнутые столы рендерились корректно.
+   - Создайте `com.overdeck.games.<name>.<Name>GameModule` с `GAME_ID` и методом `register()`, который регистрирует и `TableGameRegistry.register(new <Name>GameDefinition())`, и `GameCatalogRegistry.register(new CardGameDescriptor(...))` (для витрины игр и правил в лобби).
 3. **Регистрация common**:
    - Вызовите `<Name>GameModule.register();` в конструкторе `OverdeckMod` **до** регистрации блоков/сетевых обработчиков.
 4. **Клиентский модуль** (`com.overdeck.games.<name>.client`, `Dist.CLIENT`):
-   - Реализуйте `TableGameView<<Name>ClientSnapshot>` (игровые кнопки, рендер карт/HUD, клики по картам/слотам; музыка, эмоции, громкость, фон стола и снег уже встроены в `TableScreen`).
-   - Реализуйте `TableGameWorldRenderer<<Name>WorldRenderState>` (переиспользуйте `TableBlockEntityRenderer.renderFlatQuad` и `renderCardStack`).
+   - Реализуйте `TableGameView<<Name>ClientSnapshot>` (игровые кнопки, HUD, клики; музыка, эмоции, громкость, фон стола, док и снег уже встроены в `TableScreen`).
+   - Реализуйте `TableGameWorldRenderer<<Name>WorldRenderState>` (переиспользуйте `TableBlockEntityRenderer.renderFlatQuad` / `renderCardStack`, `TableParticipantRenderer`, `TableClientTransform` и `TableVisualSyncState`) и при необходимости 3D-взаимодействие (`<Name>Table3DInteraction` + `LocalHand3DController` + `TableCameraRaycaster`).
    - Зарегистрируйте их через `ClientGameRegistry.register(GAME_ID, <Name>TableView::new, new <Name>WorldRenderer())` в `@EventBusSubscriber(modid = OverdeckMod.MOD_ID, value = Dist.CLIENT)` на `FMLClientSetupEvent`.
 5. **Локализация и тесты**:
    - Синхронно добавьте ключи в `src/main/resources/assets/overdeck/lang/en_us.json` и `ru_ru.json`.
    - Добавьте чистые JUnit 5 тесты в `src/test/java/com/overdeck/games/<name>/engine/`.
 6. **Проверка**:
-   - `.\gradlew.bat compileJava --console=plain -q` на промежуточных шагах, `.\gradlew.bat build` в финале (без `gradlew clean`).
+   - `.\gradlew.bat compileJava --console=plain -q` для быстрой проверки компиляции, `.\gradlew.bat test --console=plain` после каждого этапа, и `.\gradlew.bat build --console=plain` один раз в финале (без `gradlew clean`).
 
 ---
 
 ## 4. Эталонные файлы (Reference Implementation)
 
-- [DurakGameEngine.java](src/main/java/com/overdeck/games/durak/engine/DurakGameEngine.java) — образец чистого Java-координатора, реализующего `TableGameEngine` с делегированием подсистем и нулевыми импортами Minecraft.
+- [DurakGameEngine.java](src/main/java/com/overdeck/games/durak/engine/DurakGameEngine.java) — образец крупного чистого Java-координатора `TableGameEngine` с делегированием подсистем и нулевыми импортами Minecraft.
 - [DurakGameDefinition.java](src/main/java/com/overdeck/games/durak/common/DurakGameDefinition.java) — эталонный тонкий адаптер `TableGameDefinition`, связывающий движок с NBT, 3D world state и сетевыми кодеками.
 - [DurakTableView.java](src/main/java/com/overdeck/games/durak/client/DurakTableView.java) — эталонная реализация `TableGameView`: только игровая логика интерфейса, без дублирования музыки, эмоций, громкости и фона стола.
+- [ChestGameModule.java](src/main/java/com/overdeck/games/chest/ChestGameModule.java) и [DevyatkaWorldRenderer.java](src/main/java/com/overdeck/games/devyatka/client/DevyatkaWorldRenderer.java) — компактные примеры регистрации игры в `TableGameRegistry` + `GameCatalogRegistry` и современного 3D-рендера стола.
