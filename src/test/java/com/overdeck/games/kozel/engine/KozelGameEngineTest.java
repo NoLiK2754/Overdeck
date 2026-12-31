@@ -1,0 +1,299 @@
+package com.overdeck.games.kozel.engine;
+
+import com.overdeck.core.card.Card;
+import com.overdeck.core.card.Deck;
+import com.overdeck.core.card.Rank;
+import com.overdeck.core.card.Suit;
+import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.lobby.SeatPlayerInfo;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class KozelGameEngineTest {
+
+    @Test
+    void deckHas24CardsWithout789AndTotals120Points() {
+        Deck deck = KozelRules.buildDeck24();
+        assertEquals(24, deck.size());
+        int totalPoints = 0;
+        int trumps = 0;
+        for (Card c : deck.asList()) {
+            assertNotEquals(Rank.SEVEN, c.rank());
+            assertNotEquals(Rank.EIGHT, c.rank());
+            assertNotEquals(Rank.NINE, c.rank());
+            totalPoints += KozelRules.cardPoints(c);
+            if (KozelRules.isTrump(c)) {
+                trumps++;
+            }
+        }
+        assertEquals(120, totalPoints);
+        assertEquals(12, trumps);
+    }
+
+    @Test
+    void trumpAndSimpleSuitHierarchyIsExact() {
+        List<Card> orderedTrumps = List.of(
+                new Card(Suit.CLUBS, Rank.SIX),
+                new Card(Suit.CLUBS, Rank.QUEEN),
+                new Card(Suit.SPADES, Rank.QUEEN),
+                new Card(Suit.HEARTS, Rank.QUEEN),
+                new Card(Suit.DIAMONDS, Rank.QUEEN),
+                new Card(Suit.CLUBS, Rank.JACK),
+                new Card(Suit.SPADES, Rank.JACK),
+                new Card(Suit.HEARTS, Rank.JACK),
+                new Card(Suit.DIAMONDS, Rank.JACK),
+                new Card(Suit.CLUBS, Rank.ACE),
+                new Card(Suit.CLUBS, Rank.TEN),
+                new Card(Suit.CLUBS, Rank.KING)
+        );
+        for (int i = 0; i < orderedTrumps.size() - 1; i++) {
+            Card stronger = orderedTrumps.get(i);
+            Card weaker = orderedTrumps.get(i + 1);
+            assertTrue(KozelRules.isTrump(stronger));
+            assertTrue(KozelRules.trumpPower(stronger) > KozelRules.trumpPower(weaker),
+                    stronger + " should beat " + weaker);
+            assertTrue(KozelRules.beats(stronger, weaker, weaker));
+            assertFalse(KozelRules.beats(weaker, stronger, stronger));
+        }
+
+        // Lowest trump (K♣) beats non-trump Ace (A♠)
+        assertTrue(KozelRules.beats(
+                new Card(Suit.CLUBS, Rank.KING),
+                new Card(Suit.SPADES, Rank.ACE),
+                new Card(Suit.SPADES, Rank.ACE)));
+
+        // Simple suit: A > 10 > K > 6
+        Card aceH = new Card(Suit.HEARTS, Rank.ACE);
+        Card tenH = new Card(Suit.HEARTS, Rank.TEN);
+        Card kingH = new Card(Suit.HEARTS, Rank.KING);
+        Card sixH = new Card(Suit.HEARTS, Rank.SIX);
+        assertTrue(KozelRules.beats(aceH, tenH, sixH));
+        assertTrue(KozelRules.beats(tenH, kingH, sixH));
+        assertTrue(KozelRules.beats(kingH, sixH, sixH));
+        assertFalse(KozelRules.beats(new Card(Suit.SPADES, Rank.ACE), sixH, sixH));
+    }
+
+    @Test
+    void queensAndJacksCountAsTrumpsNotOriginalSuitAndTrumpIsOptionalWhenVoid() {
+        Card leadHearts = new Card(Suit.HEARTS, Rank.KING);
+        Card queenHearts = new Card(Suit.HEARTS, Rank.QUEEN);
+        Card tenDiamonds = new Card(Suit.DIAMONDS, Rank.TEN);
+        Card sixHearts = new Card(Suit.HEARTS, Rank.SIX);
+
+        // Holding Q♥ + 10♦ on K♥ lead -> void in Hearts, both Q♥ (trump) and 10♦ (discard) are legal!
+        List<Card> voidInHearts = List.of(queenHearts, tenDiamonds);
+        assertTrue(KozelRules.isLegalPlay(queenHearts, voidInHearts, leadHearts));
+        assertTrue(KozelRules.isLegalPlay(tenDiamonds, voidInHearts, leadHearts));
+
+        // Holding 6♥ + Q♥ on K♥ lead -> must follow Hearts with 6♥, cannot play Q♥
+        List<Card> hasHearts = List.of(sixHearts, queenHearts);
+        assertTrue(KozelRules.isLegalPlay(sixHearts, hasHearts, leadHearts));
+        assertFalse(KozelRules.isLegalPlay(queenHearts, hasHearts, leadHearts));
+
+        // Leading a trump (J♦) -> player holding Q♥ + 6♥ must play Q♥
+        Card leadTrump = new Card(Suit.DIAMONDS, Rank.JACK);
+        assertTrue(KozelRules.isLegalPlay(queenHearts, hasHearts, leadTrump));
+        assertFalse(KozelRules.isLegalPlay(sixHearts, hasHearts, leadTrump));
+    }
+
+    @Test
+    void redealTriggersOnZeroTrumpsFourSixesOrFourQueens() {
+        // 0 trumps
+        List<Card> noTrumps = List.of(
+                new Card(Suit.SPADES, Rank.ACE),
+                new Card(Suit.SPADES, Rank.TEN),
+                new Card(Suit.HEARTS, Rank.ACE),
+                new Card(Suit.HEARTS, Rank.KING),
+                new Card(Suit.DIAMONDS, Rank.TEN),
+                new Card(Suit.DIAMONDS, Rank.SIX)
+        );
+        assertTrue(KozelRules.shouldRedealHand(noTrumps));
+
+        // 4 sixes (includes 6♣ which is a trump!)
+        List<Card> fourSixes = List.of(
+                new Card(Suit.CLUBS, Rank.SIX),
+                new Card(Suit.SPADES, Rank.SIX),
+                new Card(Suit.HEARTS, Rank.SIX),
+                new Card(Suit.DIAMONDS, Rank.SIX),
+                new Card(Suit.SPADES, Rank.ACE),
+                new Card(Suit.HEARTS, Rank.TEN)
+        );
+        assertTrue(KozelRules.shouldRedealHand(fourSixes));
+
+        // 4 queens
+        List<Card> fourQueens = List.of(
+                new Card(Suit.CLUBS, Rank.QUEEN),
+                new Card(Suit.SPADES, Rank.QUEEN),
+                new Card(Suit.HEARTS, Rank.QUEEN),
+                new Card(Suit.DIAMONDS, Rank.QUEEN),
+                new Card(Suit.SPADES, Rank.ACE),
+                new Card(Suit.HEARTS, Rank.SIX)
+        );
+        assertTrue(KozelRules.shouldRedealHand(fourQueens));
+
+        // Normal hand
+        List<Card> validHand = List.of(
+                new Card(Suit.CLUBS, Rank.KING),
+                new Card(Suit.SPADES, Rank.ACE),
+                new Card(Suit.SPADES, Rank.SIX),
+                new Card(Suit.HEARTS, Rank.TEN),
+                new Card(Suit.DIAMONDS, Rank.KING),
+                new Card(Suit.DIAMONDS, Rank.SIX)
+        );
+        assertFalse(KozelRules.shouldRedealHand(validHand));
+    }
+
+    @Test
+    void roundScoringHandlesAllBracketsZeroTricksAndStackingEggs() {
+        // 31-59 -> +2
+        KozelRules.RoundOutcome normal = KozelRules.scoreRound(75, 45, 4, 2, 0);
+        assertFalse(normal.draw());
+        assertEquals(0, normal.winningTeam());
+        assertEquals(1, normal.losingTeam());
+        assertEquals(2, normal.appliedPenalty());
+        assertEquals(0, normal.nextEggsPenalty());
+
+        // 1-30 -> +4
+        KozelRules.RoundOutcome low = KozelRules.scoreRound(25, 95, 2, 4, 0);
+        assertEquals(1, low.winningTeam());
+        assertEquals(0, low.losingTeam());
+        assertEquals(4, low.appliedPenalty());
+
+        // 0 points WITH 1 trick -> +4 (not 6!)
+        KozelRules.RoundOutcome zeroPtsWithTrick = KozelRules.scoreRound(120, 0, 5, 1, 0);
+        assertEquals(4, zeroPtsWithTrick.appliedPenalty());
+
+        // 0 tricks -> +6
+        KozelRules.RoundOutcome zeroTricks = KozelRules.scoreRound(120, 0, 6, 0, 0);
+        assertEquals(6, zeroTricks.appliedPenalty());
+
+        // 60:60 eggs stack (+2, then +4), then apply to next non-draw round
+        KozelRules.RoundOutcome draw1 = KozelRules.scoreRound(60, 60, 3, 3, 0);
+        assertTrue(draw1.draw());
+        assertEquals(2, draw1.nextEggsPenalty());
+
+        KozelRules.RoundOutcome draw2 = KozelRules.scoreRound(60, 60, 3, 3, draw1.nextEggsPenalty());
+        assertTrue(draw2.draw());
+        assertEquals(4, draw2.nextEggsPenalty());
+
+        KozelRules.RoundOutcome afterEggs = KozelRules.scoreRound(80, 40, 4, 2, draw2.nextEggsPenalty());
+        assertFalse(afterEggs.draw());
+        assertEquals(6, afterEggs.appliedPenalty()); // 2 base + 4 eggs
+        assertEquals(0, afterEggs.nextEggsPenalty());
+    }
+
+    @Test
+    void oppositeHumansShareTeamAndAdjacentHumansOppose() {
+        UUID h1 = UUID.randomUUID();
+        UUID h2 = UUID.randomUUID();
+
+        // Opposite chairs on 6-seat ring: slot 0 and slot 3 -> same team
+        KozelGameEngine oppositeEngine = new KozelGameEngine(new Random(42));
+        oppositeEngine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(h1, "Alice", 0),
+                new SeatPlayerInfo(h2, "Bob", 3)
+        ));
+        assertEquals(4, oppositeEngine.getCurrentlySeatedView().size());
+        assertTrue(oppositeEngine.startGame(h1));
+        int t1 = oppositeEngine.getMatchPlayersView().stream()
+                .filter(p -> p.getUuid().equals(h1)).findFirst().orElseThrow().getTeamIndex();
+        int t2 = oppositeEngine.getMatchPlayersView().stream()
+                .filter(p -> p.getUuid().equals(h2)).findFirst().orElseThrow().getTeamIndex();
+        assertEquals(t1, t2, "Humans sitting opposite should be teammates");
+
+        // Adjacent chairs: slot 0 and slot 1 -> opposing teams
+        KozelGameEngine adjacentEngine = new KozelGameEngine(new Random(42));
+        adjacentEngine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(h1, "Alice", 0),
+                new SeatPlayerInfo(h2, "Bob", 1)
+        ));
+        assertTrue(adjacentEngine.startGame(h1));
+        int a1 = adjacentEngine.getMatchPlayersView().stream()
+                .filter(p -> p.getUuid().equals(h1)).findFirst().orElseThrow().getTeamIndex();
+        int a2 = adjacentEngine.getMatchPlayersView().stream()
+                .filter(p -> p.getUuid().equals(h2)).findFirst().orElseThrow().getTeamIndex();
+        assertNotEquals(a1, a2, "Humans sitting adjacent should be opponents");
+    }
+
+    @Test
+    void round1StartsWithAceOfDiamondsAndNoInvalidRedealHands() {
+        UUID h1 = UUID.randomUUID();
+        KozelGameEngine engine = new KozelGameEngine(new Random(12345));
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(h1, "Alice", 0)));
+        assertTrue(engine.startGame(h1));
+        assertEquals(KozelPhase.DEALING, engine.getPhase());
+
+        int activeIdx = engine.getActivePlayerIndex();
+        assertTrue(engine.getMatchPlayersView().get(activeIdx).getHand().contains(KozelRules.FIRST_ROUND_LEAD_CARD),
+                "Round 1 must be led by the holder of A♦");
+
+        for (KozelPlayerSeatState ps : engine.getMatchPlayersView()) {
+            assertEquals(6, ps.getHand().size());
+            assertFalse(KozelRules.shouldRedealHand(ps.getHand()),
+                    "Dealt hand must satisfy auto-redeal invariants");
+        }
+    }
+
+    @Test
+    void fullSimulatedMatchCompletesCleanlyAndRespectsScoreLimit() {
+        UUID human = UUID.randomUUID();
+        KozelGameEngine engine = new KozelGameEngine(new Random(777));
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(human, "Host", 0)));
+        assertTrue(engine.handleAction(human, KozelAction.simple(KozelAction.ActionType.CYCLE_SCORE_LIMIT)));
+        assertEquals(KozelScoreLimit.LIMIT_8, engine.getScoreLimit());
+        assertTrue(engine.startGame(human));
+
+        int safetyTicks = 0;
+        while (engine.getPhase() != KozelPhase.MATCH_END && safetyTicks < 5000) {
+            safetyTicks++;
+            if (engine.getPhase() == KozelPhase.PLAYING) {
+                if (engine.hasPendingBotMove()) {
+                    assertTrue(engine.tickBotStep());
+                } else {
+                    // Human plays first legal card via snapshot
+                    KozelClientSnapshot snap = engine.buildSnapshotFor(human);
+                    assertTrue(snap.canPlayCard());
+                    assertFalse(snap.legalCardIds().isEmpty());
+                    assertTrue(engine.handleAction(human,
+                            KozelAction.withValue(KozelAction.ActionType.PLAY_CARD, snap.legalCardIds().get(0))));
+                }
+            } else {
+                engine.tickEngine();
+            }
+        }
+
+        assertEquals(KozelPhase.MATCH_END, engine.getPhase(), "Match should reach MATCH_END");
+        assertTrue(engine.getTeam0Penalty() >= 8 || engine.getTeam1Penalty() >= 8);
+        assertTrue(engine.getWinningTeamIndex() == 0 || engine.getWinningTeamIndex() == 1);
+        assertEquals(1, engine.getMatchesPlayed());
+    }
+
+    @Test
+    void midMatchLeavePausesAndBotTakeoverResumes() {
+        UUID h1 = UUID.randomUUID();
+        UUID h2 = UUID.randomUUID();
+        KozelGameEngine engine = new KozelGameEngine(new Random(99));
+        engine.syncSeatedPlayers(List.of(
+                new SeatPlayerInfo(h1, "Alice", 0),
+                new SeatPlayerInfo(h2, "Bob", 3)
+        ));
+        assertTrue(engine.startGame(h1));
+        for (int i = 0; i < KozelGameEngine.DEAL_DURATION_TICKS; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(KozelPhase.PLAYING, engine.getPhase());
+
+        assertTrue(engine.notifyPlayerLeft(h2));
+        assertEquals(KozelPhase.PAUSED, engine.getPhase());
+
+        assertTrue(engine.handleAction(h1, KozelAction.simple(KozelAction.ActionType.VOTE_REPLACE_BOT)));
+        assertEquals(KozelPhase.PLAYING, engine.getPhase());
+        assertTrue(engine.getMatchPlayersView().stream().anyMatch(p -> BotIdentityRegistry.isBotUuid(p.getUuid())
+                && p.getName().contains("Bob")));
+    }
+}

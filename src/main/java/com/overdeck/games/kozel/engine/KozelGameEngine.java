@@ -1,0 +1,1169 @@
+package com.overdeck.games.kozel.engine;
+
+import com.overdeck.core.card.Card;
+import com.overdeck.core.card.Deck;
+import com.overdeck.core.game.TableGameAction;
+import com.overdeck.core.game.TableGameEngine;
+import com.overdeck.core.game.TableGameEvent;
+import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.lobby.SeatPlayerInfo;
+import com.overdeck.core.lobby.SeatRing;
+
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Pure Java, server-authoritative game engine for 24-card Russian "Kozel" (without 7, 8, 9).
+ * Strictly 4 seats (2v2, partners sitting opposite each other: seats 0+2 vs 1+3).
+ * Empty seats are automatically filled by bots when at least 1 human is seated.
+ */
+public final class KozelGameEngine implements TableGameEngine {
+    public static final int PLAYER_COUNT = KozelRules.PLAYER_COUNT;
+    public static final int DEAL_DURATION_TICKS = 14;
+    public static final int TRICK_PAUSE_TICKS = 24;
+    public static final int ROUND_SUMMARY_TICKS = 50;
+    public static final int BOT_ACTION_DELAY_TICKS = 18;
+    public static final int MAX_REDEAL_ATTEMPTS = 50;
+    public static final int DEFAULT_CATALOG_INDEX = 4;
+
+    private final Random random;
+    private final List<SeatPlayerInfo> humanSeated = new ArrayList<>();
+    private final List<SeatPlayerInfo> currentlySeated = new ArrayList<>();
+    private int botCount = 0;
+
+    private KozelPhase phase = KozelPhase.LOBBY;
+    private KozelPhase phaseBeforePause = KozelPhase.LOBBY;
+    private KozelScoreLimit scoreLimit = KozelScoreLimit.LIMIT_12;
+    private int selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
+
+    private final List<KozelPlayerSeatState> matchPlayers = new ArrayList<>();
+    private final Map<UUID, KozelPlayerSessionStats> sessionStats = new HashMap<>();
+    private final List<KozelTrickCard> currentTrick = new ArrayList<>();
+
+    private int roundNumber = 0;
+    private int matchesPlayed = 0;
+    private int roundLeadSeatIndex = 0;
+    private int activePlayerIndex = -1;
+    private int pendingTrickWinnerSeat = -1;
+    private UUID trickWinnerUuid = null;
+
+    private int team0Penalty = 0;
+    private int team1Penalty = 0;
+    private int eggsPenalty = 0;
+    private int lastRoundWinningTeam = -1;
+    private int lastRoundPenaltyApplied = 0;
+    private boolean lastRoundDraw = false;
+    private int winningTeamIndex = -1;
+
+    private int phaseTimerTicks = 0;
+    private final Set<UUID> pausedMissingPlayerUuids = new LinkedHashSet<>();
+    private final Set<UUID> pauseReplaceVotes = new HashSet<>();
+    private int subBotCounter = 0;
+
+    private String statusKey = "gui.overdeck.status.lobby_waiting";
+    private String statusArg1 = "";
+    private String statusArg2 = "";
+    private final List<TableGameEvent> pendingEvents = new ArrayList<>();
+    private boolean persistenceDirty = false;
+    private boolean deckShufflePending = false;
+    private int autoContinueTicks = 0;
+
+    public KozelGameEngine() {
+        this(new SecureRandom());
+    }
+
+    public KozelGameEngine(Random random) {
+        this.random = Objects.requireNonNull(random, "random");
+    }
+
+    // ---- Accessors (for codecs & tests) ----
+
+    public KozelPhase getPhase() { return phase; }
+    public void setPhase(KozelPhase phase) { if (phase != null) this.phase = phase; }
+    public KozelPhase getPhaseBeforePause() { return phaseBeforePause; }
+    public void setPhaseBeforePause(KozelPhase p) { if (p != null) this.phaseBeforePause = p; }
+    public KozelScoreLimit getScoreLimit() { return scoreLimit; }
+    public void setScoreLimit(KozelScoreLimit limit) { if (limit != null) this.scoreLimit = limit; }
+    public int getSelectedCatalogIndex() { return selectedCatalogIndex; }
+    public void setSelectedCatalogIndex(int idx) { this.selectedCatalogIndex = Math.max(0, idx); }
+    public int getRoundNumber() { return roundNumber; }
+    public void setRoundNumber(int roundNumber) { this.roundNumber = Math.max(0, roundNumber); }
+    public int getMatchesPlayed() { return matchesPlayed; }
+    public void setMatchesPlayed(int matchesPlayed) { this.matchesPlayed = Math.max(0, matchesPlayed); }
+    public int getRoundLeadSeatIndex() { return roundLeadSeatIndex; }
+    public void setRoundLeadSeatIndex(int idx) { this.roundLeadSeatIndex = Math.floorMod(idx, PLAYER_COUNT); }
+    public int getActivePlayerIndex() { return activePlayerIndex; }
+    public void setActivePlayerIndex(int idx) { this.activePlayerIndex = idx; }
+    public int getPendingTrickWinnerSeat() { return pendingTrickWinnerSeat; }
+    public void setPendingTrickWinnerSeat(int seat) { this.pendingTrickWinnerSeat = seat; }
+    public UUID getTrickWinnerUuid() { return trickWinnerUuid; }
+    public void setTrickWinnerUuid(UUID uuid) { this.trickWinnerUuid = uuid; }
+    public int getTeam0Penalty() { return team0Penalty; }
+    public void setTeam0Penalty(int v) { this.team0Penalty = Math.max(0, v); }
+    public int getTeam1Penalty() { return team1Penalty; }
+    public void setTeam1Penalty(int v) { this.team1Penalty = Math.max(0, v); }
+    public int getEggsPenalty() { return eggsPenalty; }
+    public void setEggsPenalty(int v) { this.eggsPenalty = Math.max(0, v); }
+    public int getLastRoundWinningTeam() { return lastRoundWinningTeam; }
+    public void setLastRoundWinningTeam(int v) { this.lastRoundWinningTeam = v; }
+    public int getLastRoundPenaltyApplied() { return lastRoundPenaltyApplied; }
+    public void setLastRoundPenaltyApplied(int v) { this.lastRoundPenaltyApplied = Math.max(0, v); }
+    public boolean isLastRoundDraw() { return lastRoundDraw; }
+    public void setLastRoundDraw(boolean v) { this.lastRoundDraw = v; }
+    public int getWinningTeamIndex() { return winningTeamIndex; }
+    public void setWinningTeamIndex(int v) { this.winningTeamIndex = v; }
+    public int getPhaseTimerTicks() { return phaseTimerTicks; }
+    public void setPhaseTimerTicks(int ticks) { this.phaseTimerTicks = Math.max(0, ticks); }
+    public String getStatusKey() { return statusKey; }
+    public String getStatusArg1() { return statusArg1; }
+    public String getStatusArg2() { return statusArg2; }
+    public void setStatus(String key, String arg1, String arg2) {
+        this.statusKey = key != null ? key : "";
+        this.statusArg1 = arg1 != null ? arg1 : "";
+        this.statusArg2 = arg2 != null ? arg2 : "";
+    }
+
+    public List<KozelPlayerSeatState> getMatchPlayersView() { return Collections.unmodifiableList(matchPlayers); }
+    public List<KozelPlayerSeatState> getMutableMatchPlayers() { return matchPlayers; }
+    public List<KozelTrickCard> getCurrentTrickView() { return Collections.unmodifiableList(currentTrick); }
+    public List<KozelTrickCard> getMutableCurrentTrick() { return currentTrick; }
+    public List<SeatPlayerInfo> getCurrentlySeatedView() { return Collections.unmodifiableList(currentlySeated); }
+    public Map<UUID, KozelPlayerSessionStats> getSessionStatsView() { return Collections.unmodifiableMap(sessionStats); }
+    public void putSessionStats(UUID uuid, KozelPlayerSessionStats stats) {
+        if (uuid != null && stats != null) sessionStats.put(uuid, stats);
+    }
+
+    public UUID getActivePlayerUuid() {
+        return (activePlayerIndex >= 0 && activePlayerIndex < matchPlayers.size())
+                ? matchPlayers.get(activePlayerIndex).getUuid()
+                : null;
+    }
+
+    @Override
+    public int getMinPlayers() { return 1; }
+
+    @Override
+    public int getMaxPlayers() { return PLAYER_COUNT; }
+
+    @Override
+    public boolean isInMatch() { return phase.isInMatch(); }
+
+    @Override
+    public boolean isFinished() { return phase == KozelPhase.MATCH_END; }
+
+    @Override
+    public boolean isLobby() { return phase == KozelPhase.LOBBY; }
+
+    @Override
+    public int getAutoContinueTicks() { return autoContinueTicks; }
+
+    @Override
+    public void setAutoContinueTicks(int ticks) { this.autoContinueTicks = Math.max(0, ticks); }
+
+    @Override
+    public boolean autoContinueNextRound() {
+        if (phase != KozelPhase.MATCH_END) return false;
+        if (humanSeated.isEmpty()) return false;
+        autoContinueTicks = 0;
+        return startMatchInternal(null);
+    }
+
+    @Override
+    public boolean forceReturnToLobby() {
+        phase = KozelPhase.LOBBY;
+        autoContinueTicks = 0;
+        matchPlayers.clear();
+        sessionStats.clear();
+        currentTrick.clear();
+        roundNumber = 0;
+        matchesPlayed = 0;
+        roundLeadSeatIndex = 0;
+        activePlayerIndex = -1;
+        pendingTrickWinnerSeat = -1;
+        trickWinnerUuid = null;
+        team0Penalty = 0;
+        team1Penalty = 0;
+        eggsPenalty = 0;
+        lastRoundWinningTeam = -1;
+        lastRoundPenaltyApplied = 0;
+        lastRoundDraw = false;
+        winningTeamIndex = -1;
+        phaseTimerTicks = 0;
+        pausedMissingPlayerUuids.clear();
+        pauseReplaceVotes.clear();
+        scoreLimit = KozelScoreLimit.LIMIT_12;
+        selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
+        rebuildEffectiveSeated();
+        setStatus("gui.overdeck.status.lobby_waiting", "", "");
+        persistenceDirty = true;
+        return true;
+    }
+
+    @Override
+    public int getLobbyBotCount() { return botCount; }
+
+    @Override
+    public void setLobbyBotCount(int count) {
+        // Kozel is strictly 4 seats (2v2); empty seats are auto-filled by bots whenever humans are seated.
+        rebuildEffectiveSeated();
+    }
+
+    @Override
+    public boolean selectPreviewCatalogIndex(UUID actorUuid, int index) {
+        if (phase != KozelPhase.LOBBY && phase != KozelPhase.MATCH_END) return false;
+        if (!canControlTable(actorUuid)) return false;
+        int clamped = Math.max(0, index);
+        if (this.selectedCatalogIndex == clamped) return false;
+        this.selectedCatalogIndex = clamped;
+        this.persistenceDirty = true;
+        return true;
+    }
+
+    @Override
+    public boolean canControlTable(UUID actorUuid) {
+        if (actorUuid == null || BotIdentityRegistry.isBotUuid(actorUuid)) return false;
+        for (SeatPlayerInfo info : humanSeated) {
+            if (info.uuid().equals(actorUuid)) return true;
+        }
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
+                if (ps.getUuid().equals(actorUuid)) return true;
+            }
+        }
+        return false;
+    }
+
+    private UUID getHostUuid() {
+        if (!humanSeated.isEmpty()) return humanSeated.get(0).uuid();
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
+                return ps.getUuid();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Builds 4 clockwise seats around the 6-chair ring: preserves each human's actual chair slot
+     * and places bots symmetrically in remaining slots so opposite humans stay on the same team (0+2 vs 1+3).
+     */
+    private void rebuildEffectiveSeated() {
+        currentlySeated.clear();
+        if (humanSeated.isEmpty()) {
+            botCount = 0;
+            return;
+        }
+        int neededBots = Math.max(0, PLAYER_COUNT - humanSeated.size());
+        botCount = neededBots;
+
+        boolean hasChairIndices = false;
+        for (SeatPlayerInfo h : humanSeated) {
+            if (h.chairSlotIndex() >= 0 && h.chairSlotIndex() < SeatRing.SEAT_COUNT) {
+                hasChairIndices = true;
+                break;
+            }
+        }
+        if (!hasChairIndices) {
+            currentlySeated.addAll(humanSeated);
+            for (int i = 0; i < neededBots; i++) {
+                currentlySeated.add(BotIdentityRegistry.getBotInfo(i, -1));
+            }
+            return;
+        }
+
+        SeatPlayerInfo[] ring = new SeatPlayerInfo[SeatRing.SEAT_COUNT];
+        List<Integer> humanSlots = new ArrayList<>();
+        for (SeatPlayerInfo h : humanSeated) {
+            int slot = h.chairSlotIndex();
+            if (slot >= 0 && slot < SeatRing.SEAT_COUNT && ring[slot] == null) {
+                ring[slot] = h;
+                humanSlots.add(slot);
+            }
+        }
+        // Fallback for humans without a valid slot
+        for (SeatPlayerInfo h : humanSeated) {
+            boolean placed = false;
+            for (SeatPlayerInfo r : ring) {
+                if (r != null && r.uuid().equals(h.uuid())) {
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) {
+                for (int s = 0; s < SeatRing.SEAT_COUNT; s++) {
+                    if (ring[s] == null) {
+                        ring[s] = new SeatPlayerInfo(h.uuid(), h.name(), s);
+                        humanSlots.add(s);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Choose symmetric bot slots around the 6-slot table
+        List<Integer> preferredBotSlots = chooseBotSlots(ring, humanSlots, neededBots);
+        for (int i = 0; i < preferredBotSlots.size(); i++) {
+            int slot = preferredBotSlots.get(i);
+            ring[slot] = BotIdentityRegistry.getBotInfo(i, slot);
+        }
+
+        for (int s = 0; s < SeatRing.SEAT_COUNT; s++) {
+            if (ring[s] != null) {
+                currentlySeated.add(ring[s]);
+            }
+        }
+    }
+
+    private static List<Integer> chooseBotSlots(SeatPlayerInfo[] ring, List<Integer> humanSlots, int neededBots) {
+        List<Integer> chosen = new ArrayList<>(neededBots);
+        if (neededBots <= 0) {
+            return chosen;
+        }
+        int base = humanSlots.isEmpty() ? 0 : humanSlots.get(0);
+        // Preferred symmetric offsets for 4 seats on a 6-seat ring: 0, 1, 3, 4 relative to base
+        int[] preferredOffsets = {1, 3, 4, 2, 5, 0};
+        for (int off : preferredOffsets) {
+            if (chosen.size() >= neededBots) break;
+            int candidate = Math.floorMod(base + off, SeatRing.SEAT_COUNT);
+            if (ring[candidate] == null && !chosen.contains(candidate)) {
+                chosen.add(candidate);
+            }
+        }
+        return chosen;
+    }
+
+    // ---- Seating & Pause Management ----
+
+    @Override
+    public boolean syncSeatedPlayers(List<SeatPlayerInfo> seatedClockwise) {
+        List<SeatPlayerInfo> clamped = new ArrayList<>();
+        Set<UUID> seen = new HashSet<>();
+        for (SeatPlayerInfo info : seatedClockwise) {
+            if (info != null && info.uuid() != null && !BotIdentityRegistry.isBotUuid(info.uuid()) && seen.add(info.uuid())) {
+                clamped.add(info);
+                if (clamped.size() >= PLAYER_COUNT) break;
+            }
+        }
+        boolean changed = !humanSeated.equals(clamped);
+        humanSeated.clear();
+        humanSeated.addAll(clamped);
+
+        List<SeatPlayerInfo> prev = new ArrayList<>(currentlySeated);
+        rebuildEffectiveSeated();
+        if (!prev.equals(currentlySeated)) {
+            changed = true;
+        }
+
+        if (phase.isActivePlay() || phase == KozelPhase.PAUSED) {
+            for (KozelPlayerSeatState ps : matchPlayers) {
+                if (!BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                    boolean seatedNow = seen.contains(ps.getUuid());
+                    if (seatedNow && ps.isLeftTable()) {
+                        ps.setLeftTable(false);
+                        pausedMissingPlayerUuids.remove(ps.getUuid());
+                        changed = true;
+                    }
+                }
+            }
+            if (phase == KozelPhase.PAUSED && pausedMissingPlayerUuids.isEmpty()) {
+                pauseReplaceVotes.clear();
+                phase = phaseBeforePause.isActivePlay() ? phaseBeforePause : KozelPhase.PLAYING;
+                restoreActivePhaseStatus();
+                changed = true;
+            }
+            List<UUID> leftNow = new ArrayList<>();
+            for (KozelPlayerSeatState ps : matchPlayers) {
+                if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable() && !seen.contains(ps.getUuid())) {
+                    leftNow.add(ps.getUuid());
+                }
+            }
+            for (UUID leftId : leftNow) {
+                if (handlePlayerLeftMidMatch(leftId)) {
+                    changed = true;
+                }
+                if (!phase.isInMatch()) break;
+            }
+        }
+        return changed;
+    }
+
+    @Override
+    public boolean notifyPlayerLeft(UUID playerUuid) {
+        if (playerUuid == null || BotIdentityRegistry.isBotUuid(playerUuid)) return false;
+        boolean removed = humanSeated.removeIf(p -> p.uuid().equals(playerUuid));
+        rebuildEffectiveSeated();
+        if (phase.isActivePlay() || phase == KozelPhase.PAUSED) {
+            if (handlePlayerLeftMidMatch(playerUuid)) {
+                return true;
+            }
+        }
+        return removed;
+    }
+
+    private boolean handlePlayerLeftMidMatch(UUID playerUuid) {
+        KozelPlayerSeatState leaver = findPlayer(playerUuid);
+        if (leaver == null || leaver.isLeftTable()) {
+            return false;
+        }
+        leaver.setLeftTable(true);
+        pausedMissingPlayerUuids.add(playerUuid);
+
+        int presentHumans = 0;
+        int totalHumans = 0;
+        int totalBots = 0;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                totalBots++;
+            } else {
+                totalHumans++;
+                if (!ps.isLeftTable()) {
+                    presentHumans++;
+                }
+            }
+        }
+        if (presentHumans == 0 && !(totalHumans == 1 && totalBots > 0)) {
+            forceReturnToLobby();
+            return true;
+        }
+        if (phase != KozelPhase.PAUSED) {
+            phaseBeforePause = phase;
+            pauseReplaceVotes.clear();
+        }
+        phase = KozelPhase.PAUSED;
+        setStatus("gui.overdeck.status.paused_player_left", getPausedLeaverNames(), "");
+        persistenceDirty = true;
+        return true;
+    }
+
+    private String getPausedLeaverNames() {
+        if (pausedMissingPlayerUuids.isEmpty()) return "";
+        List<String> names = new ArrayList<>();
+        for (UUID uid : pausedMissingPlayerUuids) {
+            KozelPlayerSeatState ps = findPlayer(uid);
+            if (ps != null) names.add(ps.getName());
+        }
+        return String.join(", ", names);
+    }
+
+    private void restoreActivePhaseStatus() {
+        if (phase == KozelPhase.DEALING) {
+            setStatus("gui.overdeck.kozel.status.dealing", "", "");
+        } else if (phase == KozelPhase.PLAYING) {
+            updatePlayingStatus();
+        } else if (phase == KozelPhase.TRICK_PAUSE) {
+            KozelPlayerSeatState w = (pendingTrickWinnerSeat >= 0 && pendingTrickWinnerSeat < matchPlayers.size())
+                    ? matchPlayers.get(pendingTrickWinnerSeat) : null;
+            setStatus("gui.overdeck.kozel.status.trick_won", w != null ? w.getName() : "", "");
+        }
+    }
+
+    // ---- Actions ----
+
+    @Override
+    public boolean handleAction(UUID actorUuid, TableGameAction action) {
+        if (!(action instanceof KozelAction kozel)) return false;
+        boolean changed = switch (kozel.type()) {
+            case CYCLE_SCORE_LIMIT -> cycleScoreLimit(actorUuid);
+            case START_GAME -> startGame(actorUuid);
+            case PLAY_CARD -> playCard(actorUuid, kozel.value());
+            case NEXT_MATCH -> startNextMatch(actorUuid);
+            case NEW_GAME -> startNewSession(actorUuid);
+            case RETURN_TO_LOBBY -> returnToLobby(actorUuid);
+            case VOTE_REPLACE_BOT -> voteReplaceBot(actorUuid);
+            case ABORT_PAUSED -> abortPaused(actorUuid);
+        };
+        if (changed) {
+            persistenceDirty = true;
+        }
+        return changed;
+    }
+
+    public boolean cycleScoreLimit(UUID actorUuid) {
+        if ((phase != KozelPhase.LOBBY && phase != KozelPhase.MATCH_END) || !canControlTable(actorUuid)) {
+            return false;
+        }
+        scoreLimit = scoreLimit.toggle();
+        return true;
+    }
+
+    public boolean startGame(UUID actorUuid) {
+        if (phase != KozelPhase.LOBBY || !canControlTable(actorUuid)) {
+            return false;
+        }
+        if (humanSeated.isEmpty() || currentlySeated.size() != PLAYER_COUNT) {
+            return false;
+        }
+        return startMatchInternal(null);
+    }
+
+    public boolean startNextMatch(UUID actorUuid) {
+        if (phase != KozelPhase.MATCH_END || !canControlTable(actorUuid)) {
+            return false;
+        }
+        if (humanSeated.isEmpty() || currentlySeated.size() != PLAYER_COUNT) {
+            return false;
+        }
+        autoContinueTicks = 0;
+        return startMatchInternal(null);
+    }
+
+    public boolean startNewSession(UUID actorUuid) {
+        if ((phase != KozelPhase.MATCH_END && phase != KozelPhase.LOBBY) || !canControlTable(actorUuid)) {
+            return false;
+        }
+        sessionStats.clear();
+        matchesPlayed = 0;
+        autoContinueTicks = 0;
+        if (humanSeated.isEmpty() || currentlySeated.size() != PLAYER_COUNT) {
+            return false;
+        }
+        return startMatchInternal(null);
+    }
+
+    public boolean returnToLobby(UUID actorUuid) {
+        if (!canControlTable(actorUuid)) {
+            return false;
+        }
+        return forceReturnToLobby();
+    }
+
+    /**
+     * Starts a new Kozel match; package-visible helper accepts an optional forced deck for deterministic tests.
+     */
+    public boolean startMatchWithDeck(Deck forcedDeck) {
+        return startMatchInternal(forcedDeck);
+    }
+
+    private boolean startMatchInternal(Deck forcedDeck) {
+        rebuildEffectiveSeated();
+        if (currentlySeated.size() != PLAYER_COUNT) {
+            return false;
+        }
+        matchPlayers.clear();
+        for (int i = 0; i < PLAYER_COUNT; i++) {
+            SeatPlayerInfo seat = currentlySeated.get(i);
+            int teamIndex = i % 2; // 0 & 2 -> Team 0; 1 & 3 -> Team 1
+            matchPlayers.add(new KozelPlayerSeatState(seat.uuid(), seat.name(), seat.chairSlotIndex(), teamIndex));
+            sessionStats.computeIfAbsent(seat.uuid(), k -> new KozelPlayerSessionStats());
+        }
+        team0Penalty = 0;
+        team1Penalty = 0;
+        eggsPenalty = 0;
+        roundNumber = 1;
+        roundLeadSeatIndex = 0;
+        lastRoundWinningTeam = -1;
+        lastRoundPenaltyApplied = 0;
+        lastRoundDraw = false;
+        winningTeamIndex = -1;
+        pausedMissingPlayerUuids.clear();
+        pauseReplaceVotes.clear();
+        autoContinueTicks = 0;
+
+        dealRound(forcedDeck);
+        persistenceDirty = true;
+        return true;
+    }
+
+    /**
+     * Deals 6 cards to each of the 4 players with silent auto-redeal on 0 trumps / 4 sixes / 4 queens.
+     * Exposed for deterministic tests.
+     */
+    public void dealRound(Deck forcedDeck) {
+        currentTrick.clear();
+        pendingTrickWinnerSeat = -1;
+        trickWinnerUuid = null;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            ps.resetForRound();
+        }
+
+        List<List<Card>> hands = new ArrayList<>(PLAYER_COUNT);
+        for (int i = 0; i < PLAYER_COUNT; i++) {
+            hands.add(new ArrayList<>(KozelRules.HAND_SIZE));
+        }
+
+        if (forcedDeck != null) {
+            dealFromDeck(forcedDeck, hands);
+        } else {
+            for (int attempt = 0; attempt < MAX_REDEAL_ATTEMPTS; attempt++) {
+                for (List<Card> h : hands) {
+                    h.clear();
+                }
+                Deck deck = KozelRules.buildDeck24();
+                deck.shuffle(random);
+                dealFromDeck(deck, hands);
+                if (!KozelRules.shouldRedeal(hands)) {
+                    break;
+                }
+            }
+        }
+
+        for (int i = 0; i < PLAYER_COUNT; i++) {
+            List<Card> hand = hands.get(i);
+            KozelRules.sortHand(hand);
+            matchPlayers.get(i).getHand().addAll(hand);
+        }
+
+        if (roundNumber == 1) {
+            roundLeadSeatIndex = findSeatWithCard(KozelRules.FIRST_ROUND_LEAD_CARD);
+            if (roundLeadSeatIndex < 0) {
+                roundLeadSeatIndex = 0;
+            }
+        } else {
+            roundLeadSeatIndex = (roundLeadSeatIndex + 1) % PLAYER_COUNT;
+        }
+        activePlayerIndex = roundLeadSeatIndex;
+
+        deckShufflePending = true;
+        phase = KozelPhase.DEALING;
+        phaseTimerTicks = DEAL_DURATION_TICKS;
+        setStatus("gui.overdeck.kozel.status.dealing", "", "");
+    }
+
+    private static void dealFromDeck(Deck deck, List<List<Card>> hands) {
+        for (int r = 0; r < KozelRules.HAND_SIZE; r++) {
+            for (int p = 0; p < PLAYER_COUNT; p++) {
+                Card c = deck.draw();
+                if (c != null) {
+                    hands.get(p).add(c);
+                }
+            }
+        }
+    }
+
+    private int findSeatWithCard(Card target) {
+        for (int i = 0; i < matchPlayers.size(); i++) {
+            if (matchPlayers.get(i).getHand().contains(target)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public boolean playCard(UUID actorUuid, int cardId) {
+        if (phase != KozelPhase.PLAYING || actorUuid == null) {
+            return false;
+        }
+        if (activePlayerIndex < 0 || activePlayerIndex >= matchPlayers.size()) {
+            return false;
+        }
+        KozelPlayerSeatState active = matchPlayers.get(activePlayerIndex);
+        if (!active.getUuid().equals(actorUuid)) {
+            return false;
+        }
+        Card card = null;
+        for (Card c : active.getHand()) {
+            if (c.getId() == cardId) {
+                card = c;
+                break;
+            }
+        }
+        if (card == null) {
+            return false;
+        }
+        Card leadCard = currentTrick.isEmpty() ? null : currentTrick.get(0).card();
+        if (!KozelRules.isLegalPlay(card, active.getHand(), leadCard)) {
+            return false;
+        }
+
+        active.getHand().remove(card);
+        currentTrick.add(new KozelTrickCard(activePlayerIndex, actorUuid, card));
+        pendingEvents.add(new KozelEvent(KozelEvent.EventType.CARD_PLAYED, actorUuid, card.getId(), activePlayerIndex));
+
+        if (currentTrick.size() < PLAYER_COUNT) {
+            activePlayerIndex = (activePlayerIndex + 1) % PLAYER_COUNT;
+            updatePlayingStatus();
+        } else {
+            KozelTrickCard winner = KozelRules.determineTrickWinner(currentTrick);
+            pendingTrickWinnerSeat = winner != null ? winner.seatIndex() : activePlayerIndex;
+            trickWinnerUuid = winner != null ? winner.playerUuid() : actorUuid;
+            int trickPts = KozelRules.trickPoints(currentTrick);
+            phase = KozelPhase.TRICK_PAUSE;
+            phaseTimerTicks = TRICK_PAUSE_TICKS;
+            KozelPlayerSeatState winnerSeat = matchPlayers.get(pendingTrickWinnerSeat);
+            setStatus("gui.overdeck.kozel.status.trick_won", winnerSeat.getName(), String.valueOf(trickPts));
+            pendingEvents.add(new KozelEvent(KozelEvent.EventType.TRICK_WON, trickWinnerUuid, pendingTrickWinnerSeat, trickPts));
+        }
+        return true;
+    }
+
+    private void resolveCompletedTrick() {
+        int pts = KozelRules.trickPoints(currentTrick);
+        if (pendingTrickWinnerSeat >= 0 && pendingTrickWinnerSeat < matchPlayers.size()) {
+            matchPlayers.get(pendingTrickWinnerSeat).addTrick(pts);
+        }
+        currentTrick.clear();
+        trickWinnerUuid = null;
+
+        boolean roundDone = true;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (!ps.getHand().isEmpty()) {
+                roundDone = false;
+                break;
+            }
+        }
+        if (!roundDone) {
+            activePlayerIndex = pendingTrickWinnerSeat >= 0 ? pendingTrickWinnerSeat : 0;
+            pendingTrickWinnerSeat = -1;
+            phase = KozelPhase.PLAYING;
+            updatePlayingStatus();
+        } else {
+            pendingTrickWinnerSeat = -1;
+            finishRound();
+        }
+    }
+
+    private void finishRound() {
+        int t0Pts = getTeamRoundPoints(0);
+        int t1Pts = getTeamRoundPoints(1);
+        int t0Tricks = getTeamRoundTricks(0);
+        int t1Tricks = getTeamRoundTricks(1);
+
+        KozelRules.RoundOutcome outcome = KozelRules.scoreRound(t0Pts, t1Pts, t0Tricks, t1Tricks, eggsPenalty);
+        eggsPenalty = outcome.nextEggsPenalty();
+        lastRoundDraw = outcome.draw();
+        lastRoundWinningTeam = outcome.winningTeam();
+        lastRoundPenaltyApplied = outcome.appliedPenalty();
+
+        if (!outcome.draw()) {
+            if (outcome.losingTeam() == 0) {
+                team0Penalty += outcome.appliedPenalty();
+            } else {
+                team1Penalty += outcome.appliedPenalty();
+            }
+        }
+
+        pendingEvents.add(new KozelEvent(KozelEvent.EventType.ROUND_ENDED, null, outcome.winningTeam(), outcome.appliedPenalty()));
+
+        int limit = scoreLimit.getPoints();
+        if (team0Penalty >= limit || team1Penalty >= limit) {
+            winningTeamIndex = team0Penalty >= limit ? 1 : 0;
+            matchesPlayed++;
+            for (KozelPlayerSeatState ps : matchPlayers) {
+                KozelPlayerSessionStats stats = sessionStats.computeIfAbsent(ps.getUuid(), k -> new KozelPlayerSessionStats());
+                if (ps.getTeamIndex() == winningTeamIndex) {
+                    stats.recordWin();
+                } else {
+                    stats.recordLoss();
+                }
+            }
+            phase = KozelPhase.MATCH_END;
+            activePlayerIndex = -1;
+            autoContinueTicks = AUTO_CONTINUE_TICKS;
+            setStatus("gui.overdeck.kozel.status.match_end",
+                    String.valueOf(winningTeamIndex + 1),
+                    String.valueOf(1 - winningTeamIndex + 1));
+            pendingEvents.add(new KozelEvent(KozelEvent.EventType.MATCH_ENDED, null, winningTeamIndex, limit));
+        } else {
+            phase = KozelPhase.ROUND_SUMMARY;
+            phaseTimerTicks = ROUND_SUMMARY_TICKS;
+            activePlayerIndex = -1;
+            if (outcome.draw()) {
+                setStatus("gui.overdeck.kozel.status.round_draw", String.valueOf(eggsPenalty), "");
+            } else {
+                setStatus("gui.overdeck.kozel.status.round_won",
+                        String.valueOf(outcome.winningTeam() + 1),
+                        String.valueOf(outcome.appliedPenalty()));
+            }
+        }
+        persistenceDirty = true;
+    }
+
+    private void updatePlayingStatus() {
+        if (activePlayerIndex >= 0 && activePlayerIndex < matchPlayers.size()) {
+            setStatus("gui.overdeck.kozel.status.turn", matchPlayers.get(activePlayerIndex).getName(), "");
+        }
+    }
+
+    // ---- Pause Voting & Bot Takeover ----
+
+    private boolean voteReplaceBot(UUID actorUuid) {
+        if (phase != KozelPhase.PAUSED || actorUuid == null || BotIdentityRegistry.isBotUuid(actorUuid)) {
+            return false;
+        }
+        KozelPlayerSeatState voter = findPlayer(actorUuid);
+        if (voter == null || voter.isLeftTable()) {
+            return false;
+        }
+        if (!pauseReplaceVotes.add(actorUuid)) {
+            return false;
+        }
+        if (pauseReplaceVotes.size() >= getPauseReplaceVotesRequired()) {
+            replaceMissingPlayersWithBots();
+        }
+        return true;
+    }
+
+    private int getPauseReplaceVotesRequired() {
+        int presentHumans = 0;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
+                presentHumans++;
+            }
+        }
+        return Math.max(1, (presentHumans / 2) + 1);
+    }
+
+    private void replaceMissingPlayersWithBots() {
+        for (UUID missingId : new ArrayList<>(pausedMissingPlayerUuids)) {
+            KozelPlayerSeatState ps = findPlayer(missingId);
+            if (ps != null) {
+                UUID subUuid = BotIdentityRegistry.getSubBotUuid(subBotCounter++);
+                String subName = BotIdentityRegistry.formatSubBotName(ps.getName());
+                if (Objects.equals(trickWinnerUuid, missingId)) {
+                    trickWinnerUuid = subUuid;
+                }
+                for (int i = 0; i < currentTrick.size(); i++) {
+                    KozelTrickCard tc = currentTrick.get(i);
+                    if (tc.playerUuid().equals(missingId)) {
+                        currentTrick.set(i, new KozelTrickCard(tc.seatIndex(), subUuid, tc.card()));
+                    }
+                }
+                ps.setUuid(subUuid);
+                ps.setName(subName);
+                ps.setLeftTable(false);
+                sessionStats.computeIfAbsent(subUuid, k -> new KozelPlayerSessionStats());
+            }
+        }
+        pausedMissingPlayerUuids.clear();
+        pauseReplaceVotes.clear();
+        phase = phaseBeforePause.isActivePlay() ? phaseBeforePause : KozelPhase.PLAYING;
+        restoreActivePhaseStatus();
+        persistenceDirty = true;
+    }
+
+    private boolean abortPaused(UUID actorUuid) {
+        if (phase != KozelPhase.PAUSED || !canControlTable(actorUuid)) {
+            return false;
+        }
+        return forceReturnToLobby();
+    }
+
+    // ---- Ticking & Bots ----
+
+    @Override
+    public boolean tickEngine() {
+        if (phase == KozelPhase.DEALING) {
+            if (phaseTimerTicks > 0) {
+                phaseTimerTicks--;
+                if (phaseTimerTicks == 0) {
+                    phase = KozelPhase.PLAYING;
+                    updatePlayingStatus();
+                    persistenceDirty = true;
+                    return true;
+                }
+            }
+        } else if (phase == KozelPhase.TRICK_PAUSE) {
+            if (phaseTimerTicks > 0) {
+                phaseTimerTicks--;
+                if (phaseTimerTicks == 0) {
+                    resolveCompletedTrick();
+                    persistenceDirty = true;
+                    return true;
+                }
+            }
+        } else if (phase == KozelPhase.ROUND_SUMMARY) {
+            if (phaseTimerTicks > 0) {
+                phaseTimerTicks--;
+                if (phaseTimerTicks == 0) {
+                    roundNumber++;
+                    dealRound(null);
+                    persistenceDirty = true;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean hasPendingBotMove() {
+        if (phase != KozelPhase.PLAYING) {
+            return false;
+        }
+        if (activePlayerIndex < 0 || activePlayerIndex >= matchPlayers.size()) {
+            return false;
+        }
+        return BotIdentityRegistry.isBotUuid(matchPlayers.get(activePlayerIndex).getUuid());
+    }
+
+    @Override
+    public boolean tickBotStep() {
+        if (!hasPendingBotMove()) {
+            return false;
+        }
+        KozelPlayerSeatState bot = matchPlayers.get(activePlayerIndex);
+        Card chosen = KozelBotAI.chooseCard(
+                activePlayerIndex,
+                bot.getTeamIndex(),
+                bot.getHandView(),
+                currentTrick,
+                matchPlayers);
+        if (chosen == null) {
+            return false;
+        }
+        boolean ok = playCard(bot.getUuid(), chosen.getId());
+        if (ok) {
+            persistenceDirty = true;
+        }
+        return ok;
+    }
+
+    @Override
+    public int getBotActionDelayTicks() {
+        return BOT_ACTION_DELAY_TICKS;
+    }
+
+    // ---- Mid-match Seat Takeover & Relocation ----
+
+    @Override
+    public boolean replaceBotWithPlayer(int chairSlotIndex, UUID playerUuid, String playerName) {
+        if (!phase.isInMatch() || phase == KozelPhase.MATCH_END || playerUuid == null) {
+            return false;
+        }
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (ps.getUuid().equals(playerUuid)) {
+                return false;
+            }
+        }
+        KozelPlayerSeatState target = null;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (ps.getChairSlotIndex() == chairSlotIndex && BotIdentityRegistry.isBotUuid(ps.getUuid())) {
+                target = ps;
+                break;
+            }
+        }
+        if (target == null) {
+            return false;
+        }
+        UUID oldUuid = target.getUuid();
+        target.setUuid(playerUuid);
+        target.setName(playerName != null ? playerName : "Player");
+        target.setLeftTable(false);
+        if (Objects.equals(trickWinnerUuid, oldUuid)) {
+            trickWinnerUuid = playerUuid;
+        }
+        for (int i = 0; i < currentTrick.size(); i++) {
+            KozelTrickCard tc = currentTrick.get(i);
+            if (tc.playerUuid().equals(oldUuid)) {
+                currentTrick.set(i, new KozelTrickCard(tc.seatIndex(), playerUuid, tc.card()));
+            }
+        }
+        sessionStats.computeIfAbsent(playerUuid, k -> new KozelPlayerSessionStats());
+        if (phase == KozelPhase.PLAYING) {
+            updatePlayingStatus();
+        }
+        persistenceDirty = true;
+        return true;
+    }
+
+    @Override
+    public boolean relocatePlayerSeat(UUID playerUuid, int newChairSlotIndex) {
+        if (playerUuid == null || newChairSlotIndex < 0) return false;
+        KozelPlayerSeatState ps = findPlayer(playerUuid);
+        if (ps == null || ps.getChairSlotIndex() == newChairSlotIndex) return false;
+        ps.setChairSlotIndex(newChairSlotIndex);
+        persistenceDirty = true;
+        return true;
+    }
+
+    // ---- Events, Dirty Flags & Queries ----
+
+    @Override
+    public List<TableGameEvent> drainPendingEvents() {
+        if (pendingEvents.isEmpty()) return List.of();
+        List<TableGameEvent> copy = new ArrayList<>(pendingEvents);
+        pendingEvents.clear();
+        return copy;
+    }
+
+    @Override
+    public boolean consumePersistenceDirty() {
+        boolean was = persistenceDirty;
+        persistenceDirty = false;
+        return was;
+    }
+
+    @Override
+    public boolean consumeDeckShuffleTrigger() {
+        boolean was = deckShufflePending;
+        deckShufflePending = false;
+        return was;
+    }
+
+    @Override
+    public int getSeatIndexForPlayer(UUID playerUuid) {
+        if (playerUuid == null) return -1;
+        for (int i = 0; i < matchPlayers.size(); i++) {
+            if (matchPlayers.get(i).getUuid().equals(playerUuid)) return i;
+        }
+        return -1;
+    }
+
+    @Override
+    public int getHandSizeForPlayer(UUID playerUuid) {
+        KozelPlayerSeatState ps = findPlayer(playerUuid);
+        return ps != null ? ps.getHand().size() : 0;
+    }
+
+    public int getTeamRoundPoints(int teamIndex) {
+        int sum = 0;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (ps.getTeamIndex() == teamIndex) {
+                sum += ps.getPointsWon();
+            }
+        }
+        return sum;
+    }
+
+    public int getTeamRoundTricks(int teamIndex) {
+        int sum = 0;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (ps.getTeamIndex() == teamIndex) {
+                sum += ps.getTricksWon();
+            }
+        }
+        return sum;
+    }
+
+    private KozelPlayerSeatState findPlayer(UUID uuid) {
+        if (uuid == null) return null;
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (ps.getUuid().equals(uuid)) return ps;
+        }
+        return null;
+    }
+
+    // ---- Snapshot ----
+
+    @Override
+    public KozelClientSnapshot buildSnapshotFor(UUID viewerUuid) {
+        boolean inMatch = phase.isInMatch();
+        List<KozelClientSnapshot.PlayerView> playerViews = new ArrayList<>();
+        KozelPlayerSeatState viewerSeat = null;
+
+        if (inMatch) {
+            for (int i = 0; i < matchPlayers.size(); i++) {
+                KozelPlayerSeatState ps = matchPlayers.get(i);
+                if (viewerUuid != null && ps.getUuid().equals(viewerUuid)) {
+                    viewerSeat = ps;
+                }
+                KozelPlayerSessionStats st = sessionStats.getOrDefault(ps.getUuid(), new KozelPlayerSessionStats());
+                playerViews.add(new KozelClientSnapshot.PlayerView(
+                        ps.getUuid(),
+                        ps.getName(),
+                        ps.getChairSlotIndex(),
+                        ps.getTeamIndex(),
+                        ps.getHand().size(),
+                        ps.getTricksWon(),
+                        ps.getPointsWon(),
+                        phase == KozelPhase.PLAYING && i == activePlayerIndex,
+                        ps.isLeftTable(),
+                        st.getWins(),
+                        st.getLosses()
+                ));
+            }
+        } else {
+            for (int i = 0; i < currentlySeated.size(); i++) {
+                SeatPlayerInfo seat = currentlySeated.get(i);
+                KozelPlayerSessionStats st = sessionStats.getOrDefault(seat.uuid(), new KozelPlayerSessionStats());
+                playerViews.add(new KozelClientSnapshot.PlayerView(
+                        seat.uuid(),
+                        seat.name(),
+                        seat.chairSlotIndex(),
+                        i % 2,
+                        0,
+                        0,
+                        0,
+                        false,
+                        false,
+                        st.getWins(),
+                        st.getLosses()
+                ));
+            }
+        }
+
+        boolean spectator;
+        int viewerTeam = -1;
+        if (inMatch) {
+            spectator = viewerSeat == null;
+            viewerTeam = viewerSeat != null ? viewerSeat.getTeamIndex() : -1;
+        } else {
+            spectator = viewerUuid == null || currentlySeated.stream().noneMatch(s -> s.uuid().equals(viewerUuid));
+            if (!spectator) {
+                for (int i = 0; i < currentlySeated.size(); i++) {
+                    if (currentlySeated.get(i).uuid().equals(viewerUuid)) {
+                        viewerTeam = i % 2;
+                        break;
+                    }
+                }
+            }
+        }
+
+        List<Card> viewerHand = viewerSeat != null ? new ArrayList<>(viewerSeat.getHand()) : List.of();
+        boolean isViewerTurn = phase == KozelPhase.PLAYING
+                && viewerSeat != null
+                && Objects.equals(getActivePlayerUuid(), viewerUuid);
+        List<Integer> legalIds = new ArrayList<>();
+        if (isViewerTurn) {
+            Card leadCard = currentTrick.isEmpty() ? null : currentTrick.get(0).card();
+            for (Card c : KozelRules.getLegalPlays(viewerSeat.getHand(), leadCard)) {
+                legalIds.add(c.getId());
+            }
+        }
+
+        List<KozelClientSnapshot.TrickCardView> trickViews = new ArrayList<>(currentTrick.size());
+        for (KozelTrickCard tc : currentTrick) {
+            trickViews.add(new KozelClientSnapshot.TrickCardView(tc.seatIndex(), tc.playerUuid(), tc.card()));
+        }
+
+        return new KozelClientSnapshot(
+                phase,
+                scoreLimit,
+                selectedCatalogIndex,
+                roundNumber,
+                matchesPlayed,
+                botCount,
+                getHostUuid(),
+                viewerUuid,
+                spectator,
+                viewerTeam,
+                getActivePlayerUuid(),
+                trickWinnerUuid,
+                team0Penalty,
+                team1Penalty,
+                eggsPenalty,
+                getTeamRoundPoints(0),
+                getTeamRoundPoints(1),
+                getTeamRoundTricks(0),
+                getTeamRoundTricks(1),
+                lastRoundWinningTeam,
+                lastRoundPenaltyApplied,
+                lastRoundDraw,
+                winningTeamIndex,
+                isViewerTurn && !legalIds.isEmpty(),
+                legalIds,
+                viewerHand,
+                trickViews,
+                getPausedLeaverNames(),
+                pauseReplaceVotes.size(),
+                getPauseReplaceVotesRequired(),
+                viewerUuid != null && pauseReplaceVotes.contains(viewerUuid),
+                statusKey,
+                statusArg1,
+                statusArg2,
+                autoContinueTicks,
+                playerViews
+        );
+    }
+}
