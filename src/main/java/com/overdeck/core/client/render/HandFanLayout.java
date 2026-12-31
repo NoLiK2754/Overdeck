@@ -103,9 +103,9 @@ public final class HandFanLayout {
         float normalOffset = col * 0.0028F + frontPop;
         if (twoRows) {
             if (row == 0) {
-                upOffset += cardH * baseScale * densityScale * 0.62F;
+                upOffset += cardH * baseScale * densityScale * 0.56F;
             } else {
-                upOffset -= cardH * baseScale * densityScale * 0.08F;
+                upOffset -= cardH * baseScale * densityScale * 0.12F;
                 normalOffset += 0.026F;
             }
         }

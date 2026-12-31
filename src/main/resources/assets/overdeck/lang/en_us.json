@@ -341,5 +341,8 @@
   "gui.overdeck.bluff_short_used": "Bluff ✕",
   "key.overdeck.toggle_focus_hud": "Toggle Clean Table (Focus)",
   "gui.overdeck.focus.enabled": "Focus mode ON — press [%s] to restore HUD",
-  "gui.overdeck.focus.disabled": "Focus mode OFF"
+  "gui.overdeck.focus.disabled": "Focus mode OFF",
+  "key.overdeck.toggle_hide_hand": "Tuck / Raise Hand",
+  "gui.overdeck.hand_tuck.enabled": "Hand tucked — press [%s] to raise",
+  "gui.overdeck.hand_tuck.disabled": "Hand raised"
 }

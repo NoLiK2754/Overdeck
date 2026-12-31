@@ -9,6 +9,7 @@ import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.radio.StandaloneRadioManager;
 import com.overdeck.core.client.render.CardRenderTypes;
 import com.overdeck.core.client.render.DeckStyleRegistry;
+import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.client.ui.RadioMusicScreen;
@@ -206,6 +207,7 @@ public final class CoreClientSetup {
         TableRadioInteraction.clear();
         TableVisualSyncState.clearAll();
         TableParticipantRenderer.clearAll();
+        LocalHand3DController.resetManualHandTucked();
         hiddenHandPlayer = null;
         hiddenHandSlot = -1;
         savedMainHand = ItemStack.EMPTY;
@@ -239,6 +241,7 @@ public final class CoreClientSetup {
         event.register(ModKeyMappings.TOGGLE_POV.get());
         event.register(ModKeyMappings.SORT_HAND.get());
         event.register(ModKeyMappings.TOGGLE_FOCUS_HUD.get());
+        event.register(ModKeyMappings.TOGGLE_HIDE_HAND.get());
     }
 
     @SubscribeEvent

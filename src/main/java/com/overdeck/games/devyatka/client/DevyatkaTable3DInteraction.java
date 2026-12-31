@@ -28,20 +28,21 @@ final class DevyatkaTable3DInteraction {
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
 
-    // Alternating black/red suit row order from far (-Z) to near (+Z)
+    // Alternating black/red suit row order from far (-Z) to near (+Z), shifted upward so the
+    // near diamonds row stays well above two-row hands in top-down view
     static final Suit[] ROW_SUITS = {Suit.SPADES, Suit.HEARTS, Suit.CLUBS, Suit.DIAMONDS};
-    static final float ROW_BASE_Z = -0.44F;
-    static final float ROW_STEP_Z = 0.32F;
+    static final float ROW_BASE_Z = -0.54F;
+    static final float ROW_STEP_Z = 0.295F;
 
-    static final float CARD_W_36 = 0.21F;
-    static final float CARD_H_36 = 0.30F;
-    static final float STEP_X_36 = 0.15F;
-    static final float CENTER_X_36 = -0.14F;
+    static final float CARD_W_36 = 0.20F;
+    static final float CARD_H_36 = 0.28F;
+    static final float STEP_X_36 = 0.145F;
+    static final float CENTER_X_36 = -0.145F;
 
-    static final float CARD_W_52 = 0.19F;
-    static final float CARD_H_52 = 0.27F;
-    static final float STEP_X_52 = 0.125F;
-    static final float CENTER_X_52 = 0.12F;
+    static final float CARD_W_52 = 0.185F;
+    static final float CARD_H_52 = 0.26F;
+    static final float STEP_X_52 = 0.122F;
+    static final float CENTER_X_52 = 0.122F;
 
     record HandCardPose(float x, float y, float z, float yawDeg, float tiltXDeg, float scale) {
     }

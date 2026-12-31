@@ -25,14 +25,37 @@ public final class LocalHand3DController {
 
     public static final float HAND_TOPDOWN_Y = 0.88F;
     public static final float HAND_TOPDOWN_Z = 0.74F;
+    public static final float HAND_TOPDOWN_TWOROW_Z = 0.85F;
     public static final float HAND_TOPDOWN_TILT_DEG = 12.0F;
     public static final float HAND_TOPDOWN_SCALE = 1.12F;
+    public static final float HAND_TOPDOWN_TWOROW_SCALE = 0.96F;
 
     public static final float HAND_SEATED_Y = 0.14F;
     public static final float HAND_SEATED_Z = 1.32F;
     public static final float HAND_SEATED_TILT_DEG = 48.0F;
     public static final float HAND_SEATED_SCALE = 0.80F;
     public static final float HAND_HIDE_OFFSET_Y = -0.58F;
+
+    private static final float HAND_TUCK_TOPDOWN_Z = 0.42F;
+    private static final float HAND_TUCK_TOPDOWN_TWOROW_Z = 0.44F;
+    private static final float HAND_TUCK_TOPDOWN_Y = -0.04F;
+    private static final float HAND_TUCK_SEATED_Y = -0.24F;
+    private static final float HAND_TUCK_SEATED_TILT_DELTA = 14.0F;
+
+    private static boolean manualHandTucked = false;
+
+    public static boolean isManualHandTucked() {
+        return manualHandTucked;
+    }
+
+    public static boolean toggleManualHandTucked() {
+        manualHandTucked = !manualHandTucked;
+        return manualHandTucked;
+    }
+
+    public static void resetManualHandTucked() {
+        manualHandTucked = false;
+    }
 
     private static final float ANIM_SPEED = 14.0F;
     private static final float LIFT_SELECTED = 0.115F;
@@ -68,6 +91,7 @@ public final class LocalHand3DController {
     private float currentHandTiltDeg = HAND_SEATED_TILT_DEG;
     private float currentHandScale = HAND_SEATED_SCALE;
     private float currentHandHideOffsetY = 0.0F;
+    private float currentHandTuck = 0.0F;
     private long lastAnimTimeNs = 0L;
 
     public LocalHand3DController(SeatedOffsetMode seatedOffsetMode, boolean hideInFreeLook) {
@@ -104,6 +128,7 @@ public final class LocalHand3DController {
         currentHandBaseX = 0.0F;
         currentHandBaseYawDeg = 0.0F;
         currentHandHideOffsetY = 0.0F;
+        currentHandTuck = 0.0F;
     }
 
     /**
@@ -217,20 +242,36 @@ public final class LocalHand3DController {
         lastAnimTimeNs = now;
         float alpha = Mth.clamp(dt * ANIM_SPEED, 0.05F, 0.6F);
 
-        if (orderedHand == null || orderedHand.size() <= 1) {
+        int handSize = orderedHand != null ? orderedHand.size() : 0;
+        if (handSize <= 1 || manualHandTucked) {
             handOrder.setSortModeActive(false);
+            if (manualHandTucked) {
+                handOrder.endDrag();
+            }
         }
 
-        advanceBasePose(activeTablePos, alpha);
-        advanceCardAnimations(activeTablePos, orderedHand, selectedCardId, hoveredHandCardId, interactionBlocked, alpha);
+        advanceBasePose(activeTablePos, handSize, alpha);
+        advanceCardAnimations(activeTablePos, orderedHand,
+                manualHandTucked ? -1 : selectedCardId,
+                manualHandTucked ? -1 : hoveredHandCardId,
+                interactionBlocked || manualHandTucked, alpha);
         return alpha;
     }
 
-    private void advanceBasePose(@Nullable BlockPos activeTablePos, float alpha) {
+    private void advanceBasePose(@Nullable BlockPos activeTablePos, int handSize, float alpha) {
         boolean topDown = TableCameraManager.isTopDownActive();
+        boolean twoRows = handSize > HandFanLayout.TWO_ROW_THRESHOLD;
+        float targetTuck = manualHandTucked ? 1.0F : 0.0F;
+        currentHandTuck = Mth.lerp(alpha, currentHandTuck, targetTuck);
+
         float targetX = 0.0F;
-        float targetY = topDown ? HAND_TOPDOWN_Y : HAND_SEATED_Y;
-        float targetZ = topDown ? HAND_TOPDOWN_Z : HAND_SEATED_Z;
+        float targetY = topDown
+                ? (HAND_TOPDOWN_Y + currentHandTuck * HAND_TUCK_TOPDOWN_Y)
+                : (HAND_SEATED_Y + currentHandTuck * HAND_TUCK_SEATED_Y);
+        float targetZ = topDown
+                ? ((twoRows ? HAND_TOPDOWN_TWOROW_Z : HAND_TOPDOWN_Z)
+                        + currentHandTuck * (twoRows ? HAND_TUCK_TOPDOWN_TWOROW_Z : HAND_TUCK_TOPDOWN_Z))
+                : HAND_SEATED_Z;
         float targetYaw = 0.0F;
         if (!topDown && activeTablePos != null) {
             float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
@@ -251,12 +292,19 @@ public final class LocalHand3DController {
                 }
             }
         }
+        float targetTilt = topDown
+                ? HAND_TOPDOWN_TILT_DEG
+                : (HAND_SEATED_TILT_DEG + currentHandTuck * HAND_TUCK_SEATED_TILT_DELTA);
+        float targetScale = topDown
+                ? (twoRows ? HAND_TOPDOWN_TWOROW_SCALE : HAND_TOPDOWN_SCALE)
+                : HAND_SEATED_SCALE;
+
         currentHandBaseX = Mth.lerp(alpha, currentHandBaseX, targetX);
         currentHandBaseY = Mth.lerp(alpha, currentHandBaseY, targetY);
         currentHandBaseZ = Mth.lerp(alpha, currentHandBaseZ, targetZ);
         currentHandBaseYawDeg += Mth.wrapDegrees(targetYaw - currentHandBaseYawDeg) * alpha;
-        currentHandTiltDeg = Mth.lerp(alpha, currentHandTiltDeg, topDown ? HAND_TOPDOWN_TILT_DEG : HAND_SEATED_TILT_DEG);
-        currentHandScale = Mth.lerp(alpha, currentHandScale, topDown ? HAND_TOPDOWN_SCALE : HAND_SEATED_SCALE);
+        currentHandTiltDeg = Mth.lerp(alpha, currentHandTiltDeg, targetTilt);
+        currentHandScale = Mth.lerp(alpha, currentHandScale, targetScale);
         if (hideInFreeLook) {
             float targetHideY = TableCameraManager.isFreeLookActive() ? HAND_HIDE_OFFSET_Y : 0.0F;
             currentHandHideOffsetY = Mth.lerp(alpha, currentHandHideOffsetY, targetHideY);
@@ -305,7 +353,7 @@ public final class LocalHand3DController {
     }
 
     public boolean shouldShowSortButton(int handSize) {
-        return handSize > 1 || handOrder.isSortModeActive();
+        return !manualHandTucked && (handSize > 1 || handOrder.isSortModeActive());
     }
 
     /**
@@ -321,6 +369,9 @@ public final class LocalHand3DController {
      * @return the hit {@link Card#getId()}, or {@code -1} if no card was hit.
      */
     public int hitTestHandCard(TableCameraRaycaster.Ray localRay, List<Card> orderedHand) {
+        if (manualHandTucked) {
+            return -1;
+        }
         int size = orderedHand.size();
         for (int i = size - 1; i >= 0; i--) {
             HandFanLayout.CardPose pose = computeBaseCardPose(i, size);

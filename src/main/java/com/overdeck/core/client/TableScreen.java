@@ -5,6 +5,7 @@ import com.overdeck.core.table.blockentity.TableBlockEntity;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableRadioInteraction;
+import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableBackdropRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.TableButton;
@@ -273,6 +274,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @Override
     public void onClose() {
+        LocalHand3DController.resetManualHandTucked();
         TableCameraManager.cancelFreeLook();
         TableCameraManager.resetCamera();
         super.onClose();
@@ -361,6 +363,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (finished && !wasFinished) {
             TableCameraManager.resetZoomAndPan();
         }
+        if ((snap == null || inLobby || finished || snap.spectator()) && LocalHand3DController.isManualHandTucked()) {
+            LocalHand3DController.resetManualHandTucked();
+        }
         wasFinished = finished;
 
         boolean showMusicDock = allowMusic && !deckModalOpen && !musicModalOpen && !effectiveFocus;
@@ -406,6 +411,24 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         focusToastUntilNs = System.nanoTime() + 2_400_000_000L;
         updateChromeAndViewStates(snap);
+    }
+
+    private boolean canToggleHideHand(@Nullable TableGameSnapshot snap) {
+        return snap != null && !snap.isLobby() && !snap.spectator() && !snap.isPaused() && !snap.isFinished();
+    }
+
+    private void toggleHideHand(@Nullable TableGameSnapshot snap) {
+        if (!canToggleHideHand(snap)) {
+            return;
+        }
+        boolean tucked = LocalHand3DController.toggleManualHandTucked();
+        if (tucked) {
+            focusToastMessage = Component.translatable("gui.overdeck.hand_tuck.enabled",
+                    ModKeyMappings.getToggleHideHandDisplayName());
+        } else {
+            focusToastMessage = Component.translatable("gui.overdeck.hand_tuck.disabled");
+        }
+        focusToastUntilNs = System.nanoTime() + 2_000_000_000L;
     }
 
     private void updateTakeBotButtons(@Nullable TableGameSnapshot snap, boolean modalOpen, boolean seatedParticipant) {
@@ -680,6 +703,13 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             toggleCameraView();
             return true;
         }
+        if (!musicOverlay.isModalOpen()
+                && !emoteController.isPickerOpen()
+                && ModKeyMappings.matchesMouse(ModKeyMappings.TOGGLE_HIDE_HAND.get(), button)
+                && canToggleHideHand(snap)) {
+            toggleHideHand(snap);
+            return true;
+        }
         if (ModKeyMappings.matchesMouse(ModKeyMappings.TABLE_INTERACT.get(), button)
                 && !musicOverlay.isModalOpen()
                 && !emoteController.isPickerOpen()) {
@@ -810,6 +840,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 && ModKeyMappings.matchesKey(ModKeyMappings.TOGGLE_FOCUS_HUD.get(), keyCode, scanCode)) {
             toggleFocusMode(menu.getLatestSnapshotFor(this.activeViewGameId));
             return true;
+        }
+        if (!musicOverlay.isModalOpen()
+                && !deckStyleOverlay.isOpen()
+                && !emoteController.isPickerOpen()
+                && ModKeyMappings.matchesKey(ModKeyMappings.TOGGLE_HIDE_HAND.get(), keyCode, scanCode)) {
+            TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
+            if (canToggleHideHand(snap)) {
+                toggleHideHand(snap);
+                return true;
+            }
         }
         if (!musicOverlay.isModalOpen()
                 && !emoteController.isPickerOpen()

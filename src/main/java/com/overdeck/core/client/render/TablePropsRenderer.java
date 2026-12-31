@@ -206,6 +206,57 @@ public final class TablePropsRenderer {
         poseStack.popPose();
     }
 
+    /**
+     * Renders a subtle recessed emerald felt lane strip with thin brass end ticks and a
+     * framed center anchor slot (used by Devyatka's 4 horizontal suit tracks).
+     */
+    public static void renderSuitLaneGuide(PoseStack poseStack,
+                                           MultiBufferSource bufferSource,
+                                           int packedLight,
+                                           float minX, float maxX,
+                                           float centerX, float z,
+                                           float cardW, float cardH) {
+        poseStack.pushPose();
+        Matrix4f m = poseStack.last().pose();
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+
+        float laneH = cardH * 0.88F;
+        float halfH = laneH * 0.5F;
+        float padX = cardW * 0.52F;
+        float x1 = minX - padX;
+        float x2 = maxX + padX;
+        float yLane = 0.0007F;
+        float yTrim = 0.0011F;
+
+        // Subtle deeper-emerald lane strip
+        addTopQuad(vc, m, x1, z - halfH, x2, z + halfH, yLane, 15, 58, 32, 255, packedLight);
+
+        // Delicate horizontal brass hairlines along top/bottom lane edges
+        float lineT = 0.0045F;
+        addTopQuad(vc, m, x1 + 0.02F, z - halfH, x2 - 0.02F, z - halfH + lineT, yTrim, 142, 118, 62, 255, packedLight);
+        addTopQuad(vc, m, x1 + 0.02F, z + halfH - lineT, x2 - 0.02F, z + halfH, yTrim, 142, 118, 62, 255, packedLight);
+
+        // Thin brass center-anchor corner brackets around the 9 slot
+        float hw = cardW * 0.52F;
+        float hh = cardH * 0.52F;
+        float arm = Math.min(0.045F, cardW * 0.24F);
+        float t = 0.0065F;
+        float cx1 = centerX - hw;
+        float cx2 = centerX + hw;
+        float cz1 = z - hh;
+        float cz2 = z + hh;
+        addTopQuad(vc, m, cx1, cz1, cx1 + arm, cz1 + t, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx1, cz1, cx1 + t, cz1 + arm, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx2 - arm, cz1, cx2, cz1 + t, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx2 - t, cz1, cx2, cz1 + arm, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx1, cz2 - t, cx1 + arm, cz2, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx1, cz2 - arm, cx1 + t, cz2, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx2 - arm, cz2 - t, cx2, cz2, yTrim, 188, 152, 74, 255, packedLight);
+        addTopQuad(vc, m, cx2 - t, cz2 - arm, cx2, cz2, yTrim, 188, 152, 74, 255, packedLight);
+
+        poseStack.popPose();
+    }
+
     private static void addTopQuad(VertexConsumer vc, Matrix4f m,
                                    float x1, float z1, float x2, float z2, float y,
                                    int r, int g, int b, int a, int light) {

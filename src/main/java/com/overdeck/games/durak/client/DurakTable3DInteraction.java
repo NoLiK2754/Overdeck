@@ -29,15 +29,16 @@ final class DurakTable3DInteraction {
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
 
-    static final float DECK_X = -0.58F;
-    static final float DECK_Z = -0.80F;
-    static final float DISCARD_X = 0.78F;
-    static final float DISCARD_Z = 0.56F;
-    static final float MAGNIFIER_BASE_X = -0.92F;
-    static final float MAGNIFIER_BASE_Z = 0.32F;
+    static final float DECK_X = -0.92F;
+    static final float DECK_Z = -0.84F;
+    static final float DISCARD_X = 0.94F;
+    static final float DISCARD_Z = 0.76F;
+    static final float DISCARD_ROT_DEG = -26.0F;
+    static final float MAGNIFIER_BASE_X = -0.94F;
+    static final float MAGNIFIER_BASE_Z = 0.74F;
     static final float MAGNIFIER_HIT_HALF_W = 0.16F;
     static final float MAGNIFIER_HIT_HALF_H = 0.22F;
-    private static final float MAGNIFIER_BASE_YAW_DEG = -24.0F;
+    static final float MAGNIFIER_BASE_YAW_DEG = 26.0F;
 
     static final float PLAYFIELD_Z_OFFSET = 0.0F;
     static final float SLOT_SPACING_X = 0.48F;
@@ -466,7 +467,7 @@ final class DurakTable3DInteraction {
             return true;
         }
         if (TableCameraRaycaster.intersectCardQuad(
-                localRay, DISCARD_X, 0.018F, DISCARD_Z, 0.0F, 0.0F,
+                localRay, DISCARD_X, 0.018F, DISCARD_Z, DISCARD_ROT_DEG, 0.0F,
                 PLAY_CARD_W * 0.68, PLAY_CARD_H * 0.68) > 0.0) {
             hoveredDiscard = true;
             return true;

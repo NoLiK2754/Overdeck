@@ -62,12 +62,20 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
             renderFestiveGarland(poseStack, bufferSource);
         }
 
+        TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
+
         float clientAngle = TableClientTransform.getClientAngleDegrees(be.getBlockPos());
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
         if (newYearSeason) {
-            SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);
+            TableGameWorldRenderer.SnowGlobePlacement globe =
+                    renderer != null ? renderer.getSnowGlobePlacement(be.getClientRenderState()) : null;
+            if (globe != null) {
+                SnowGlobeRenderer.render(poseStack, bufferSource, packedLight, globe.x(), globe.z(), globe.scale());
+            } else {
+                SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);
+            }
         }
 
         TableRadioRenderer.render(
@@ -79,7 +87,6 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
         poseStack.popPose();
 
-        TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
         if (renderer != null) {
             renderer.render(be.getBlockPos(), be.getClientRenderState(), partialTick, poseStack, bufferSource, packedLight, packedOverlay);
         }

@@ -12,6 +12,7 @@ import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
+import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
@@ -62,7 +63,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
 
         if (state.phase() == DevyatkaPhase.LOBBY) {
-            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource);
+            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
             float shuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, System.nanoTime());
@@ -115,13 +116,22 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                                    int packedLight,
                                    long nowNs) {
         float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 210_000_000.0);
+        Rank minRank = state.deckSize().getMinRank();
 
         for (DevyatkaWorldRenderState.TrackVisual tv : state.tracks()) {
             Suit suit = tv.suit();
+            DevyatkaTable3DInteraction.BoardSlotPose minPose =
+                    DevyatkaTable3DInteraction.computeBoardSlotPose(suit, minRank, state.deckSize());
+            DevyatkaTable3DInteraction.BoardSlotPose maxPose =
+                    DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.ACE, state.deckSize());
+            DevyatkaTable3DInteraction.BoardSlotPose centerPose =
+                    DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.NINE, state.deckSize());
+            TablePropsRenderer.renderSuitLaneGuide(poseStack, bufferSource, packedLight,
+                    minPose.x(), maxPose.x(), centerPose.x(), centerPose.z(),
+                    centerPose.w(), centerPose.h());
+
             if (!tv.opened()) {
                 // Semi-transparent center anchor marker for unopened 9 slot
-                DevyatkaTable3DInteraction.BoardSlotPose centerPose =
-                        DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.NINE, state.deckSize());
                 boolean isOpeningNineD = state.firstTurn() && suit == Suit.DIAMONDS;
                 int bgAlpha = isOpeningNineD ? Math.round(95 + 80 * pulse) : 52;
                 int r = isOpeningNineD ? 235 : 22;
@@ -317,7 +327,8 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                                           DevyatkaWorldRenderState state,
                                           float viewerAngle,
                                           PoseStack poseStack,
-                                          MultiBufferSource bufferSource) {
+                                          MultiBufferSource bufferSource,
+                                          int packedLight) {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
         if (level == null || state.seats().isEmpty()) {
@@ -337,7 +348,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
             String seatLabel = "#" + (slot.index() + 1);
             TableParticipantRenderer.renderRimNameplate(
                     poseStack, bufferSource, seat.playerName(), seatLabel, 0xFFD4C294,
-                    isLocal, false, slot, viewerAngle);
+                    isLocal, false, slot, viewerAngle, packedLight);
         }
     }
 
@@ -385,7 +396,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
             SeatBadgeStyle style = resolveSeatBadgeStyle(seat);
             TableParticipantRenderer.renderRimNameplate(
                     poseStack, bufferSource, name, style.rimStatus(), style.rimStatusColor(),
-                    isLocal, style.activeTurn(), slot, viewerAngle);
+                    isLocal, style.activeTurn(), slot, viewerAngle, packedLight);
             float chairYawRad = TableParticipantRenderer.resolveChairYawRad(level, tablePos, slot);
 
             if (isBot) {

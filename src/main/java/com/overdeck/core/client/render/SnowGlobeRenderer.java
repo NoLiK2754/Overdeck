@@ -15,8 +15,8 @@ import org.joml.Matrix4f;
  * spruce tree, swirling snowflakes, and translucent glass dome).
  */
 public final class SnowGlobeRenderer {
-    public static final float POS_X = -0.90F;
-    public static final float POS_Z = -0.54F;
+    public static final float POS_X = -0.94F;
+    public static final float POS_Z = -0.90F;
 
     private static final ResourceLocation WHITE_TEX =
             ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
@@ -25,8 +25,16 @@ public final class SnowGlobeRenderer {
     }
 
     public static void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        render(poseStack, bufferSource, packedLight, POS_X, POS_Z, 1.0F);
+    }
+
+    public static void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+                              float posX, float posZ, float scale) {
         poseStack.pushPose();
-        poseStack.translate(POS_X, 0.0F, POS_Z);
+        poseStack.translate(posX, 0.0F, posZ);
+        if (scale != 1.0F) {
+            poseStack.scale(scale, scale, scale);
+        }
 
         // 1. Solid dark-oak pedestal & brass trim ring
         drawBox(poseStack, bufferSource, -0.145F, 0.0F, -0.145F, 0.145F, 0.045F, 0.145F,

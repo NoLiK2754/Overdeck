@@ -458,10 +458,10 @@ public final class TableParticipantRenderer {
     }
 
     /**
-     * Renders a fully opaque, personally oriented salon nameplate flat on the wooden table rim opposite
-     * the participant's chair: dark-oak & brass bezel, glowing LED turn-indicator bar, clean name
-     * (highlighted for local player / active turn), and a short 1-word status indicator.
-     * Card counts and verbose bot tags are never shown.
+     * Renders a sleek, personally oriented salon nameplate seated flush on the wooden table rim
+     * opposite the participant's chair: dark-walnut &amp; muted-brass bezel (bloom-safe under shaders),
+     * compact glowing status pip, clean name, and a short 1-word status indicator.
+     * Hidden for the local player in top-down mode where the 3D hand occupies the near edge.
      */
     public static void renderRimNameplate(PoseStack poseStack,
                                           MultiBufferSource bufferSource,
@@ -471,20 +471,23 @@ public final class TableParticipantRenderer {
                                           boolean isLocal,
                                           boolean isActiveTurn,
                                           TableChairSlots.Slot slot,
-                                          float viewerAngleDeg) {
+                                          float viewerAngleDeg,
+                                          int packedLight) {
+        if (isLocal && TableCameraManager.isTopDownActive()) {
+            return;
+        }
         String pureName = RimNameplateFormat.stripBotPrefixOrSuffix(rawName);
         if (pureName.isEmpty() || slot == null) {
             return;
         }
-        double dist = Math.hypot(slot.dx(), slot.dz());
-        if (dist < 1e-4) {
+        double maxAxis = Math.max(Math.abs(slot.dx()), Math.abs(slot.dz()));
+        if (maxAxis < 1e-4) {
             return;
         }
-        float ux = (float) (slot.dx() / dist);
-        float uz = (float) (slot.dz() / dist);
-        float rimRadius = 1.24F;
-        float rx = ux * rimRadius;
-        float rz = uz * rimRadius;
+        // Project onto the square wooden rim centerline so both cardinal and side seats sit flush on the rim
+        float rimHalf = 1.385F;
+        float rx = (float) ((slot.dx() / maxAxis) * rimHalf);
+        float rz = (float) ((slot.dz() / maxAxis) * rimHalf);
         float yawDeg = TableTransformMath.computeRimNameplateYawDegrees(slot.dx(), slot.dz(), viewerAngleDeg);
 
         Font font = Minecraft.getInstance().font;
@@ -496,97 +499,97 @@ public final class TableParticipantRenderer {
         int sepW = hasStatus ? font.width(sep) : 0;
         int statusW = hasStatus ? font.width(trimmedStatus) : 0;
         int totalW = Math.max(1, nameW + sepW + statusW);
-        float scale = Math.min(0.0112F, 0.78F / totalW);
+        float scale = Math.min(0.0102F, 0.70F / totalW);
 
-        float padX = 0.044F;
-        float plaqueW = totalW * scale + padX * 2.0F;
-        float plaqueH = 9.0F * scale + 0.040F;
-        float borderThick = 0.012F;
-        float woodBezel = 0.014F;
+        float padX = 0.036F;
+        float pipSize = 0.022F;
+        float pipGap = 0.020F;
+        float textBlockW = totalW * scale;
+        float contentW = pipSize + pipGap + textBlockW;
+        float plaqueW = contentW + padX * 2.0F;
+        float plaqueH = 9.0F * scale + 0.030F;
+        float borderThick = 0.0075F;
+        float woodBezel = 0.0095F;
 
         int stR = (statusColorRgb >> 16) & 0xFF;
         int stG = (statusColorRgb >> 8) & 0xFF;
         int stB = statusColorRgb & 0xFF;
         float pulse = isActiveTurn
-                ? (0.68F + 0.32F * (float) Math.sin(System.nanoTime() / 210_000_000.0))
+                ? (0.65F + 0.35F * (float) Math.sin(System.nanoTime() / 220_000_000.0))
                 : 0.0F;
 
+        int plaqueLight = TableBlockEntityRenderer.boostCardLight(packedLight);
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
-        // Pass 1: Salon dark-walnut bezel, brass border, emerald-black body, and glowing LED turn bar
+        // Pass 1: Dark-walnut bezel, antique-brass frame, emerald-charcoal face, and compact status pip
         poseStack.pushPose();
         poseStack.translate(rx, 0.0024F, rz);
         poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
 
-        // Outer dark-oak backing lip
+        // Outer dark-walnut backing lip
         TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
                 poseStack, bufferSource,
                 plaqueW + (borderThick + woodBezel) * 2.0F,
                 plaqueH + (borderThick + woodBezel) * 2.0F,
-                LightTexture.FULL_BRIGHT, 52, 32, 18);
+                plaqueLight, 46, 28, 16);
 
-        // Brass frame (brightens & pulses gently on active turn)
+        // Muted antique-brass frame (never blows out under bloom shaders)
         poseStack.translate(0.0F, 0.0003F, 0.0F);
-        int br = isActiveTurn ? Math.min(255, Math.round(218 + 37 * pulse)) : (isLocal ? 228 : 196);
-        int bg = isActiveTurn ? Math.min(255, Math.round(184 + 44 * pulse)) : (isLocal ? 192 : 154);
-        int bb = isActiveTurn ? Math.min(255, Math.round(88 + 46 * pulse)) : (isLocal ? 96 : 70);
+        int br = isActiveTurn ? Math.round(188 + 18 * pulse) : (isLocal ? 172 : 146);
+        int bg = isActiveTurn ? Math.round(150 + 16 * pulse) : (isLocal ? 140 : 114);
+        int bb = isActiveTurn ? Math.round(70 + 14 * pulse) : (isLocal ? 68 : 54);
         TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
                 poseStack, bufferSource,
                 plaqueW + borderThick * 2.0F,
                 plaqueH + borderThick * 2.0F,
-                LightTexture.FULL_BRIGHT, br, bg, bb);
+                plaqueLight, br, bg, bb);
 
         // Deep emerald-charcoal plaque face
         poseStack.translate(0.0F, 0.0003F, 0.0F);
-        int bgR = isActiveTurn ? 18 : 12;
-        int bgG = isActiveTurn ? 44 : 30;
-        int bgB = isActiveTurn ? 28 : 20;
+        int bgR = isActiveTurn ? 15 : 11;
+        int bgG = isActiveTurn ? 36 : 26;
+        int bgB = isActiveTurn ? 23 : 18;
         TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
                 poseStack, bufferSource, plaqueW, plaqueH,
-                LightTexture.FULL_BRIGHT, bgR, bgG, bgB);
+                plaqueLight, bgR, bgG, bgB);
 
-        // LED turn-indicator bar along the bottom edge of the plaque (+Z in plaque space)
-        float ledW = plaqueW - 0.024F;
-        float ledH = isActiveTurn ? 0.017F : 0.010F;
-        float ledZ = plaqueH * 0.5F - ledH * 0.5F - 0.005F;
-        int ledR = isActiveTurn ? Math.min(255, Math.round(stR * (0.78F + 0.22F * pulse))) : Math.max(24, stR / 3);
-        int ledG = isActiveTurn ? Math.min(255, Math.round(stG * (0.78F + 0.22F * pulse))) : Math.max(38, stG / 3);
-        int ledB = isActiveTurn ? Math.min(255, Math.round(stB * (0.78F + 0.22F * pulse))) : Math.max(28, stB / 3);
-        poseStack.pushPose();
-        poseStack.translate(0.0F, 0.0003F, ledZ);
-        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
-                poseStack, bufferSource, ledW, ledH,
-                LightTexture.FULL_BRIGHT, ledR, ledG, ledB);
-        poseStack.popPose();
-
-        // Soft glowing aura halo over the LED strip when it's this seat's active turn
+        // Thin active-turn accent line along inner plaque edge
         if (isActiveTurn) {
+            float lineW = plaqueW - 0.020F;
+            float lineH = 0.0075F;
+            float lineZ = plaqueH * 0.5F - lineH * 0.5F - 0.003F;
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.0005F, ledZ);
-            int glowA = Math.round(55 + 65 * pulse);
-            TableBlockEntityRenderer.renderColoredQuad3D(
-                    poseStack, bufferSource, ledW + 0.026F, ledH + 0.024F,
-                    LightTexture.FULL_BRIGHT, stR, stG, stB, glowA);
+            poseStack.translate(0.0F, 0.0003F, lineZ);
+            TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
+                    poseStack, bufferSource, lineW, lineH,
+                    plaqueLight,
+                    Math.min(255, Math.round(stR * (0.76F + 0.16F * pulse))),
+                    Math.min(255, Math.round(stG * (0.76F + 0.16F * pulse))),
+                    Math.min(255, Math.round(stB * (0.76F + 0.16F * pulse))));
             poseStack.popPose();
         }
 
-        // Subtle brass corner rivets for local player identification
-        if (isLocal) {
-            float dot = 0.011F;
-            float dxDot = plaqueW * 0.5F - 0.014F;
-            float dzDot = -plaqueH * 0.5F + 0.014F;
-            poseStack.pushPose();
-            poseStack.translate(-dxDot, 0.0004F, dzDot);
-            TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource, dot, dot, LightTexture.FULL_BRIGHT, 160, 255, 175);
-            poseStack.translate(dxDot * 2.0F, 0.0F, 0.0F);
-            TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource, dot, dot, LightTexture.FULL_BRIGHT, 160, 255, 175);
-            poseStack.popPose();
-        }
+        // Compact status pip on the left of the name (small jewel accent, no neon washout)
+        float pipX = -contentW * 0.5F + pipSize * 0.5F;
+        poseStack.pushPose();
+        poseStack.translate(pipX, 0.0004F, 0.0F);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
+                poseStack, bufferSource, pipSize + 0.006F, pipSize + 0.006F,
+                plaqueLight, 38, 26, 16);
+        poseStack.translate(0.0F, 0.0002F, 0.0F);
+        int pipR = isActiveTurn ? Math.min(255, Math.round(stR * (0.82F + 0.18F * pulse))) : Math.max(48, stR / 2);
+        int pipG = isActiveTurn ? Math.min(255, Math.round(stG * (0.82F + 0.18F * pulse))) : Math.max(58, stG / 2);
+        int pipB = isActiveTurn ? Math.min(255, Math.round(stB * (0.82F + 0.18F * pulse))) : Math.max(48, stB / 2);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
+                poseStack, bufferSource, pipSize, pipSize,
+                isActiveTurn ? LightTexture.FULL_BRIGHT : plaqueLight,
+                pipR, pipG, pipB);
+        poseStack.popPose();
         poseStack.popPose();
 
-        // Pass 2: 100% opaque bright text with Font.DisplayMode.NORMAL and zero see-through
-        int nameColor = 0xFF000000 | (isActiveTurn ? 0xFFF3B0 : (isLocal ? 0xB8FFB8 : 0xF5EBD0));
-        int sepColor = 0xFFB8A070;
+        // Pass 2: Crisp readable text aligned to the right of the status pip
+        int nameColor = 0xFF000000 | (isActiveTurn ? 0xFFF0C4 : (isLocal ? 0xBDF2BF : 0xEFE4C8));
+        int sepColor = 0xFFA89266;
         int statusColor = 0xFF000000 | (statusColorRgb & 0x00FFFFFF);
 
         poseStack.pushPose();
@@ -596,8 +599,9 @@ public final class TableParticipantRenderer {
         poseStack.scale(scale, scale, scale);
 
         Matrix4f textMat = poseStack.last().pose();
-        float startX = -totalW * 0.5F;
-        float textY = -4.8F;
+        float textOriginLocalX = -contentW * 0.5F + pipSize + pipGap;
+        float startX = textOriginLocalX / scale;
+        float textY = -4.5F;
         font.drawInBatch(pureName, startX, textY, nameColor, true,
                 textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
         if (hasStatus) {

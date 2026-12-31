@@ -62,6 +62,14 @@ public final class ModKeyMappings {
             CATEGORY
     ));
 
+    public static final Lazy<KeyMapping> TOGGLE_HIDE_HAND = Lazy.of(() -> new KeyMapping(
+            "key.overdeck.toggle_hide_hand",
+            TABLE_CONTEXT,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_Q,
+            CATEGORY
+    ));
+
     private ModKeyMappings() {
     }
 
@@ -98,5 +106,9 @@ public final class ModKeyMappings {
 
     public static Component getToggleFocusHudDisplayName() {
         return TOGGLE_FOCUS_HUD.get().getTranslatedKeyMessage();
+    }
+
+    public static Component getToggleHideHandDisplayName() {
+        return TOGGLE_HIDE_HAND.get().getTranslatedKeyMessage();
     }
 }

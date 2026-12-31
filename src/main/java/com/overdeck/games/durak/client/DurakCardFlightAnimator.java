@@ -234,7 +234,7 @@ final class DurakCardFlightAnimator {
             DurakClientSnapshot.TableSlotView ps = prevSlots.get(i);
             DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, prevCount);
             Vec3 end = discarded ? discardLocal : takerPose.pos();
-            float endYaw = discarded ? -18.0F : takerPose.yawDeg();
+            float endYaw = discarded ? DurakTable3DInteraction.DISCARD_ROT_DEG : takerPose.yawDeg();
             if (ps.attackCard() != null) {
                 Vec3 startWorldRel = TableClientTransform.rotateY(new Vec3(sp.x(), sp.y(), sp.z()), clientAngleDeg);
                 active.add(new FlyingCard(

@@ -44,6 +44,19 @@ import java.util.UUID;
 public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWorldRenderState> {
 
     @Override
+    public SnowGlobePlacement getSnowGlobePlacement(DurakWorldRenderState state) {
+        if (state == null || state.phase() == DurakGamePhase.LOBBY) {
+            return null;
+        }
+        // In Durak the top-left corner holds the deck/trump; place snow globe in the free
+        // bottom-left corner when bluff is off, or neatly tucked along the far top edge when on.
+        if (!state.bluffEnabled()) {
+            return new SnowGlobePlacement(-0.94F, 0.76F, 0.94F);
+        }
+        return new SnowGlobePlacement(0.38F, -1.04F, 0.74F);
+    }
+
+    @Override
     public void render(BlockPos tablePos, DurakWorldRenderState state, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
@@ -51,7 +64,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         if (state.phase() == DurakGamePhase.LOBBY) {
             DurakCardFlightAnimator.clear(tablePos);
             DurakMagnifierRenderer.clear();
-            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource);
+            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
             float shuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, System.nanoTime());
@@ -112,7 +125,8 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                           DurakWorldRenderState state,
                                           float viewerAngle,
                                           PoseStack poseStack,
-                                          MultiBufferSource bufferSource) {
+                                          MultiBufferSource bufferSource,
+                                          int packedLight) {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
         if (level == null || state.seats().isEmpty()) {
@@ -132,7 +146,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             String seatLabel = "#" + (slot.index() + 1);
             TableParticipantRenderer.renderRimNameplate(
                     poseStack, bufferSource, seat.playerName(), seatLabel, 0xFFD4C294,
-                    isLocal, false, slot, viewerAngle);
+                    isLocal, false, slot, viewerAngle, packedLight);
         }
     }
 
@@ -183,7 +197,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             SeatBadgeStyle style = resolveSeatBadgeStyle(seat, state.phase());
             TableParticipantRenderer.renderRimNameplate(
                     poseStack, bufferSource, name, style.rimStatus(), style.rimStatusColor(),
-                    isLocal, style.activeTurn(), slot, viewerAngle);
+                    isLocal, style.activeTurn(), slot, viewerAngle, packedLight);
             float chairYawRad = TableParticipantRenderer.resolveChairYawRad(level, tablePos, slot);
             boolean holdingMag = magnifierHolderScratch.contains(seat.playerUuid());
 
@@ -317,7 +331,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         TablePropsRenderer.renderDiscardZoneMat(poseStack, bufferSource, packedLight,
                 DurakTable3DInteraction.DISCARD_X, DurakTable3DInteraction.DISCARD_Z,
                 DurakTable3DInteraction.PLAY_CARD_W + 0.08F, DurakTable3DInteraction.PLAY_CARD_H + 0.08F,
-                -18.0F);
+                DurakTable3DInteraction.DISCARD_ROT_DEG);
 
         float deckShuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, nowNs);
         if (deckShuffleP >= 0.0F && state.deckCount() > 0) {
@@ -369,7 +383,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         if (state.discardCount() > 0) {
             int discLayers = Math.min(9, Math.max(1, state.discardCount() / 3 + 1));
             for (int i = 0; i < discLayers; i++) {
-                float jitterRot = -18.0F + ((i % 3) - 1) * 2.4F;
+                float jitterRot = DurakTable3DInteraction.DISCARD_ROT_DEG + ((i % 3) - 1) * 2.4F;
                 float jx = DurakTable3DInteraction.DISCARD_X + ((i % 2 == 0) ? -0.004F : 0.004F);
                 float jz = DurakTable3DInteraction.DISCARD_Z + ((i % 3 == 0) ? 0.003F : -0.003F);
                 TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,

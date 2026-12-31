@@ -383,13 +383,13 @@ final class DurakMagnifierRenderer {
         float bz = DurakTable3DInteraction.MAGNIFIER_BASE_Z;
         float lift = (!locked && hovered) ? 0.008F : 0.0F;
 
-        // Stitched leather resting pad in the left peripheral zone
+        // Stitched leather resting pad in the bottom-left peripheral corner
         TablePropsRenderer.renderLeatherPad(poseStack, bufferSource, packedLight,
-                bx, bz, 0.28F, 0.38F, -24.0F);
+                bx, bz, 0.28F, 0.38F, DurakTable3DInteraction.MAGNIFIER_BASE_YAW_DEG);
 
         poseStack.pushPose();
         poseStack.translate(bx, 0.014F + lift, bz);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-24.0F));
+        poseStack.mulPose(Axis.YP.rotationDegrees(DurakTable3DInteraction.MAGNIFIER_BASE_YAW_DEG));
 
         // Soft hover halo under base (above leather pad surface)
         if (hovered && !locked) {

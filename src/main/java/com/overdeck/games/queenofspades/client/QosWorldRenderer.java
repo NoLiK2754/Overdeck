@@ -48,7 +48,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
         if (state.phase() == QosPhase.LOBBY) {
-            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource);
+            renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
             float shuffleP = TableVisualSyncState.getDeckShuffleProgress(tablePos, System.nanoTime());
@@ -117,7 +117,8 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                                           QosWorldRenderState state,
                                           float viewerAngle,
                                           PoseStack poseStack,
-                                          MultiBufferSource bufferSource) {
+                                          MultiBufferSource bufferSource,
+                                          int packedLight) {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
         if (level == null || state.seats().isEmpty()) {
@@ -137,7 +138,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             String seatLabel = "#" + (slot.index() + 1);
             TableParticipantRenderer.renderRimNameplate(
                     poseStack, bufferSource, seat.playerName(), seatLabel, 0xFFD4C294,
-                    isLocal, false, slot, viewerAngle);
+                    isLocal, false, slot, viewerAngle, packedLight);
         }
     }
 
@@ -184,7 +185,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             SeatBadgeStyle style = resolveSeatBadgeStyle(seat, state.phase());
             TableParticipantRenderer.renderRimNameplate(
                     poseStack, bufferSource, name, style.rimStatus(), style.rimStatusColor(),
-                    isLocal, style.activeTurn(), slot, viewerAngle);
+                    isLocal, style.activeTurn(), slot, viewerAngle, packedLight);
             float yawRad = TableParticipantRenderer.resolveChairYawRad(level, tablePos, slot);
 
             if (isBot) {
