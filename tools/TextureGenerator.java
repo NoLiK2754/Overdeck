@@ -678,8 +678,12 @@ public class TextureGenerator {
         Random rng = new Random(707);
         double center = (size - 1) / 2.0;
 
-        int[] woodRing = {0xFF7D532B, 0xFF6E4722, 0xFF8C5F33, 0xFF613D1C};
-        int[] feltPalette = {0xFF1D6636, 0xFF1A5E31, 0xFF21703B, 0xFF18562C};
+        // Rich dark walnut rail tones and refined salon emerald felt tones
+        int[] woodRing = {0xFF6B4322, 0xFF5D391B, 0xFF794D28, 0xFF4F2F16};
+        int[] feltPalette = {0xFF1C6235, 0xFF1A5C31, 0xFF1E6738, 0xFF18572E};
+        int antiqueBrass = 0xFFB89042;
+        int antiqueBrassHi = 0xFFD9B462;
+        int antiqueBrassDk = 0xFF765720;
 
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
@@ -693,64 +697,73 @@ public class TextureGenerator {
                 double angle = Math.atan2(dy, dx);
                 double r = Math.hypot(dx, dy);
 
-                if (d < 5.2) {
-                    int grainIdx = (int) (Math.abs(Math.floor(angle * 18.0) + Math.floor(d * 0.85)) + rng.nextInt(2)) % woodRing.length;
+                if (d < 6.5) {
+                    // Raised 3D walnut rail (matches 2.5-unit rail width in card_table.json)
+                    int grainIdx = (int) (Math.abs(Math.floor(angle * 22.0) + Math.floor(d * 0.9)) + rng.nextInt(2)) % woodRing.length;
                     int col = woodRing[grainIdx];
-                    if (((int) (x * 0.5 + y * 0.35) & 7) == 0) {
-                        col = darken(col, 0.92f);
+                    if (((int) (x * 0.45 + y * 0.30) & 7) == 0) {
+                        col = darken(col, 0.91f);
                     }
-                    if (d < 1.8) {
-                        col = darken(col, 0.76f); // Outer bevel shadow
-                    } else if (d >= 4.0) {
-                        col = lighten(col, 1.12f); // Inner lip highlight
+                    if (d < 1.6) {
+                        col = darken(col, 0.72f); // Crisp outer rail bevel shadow
+                    } else if (d >= 5.2) {
+                        col = lighten(col, 1.14f); // Warm inner rail lip highlight
                     }
+                    // Corner & cardinal antique-brass rail plates with subtle highlight
                     double deg = Math.toDegrees(angle);
                     double mod45 = Math.abs(((deg % 45.0) + 45.0) % 45.0);
-                    if (d >= 2.0 && d <= 4.0 && (mod45 < 2.2 || mod45 > 42.8)) {
-                        col = (d < 2.7 || mod45 > 43.8) ? C_FRAME_GOLD_HI : C_FRAME_GOLD;
+                    double mod90 = Math.abs(((deg % 90.0) + 90.0) % 90.0);
+                    boolean isDiagonalCorner = (mod45 < 3.0 || mod45 > 42.0) && !(mod90 < 4.0 || mod90 > 86.0);
+                    if (isDiagonalCorner && d >= 1.8 && d <= 4.8) {
+                        col = (d < 2.6 || d > 4.2) ? antiqueBrassDk : antiqueBrassHi;
+                    } else if (d >= 2.4 && d <= 4.0 && (mod90 < 1.5 || mod90 > 88.5)) {
+                        col = antiqueBrass;
                     }
                     img.setRGB(x, y, col);
-                } else if (d < 6.8) {
-                    int col = (d < 6.0) ? C_FRAME_GOLD_DK : C_FRAME_GOLD;
+                } else if (d < 7.8) {
+                    // Recessed antique-brass inner trim fillet where the rail meets the felt
+                    int col = (d < 7.1) ? antiqueBrassDk : antiqueBrass;
                     if (((x + y) & 3) == 0) {
-                        col = C_FRAME_GOLD_HI;
+                        col = antiqueBrassHi;
                     }
                     img.setRGB(x, y, col);
                 } else {
                     int base = feltPalette[(x + y * 3 + rng.nextInt(2)) % feltPalette.length];
-                    // Inner central playfield (r <= 34.8 px ~= 0.81 blocks) vs slightly deeper outer accessory ring
-                    boolean inOuterRing = r > 35.8;
-                    float radialFactor = inOuterRing
-                            ? (0.94f - (float) Math.min(1.0, (r - 35.8) / 30.0) * 0.10f)
-                            : (1.07f - (float) Math.min(1.0, r / 42.0) * 0.08f);
-                    int col = darken(base, radialFactor);
+                    // Smooth warm overhead-lamp vignette: luminous center fading into moody corners
+                    double normR = Math.min(1.0, r / 62.0);
+                    float lampFactor = 1.13f - (float) (normR * normR) * 0.30f;
+                    int col = darken(base, lampFactor);
+                    // Fine woven felt micro-texture (low contrast so cards always read cleanly)
                     if (((x ^ y) & 3) == 0) {
-                        col = darken(col, 0.96f); // Subtle woven cloth cross-hatch
+                        col = darken(col, 0.97f);
                     }
-                    if (d < 9.6) {
-                        col = darken(col, 0.82f); // Soft inner lip shadow near wooden border
+                    // Soft ambient-occlusion drop shadow cast by the raised 3D wooden rail onto the felt
+                    if (d < 12.2) {
+                        float ao = 0.74f + 0.26f * (float) ((d - 7.8) / 4.4);
+                        col = darken(col, ao);
                     }
-                    // Salon-style circular brass inlay zoning ring separating center playfield from outer prop ring
-                    double ringDist = Math.abs(r - 35.4);
-                    if (ringDist < 0.72) {
-                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.72f);
-                    } else if (ringDist < 1.35) {
-                        col = blendRgb(col, C_FRAME_GOLD_DK, 0.58f);
-                    } else if (r > 32.8 && r < 34.0) {
-                        col = darken(col, 0.88f); // Subtle recessed shadow inside brass ring
+                    // Refined double-hairline antique-brass zoning ring separating center playfield from corners
+                    double outerRingDist = Math.abs(r - 36.0);
+                    double innerRingDist = Math.abs(r - 34.0);
+                    if (outerRingDist < 0.55) {
+                        col = blendRgb(col, antiqueBrassHi, 0.52f);
+                    } else if (innerRingDist < 0.45) {
+                        col = blendRgb(col, antiqueBrass, 0.36f);
+                    } else if (r > 34.4 && r < 35.5) {
+                        col = darken(col, 0.90f); // Subtle inlaid groove between hairlines
                     }
-                    // Delicate 8-way cardinal/diagonal brass compass ticks along the zoning ring
+                    // Subtle 8-way compass accent pips on the zoning ring
                     double deg = Math.toDegrees(angle);
                     double mod45 = Math.abs(((deg % 45.0) + 45.0) % 45.0);
-                    if (r >= 33.4 && r <= 37.4 && (mod45 < 1.6 || mod45 > 43.4)) {
-                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.62f);
+                    if (r >= 33.4 && r <= 36.6 && (mod45 < 1.3 || mod45 > 43.7)) {
+                        col = blendRgb(col, antiqueBrassHi, 0.48f);
                     }
-                    // Subtle center filigree emblem (does not compete with cards)
+                    // Understated salon center medallion filigree (never competes with cards)
                     double manhattan = Math.abs(dx) + Math.abs(dy);
-                    if (Math.abs(manhattan - 9.5) < 0.85) {
-                        col = blendRgb(col, C_FRAME_GOLD, 0.24f);
-                    } else if (manhattan < 2.8) {
-                        col = blendRgb(col, C_FRAME_GOLD_HI, 0.30f);
+                    if (Math.abs(manhattan - 10.0) < 0.75 || Math.abs(manhattan - 6.5) < 0.55) {
+                        col = blendRgb(col, antiqueBrass, 0.20f);
+                    } else if (manhattan < 2.2) {
+                        col = blendRgb(col, antiqueBrassHi, 0.26f);
                     }
                     img.setRGB(x, y, col);
                 }

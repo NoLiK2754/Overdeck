@@ -484,8 +484,9 @@ public final class TableParticipantRenderer {
         if (maxAxis < 1e-4) {
             return;
         }
-        // Project onto the square wooden rim centerline so both cardinal and side seats sit flush on the rim
-        float rimHalf = 1.385F;
+        // Project onto the raised 3D wooden rail centerline so all seats sit flush atop the rail
+        float rimHalf = 1.422F;
+        float railTopY = 0.0608F;
         float rx = (float) ((slot.dx() / maxAxis) * rimHalf);
         float rz = (float) ((slot.dz() / maxAxis) * rimHalf);
         float yawDeg = TableTransformMath.computeRimNameplateYawDegrees(slot.dx(), slot.dz(), viewerAngleDeg);
@@ -523,7 +524,7 @@ public final class TableParticipantRenderer {
 
         // Pass 1: Dark-walnut bezel, antique-brass frame, emerald-charcoal face, and compact status pip
         poseStack.pushPose();
-        poseStack.translate(rx, 0.0024F, rz);
+        poseStack.translate(rx, railTopY, rz);
         poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
 
         // Outer dark-walnut backing lip
@@ -593,7 +594,7 @@ public final class TableParticipantRenderer {
         int statusColor = 0xFF000000 | (statusColorRgb & 0x00FFFFFF);
 
         poseStack.pushPose();
-        poseStack.translate(rx, 0.0038F, rz);
+        poseStack.translate(rx, railTopY + 0.0014F, rz);
         poseStack.mulPose(Axis.YP.rotationDegrees(yawDeg));
         poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
         poseStack.scale(scale, scale, scale);

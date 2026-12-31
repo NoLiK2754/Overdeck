@@ -1,6 +1,7 @@
 package com.overdeck.core.client.render;
 
 import com.overdeck.OverdeckMod;
+import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -109,13 +110,38 @@ public final class HandSortButton3D {
         poseStack.mulPose(Axis.YP.rotationDegrees(pose.yawDeg()));
         poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
 
-        int ir = sortModeActive ? 132 : (hovered ? 255 : 245);
-        int ig = sortModeActive ? 255 : (hovered ? 242 : 235);
-        int ib = sortModeActive ? 164 : (hovered ? 178 : 208);
-        int ia = sortModeActive ? 225 : (hovered ? 210 : 145);
+        int medallionLight = TableBlockEntityRenderer.boostCardLight(packedLight);
+        float outerSize = pose.w() * 1.14F;
+        float brassSize = pose.w() * 1.04F;
+        float innerSize = pose.w() * 0.92F;
 
-        float iconHalfW = pose.w() * 0.46F;
-        float iconHalfH = pose.h() * 0.46F;
+        // Salon dark-walnut backing, antique-brass frame, and emerald-charcoal face
+        poseStack.pushPose();
+        poseStack.translate(0.0F, -0.0024F, 0.0F);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource,
+                outerSize, outerSize, medallionLight, 46, 28, 16);
+        poseStack.translate(0.0F, 0.0006F, 0.0F);
+        int br = sortModeActive ? 118 : (hovered ? 216 : 178);
+        int bg = sortModeActive ? 228 : (hovered ? 182 : 142);
+        int bb = sortModeActive ? 142 : (hovered ? 92 : 66);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource,
+                brassSize, brassSize, (sortModeActive || hovered) ? LightTexture.FULL_BRIGHT : medallionLight,
+                br, bg, bb);
+        poseStack.translate(0.0F, 0.0006F, 0.0F);
+        int fr = sortModeActive ? 16 : (hovered ? 18 : 12);
+        int fg = sortModeActive ? 54 : (hovered ? 44 : 30);
+        int fb = sortModeActive ? 32 : (hovered ? 28 : 20);
+        TableBlockEntityRenderer.renderOpaqueColoredQuad3D(poseStack, bufferSource,
+                innerSize, innerSize, medallionLight, fr, fg, fb);
+        poseStack.popPose();
+
+        int ir = sortModeActive ? 144 : (hovered ? 255 : 238);
+        int ig = sortModeActive ? 255 : (hovered ? 236 : 216);
+        int ib = sortModeActive ? 172 : (hovered ? 168 : 156);
+        int ia = sortModeActive ? 245 : (hovered ? 240 : 215);
+
+        float iconHalfW = pose.w() * 0.36F;
+        float iconHalfH = pose.h() * 0.36F;
         Matrix4f mat = poseStack.last().pose();
         VertexConsumer vc = bufferSource.getBuffer(RenderType.entityTranslucent(REFRESH_ICON_TEX));
         vc.addVertex(mat, -iconHalfW, 0.0F, -iconHalfH).setColor(ir, ig, ib, ia).setUv(0.0F, 0.0F)

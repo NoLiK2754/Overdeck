@@ -123,6 +123,15 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                                       float rotYDeg,
                                       int packedLight) {
         DeckStyle style = DeckStyleRegistry.getActive();
+        // Soft tabletop contact shadow directly beneath the card so dark decks stand out cleanly
+        poseStack.pushPose();
+        poseStack.translate(x + 0.008F, Math.max(0.0006F, y - 0.0006F), z + 0.010F);
+        if (rotYDeg != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(rotYDeg));
+        }
+        renderColoredQuad3D(poseStack, bufferSource, w * 1.03F, h * 1.03F, packedLight, 5, 12, 8, 72);
+        poseStack.popPose();
+
         poseStack.pushPose();
         poseStack.translate(x, y, z);
         if (rotYDeg != 0.0F) {
@@ -327,7 +336,8 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     }
 
     private static final int GARLAND_BULB_COUNT = 16;
-    private static final float GARLAND_GLOW_HALF_SIZE = 0.115F;
+    private static final float GARLAND_BASE_Y = 0.0585F; // Flush atop the raised 3D wooden rail (y=16)
+    private static final float GARLAND_GLOW_HALF_SIZE = 0.095F;
     private static final int[][] GARLAND_COLORS = {
             {255, 76, 76},
             {255, 224, 96},
@@ -364,9 +374,39 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         for (int i = 0; i < GARLAND_BULB_COUNT; i++) {
             garlandTwinkles[i] = 0.55 + 0.45 * Math.sin(timeSec * 3.8 + i * 1.15);
         }
+        renderGarlandWire(poseStack, bufferSource);
         renderGarlandBulbs(poseStack, bufferSource);
         renderGarlandShells(poseStack, bufferSource);
         renderGarlandHalos(poseStack, bufferSource);
+    }
+
+    private void renderGarlandWire(PoseStack poseStack, MultiBufferSource bufferSource) {
+        VertexConsumer wireVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        for (int i = 0; i < GARLAND_BULB_COUNT; i++) {
+            int next = (i + 1) % GARLAND_BULB_COUNT;
+            float x1 = GARLAND_BULB_X[i];
+            float z1 = GARLAND_BULB_Z[i];
+            float x2 = GARLAND_BULB_X[next];
+            float z2 = GARLAND_BULB_Z[next];
+            float dx = x2 - x1;
+            float dz = z2 - z1;
+            float segLen = (float) Math.hypot(dx, dz);
+            if (segLen < 1e-4F) {
+                continue;
+            }
+            float midX = (x1 + x2) * 0.5F;
+            float midZ = (z1 + z2) * 0.5F;
+            float yawRad = (float) Math.atan2(dx, dz);
+
+            poseStack.pushPose();
+            poseStack.translate(midX, GARLAND_BASE_Y, midZ);
+            poseStack.mulPose(Axis.YP.rotation(yawRad));
+            drawBox(wireVc, poseStack.last().pose(),
+                    -0.008F, 0.001F, -segLen * 0.5F,
+                    0.008F, 0.011F, segLen * 0.5F,
+                    30, 56, 36, 255, LightTexture.pack(10, 10));
+            poseStack.popPose();
+        }
     }
 
     private void renderGarlandBulbs(PoseStack poseStack, MultiBufferSource bufferSource) {
@@ -379,7 +419,7 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
             int b = (int) Math.min(255, base[2] * twinkle);
 
             poseStack.pushPose();
-            poseStack.translate(GARLAND_BULB_X[i], 0.0F, GARLAND_BULB_Z[i]);
+            poseStack.translate(GARLAND_BULB_X[i], GARLAND_BASE_Y, GARLAND_BULB_Z[i]);
             Matrix4f mat = poseStack.last().pose();
             drawBox(solidVc, mat, -0.017F, 0.0F, -0.017F, 0.017F, 0.016F, 0.017F,
                     58, 52, 46, 255, LightTexture.FULL_BRIGHT);
@@ -397,10 +437,10 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         VertexConsumer shellVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
         for (int i = 0; i < GARLAND_BULB_COUNT; i++) {
             int[] base = GARLAND_COLORS[i % GARLAND_COLORS.length];
-            int shellA = (int) Math.min(255, Math.round(70.0 * garlandTwinkles[i]));
+            int shellA = (int) Math.min(255, Math.round(62.0 * garlandTwinkles[i]));
             poseStack.pushPose();
-            poseStack.translate(GARLAND_BULB_X[i], 0.0F, GARLAND_BULB_Z[i]);
-            drawBox(shellVc, poseStack.last().pose(), -0.044F, 0.018F, -0.044F, 0.044F, 0.084F, 0.044F,
+            poseStack.translate(GARLAND_BULB_X[i], GARLAND_BASE_Y, GARLAND_BULB_Z[i]);
+            drawBox(shellVc, poseStack.last().pose(), -0.042F, 0.018F, -0.042F, 0.042F, 0.082F, 0.042F,
                     base[0], base[1], base[2], shellA, LightTexture.FULL_BRIGHT);
             poseStack.popPose();
         }
@@ -410,9 +450,9 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         VertexConsumer glowVc = bufferSource.getBuffer(RenderType.entityTranslucent(GARLAND_GLOW_TEX));
         for (int i = 0; i < GARLAND_BULB_COUNT; i++) {
             int[] base = GARLAND_COLORS[i % GARLAND_COLORS.length];
-            int glowA = (int) Math.min(255, 118 * garlandTwinkles[i]);
+            int glowA = (int) Math.min(255, 102 * garlandTwinkles[i]);
             poseStack.pushPose();
-            poseStack.translate(GARLAND_BULB_X[i], 0.004F, GARLAND_BULB_Z[i]);
+            poseStack.translate(GARLAND_BULB_X[i], GARLAND_BASE_Y + 0.004F, GARLAND_BULB_Z[i]);
             Matrix4f glowMat = poseStack.last().pose();
             glowVc.addVertex(glowMat, -GARLAND_GLOW_HALF_SIZE, 0.0F, -GARLAND_GLOW_HALF_SIZE).setColor(base[0], base[1], base[2], glowA).setUv(0.0F, 0.0F)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
