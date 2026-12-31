@@ -219,12 +219,14 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
         DevyatkaTable3DInteraction.updateHover(mouseX, mouseY, block3D);
 
         TableGeometry geo = context.geometry();
-        Component statusComp = buildStatusComponent(snap);
-        int barW = Math.min(geo.screenW - 24, Math.max(190, font.width(statusComp) + 28));
-        int barX = geo.centerX - barW / 2;
-        graphics.fill(barX, 8, barX + barW, 24, 0xCC0C2A19);
-        graphics.renderOutline(barX, 8, barW, 16, 0xFFCFA24A);
-        graphics.drawCenteredString(font, statusComp, geo.centerX, 12, 0xFFFFEBA0);
+        if (!context.isFocusMode()) {
+            Component statusComp = buildStatusComponent(snap);
+            int barW = Math.min(geo.screenW - 24, Math.max(190, font.width(statusComp) + 28));
+            int barX = geo.centerX - barW / 2;
+            graphics.fill(barX, 8, barX + barW, 24, 0xCC0C2A19);
+            graphics.renderOutline(barX, 8, barW, 16, 0xFFCFA24A);
+            graphics.drawCenteredString(font, statusComp, geo.centerX, 12, 0xFFFFEBA0);
+        }
 
         if (snap.phase() == DevyatkaPhase.LOBBY) {
             if (!chromeModalOpen) {

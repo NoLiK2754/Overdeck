@@ -36,6 +36,10 @@ public interface TableGameView<S extends TableGameSnapshot> {
         void addBaseWidget(AbstractWidget widget);
 
         void addOverlayWidget(AbstractWidget widget);
+
+        default boolean isFocusMode() {
+            return false;
+        }
     }
 
     void init(Context context, Font font);

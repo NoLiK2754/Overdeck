@@ -338,5 +338,8 @@
   "gui.overdeck.tooltip.sort_3d_lmb": "ЛКМ / [%s] — Автосортировка",
   "gui.overdeck.tooltip.sort_3d_rmb": "ПКМ — Ручная перестановка (%s)",
   "gui.overdeck.bluff_short_ready": "Блеф ✓",
-  "gui.overdeck.bluff_short_used": "Блеф ✕"
+  "gui.overdeck.bluff_short_used": "Блеф ✕",
+  "key.overdeck.toggle_focus_hud": "Чистый стол (Фокус)",
+  "gui.overdeck.focus.enabled": "Фокус-режим ВКЛ — нажмите [%s] для возврата HUD",
+  "gui.overdeck.focus.disabled": "Фокус-режим ВЫКЛ"
 }

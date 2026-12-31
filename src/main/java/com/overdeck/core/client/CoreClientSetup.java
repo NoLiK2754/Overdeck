@@ -238,6 +238,7 @@ public final class CoreClientSetup {
         event.register(ModKeyMappings.TABLE_INTERACT.get());
         event.register(ModKeyMappings.TOGGLE_POV.get());
         event.register(ModKeyMappings.SORT_HAND.get());
+        event.register(ModKeyMappings.TOGGLE_FOCUS_HUD.get());
     }
 
     @SubscribeEvent

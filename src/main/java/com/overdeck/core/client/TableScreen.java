@@ -61,6 +61,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private final TableButton[] takeBotButtons = new TableButton[5];
     private final int[] takeBotSeatIndices = new int[]{-1, -1, -1, -1, -1};
     private boolean wasFinished = false;
+    private boolean focusMode = false;
+    private long focusToastUntilNs = 0L;
+    @Nullable
+    private Component focusToastMessage;
 
     public TableScreen(TableMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -236,6 +240,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             public void addOverlayWidget(AbstractWidget widget) {
                 addWidget(widget);
             }
+
+            @Override
+            public boolean isFocusMode() {
+                return focusMode;
+            }
         };
         this.gameView.init(ctx, this.font);
     }
@@ -330,10 +339,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         boolean allowEmotes = snap != null && snap.allowEmotes() && !modalOpen && seatedParticipant;
 
         boolean inLobby = snap != null && snap.isLobby();
+        boolean canFocus = snap != null && !inLobby && !snap.isPaused() && !snap.isFinished() && !modalOpen;
+        if (!canFocus && focusMode) {
+            focusMode = false;
+        }
+        boolean effectiveFocus = focusMode && canFocus;
         boolean showDeckBtn = snap != null
                 && !musicModalOpen
                 && !snap.isPaused()
                 && !snap.isFinished()
+                && !effectiveFocus
                 && (inLobby || !deckModalOpen);
         deckStyleOverlay.updateLayout(geometry, inLobby, showDeckBtn);
 
@@ -348,18 +363,19 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         wasFinished = finished;
 
-        boolean showMusicDock = allowMusic && !deckModalOpen && !musicModalOpen;
-        boolean showDeckDock = !inLobby && showDeckBtn && !deckModalOpen;
-        topDock.updateState(geometry, snap, canToggleCamera(snap), showMusicDock, showDeckDock,
-                modalOpen, musicModalOpen, deckModalOpen, seatedParticipant);
+        boolean showMusicDock = allowMusic && !deckModalOpen && !musicModalOpen && !effectiveFocus;
+        boolean showDeckDock = !inLobby && showDeckBtn && !deckModalOpen && !effectiveFocus;
+        topDock.updateState(geometry, snap, canToggleCamera(snap) && !effectiveFocus, showMusicDock, showDeckDock,
+                modalOpen || effectiveFocus, musicModalOpen, deckModalOpen, seatedParticipant);
 
         musicOverlay.updateState(allowMusic && !deckModalOpen);
+        boolean showEmote = allowEmotes && !effectiveFocus;
         if (emoteButton != null) {
-            emoteButton.visible = allowEmotes;
-            emoteButton.active = allowEmotes;
+            emoteButton.visible = showEmote;
+            emoteButton.active = showEmote;
             emoteButton.setHighlighted(emoteController.isPickerOpen());
         }
-        if (!allowEmotes) {
+        if (!showEmote) {
             emoteController.closePicker();
         }
         updateTakeBotButtons(snap, modalOpen, seatedParticipant);
@@ -369,10 +385,27 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     }
 
     private boolean isBottomMusicBarVisible(@Nullable TableGameSnapshot snap) {
-        if (snap == null || gameView == null || !gameView.shouldShowBottomMusicBar(snap)) {
+        if (focusMode || snap == null || gameView == null || !gameView.shouldShowBottomMusicBar(snap)) {
             return false;
         }
         return snap.isLobby() || OverdeckClientConfig.isShowMatchMusicBar();
+    }
+
+    private void toggleFocusMode(@Nullable TableGameSnapshot snap) {
+        if (snap == null || snap.isLobby() || snap.isPaused() || snap.isFinished()) {
+            return;
+        }
+        focusMode = !focusMode;
+        if (focusMode) {
+            topDock.closeMenu();
+            emoteController.closePicker();
+            focusToastMessage = Component.translatable("gui.overdeck.focus.enabled",
+                    ModKeyMappings.getToggleFocusHudDisplayName());
+        } else {
+            focusToastMessage = Component.translatable("gui.overdeck.focus.disabled");
+        }
+        focusToastUntilNs = System.nanoTime() + 2_400_000_000L;
+        updateChromeAndViewStates(snap);
     }
 
     private void updateTakeBotButtons(@Nullable TableGameSnapshot snap, boolean modalOpen, boolean seatedParticipant) {
@@ -463,6 +496,23 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 && !emoteController.isPickerOpen()
                 && (gameView == null || !gameView.blocksChromeTooltips(snap));
         deckStyleOverlay.renderButton(graphics, mouseX, mouseY, allowDeckBtnHover);
+        renderFocusToast(graphics, now);
+    }
+
+    private void renderFocusToast(GuiGraphics graphics, long nowNs) {
+        if (focusToastMessage == null || nowNs >= focusToastUntilNs) {
+            return;
+        }
+        long remNs = focusToastUntilNs - nowNs;
+        float alpha = remNs < 450_000_000L ? (remNs / 450_000_000.0F) : 1.0F;
+        int bgA = Math.max(0, Math.min(220, Math.round(210 * alpha)));
+        int txtA = Math.max(8, Math.min(255, Math.round(255 * alpha)));
+        int tw = this.font.width(focusToastMessage) + 18;
+        int tx = geometry.centerX - tw / 2;
+        int ty = 8;
+        graphics.fill(tx, ty, tx + tw, ty + 16, (bgA << 24) | 0x0C2415);
+        graphics.renderOutline(tx, ty, tw, 16, (txtA << 24) | (TableGeometry.GOLD_TRIM & 0x00FFFFFF));
+        graphics.drawCenteredString(this.font, focusToastMessage, geometry.centerX, ty + 4, (txtA << 24) | 0xFFF2C2);
     }
 
     private boolean isCursorOverInteractiveHud(TableGameSnapshot snap, double mouseX, double mouseY) {
@@ -728,6 +778,8 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
             } else if (emoteController.isPickerOpen()) {
                 emoteController.closePicker();
+            } else if (focusMode) {
+                toggleFocusMode(menu.getLatestSnapshotFor(this.activeViewGameId));
             } else if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).keyPressed(
                     menu.getLatestSnapshotFor(this.activeViewGameId), keyCode, scanCode, modifiers)) {
                 return true;
@@ -751,6 +803,12 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 && ModKeyMappings.matchesKey(ModKeyMappings.TOGGLE_POV.get(), keyCode, scanCode)
                 && canToggleCamera(menu.getLatestSnapshotFor(this.activeViewGameId))) {
             toggleCameraView();
+            return true;
+        }
+        if (!musicOverlay.isModalOpen()
+                && !deckStyleOverlay.isOpen()
+                && ModKeyMappings.matchesKey(ModKeyMappings.TOGGLE_FOCUS_HUD.get(), keyCode, scanCode)) {
+            toggleFocusMode(menu.getLatestSnapshotFor(this.activeViewGameId));
             return true;
         }
         if (!musicOverlay.isModalOpen()

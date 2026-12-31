@@ -355,7 +355,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             lastSentMagZ = Float.NaN;
         }
 
-        DurakHudRenderer.drawTopHeaderAndTurnBar(graphics, font, layout, snap, now);
+        boolean focusMode = context.isFocusMode();
+        if (!focusMode) {
+            DurakHudRenderer.drawTopHeaderAndTurnBar(graphics, font, layout, snap, now);
+        } else {
+            layout.topPillBounds = new TableGeometry.RectHitBox(0, 0, 0, 0);
+        }
 
         playerTooltipZones.clear();
         if (snap.phase() == DurakGamePhase.LOBBY) {
@@ -366,7 +371,9 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             if (gameInfoModal.isOpen()) {
                 gameInfoModal.close();
             }
-            DurakHudRenderer.drawViewerSessionPlaque(graphics, font, layout, snap, playerTooltipZones);
+            if (!focusMode) {
+                DurakHudRenderer.drawViewerSessionPlaque(graphics, font, layout, snap, playerTooltipZones);
+            }
             if (snap.phase() == DurakGamePhase.FINISHED) {
                 graphics.flush();
                 DurakHudRenderer.drawFinishedOverlay(graphics, font, layout, snap);

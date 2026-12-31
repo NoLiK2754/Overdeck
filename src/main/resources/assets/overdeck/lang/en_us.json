@@ -338,5 +338,8 @@
   "gui.overdeck.tooltip.sort_3d_lmb": "LMB / [%s] — Auto-sort hand",
   "gui.overdeck.tooltip.sort_3d_rmb": "RMB — Manual reorder (%s)",
   "gui.overdeck.bluff_short_ready": "Bluff ✓",
-  "gui.overdeck.bluff_short_used": "Bluff ✕"
+  "gui.overdeck.bluff_short_used": "Bluff ✕",
+  "key.overdeck.toggle_focus_hud": "Toggle Clean Table (Focus)",
+  "gui.overdeck.focus.enabled": "Focus mode ON — press [%s] to restore HUD",
+  "gui.overdeck.focus.disabled": "Focus mode OFF"
 }
