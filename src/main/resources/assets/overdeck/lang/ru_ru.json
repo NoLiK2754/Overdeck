@@ -513,5 +513,14 @@
   "gui.overdeck.kozel.lobby.rename_tooltip": "Нажмите, чтобы переименовать команду (Enter — сохранить)",
   "gui.overdeck.kozel.lobby.click_swap_seat_tooltip": "Нажмите, чтобы перенести игрока в другую команду",
   "gui.overdeck.kozel.match_end.winner_named": "Победа: %s!",
-  "gui.overdeck.kozel.match_end.kozel_named": "Козёл: %s (%s/%s)"
+  "gui.overdeck.kozel.match_end.kozel_named": "Козёл: %s (%s/%s)",
+  "gui.overdeck.team.pill_ok": "Команды (%s×%s ✓)",
+  "gui.overdeck.team.pill_unbalanced": "Команды (Дисбаланс!)",
+  "gui.overdeck.team.modal_title": "Настройка команд (по %s в команде)",
+  "gui.overdeck.team.default_name": "Команда %s",
+  "gui.overdeck.team.status_balanced": "✓ Команды сбалансированы",
+  "gui.overdeck.team.status_unbalanced": "! В каждой команде должно быть по %s игрока",
+  "gui.overdeck.team.shuffle": "Перемешать",
+  "gui.overdeck.team.auto_balance": "Автобаланс",
+  "gui.overdeck.team.done": "Готово"
 }

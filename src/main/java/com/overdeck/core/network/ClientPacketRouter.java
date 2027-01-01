@@ -12,6 +12,7 @@ import com.overdeck.core.network.payload.TableHandHoverS2CPayload;
 import com.overdeck.core.network.payload.TableHandShuffleS2CPayload;
 import com.overdeck.core.network.payload.TableMusicSyncPayload;
 import com.overdeck.core.network.payload.TableStateSyncPayload;
+import com.overdeck.core.network.payload.TableTeamSyncS2CPayload;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -47,6 +48,9 @@ public final class ClientPacketRouter {
         }
 
         default void onBettingSync(TableBettingSyncS2CPayload payload) {
+        }
+
+        default void onTeamSync(TableTeamSyncS2CPayload payload) {
         }
     }
 
@@ -141,6 +145,13 @@ public final class ClientPacketRouter {
         Handler h = handler;
         if (h != null) {
             h.onBettingSync(payload);
+        }
+    }
+
+    static void dispatchTeamSync(TableTeamSyncS2CPayload payload) {
+        Handler h = handler;
+        if (h != null) {
+            h.onTeamSync(payload);
         }
     }
 }

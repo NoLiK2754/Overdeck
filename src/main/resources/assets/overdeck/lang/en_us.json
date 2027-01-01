@@ -513,5 +513,14 @@
   "gui.overdeck.kozel.lobby.rename_tooltip": "Click to rename team (Enter to save)",
   "gui.overdeck.kozel.lobby.click_swap_seat_tooltip": "Click to move player to the other team",
   "gui.overdeck.kozel.match_end.winner_named": "%s wins!",
-  "gui.overdeck.kozel.match_end.kozel_named": "%s is the Kozel (%s/%s)"
+  "gui.overdeck.kozel.match_end.kozel_named": "%s is the Kozel (%s/%s)",
+  "gui.overdeck.team.pill_ok": "Teams (%s×%s ✓)",
+  "gui.overdeck.team.pill_unbalanced": "Teams (Unbalanced!)",
+  "gui.overdeck.team.modal_title": "Team Setup (%s per team)",
+  "gui.overdeck.team.default_name": "Team %s",
+  "gui.overdeck.team.status_balanced": "✓ Teams are balanced and ready",
+  "gui.overdeck.team.status_unbalanced": "! Each team must have exactly %s players",
+  "gui.overdeck.team.shuffle": "Shuffle",
+  "gui.overdeck.team.auto_balance": "Auto-Balance",
+  "gui.overdeck.team.done": "Done"
 }

@@ -29,6 +29,11 @@ import com.overdeck.core.network.payload.TableMusicControlPayload;
 import com.overdeck.core.network.payload.TableMusicSyncPayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
 import com.overdeck.core.network.payload.TableStateSyncPayload;
+import com.overdeck.core.network.payload.TableTeamActionC2SPayload;
+import com.overdeck.core.network.payload.TableTeamSyncS2CPayload;
+import com.overdeck.core.team.TableTeamSession;
+import com.overdeck.core.team.TableTeamSnapshot;
+import com.overdeck.core.team.TeamRuleProfile;
 import com.overdeck.core.radio.ActiveRadioManager;
 import com.overdeck.core.radio.RadioSource;
 import com.overdeck.core.registry.ModBlockEntities;
@@ -92,6 +97,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private TableGameEngine engine;
     private final TableMusicState musicState = new TableMusicState();
     private final TableBettingSession bettingSession = new TableBettingSession();
+    private final TableTeamSession teamSession = new TableTeamSession();
     private final TableHandHoverTracker hoverTracker = new TableHandHoverTracker();
     private final TableAutoContinueController autoContinue = new TableAutoContinueController();
     private final Map<UUID, Long> syncedMusicStampByPlayer = new HashMap<>();
@@ -109,6 +115,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     // Client-side public visual snapshot for 3D BlockEntityRenderer
     private TableWorldState clientRenderState;
     private TableBettingSnapshot clientBettingSnapshot = TableBettingSnapshot.EMPTY;
+    private TableTeamSnapshot clientTeamSnapshot = TableTeamSnapshot.EMPTY;
 
     public TableBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.CARD_TABLE.get(), pos, state);
@@ -150,6 +157,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         this.engine = this.definition.createEngine();
         this.clientRenderState = this.definition.emptyWorldState();
         this.clientBettingSnapshot = TableBettingSnapshot.EMPTY;
+        this.teamSession.clearAssignments();
+        this.clientTeamSnapshot = TableTeamSnapshot.EMPTY;
         this.humanSeatAngles.clear();
         this.matchHumanSeatAngles.clear();
         this.reservedSlotToParticipant.clear();
@@ -209,6 +218,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
     public void setClientBettingSnapshot(TableBettingSnapshot snapshot) {
         this.clientBettingSnapshot = snapshot == null ? TableBettingSnapshot.EMPTY : snapshot;
+    }
+
+    public TableTeamSnapshot getClientTeamSnapshot() {
+        return clientTeamSnapshot;
+    }
+
+    public void setClientTeamSnapshot(TableTeamSnapshot snapshot) {
+        this.clientTeamSnapshot = snapshot == null ? TableTeamSnapshot.EMPTY : snapshot;
     }
 
     @Override
@@ -301,6 +318,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (oldBotId != null) {
             participantToReservedSlot.remove(oldBotId);
             bettingSession.transferParticipant(oldBotId, playerUuid);
+            teamSession.transferParticipant(oldBotId, playerUuid);
         }
         participantToReservedSlot.put(playerUuid, seatIndex);
         seatRegistry.replaceBotWithPlayer(seatIndex, playerUuid, playerName);
@@ -754,6 +772,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             changed = true;
         }
         syncBettingParticipants();
+        syncTeamParticipants();
         if (changed) {
             setChanged();
         }
@@ -860,6 +879,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             if (oldId != null) {
                 participantToReservedSlot.remove(oldId);
                 bettingSession.transferParticipant(oldId, newId);
+                teamSession.transferParticipant(oldId, newId);
             }
             participantToReservedSlot.put(newId, slotIdx);
             if (BotIdentityRegistry.isBotUuid(newId)) {
@@ -965,9 +985,20 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         boolean wasLobby = engine.isLobby();
         boolean wasNotLobby = !wasLobby;
-        if (wasLobby && bettingSession.isEnabled() && engine.isStartMatchAction(payload.action())) {
+        if (wasLobby && engine.isStartMatchAction(payload.action())) {
             syncBettingParticipants();
-            if (!bettingSession.canStartMatch(bettingParticipants(), currentBettingProfile())) {
+            syncTeamParticipants();
+            TeamRuleProfile teamProfile = engine.getTeamRuleProfile();
+            if (teamProfile != null && teamProfile.enabled()) {
+                List<UUID> participants = bettingParticipants();
+                if (!teamSession.isBalanced(participants, teamProfile)) {
+                    syncToPlayer(player);
+                    return;
+                }
+                engine.applyLobbyTeams(teamSession.buildSnapshot(participants, teamProfile));
+            }
+            if (bettingSession.isEnabled()
+                    && !bettingSession.canStartMatch(bettingParticipants(), currentBettingProfile())) {
                 syncToPlayer(player);
                 return;
             }
@@ -1068,6 +1099,50 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private BettingRuleProfile currentBettingProfile() {
         BettingRuleProfile profile = engine.getBettingProfile(bettingSession.getConfig());
         return profile != null ? profile : BettingRuleProfile.DEFAULT;
+    }
+
+    public void handleTeamAction(ServerPlayer player, TableTeamActionC2SPayload payload) {
+        if (level == null || level.isClientSide || payload == null || !isPlayerInInteractRange(player)) {
+            return;
+        }
+        refreshSeatedPlayers();
+        if (!isValidSeatedPlayer(player) || !engine.isLobby()) {
+            syncToPlayer(player);
+            return;
+        }
+        TeamRuleProfile profile = engine.getTeamRuleProfile();
+        if (profile == null || !profile.enabled()) {
+            syncToPlayer(player);
+            return;
+        }
+        List<UUID> participants = bettingParticipants();
+        teamSession.syncParticipants(participants, profile);
+
+        boolean changed = switch (payload.action()) {
+            case MOVE_PLAYER -> teamSession.movePlayerToTeam(payload.targetUuid(), payload.teamIndex(), profile);
+            case SET_NAME -> teamSession.setTeamName(payload.teamIndex(), payload.text(), profile);
+            case SET_COLOR -> teamSession.setTeamColor(payload.teamIndex(), payload.intValue(), profile);
+            case SHUFFLE -> teamSession.shuffleTeams(participants, profile, new java.security.SecureRandom());
+            case AUTO_BALANCE -> teamSession.autoBalance(participants, profile);
+        };
+        if (changed) {
+            engine.applyLobbyTeams(teamSession.buildSnapshot(participants, profile));
+            setChanged();
+            broadcastStateToViewers();
+        } else {
+            syncToPlayer(player);
+        }
+    }
+
+    private void syncTeamParticipants() {
+        TeamRuleProfile profile = engine.getTeamRuleProfile();
+        if (profile != null && profile.enabled()) {
+            List<UUID> participants = bettingParticipants();
+            teamSession.syncParticipants(participants, profile);
+            if (engine.isLobby()) {
+                engine.applyLobbyTeams(teamSession.buildSnapshot(participants, profile));
+            }
+        }
     }
 
     private void syncBettingParticipants() {
@@ -1311,8 +1386,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     public void syncToPlayer(ServerPlayer player) {
         TableGameSnapshot snapshot = engine.buildSnapshotFor(player.getUUID());
         PacketDistributor.sendToPlayer(player, new TableStateSyncPayload(worldPosition, gameId, snapshot));
-        TableBettingSnapshot bettingSnap = bettingSession.buildSnapshot(bettingParticipants(), currentBettingProfile());
+        List<UUID> participants = bettingParticipants();
+        TableBettingSnapshot bettingSnap = bettingSession.buildSnapshot(participants, currentBettingProfile());
         PacketDistributor.sendToPlayer(player, new TableBettingSyncS2CPayload(worldPosition, bettingSnap));
+        TeamRuleProfile teamProfile = engine.getTeamRuleProfile();
+        TableTeamSnapshot teamSnap = (teamProfile != null && teamProfile.enabled())
+                ? teamSession.buildSnapshot(participants, teamProfile)
+                : TableTeamSnapshot.EMPTY;
+        PacketDistributor.sendToPlayer(player, new TableTeamSyncS2CPayload(worldPosition, teamSnap));
     }
 
     public void sendMusicSyncToPlayer(ServerPlayer player) {

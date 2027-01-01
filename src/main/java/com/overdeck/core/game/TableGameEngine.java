@@ -4,6 +4,8 @@ import com.overdeck.core.betting.BettingRuleProfile;
 import com.overdeck.core.betting.TableBettingConfig;
 import com.overdeck.core.betting.TableMatchOutcome;
 import com.overdeck.core.lobby.SeatPlayerInfo;
+import com.overdeck.core.team.TableTeamSnapshot;
+import com.overdeck.core.team.TeamRuleProfile;
 
 import java.util.List;
 import java.util.Optional;
@@ -146,5 +148,14 @@ public interface TableGameEngine {
      */
     default List<UUID> getBettingParticipantUuids() {
         return List.of();
+    }
+
+    // ---- Optional shared team integration hooks (implemented by team-based games) ----
+
+    default TeamRuleProfile getTeamRuleProfile() {
+        return TeamRuleProfile.NONE;
+    }
+
+    default void applyLobbyTeams(TableTeamSnapshot teamSnapshot) {
     }
 }

@@ -11,6 +11,8 @@ import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.lobby.SeatPlayerInfo;
 import com.overdeck.core.lobby.SeatRing;
+import com.overdeck.core.team.TableTeamSnapshot;
+import com.overdeck.core.team.TeamRuleProfile;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -56,6 +58,7 @@ public final class KozelGameEngine implements TableGameEngine {
     private String team1Name = "";
     private int team0ColorIndex = 0;
     private int team1ColorIndex = 1;
+    private final Map<UUID, Integer> lobbyAssignedTeams = new HashMap<>();
     private int selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
 
     private final List<KozelPlayerSeatState> matchPlayers = new ArrayList<>();
@@ -123,11 +126,35 @@ public final class KozelGameEngine implements TableGameEngine {
 
     public int teamIndexForSeat(int seatIndex) {
         int s = Math.floorMod(seatIndex, PLAYER_COUNT);
+        if (!lobbyAssignedTeams.isEmpty() && s < currentlySeated.size()) {
+            Integer assigned = lobbyAssignedTeams.get(currentlySeated.get(s).uuid());
+            if (assigned != null && (assigned == 0 || assigned == 1)) {
+                return assigned;
+            }
+        }
         return switch (lobbyTeamPairing) {
             case 1 -> (s == 0 || s == 1) ? 0 : 1;
             case 2 -> (s == 0 || s == 3) ? 0 : 1;
             default -> (s == 0 || s == 2) ? 0 : 1;
         };
+    }
+
+    @Override
+    public TeamRuleProfile getTeamRuleProfile() {
+        return TeamRuleProfile.TWO_VS_TWO;
+    }
+
+    @Override
+    public void applyLobbyTeams(TableTeamSnapshot teamSnapshot) {
+        if (teamSnapshot == null || !teamSnapshot.isEnabled()) {
+            return;
+        }
+        this.team0Name = teamSnapshot.teamDef(0).customName();
+        this.team1Name = teamSnapshot.teamDef(1).customName();
+        this.team0ColorIndex = teamSnapshot.teamDef(0).colorIndex();
+        this.team1ColorIndex = teamSnapshot.teamDef(1).colorIndex();
+        this.lobbyAssignedTeams.clear();
+        this.lobbyAssignedTeams.putAll(teamSnapshot.teamByPlayer());
     }
     public int getSelectedCatalogIndex() { return selectedCatalogIndex; }
     public void setSelectedCatalogIndex(int idx) { this.selectedCatalogIndex = Math.max(0, idx); }

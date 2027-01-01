@@ -1,6 +1,7 @@
 package com.overdeck.core.client;
 
 import com.overdeck.core.betting.TableBettingSnapshot;
+import com.overdeck.core.team.TableTeamSnapshot;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
 
 import com.overdeck.core.client.audio.TableMusicManager;
@@ -16,6 +17,7 @@ import com.overdeck.core.client.ui.TableDeckStyleOverlay;
 import com.overdeck.core.client.ui.TableEmoteController;
 import com.overdeck.core.client.ui.TableIconButton;
 import com.overdeck.core.client.ui.TableMusicOverlay;
+import com.overdeck.core.client.ui.TableTeamModal;
 import com.overdeck.core.client.ui.TableTopDock;
 import com.overdeck.core.game.TableGameAction;
 import com.overdeck.core.game.TableGameEvent;
@@ -28,6 +30,7 @@ import com.overdeck.core.network.payload.TableSelectGamePayload;
 import com.overdeck.core.network.payload.TableSendEmotePayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
 import com.overdeck.core.network.payload.TableTakeBotSeatPayload;
+import com.overdeck.core.network.payload.TableTeamActionC2SPayload;
 import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.menu.TableMenu;
@@ -57,6 +60,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private final TableMusicOverlay musicOverlay;
     private final TableDeckStyleOverlay deckStyleOverlay;
     private final TableBettingOverlay bettingOverlay;
+    private final TableTeamModal teamModal;
     private final TableTopDock topDock;
     @SuppressWarnings("rawtypes")
     @Nullable
@@ -84,6 +88,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         this.bettingOverlay = new TableBettingOverlay(
                 action -> PacketDistributor.sendToServer(new TableBettingActionC2SPayload(menu.getTablePos(), action)),
                 this::onOpeningBettingPanel
+        );
+        this.teamModal = new TableTeamModal(
+                menu.getTablePos(),
+                PacketDistributor::sendToServer,
+                this::onOpeningTeamModal
         );
         this.topDock = new TableTopDock(new TableTopDock.Callbacks() {
             @Override
@@ -143,6 +152,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         topDock.closeMenu();
         deckStyleOverlay.close();
         bettingOverlay.closePanel();
+        teamModal.close();
     }
 
     private void onOpeningDeckStyleOverlay() {
@@ -150,6 +160,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         topDock.closeMenu();
         musicOverlay.closeModal();
         bettingOverlay.closePanel();
+        teamModal.close();
     }
 
     private void onOpeningBettingPanel() {
@@ -157,6 +168,23 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         topDock.closeMenu();
         musicOverlay.closeModal();
         deckStyleOverlay.close();
+        teamModal.close();
+    }
+
+    private void onOpeningTeamModal() {
+        emoteController.closePicker();
+        topDock.closeMenu();
+        musicOverlay.closeModal();
+        deckStyleOverlay.close();
+        bettingOverlay.closePanel();
+    }
+
+    private TableTeamSnapshot currentTeamSnapshot() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(menu.getTablePos()) instanceof TableBlockEntity tableBe) {
+            return tableBe.getClientTeamSnapshot();
+        }
+        return TableTeamSnapshot.EMPTY;
     }
 
     private TableBettingSnapshot currentBettingSnapshot() {
@@ -182,6 +210,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         geometry.recompute(this.width, this.height);
         initChromeWidgets();
         initTakeBotButtons();
+        this.teamModal.init(this.font);
         this.musicOverlay.init(geometry, this.font, this::addRenderableWidget, this::addWidget);
         initGameView();
 
@@ -548,6 +577,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         deckStyleOverlay.renderButton(graphics, mouseX, mouseY, allowDeckBtnHover);
         bettingOverlay.renderHudAndTrigger(graphics, this.font, snap, currentBettingSnapshot(),
                 this.activeViewGameId, focusMode, mouseX, mouseY);
+        teamModal.renderLobbyTrigger(graphics, this.font, snap, currentTeamSnapshot(), mouseX, mouseY);
         renderFocusToast(graphics, now);
     }
 
@@ -572,6 +602,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             return true;
         }
         if (bettingOverlay.isMouseOver(mouseX, mouseY, snap, currentBettingSnapshot())) {
+            return true;
+        }
+        if (teamModal.isOpen() || teamModal.isMouseOverTrigger(mouseX, mouseY)) {
             return true;
         }
         if (topDock.isMouseOverMenuOrTrigger(mouseX, mouseY)) {
@@ -619,6 +652,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             renderAtZ(graphics, 395.0F, () -> bettingOverlay.renderPanelOverlay(
                     graphics, this.font, snap, currentBettingSnapshot(), this.activeViewGameId, mouseX, mouseY));
         }
+        if (teamModal.isOpen() && !musicOpen) {
+            renderAtZ(graphics, 410.0F, () -> teamModal.renderModal(
+                    graphics, this.font, geometry, currentTeamSnapshot(), mouseX, mouseY, partialTick));
+        }
         if (deckStyleOverlay.isOpen() && !musicOpen) {
             renderAtZ(graphics, 420.0F, () -> deckStyleOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY));
         }
@@ -640,6 +677,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         boolean blockTooltips = musicOverlay.isModalOpen()
                 || deckStyleOverlay.isOpen()
                 || bettingOverlay.isPanelOpen()
+                || teamModal.isOpen()
                 || emoteController.isPickerOpen()
                 || (gameView != null && gameView.blocksChromeTooltips(snap));
         if (blockTooltips) {
@@ -687,6 +725,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (deckStyleOverlay.isOpen()) {
             deckStyleOverlay.mouseClicked(mouseX, mouseY, button);
             updateChromeAndViewStates(snap);
+            return true;
+        }
+        if (teamModal.mouseClicked(mouseX, mouseY, button, snap, currentTeamSnapshot())) {
             return true;
         }
         if (bettingOverlay.mouseClicked(mouseX, mouseY, button, snap, currentBettingSnapshot())) {
@@ -788,6 +829,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @SuppressWarnings("unchecked")
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (teamModal.mouseDragged(mouseX, mouseY, button)) {
+            return true;
+        }
         if (deckStyleOverlay.isOpen()) {
             return true;
         }
@@ -810,6 +854,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         this.setDragging(false);
+        if (teamModal.mouseReleased(mouseX, mouseY, button)) {
+            return true;
+        }
         if (deckStyleOverlay.isOpen()) {
             return true;
         }
@@ -864,6 +911,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             } else if (topDock.isMenuOpen()) {
                 topDock.closeMenu();
                 updateChromeAndViewStates(menu.getLatestSnapshotFor(this.activeViewGameId));
+            } else if (teamModal.isOpen()) {
+                teamModal.keyPressed(keyCode, scanCode, modifiers);
+                return true;
+            } else if (bettingOverlay.isPanelOpen()) {
+                bettingOverlay.closePanel();
             } else if (emoteController.isPickerOpen()) {
                 emoteController.closePicker();
             } else if (focusMode) {
@@ -873,6 +925,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 return true;
             }
             return true;
+        }
+        if (teamModal.isOpen()) {
+            return teamModal.keyPressed(keyCode, scanCode, modifiers);
         }
         if (musicOverlay.handleKeyPressed(keyCode, scanCode, modifiers)) {
             return true;
@@ -932,11 +987,30 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             Minecraft.getInstance().setScreen(null);
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        // If a text input (e.g. team name or music URL) is focused, let it consume typing keys
+        if (this.getFocused() instanceof net.minecraft.client.gui.components.EditBox editBox && editBox.canConsumeInput()) {
+            if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).keyPressed(
+                    menu.getLatestSnapshotFor(this.activeViewGameId), keyCode, scanCode, modifiers)) {
+                return true;
+            }
+            return editBox.keyPressed(keyCode, scanCode, modifiers) || true;
+        }
+        if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).keyPressed(
+                menu.getLatestSnapshotFor(this.activeViewGameId), keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        // Leave Shift keys untouched; block all other non-table keys (including Inventory 'E') in both lobby and match
+        if (keyCode == GLFW.GLFW_KEY_LEFT_SHIFT || keyCode == GLFW.GLFW_KEY_RIGHT_SHIFT) {
+            return false;
+        }
+        return true;
     }
 
     @Override
     public boolean charTyped(char codePoint, int modifiers) {
+        if (teamModal.isOpen()) {
+            return teamModal.charTyped(codePoint, modifiers);
+        }
         if (musicOverlay.handleCharTyped(codePoint, modifiers)) {
             return true;
         }

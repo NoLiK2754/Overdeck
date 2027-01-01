@@ -960,12 +960,8 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
 
-        // Clear 2v2 Team Roster Bar directly below the lobby showcase when Kozel is selected
-        if (selected != null && Objects.equals(selected.id(), KozelGameModule.GAME_ID) && !snap.players().isEmpty()) {
-            renderLobbyTeamRosterBar(graphics, font, snap, spectator, mouseX, mouseY);
-        } else {
-            swapBtnVisible = false;
-        }
+        // Shared TableTeamModal in TableScreen handles team customization & drag-and-drop sorting
+        swapBtnVisible = false;
     }
 
     private void renderLobbyTeamRosterBar(GuiGraphics graphics, Font font, KozelClientSnapshot snap,

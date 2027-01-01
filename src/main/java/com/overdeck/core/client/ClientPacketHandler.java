@@ -19,6 +19,7 @@ import com.overdeck.core.network.payload.TableHandHoverS2CPayload;
 import com.overdeck.core.network.payload.TableHandShuffleS2CPayload;
 import com.overdeck.core.network.payload.TableMusicSyncPayload;
 import com.overdeck.core.network.payload.TableStateSyncPayload;
+import com.overdeck.core.network.payload.TableTeamSyncS2CPayload;
 import com.overdeck.core.registry.ModBlocks;
 import com.overdeck.core.registry.ModSounds;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
@@ -124,6 +125,14 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null && mc.level.getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
             tableBe.setClientBettingSnapshot(payload.snapshot());
+        }
+    }
+
+    @Override
+    public void onTeamSync(TableTeamSyncS2CPayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+            tableBe.setClientTeamSnapshot(payload.snapshot());
         }
     }
 }

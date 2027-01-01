@@ -26,6 +26,8 @@ import com.overdeck.core.network.payload.TableSendEmotePayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
 import com.overdeck.core.network.payload.TableStateSyncPayload;
 import com.overdeck.core.network.payload.TableTakeBotSeatPayload;
+import com.overdeck.core.network.payload.TableTeamActionC2SPayload;
+import com.overdeck.core.network.payload.TableTeamSyncS2CPayload;
 import com.overdeck.core.radio.RadioBackendSavedData;
 import com.overdeck.core.radio.RadioBlockEntity;
 import com.overdeck.core.registry.ModBlocks;
@@ -117,6 +119,11 @@ public final class CoreNetworking {
                 TableBettingActionC2SPayload.STREAM_CODEC,
                 CoreNetworking::handleBettingActionOnServer
         );
+        registrar.playToServer(
+                TableTeamActionC2SPayload.TYPE,
+                TableTeamActionC2SPayload.STREAM_CODEC,
+                CoreNetworking::handleTeamActionOnServer
+        );
 
         registrar.playToClient(
                 TableStateSyncPayload.TYPE,
@@ -127,6 +134,11 @@ public final class CoreNetworking {
                 TableBettingSyncS2CPayload.TYPE,
                 TableBettingSyncS2CPayload.STREAM_CODEC,
                 CoreNetworking::handleBettingSyncOnClient
+        );
+        registrar.playToClient(
+                TableTeamSyncS2CPayload.TYPE,
+                TableTeamSyncS2CPayload.STREAM_CODEC,
+                CoreNetworking::handleTeamSyncOnClient
         );
         registrar.playToClient(
                 TableEventPayload.TYPE,
@@ -384,6 +396,21 @@ public final class CoreNetworking {
 
     private static void handleBettingSyncOnClient(TableBettingSyncS2CPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> ClientPacketRouter.dispatchBettingSync(payload));
+    }
+
+    private static void handleTeamActionOnServer(TableTeamActionC2SPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleTeamAction(sp, payload);
+                }
+            }
+        });
+    }
+
+    private static void handleTeamSyncOnClient(TableTeamSyncS2CPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchTeamSync(payload));
     }
 
     private static void handleHandHoverOnClient(TableHandHoverS2CPayload payload, IPayloadContext context) {
