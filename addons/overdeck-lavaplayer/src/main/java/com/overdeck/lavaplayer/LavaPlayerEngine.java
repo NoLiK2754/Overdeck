@@ -9,7 +9,6 @@ import com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager;
 import com.sedmelluq.discord.lavaplayer.source.AudioSourceManager;
 import com.sedmelluq.discord.lavaplayer.source.AudioSourceManagers;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
-import dev.lavalink.youtube.clients.Android;
 import dev.lavalink.youtube.clients.AndroidMusic;
 import dev.lavalink.youtube.clients.AndroidVr;
 import dev.lavalink.youtube.clients.Ios;
@@ -57,7 +56,7 @@ public final class LavaPlayerEngine {
         boolean bigEndian = (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN);
         pm.getConfiguration().setOutputFormat(
                 new Pcm16AudioDataFormat(CHANNELS, SAMPLE_RATE, FRAME_SAMPLE_COUNT, bigEndian));
-        pm.getConfiguration().setResamplingQuality(AudioConfiguration.ResamplingQuality.MEDIUM);
+        pm.getConfiguration().setResamplingQuality(AudioConfiguration.ResamplingQuality.HIGH);
         pm.getConfiguration().setOpusEncodingQuality(AudioConfiguration.OPUS_QUALITY_MAX);
         pm.setFrameBufferDuration(1000);
         pm.setItemLoaderThreadPoolSize(4);
@@ -88,16 +87,15 @@ public final class LavaPlayerEngine {
     public static boolean init() {
         if (INIT_ATTEMPTED.compareAndSet(false, true)) {
             try {
+                // Prioritize AndroidVr & TV clients (direct seekable Opus/AAC without broken ANDROID or iOS HLS)
                 manager = buildManager(
-                        new Android(),
-                        new Ios(),
                         new AndroidVr(),
-                        new Tv(),
                         new TvHtml5Simply(),
-                        new MWeb(),
-                        new AndroidMusic(),
-                        new Web(),
+                        new Tv(),
                         new WebEmbedded(),
+                        new MWeb(),
+                        new Web(),
+                        new AndroidMusic(),
                         new Music()
                 );
                 available = true;
@@ -118,17 +116,15 @@ public final class LavaPlayerEngine {
         }
         if (fallbackManager == null) {
             try {
-                // Prioritize IOS (seek-friendly M4A/MP4) & non-Android clients when Android rejects Range seeks with 403
+                // Alternate client priority for seek/stream recovery when primary client drops or rejects Range requests
                 fallbackManager = buildManager(
+                        new TvHtml5Simply(),
+                        new Tv(),
+                        new WebEmbedded(),
+                        new Web(),
+                        new MWeb(),
                         new Ios(),
                         new AndroidVr(),
-                        new Tv(),
-                        new TvHtml5Simply(),
-                        new MWeb(),
-                        new Web(),
-                        new WebEmbedded(),
-                        new Android(),
-                        new AndroidMusic(),
                         new Music()
                 );
             } catch (Throwable t) {

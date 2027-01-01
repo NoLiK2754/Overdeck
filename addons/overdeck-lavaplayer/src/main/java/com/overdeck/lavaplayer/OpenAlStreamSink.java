@@ -6,6 +6,8 @@ import net.minecraft.util.Mth;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
 import org.lwjgl.openal.ALC10;
+import org.lwjgl.openal.SOFTDirectChannels;
+import org.lwjgl.openal.SOFTDirectChannelsRemix;
 import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +53,7 @@ final class OpenAlStreamSink {
     private volatile long audiblePositionMs = -1L;
     private volatile long pendingSeekMs = -1L;
     private volatile long pendingSeekSetAtMs = 0L;
+    private volatile long stablePlaybackMs = 0L;
     private volatile Thread streamThread;
 
     OpenAlStreamSink(AudioPlayer player) {
@@ -84,6 +87,7 @@ final class OpenAlStreamSink {
         pendingSeekMs = clamped;
         pendingSeekSetAtMs = System.currentTimeMillis();
         audiblePositionMs = clamped;
+        stablePlaybackMs = 0L;
         seekEpoch.incrementAndGet();
         flushRequested.set(true);
     }
@@ -92,7 +96,15 @@ final class OpenAlStreamSink {
         long clamped = Math.max(0L, positionMs);
         pendingSeekMs = -1L;
         audiblePositionMs = clamped;
+        stablePlaybackMs = 0L;
         seekEpoch.incrementAndGet();
+    }
+
+    /**
+     * Returns how many milliseconds of uninterrupted post-seek audio have been queued to OpenAL.
+     */
+    long getStablePlaybackMs() {
+        return stablePlaybackMs;
     }
 
     /**
@@ -146,6 +158,7 @@ final class OpenAlStreamSink {
                     AL10.alSourcef(sourceId, AL10.AL_ROLLOFF_FACTOR, 0.0F);
                     AL10.alSourcef(sourceId, AL10.AL_PITCH, 1.0F);
                     AL10.alSourcef(sourceId, AL10.AL_GAIN, effectiveGain());
+                    enableDirectStereoChannels(sourceId);
                     observedContext = ctx;
                     alInitialized = true;
                 }
@@ -210,6 +223,9 @@ final class OpenAlStreamSink {
                     AL10.alSourceQueueBuffers(sourceId, bufId);
                     bufferInUse[freeSlot] = true;
                     queuedChunks.addLast(new QueuedChunk(bufId, filled.startTimecodeMs(), filled.durationMs()));
+                    if (pendingSeekMs < 0L) {
+                        stablePlaybackMs += filled.durationMs();
+                    }
                     ensurePlaying(sourceId);
                     updateAudibleClock(sourceId, queuedChunks);
                 } else {
@@ -338,6 +354,20 @@ final class OpenAlStreamSink {
                 bufferInUse[i] = false;
                 return;
             }
+        }
+    }
+
+    private static void enableDirectStereoChannels(int sourceId) {
+        try {
+            if (AL10.alIsExtensionPresent("AL_SOFT_direct_channels_remix")) {
+                AL10.alSourcei(sourceId, SOFTDirectChannels.AL_DIRECT_CHANNELS_SOFT,
+                        SOFTDirectChannelsRemix.AL_REMIX_UNMATCHED_SOFT);
+                AL10.alGetError();
+            } else if (AL10.alIsExtensionPresent("AL_SOFT_direct_channels")) {
+                AL10.alSourcei(sourceId, SOFTDirectChannels.AL_DIRECT_CHANNELS_SOFT, AL10.AL_TRUE);
+                AL10.alGetError();
+            }
+        } catch (Throwable ignored) {
         }
     }
 

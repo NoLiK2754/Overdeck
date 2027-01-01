@@ -32,7 +32,8 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class LavaPlayerChannel implements RadioStreamChannel {
     private static final Logger LOGGER = LoggerFactory.getLogger("overdeck");
-    private static final int MAX_STREAM_RECOVERIES = 2;
+    private static final int MAX_STREAM_RECOVERIES = 3;
+    private static final long STABLE_PLAYBACK_RESET_MS = 8_000L;
 
     private static final AtomicInteger RESOLVER_SEQ = new AtomicInteger(0);
     private static final ExecutorService DIRECT_RESOLVE_EXECUTOR = Executors.newFixedThreadPool(2, r -> {
@@ -44,6 +45,8 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
     private final AtomicLong requestSeq = new AtomicLong(0L);
     @Nullable
     private volatile AudioPlayer player;
+    @Nullable
+    private volatile AudioTrack activeTrack;
     @Nullable
     private volatile OpenAlStreamSink sink;
     @Nullable
@@ -107,6 +110,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
         ap.addListener(new TrackLifecycleListener(reqId));
 
         player = ap;
+        activeTrack = null;
         sink = alSink;
         alSink.start();
 
@@ -200,6 +204,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             alSink.resetAudiblePosition(0L);
             alSink.requestFlush();
         }
+        activeTrack = track;
         ap.startTrack(track, false);
         if (effectiveStartMs > 0L) {
             alSink.requestFlush();
@@ -331,8 +336,14 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                 || (lastSeekIssuedMs > 0L && (now - lastSeekIssuedMs) < 4000L);
         if (!paused && targetPositionMs >= 0L && !inStartupGrace) {
             AudioTrack track = ap.getPlayingTrack();
-            if (track != null && track.isSeekable() && Math.abs(getTimeMs() - targetPositionMs) > 3500L) {
-                seek(targetPositionMs);
+            if (track != null && track.isSeekable()) {
+                long dur = track.getDuration();
+                long effectiveTarget = (dur > 0L && dur != Long.MAX_VALUE)
+                        ? (targetPositionMs % dur)
+                        : targetPositionMs;
+                if (Math.abs(getTimeMs() - effectiveTarget) > 3500L) {
+                    seek(effectiveTarget);
+                }
             }
         }
         if (wasPaused != paused && ap.getPlayingTrack() != null) {
@@ -460,6 +471,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
 
         AudioPlayer ap = player;
         player = null;
+        activeTrack = null;
         if (ap != null) {
             try {
                 ap.stopTrack();
@@ -481,41 +493,64 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             this.reqId = reqId;
         }
 
+        private void resetRecoveryCountersIfStable() {
+            OpenAlStreamSink alSink = sink;
+            if (alSink != null && alSink.getStablePlaybackMs() >= STABLE_PLAYBACK_RESET_MS) {
+                streamRecoveries = 0;
+                prematureEndRecoveries = 0;
+            }
+        }
+
         @Override
         public void onTrackEnd(AudioPlayer ap, AudioTrack track, AudioTrackEndReason endReason) {
             if (requestSeq.get() != reqId || player != ap) {
                 return;
             }
+            AudioTrack current = activeTrack;
+            if (current != null && current != track) {
+                return;
+            }
             if (endReason == AudioTrackEndReason.FINISHED) {
+                resetRecoveryCountersIfStable();
                 boolean isStream = track.getInfo() != null && track.getInfo().isStream;
                 long dur = track.getDuration();
-                long pos = Math.max(track.getPosition(), getTimeMs());
-                boolean prematureEof = !isStream
+                boolean recentSeek = lastSeekTargetMs >= 0L
+                        && (System.currentTimeMillis() - lastSeekIssuedMs) < 12_000L;
+                long audiblePos = Math.max(0L, getTimeMs());
+                long pos = recentSeek ? lastSeekTargetMs : Math.max(track.getPosition(), audiblePos);
+                boolean endedEarly = !isStream
                         && dur > 15_000L
                         && dur != Long.MAX_VALUE
                         && pos < dur - 5_000L
                         && track.isSeekable()
-                        && !activeUrl.isEmpty()
-                        && prematureEndRecoveries < MAX_STREAM_RECOVERIES;
-                if (prematureEof) {
-                    int recoveryAttempt = ++prematureEndRecoveries;
-                    long resumePos = Math.max(0L, pos);
-                    desiredStartPositionMs = resumePos;
-                    loading = true;
-                    LOGGER.warn("LavaPlayer ended prematurely at {}ms/{}ms for '{}'; resuming in place (attempt {}/{})",
-                            resumePos, dur, activeUrl, recoveryAttempt, MAX_STREAM_RECOVERIES);
-                    OpenAlStreamSink alSink = sink;
-                    if (alSink != null) {
-                        alSink.notifySeek(resumePos);
+                        && !activeUrl.isEmpty();
+                if (endedEarly) {
+                    if (prematureEndRecoveries < MAX_STREAM_RECOVERIES) {
+                        int recoveryAttempt = ++prematureEndRecoveries;
+                        long resumePos = Math.max(0L, pos);
+                        desiredStartPositionMs = resumePos;
+                        loading = true;
+                        boolean useFallbackMgr = (recoveryAttempt % 2 == 1);
+                        LOGGER.warn("LavaPlayer ended prematurely at {}ms/{}ms for '{}'; resuming in place (attempt {}/{}, fallbackClients={})",
+                                resumePos, dur, activeUrl, recoveryAttempt, MAX_STREAM_RECOVERIES, useFallbackMgr);
+                        OpenAlStreamSink alSink = sink;
+                        if (alSink != null) {
+                            alSink.notifySeek(resumePos);
+                        }
+                        startLoadAttempt(reqId, activeUrl, recoveryAttempt + 1, false, useFallbackMgr);
+                        return;
                     }
-                    startLoadAttempt(reqId, activeUrl, recoveryAttempt + 1, false, recoveryAttempt == 1);
+                    failFinal(reqId, prematureEndRecoveries + 1, null,
+                            "Stream ended prematurely at " + pos + "ms / " + dur + "ms", 0);
                     return;
                 }
                 try {
                     prematureEndRecoveries = 0;
+                    streamRecoveries = 0;
                     desiredStartPositionMs = 0L;
                     lastSeekTargetMs = -1L;
                     AudioTrack clone = track.makeClone();
+                    activeTrack = clone;
                     OpenAlStreamSink alSink = sink;
                     if (alSink != null) {
                         alSink.resetAudiblePosition(0L);
@@ -534,15 +569,16 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             if (requestSeq.get() != reqId || player != ap) {
                 return;
             }
+            AudioTrack current = activeTrack;
+            if (current != null && current != track) {
+                return;
+            }
+            resetRecoveryCountersIfStable();
             if (isRecoverableStreamError(exception) && streamRecoveries < MAX_STREAM_RECOVERIES && !activeUrl.isEmpty()) {
                 int recoveryAttempt = ++streamRecoveries;
                 boolean recentSeek = lastSeekTargetMs >= 0L && (System.currentTimeMillis() - lastSeekIssuedMs) < 12_000L;
                 long resumePos = recentSeek ? lastSeekTargetMs : Math.max(0L, getTimeMs());
-                // If fallback also failed on a non-zero seek, restart cleanly from 0 on final recovery
-                boolean useFallbackMgr = (recoveryAttempt == 1);
-                if (recoveryAttempt >= MAX_STREAM_RECOVERIES && recentSeek) {
-                    resumePos = 0L;
-                }
+                boolean useFallbackMgr = (recoveryAttempt % 2 == 1);
                 desiredStartPositionMs = resumePos;
                 loading = true;
                 LOGGER.warn("LavaPlayer stream hit recoverable error ({}) for '{}'; recovering at {}ms (attempt {}/{}, fallbackClients={})",
@@ -572,9 +608,18 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             if (msg != null) {
                 String lower = msg.toLowerCase(Locale.ROOT);
                 if (lower.contains("403")
+                        || lower.contains("400")
+                        || lower.contains("500")
+                        || lower.contains("503")
+                        || lower.contains("not success status code")
+                        || lower.contains("sabr")
                         || lower.contains("timed out")
                         || lower.contains("connection reset")
+                        || lower.contains("reset by peer")
                         || lower.contains("premature end")
+                        || lower.contains("unexpected end")
+                        || lower.contains("stream closed")
+                        || lower.contains("socket closed")
                         || lower.contains("broken pipe")) {
                     return true;
                 }
