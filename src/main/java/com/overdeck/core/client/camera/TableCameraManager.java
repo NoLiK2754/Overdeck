@@ -23,6 +23,12 @@ public final class TableCameraManager {
     public static final double MIN_TOP_DOWN_HEIGHT = 1.08;
     public static final double BASE_TOP_DOWN_FOV = 110.0;
     public static final double ZOOMED_TOP_DOWN_FOV = 72.0;
+    public static final double SEATED_POV_HEIGHT = 1.42;
+    public static final double SEATED_POV_Z = 1.62;
+    public static final double SEATED_POV_SIDE_X_FACTOR = 0.42;
+    public static final double SEATED_POV_TARGET_X_FACTOR = 0.06;
+    public static final double SEATED_POV_TARGET_Z = -0.02;
+    public static final double SEATED_POV_FOV = 76.0;
     public static final double MIN_ZOOM = 0.0;
     public static final double MAX_ZOOM = 1.0;
     private static final double ZOOM_STEP = 0.14;
@@ -34,8 +40,14 @@ public final class TableCameraManager {
     public static final double MAX_TABLE_DISTANCE = 6.0;
     private static final double MAX_TABLE_DISTANCE_SQ = MAX_TABLE_DISTANCE * MAX_TABLE_DISTANCE;
 
+    private enum CameraMode {
+        NONE,
+        SEATED_POV,
+        TOP_DOWN
+    }
+
     private static boolean preferTopDown = false;
-    private static boolean topDownActive = false;
+    private static CameraMode activeMode = CameraMode.NONE;
     private static boolean freeLookActive = false;
     private static double targetZoom = 0.0;
     private static double currentZoom = 0.0;
@@ -49,6 +61,11 @@ public final class TableCameraManager {
     private static int lastScreenH = 0;
     private static boolean allowEdgePan = false;
     private static long lastFrameTimeNs = 0L;
+    private static double seatedLocalCamX = 0.0;
+    private static double seatedLocalCamY = SEATED_POV_HEIGHT;
+    private static double seatedLocalCamZ = SEATED_POV_Z;
+    private static double seatedLocalTargetX = 0.0;
+    private static double seatedLocalTargetZ = SEATED_POV_TARGET_Z;
     @Nullable
     private static BlockPos freeLookTablePos;
     @Nullable
@@ -75,7 +92,7 @@ public final class TableCameraManager {
         if (!canUseTopDown(Minecraft.getInstance().player)) {
             return;
         }
-        if (isTopDownActive()) {
+        if (isTableCameraActive()) {
             resetCamera();
         }
         freeLookActive = true;
@@ -154,30 +171,79 @@ public final class TableCameraManager {
                 && isWithinTableRange(player, tablePos);
     }
 
+    public static boolean canUseSeatedPov(@Nullable Player player, @Nullable BlockPos tablePos) {
+        if (player == null || !player.isAlive() || tablePos == null || player.level() == null) {
+            return false;
+        }
+        return player.isPassenger()
+                && player.getVehicle() instanceof SeatEntity seat
+                && TableChairSlots.isValidSlotForTable(player.level(), tablePos, seat.getChairPos());
+    }
+
     public static boolean isTopDownActive() {
-        return topDownActive && cameraEntity != null;
+        return activeMode == CameraMode.TOP_DOWN && cameraEntity != null;
+    }
+
+    public static boolean isSeatedPovActive() {
+        return activeMode == CameraMode.SEATED_POV && cameraEntity != null;
+    }
+
+    public static boolean isTableCameraActive() {
+        return activeMode != CameraMode.NONE && cameraEntity != null;
     }
 
     public static boolean isTopDownActiveForTable(@Nullable BlockPos tablePos) {
         return isTopDownActive() && tablePos != null && tablePos.equals(activeTablePos);
     }
 
+    public static boolean isSeatedPovActiveForTable(@Nullable BlockPos tablePos) {
+        return isSeatedPovActive() && tablePos != null && tablePos.equals(activeTablePos);
+    }
+
+    public static Vec3 getSeatedPovLocalCameraPos() {
+        return new Vec3(seatedLocalCamX, seatedLocalCamY, seatedLocalCamZ);
+    }
+
+    public static Vec3 getSeatedPovLocalTargetPos() {
+        return new Vec3(seatedLocalTargetX, 0.0, seatedLocalTargetZ);
+    }
+
     public static void onTableScreenOpened(BlockPos tablePos) {
         onTableScreenOpened(tablePos, false);
     }
 
-    public static void onTableScreenOpened(BlockPos tablePos, boolean allowTopDownNow) {
+    public static void onTableScreenOpened(BlockPos tablePos, boolean allowMatchCameraNow) {
         cancelFreeLook();
         activeTablePos = tablePos.immutable();
         Player player = Minecraft.getInstance().player;
-        if (allowTopDownNow && preferTopDown && canUseTopDown(player, tablePos)) {
-            enableTopDown(tablePos);
-        } else {
-            resetCamera();
-            if (player != null && player.getVehicle() instanceof SeatEntity seat
-                    && TableChairSlots.isValidSlotForTable(player.level(), tablePos, seat.getChairPos())) {
-                aimPlayerAtTable(tablePos);
+        if (allowMatchCameraNow) {
+            if (preferTopDown && canUseTopDown(player, tablePos)) {
+                enableTopDown(tablePos);
+                return;
             }
+            if (canUseSeatedPov(player, tablePos)) {
+                enableSeatedPov(tablePos);
+                return;
+            }
+        }
+        resetCamera();
+        if (canUseSeatedPov(player, tablePos)) {
+            aimPlayerAtTable(tablePos);
+        }
+    }
+
+    public static void ensureMatchCamera(BlockPos tablePos) {
+        if (freeLookActive) {
+            return;
+        }
+        if (isTableCameraActive() && tablePos.equals(activeTablePos)) {
+            return;
+        }
+        Player player = Minecraft.getInstance().player;
+        if (preferTopDown && canUseTopDown(player, tablePos)) {
+            enableTopDown(tablePos);
+        } else if (canUseSeatedPov(player, tablePos)) {
+            enableSeatedPov(tablePos);
         }
     }
 
@@ -218,8 +284,13 @@ public final class TableCameraManager {
     }
 
     public static void onRenderFrame() {
-        if (!isTopDownActive() || activeTablePos == null || cameraEntity == null) {
+        if (activeMode == CameraMode.NONE || activeTablePos == null || cameraEntity == null) {
             lastFrameTimeNs = 0L;
+            return;
+        }
+        if (activeMode == CameraMode.SEATED_POV) {
+            lastFrameTimeNs = 0L;
+            applySeatedPovTransform(activeTablePos);
             return;
         }
         long now = System.nanoTime();
@@ -285,18 +356,86 @@ public final class TableCameraManager {
         cameraEntity.snapToView(centerX + worldOffset.x, camY, centerZ + worldOffset.z, yaw, TOP_DOWN_PITCH);
     }
 
+    private static void applySeatedPovTransform(BlockPos tablePos) {
+        if (cameraEntity == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        Vec3 chairLocal = TableClientTransform.getSeatedChairLocalOffset(tablePos, clientAngle);
+        double cx = chairLocal != null ? chairLocal.x : 0.0;
+
+        double localCamX = cx * SEATED_POV_SIDE_X_FACTOR;
+        double localCamY = SEATED_POV_HEIGHT;
+        double localCamZ = SEATED_POV_Z;
+        double localTargetX = cx * SEATED_POV_TARGET_X_FACTOR;
+        double localTargetZ = SEATED_POV_TARGET_Z;
+
+        Vec3 worldCam = TableClientTransform.localToWorld(tablePos, new Vec3(localCamX, localCamY, localCamZ), clientAngle);
+        if (mc.level != null) {
+            BlockPos ceilingCheck = BlockPos.containing(worldCam.x, worldCam.y + 0.14, worldCam.z);
+            if (mc.level.getBlockState(ceilingCheck).isSuffocating(mc.level, ceilingCheck)) {
+                double tabletopY = tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
+                double clampedY = Math.max(tabletopY + 0.85, ceilingCheck.getY() - 0.16);
+                localCamY = clampedY - tabletopY;
+                worldCam = new Vec3(worldCam.x, clampedY, worldCam.z);
+            }
+        }
+        Vec3 worldTarget = TableClientTransform.localToWorld(tablePos, new Vec3(localTargetX, 0.0, localTargetZ), clientAngle);
+
+        seatedLocalCamX = localCamX;
+        seatedLocalCamY = localCamY;
+        seatedLocalCamZ = localCamZ;
+        seatedLocalTargetX = localTargetX;
+        seatedLocalTargetZ = localTargetZ;
+
+        double dx = worldTarget.x - worldCam.x;
+        double dy = worldTarget.y - worldCam.y;
+        double dz = worldTarget.z - worldCam.z;
+        double horiz = Math.hypot(dx, dz);
+        float yaw = horiz > 1e-4
+                ? (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0)
+                : TableClientTransform.topDownCameraYaw(clientAngle);
+        float pitch = horiz > 1e-4
+                ? (float) (-Math.toDegrees(Math.atan2(dy, horiz)))
+                : 41.0F;
+
+        cameraEntity.snapToView(worldCam.x, worldCam.y, worldCam.z, yaw, pitch);
+    }
+
     public static boolean toggleCamera(BlockPos tablePos) {
+        Player player = Minecraft.getInstance().player;
         if (isTopDownActive()) {
             preferTopDown = false;
-            resetCamera();
+            if (canUseSeatedPov(player, tablePos)) {
+                enableSeatedPov(tablePos);
+            } else {
+                resetCamera();
+            }
             return false;
         }
-        if (!canUseTopDown(Minecraft.getInstance().player, tablePos)) {
+        if (!canUseTopDown(player, tablePos)) {
             return false;
         }
         preferTopDown = true;
         enableTopDown(tablePos);
         return true;
+    }
+
+    public static void enableSeatedPov(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || !canUseSeatedPov(mc.player, tablePos)) {
+            return;
+        }
+
+        resetZoomAndPan();
+        if (cameraEntity == null || cameraEntity.level() != mc.level) {
+            cameraEntity = new TableCameraEntity(mc.level);
+        }
+        activeTablePos = tablePos.immutable();
+        activeMode = CameraMode.SEATED_POV;
+        applySeatedPovTransform(tablePos);
+        mc.setCameraEntity(cameraEntity);
     }
 
     public static void enableTopDown(BlockPos tablePos) {
@@ -310,7 +449,7 @@ public final class TableCameraManager {
             cameraEntity = new TableCameraEntity(mc.level);
         }
         activeTablePos = tablePos.immutable();
-        topDownActive = true;
+        activeMode = CameraMode.TOP_DOWN;
         applyTopDownTransform(tablePos);
         mc.setCameraEntity(cameraEntity);
     }
@@ -323,10 +462,10 @@ public final class TableCameraManager {
             }
             cameraEntity.discard();
             cameraEntity = null;
-        } else if (topDownActive && mc.player != null && mc.getCameraEntity() != mc.player) {
+        } else if (activeMode != CameraMode.NONE && mc.player != null && mc.getCameraEntity() != mc.player) {
             mc.setCameraEntity(mc.player);
         }
-        topDownActive = false;
+        activeMode = CameraMode.NONE;
         activeTablePos = null;
         resetZoomAndPan();
     }
@@ -353,7 +492,7 @@ public final class TableCameraManager {
             BlockPos tablePos = TableChairSlots.findTablePosForChair(mc.level, chairPos);
             if (tablePos != null) {
                 if (!wasSeatedOnValidChair || !chairPos.equals(lastSeatedChairPos)) {
-                    if (!isTopDownActive()) {
+                    if (!isTableCameraActive()) {
                         aimPlayerAtTable(tablePos);
                     }
                 }
@@ -367,7 +506,7 @@ public final class TableCameraManager {
             wasSeatedOnValidChair = false;
             lastSeatedChairPos = null;
         }
-        if (!topDownActive && cameraEntity == null) {
+        if (activeMode == CameraMode.NONE && cameraEntity == null) {
             return;
         }
         if (mc.level == null || mc.player == null) {
@@ -380,7 +519,11 @@ public final class TableCameraManager {
             resetCamera();
             return;
         }
-        if (!canUseTopDown(mc.player, activeTablePos)) {
+        if (activeMode == CameraMode.SEATED_POV && !canUseSeatedPov(mc.player, activeTablePos)) {
+            resetCamera();
+            return;
+        }
+        if (activeMode == CameraMode.TOP_DOWN && !canUseTopDown(mc.player, activeTablePos)) {
             resetCamera();
             return;
         }

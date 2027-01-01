@@ -34,6 +34,12 @@ public final class LocalHand3DController {
     public static final float HAND_SEATED_Z = 1.32F;
     public static final float HAND_SEATED_TILT_DEG = 48.0F;
     public static final float HAND_SEATED_SCALE = 0.80F;
+    public static final float HAND_SEATED_POV_Y = 0.34F;
+    public static final float HAND_SEATED_POV_DIST = 0.44F;
+    public static final float HAND_SEATED_POV_TWOROW_DIST = 0.38F;
+    public static final float HAND_SEATED_POV_TILT_DEG = 26.0F;
+    public static final float HAND_SEATED_POV_SCALE = 0.78F;
+    public static final float HAND_SEATED_POV_TWOROW_SCALE = 0.68F;
     public static final float HAND_HIDE_OFFSET_Y = -0.58F;
 
     private static final float HAND_TUCK_TOPDOWN_Z = 0.42F;
@@ -41,6 +47,8 @@ public final class LocalHand3DController {
     private static final float HAND_TUCK_TOPDOWN_Y = -0.04F;
     private static final float HAND_TUCK_SEATED_Y = -0.24F;
     private static final float HAND_TUCK_SEATED_TILT_DELTA = 14.0F;
+    private static final float HAND_TUCK_SEATED_POV_Y = -0.26F;
+    private static final float HAND_TUCK_SEATED_POV_PULL = 0.22F;
 
     private static boolean manualHandTucked = false;
 
@@ -268,44 +276,66 @@ public final class LocalHand3DController {
 
     private void advanceBasePose(@Nullable BlockPos activeTablePos, int handSize, float alpha) {
         boolean topDown = TableCameraManager.isTopDownActive();
+        boolean seatedPov = !topDown && TableCameraManager.isSeatedPovActive();
         boolean twoRows = handSize > HandFanLayout.TWO_ROW_THRESHOLD;
         float targetTuck = manualHandTucked ? 1.0F : 0.0F;
         currentHandTuck = Mth.lerp(alpha, currentHandTuck, targetTuck);
 
         float targetX = 0.0F;
-        float targetY = topDown
-                ? (HAND_TOPDOWN_Y + currentHandTuck * HAND_TUCK_TOPDOWN_Y)
-                : (HAND_SEATED_Y + currentHandTuck * HAND_TUCK_SEATED_Y);
-        float targetZ = topDown
-                ? ((twoRows ? HAND_TOPDOWN_TWOROW_Z : HAND_TOPDOWN_Z)
-                        + currentHandTuck * (twoRows ? HAND_TUCK_TOPDOWN_TWOROW_Z : HAND_TUCK_TOPDOWN_Z))
-                : HAND_SEATED_Z;
+        float targetY;
+        float targetZ;
         float targetYaw = 0.0F;
-        if (!topDown && activeTablePos != null) {
-            float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
-            Vec3 chairLocal = TableClientTransform.getSeatedChairLocalOffset(activeTablePos, clientAngle);
-            if (chairLocal != null) {
-                double dist = Math.hypot(chairLocal.x, chairLocal.z);
-                if (dist > 0.75) {
-                    if (seatedOffsetMode == SeatedOffsetMode.RIM_OFFSET) {
-                        double t = Math.max(0.0, (dist - (2.0 - HAND_SEATED_Z)) / dist);
-                        targetX = (float) (chairLocal.x * t);
-                        targetZ = (float) (chairLocal.z * t);
-                    } else {
-                        double desiredR = Math.min(1.36, dist * 0.62);
-                        targetX = (float) (chairLocal.x / dist * desiredR);
-                        targetZ = (float) (chairLocal.z / dist * desiredR);
+        float targetTilt;
+        float targetScale;
+
+        if (topDown) {
+            targetY = HAND_TOPDOWN_Y + currentHandTuck * HAND_TUCK_TOPDOWN_Y;
+            targetZ = (twoRows ? HAND_TOPDOWN_TWOROW_Z : HAND_TOPDOWN_Z)
+                    + currentHandTuck * (twoRows ? HAND_TUCK_TOPDOWN_TWOROW_Z : HAND_TUCK_TOPDOWN_Z);
+            targetTilt = HAND_TOPDOWN_TILT_DEG;
+            targetScale = twoRows ? HAND_TOPDOWN_TWOROW_SCALE : HAND_TOPDOWN_SCALE;
+        } else if (seatedPov) {
+            Vec3 camLocal = TableCameraManager.getSeatedPovLocalCameraPos();
+            Vec3 tgtLocal = TableCameraManager.getSeatedPovLocalTargetPos();
+            double dx = camLocal.x - tgtLocal.x;
+            double dz = camLocal.z - tgtLocal.z;
+            double len = Math.hypot(dx, dz);
+            double ux = len > 1e-4 ? dx / len : 0.0;
+            double uz = len > 1e-4 ? dz / len : 1.0;
+
+            double forwardDist = (twoRows ? HAND_SEATED_POV_TWOROW_DIST : HAND_SEATED_POV_DIST)
+                    - currentHandTuck * HAND_TUCK_SEATED_POV_PULL;
+            targetX = (float) (camLocal.x - ux * forwardDist);
+            targetZ = (float) (camLocal.z - uz * forwardDist);
+            targetY = HAND_SEATED_POV_Y + currentHandTuck * HAND_TUCK_SEATED_POV_Y;
+            targetYaw = (float) Math.toDegrees(Math.atan2(ux, uz));
+            targetTilt = HAND_SEATED_POV_TILT_DEG + currentHandTuck * HAND_TUCK_SEATED_TILT_DELTA;
+            targetScale = twoRows ? HAND_SEATED_POV_TWOROW_SCALE : HAND_SEATED_POV_SCALE;
+        } else {
+            targetY = HAND_SEATED_Y + currentHandTuck * HAND_TUCK_SEATED_Y;
+            targetZ = HAND_SEATED_Z;
+            if (activeTablePos != null) {
+                float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
+                Vec3 chairLocal = TableClientTransform.getSeatedChairLocalOffset(activeTablePos, clientAngle);
+                if (chairLocal != null) {
+                    double dist = Math.hypot(chairLocal.x, chairLocal.z);
+                    if (dist > 0.75) {
+                        if (seatedOffsetMode == SeatedOffsetMode.RIM_OFFSET) {
+                            double t = Math.max(0.0, (dist - (2.0 - HAND_SEATED_Z)) / dist);
+                            targetX = (float) (chairLocal.x * t);
+                            targetZ = (float) (chairLocal.z * t);
+                        } else {
+                            double desiredR = Math.min(1.36, dist * 0.62);
+                            targetX = (float) (chairLocal.x / dist * desiredR);
+                            targetZ = (float) (chairLocal.z / dist * desiredR);
+                        }
+                        targetYaw = (float) Math.toDegrees(Math.atan2(chairLocal.x, chairLocal.z));
                     }
-                    targetYaw = (float) Math.toDegrees(Math.atan2(chairLocal.x, chairLocal.z));
                 }
             }
+            targetTilt = HAND_SEATED_TILT_DEG + currentHandTuck * HAND_TUCK_SEATED_TILT_DELTA;
+            targetScale = HAND_SEATED_SCALE;
         }
-        float targetTilt = topDown
-                ? HAND_TOPDOWN_TILT_DEG
-                : (HAND_SEATED_TILT_DEG + currentHandTuck * HAND_TUCK_SEATED_TILT_DELTA);
-        float targetScale = topDown
-                ? (twoRows ? HAND_TOPDOWN_TWOROW_SCALE : HAND_TOPDOWN_SCALE)
-                : HAND_SEATED_SCALE;
 
         currentHandBaseX = Mth.lerp(alpha, currentHandBaseX, targetX);
         currentHandBaseY = Mth.lerp(alpha, currentHandBaseY, targetY);

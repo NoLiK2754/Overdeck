@@ -28,8 +28,8 @@ com.overdeck
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster, TableRadioInteraction (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableParticipantRenderer, TablePropsRenderer, TableRadioRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
-│       ├── ui/                          # TableButton, TableIconButton, TableTopDock, TableVolumeSlider, TableEmoteController, TableMusicOverlay, RadioDeckChrome, TableDeckStyleOverlay, LobbyGameShowcasePanel, GameInfoModal, RadioMusicScreen, BotNameLocalizer
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableDealAnimator, TableParticipantRenderer, TablePropsRenderer, TableRadioRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
+│       ├── ui/                          # TableButton, TableIconButton, TableTopDock, TableVolumeSlider, TableEmoteController, TableMusicOverlay, RadioDeckChrome, TableDeckStyleOverlay, TableCardPreviewOverlay, LobbyGameShowcasePanel, GameInfoModal, RadioMusicScreen, BotNameLocalizer
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer, RadioStreamChannel, RadioBackendState, AutoFallbackChannel
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen
 ├── games/                               # Изолированные модули конкретных игр (знают только core.*)

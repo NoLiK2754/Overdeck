@@ -1,6 +1,8 @@
 package com.overdeck.games.kozel.client;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.card.Rank;
+import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.OverdeckClientConfig;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableGameWorldRenderer;
@@ -9,9 +11,10 @@ import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
+import com.overdeck.core.client.render.TableDealAnimator;
 import com.overdeck.core.client.render.TableParticipantRenderer;
+import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
-import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.kozel.engine.KozelClientSnapshot;
@@ -24,12 +27,15 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -49,9 +55,11 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                                   String rimStatus, int rimStatusColor, boolean activeTurn) {
     }
 
+    private static final long THROW_ANIM_DURATION_NS = 220_000_000L;
+
     private final List<QueuedNametag> nametagScratch = new ArrayList<>(4);
-    private final List<QueuedNametag> tableTagsScratch = new ArrayList<>(6);
     private final Set<Integer> humanOccupiedScratch = new HashSet<>(6);
+    private final Map<BlockPos, Map<Integer, Long>> trickThrowTimesByTable = new HashMap<>();
 
     @Override
     public void render(BlockPos tablePos, KozelWorldRenderState state, float partialTick, PoseStack poseStack,
@@ -63,6 +71,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
 
         if (state.phase() == KozelPhase.LOBBY) {
+            TableDealAnimator.clear(tablePos);
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
@@ -96,60 +105,82 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
 
         // 2. Client-rotated tabletop surface: center trick cards, team trick piles, drop zone, and local 3D hand
         long nowNs = System.nanoTime();
-        tableTagsScratch.clear();
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
-        renderTeamTrickPiles(state, poseStack, bufferSource, packedLight);
-        renderCenterTrick(state, snap, isActiveOpen, clientAngle, poseStack, bufferSource, packedLight, nowNs);
+        renderTeamTrickPiles(state, isActiveOpen, poseStack, bufferSource, packedLight);
+        renderCenterTrick(tablePos, state, snap, isActiveOpen, clientAngle, poseStack, bufferSource, packedLight, nowNs);
+
+        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+        for (KozelWorldRenderState.SeatVisual sv : state.seats()) {
+            dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                    sv.angleRad(), sv.cardCount(),
+                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        }
+        TableDealAnimator.observeAndRender(
+                tablePos, state.isMatchActive(), state.phase() == KozelPhase.DEALING,
+                0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
+                KozelTable3DInteraction.getCurrentHandBaseX(),
+                KozelTable3DInteraction.getCurrentHandBaseY(),
+                KozelTable3DInteraction.getCurrentHandBaseZ(),
+                nowNs, poseStack, bufferSource, packedLight);
 
         if (hideOwnFan && KozelTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
-            renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
-        }
-
-        // Flush cards before rendering tabletop billboard tags (trick piles + card turn order)
-        if (!tableTagsScratch.isEmpty()) {
-            if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
-                bs.endBatch();
-            }
-            for (QueuedNametag tag : tableTagsScratch) {
-                TableParticipantRenderer.renderTwoLineBillboardNametag(
-                        poseStack, bufferSource,
-                        tag.topLine(), tag.topColor(),
-                        tag.bottomLine(), tag.bottomColor(),
-                        tag.x(), tag.y(), tag.z());
-            }
-            tableTagsScratch.clear();
+            renderLocalPlayerHand(tablePos, snap, nowNs, poseStack, bufferSource, packedLight);
         }
 
         poseStack.popPose();
     }
 
     private void renderTeamTrickPiles(KozelWorldRenderState state,
+                                      boolean isActiveOpen,
                                       PoseStack poseStack,
                                       MultiBufferSource bufferSource,
                                       int packedLight) {
+        int hoveredPileTeam = isActiveOpen ? KozelTable3DInteraction.getHoveredTrickPileTeam() : -1;
         if (state.team0RoundTricks() > 0) {
-            float px = -0.66F;
-            float pz = -0.10F;
-            int stackCards = Math.min(18, state.team0RoundTricks() * 3);
-            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, px, 0.0F, pz, stackCards, -14.0F);
-            String top = I18n.get("gui.overdeck.tag.kozel.team1");
-            String bot = I18n.get("gui.overdeck.kozel.pile.tricks", state.team0RoundTricks(), state.team0RoundPoints());
-            tableTagsScratch.add(new QueuedNametag(top, 0xFF77E6A0, bot, 0xFFE6FAEE, px, 0.16F + stackCards * 0.003F, pz));
+            renderSingleTeamTrickPile(
+                    KozelTable3DInteraction.TEAM0_PILE_X, KozelTable3DInteraction.TEAM_PILE_Z,
+                    KozelTable3DInteraction.TEAM0_PILE_ROT_DEG,
+                    state.team0RoundTricks(), hoveredPileTeam == 0,
+                    119, 230, 160,
+                    poseStack, bufferSource, packedLight);
         }
         if (state.team1RoundTricks() > 0) {
-            float px = 0.66F;
-            float pz = -0.10F;
-            int stackCards = Math.min(18, state.team1RoundTricks() * 3);
-            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, px, 0.0F, pz, stackCards, 14.0F);
-            String top = I18n.get("gui.overdeck.tag.kozel.team2");
-            String bot = I18n.get("gui.overdeck.kozel.pile.tricks", state.team1RoundTricks(), state.team1RoundPoints());
-            tableTagsScratch.add(new QueuedNametag(top, 0xFF88C8FF, bot, 0xFFE6F2FF, px, 0.16F + stackCards * 0.003F, pz));
+            renderSingleTeamTrickPile(
+                    KozelTable3DInteraction.TEAM1_PILE_X, KozelTable3DInteraction.TEAM_PILE_Z,
+                    KozelTable3DInteraction.TEAM1_PILE_ROT_DEG,
+                    state.team1RoundTricks(), hoveredPileTeam == 1,
+                    136, 200, 255,
+                    poseStack, bufferSource, packedLight);
         }
     }
 
-    private void renderCenterTrick(KozelWorldRenderState state,
+    private static void renderSingleTeamTrickPile(float px, float pz, float rotDeg,
+                                                  int tricksCount, boolean hovered,
+                                                  int r, int g, int b,
+                                                  PoseStack poseStack,
+                                                  MultiBufferSource bufferSource,
+                                                  int packedLight) {
+        TablePropsRenderer.renderDiscardZoneMat(poseStack, bufferSource, packedLight,
+                px, pz, 0.30F, 0.40F, rotDeg);
+
+        poseStack.pushPose();
+        poseStack.translate(px, 0.0022F, pz);
+        poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg));
+        TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                hovered ? 0.32F : 0.28F, hovered ? 0.42F : 0.38F,
+                LightTexture.FULL_BRIGHT, r, g, b, hovered ? 165 : 70);
+        poseStack.popPose();
+
+        int stackCards = Math.min(18, tricksCount * 3);
+        TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource,
+                hovered ? LightTexture.FULL_BRIGHT : packedLight,
+                px, 0.003F, pz, stackCards, rotDeg);
+    }
+
+    private void renderCenterTrick(BlockPos tablePos,
+                                   KozelWorldRenderState state,
                                    KozelClientSnapshot snap,
                                    boolean isActiveOpen,
                                    float clientAngleDeg,
@@ -175,28 +206,58 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
             poseStack.popPose();
         }
 
-        // Render up to 4 played cards in the current trick
+        // Render up to 4 played cards in the current trick, sliding in from each thrower's exact seat side
         List<KozelWorldRenderState.TrickCardVisual> trick = state.trickCards();
+        Map<Integer, Long> throwTimes = trickThrowTimesByTable.computeIfAbsent(tablePos.immutable(), k -> new HashMap<>(4));
+        if (trick.isEmpty()) {
+            throwTimes.clear();
+            return;
+        }
+        int hoveredTrickIdx = isActiveOpen ? KozelTable3DInteraction.getHoveredTrickIndex() : -1;
         UUID trickWinner = state.trickWinnerUuid();
         for (int i = 0; i < trick.size(); i++) {
             KozelWorldRenderState.TrickCardVisual tc = trick.get(i);
             KozelTable3DInteraction.TrickPose pose =
                     KozelTable3DInteraction.computeTrickCardPose(i, tc.seatAngleRad(), clientAngleDeg);
+
+            int cardId = tc.card().getId();
+            long startNs = throwTimes.computeIfAbsent(cardId, k -> nowNs);
+            float t = Mth.clamp((nowNs - startNs) / (float) THROW_ANIM_DURATION_NS, 0.0F, 1.0F);
+            float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+            float renderX = pose.x();
+            float renderY = pose.y();
+            float renderZ = pose.z();
+            if (t < 1.0F) {
+                float[] startXZ = KozelTable3DInteraction.computeTrickThrowStart(tc.seatAngleRad(), clientAngleDeg);
+                renderX = Mth.lerp(ease, startXZ[0], pose.x());
+                renderZ = Mth.lerp(ease, startXZ[1], pose.z());
+                renderY = pose.y() + (float) Math.sin(t * Math.PI) * 0.085F;
+            }
+
             boolean isWinnerCard = state.phase() == KozelPhase.TRICK_PAUSE
                     && trickWinner != null && Objects.equals(trickWinner, tc.playerUuid());
-
             boolean isLead = (i == 0);
+            boolean isHovered = (i == hoveredTrickIdx);
+
             if (isWinnerCard) {
                 poseStack.pushPose();
-                poseStack.translate(pose.x(), pose.y() - 0.0014F, pose.z());
+                poseStack.translate(renderX, renderY - 0.0014F, renderZ);
                 poseStack.mulPose(Axis.YP.rotationDegrees(pose.rotDeg()));
                 TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
                         pose.w() * 1.12F, pose.h() * 1.10F,
                         LightTexture.FULL_BRIGHT, 248, 210, 96, Math.round(150 + 70 * pulse));
                 poseStack.popPose();
+            } else if (isHovered) {
+                poseStack.pushPose();
+                poseStack.translate(renderX, renderY - 0.0014F, renderZ);
+                poseStack.mulPose(Axis.YP.rotationDegrees(pose.rotDeg()));
+                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                        pose.w() * 1.10F, pose.h() * 1.08F,
+                        LightTexture.FULL_BRIGHT, 255, 236, 152, 185);
+                poseStack.popPose();
             } else if (isLead) {
                 poseStack.pushPose();
-                poseStack.translate(pose.x(), pose.y() - 0.0014F, pose.z());
+                poseStack.translate(renderX, renderY - 0.0014F, renderZ);
                 poseStack.mulPose(Axis.YP.rotationDegrees(pose.rotDeg()));
                 TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
                         pose.w() * 1.07F, pose.h() * 1.06F,
@@ -204,34 +265,38 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                 poseStack.popPose();
             }
 
+            boolean isEnchanted = isSpecialEnchantedCard(tc.card());
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
                     CardRenderer.getCardTexture(tc.card()),
                     CardRenderer.getCardEmissiveTexture(tc.card()),
-                    pose.x(), pose.y(), pose.z(),
+                    renderX, renderY, renderZ,
                     pose.w(), pose.h(), pose.rotDeg(),
-                    (isWinnerCard || isLead) ? LightTexture.FULL_BRIGHT : packedLight);
-
-            // Clear turn-order & owner label above each played card on the table
-            String owner = BotNameLocalizer.localize(tc.playerUuid(), tc.playerName());
-            String orderLabel = isWinnerCard
-                    ? I18n.get("gui.overdeck.kozel.trick_tag.winner", i + 1)
-                    : (isLead ? I18n.get("gui.overdeck.kozel.trick_tag.lead") : ("#" + (i + 1)));
-            int orderCol = isWinnerCard ? 0xFFFFD866 : (isLead ? 0xFFF2D27A : 0xFFCCCCCC);
-            int ownerCol = tc.teamIndex() == 0 ? 0xFF77E6A0 : 0xFF88C8FF;
-            tableTagsScratch.add(new QueuedNametag(orderLabel, orderCol, owner, ownerCol,
-                    pose.x(), pose.y() + 0.12F + i * 0.015F, pose.z()));
+                    (isWinnerCard || isLead || isHovered || isEnchanted) ? LightTexture.FULL_BRIGHT : packedLight);
+            if (isEnchanted) {
+                poseStack.pushPose();
+                poseStack.translate(renderX, renderY, renderZ);
+                if (pose.rotDeg() != 0.0F) {
+                    poseStack.mulPose(Axis.YP.rotationDegrees(pose.rotDeg()));
+                }
+                TableBlockEntityRenderer.renderEnchantmentGlint3D(poseStack, bufferSource, pose.w(), pose.h());
+                poseStack.popPose();
+            }
         }
     }
 
-    private void renderLocalPlayerHand(KozelClientSnapshot snap,
+    private void renderLocalPlayerHand(BlockPos tablePos,
+                                       KozelClientSnapshot snap,
+                                       long nowNs,
                                        PoseStack poseStack,
                                        MultiBufferSource bufferSource,
                                        int packedLight) {
         List<Card> hand = KozelTable3DInteraction.getOrderedHand(snap);
-        int count = hand.size();
+        int fullCount = hand.size();
+        int count = TableDealAnimator.getLocalVisibleHandCount(tablePos, fullCount, nowNs);
         if (count == 0) {
             return;
         }
+        boolean dealingPartial = count < fullCount;
         boolean sortMode = KozelTable3DInteraction.isSortModeActive();
         int draggingId = KozelTable3DInteraction.getDraggingHandCardId();
         int selectedId = KozelTable3DInteraction.getSelectedCardId();
@@ -252,7 +317,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
             renderSingleHandCard(hand.get(topIdx), topIdx, count, snap, selectedId, hoveredId, draggingId, sortMode, isMyTurn,
                     poseStack, bufferSource, packedLight);
         }
-        if (KozelTable3DInteraction.shouldShowSortButton(count)) {
+        if (!dealingPartial && KozelTable3DInteraction.shouldShowSortButton(count)) {
             HandSortButton3D.render(
                     poseStack, bufferSource,
                     KozelTable3DInteraction.computeSortButtonPose(count),
@@ -282,10 +347,11 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         boolean isHovered = (cardId == hoveredId);
         boolean isDragged = (cardId == draggingId);
         boolean isLegal = isMyTurn && snap.legalCardIds().contains(cardId);
+        boolean isEnchanted = isSpecialEnchantedCard(card);
 
         float legalLiftY = (isLegal && !isSelected && !isHovered) ? 0.024F : 0.0F;
         int tint = (isMyTurn && !isLegal && !isHovered) ? 168 : 255;
-        int light = (isSelected || isHovered || isDragged || isLegal) ? LightTexture.FULL_BRIGHT : packedLight;
+        int light = (isSelected || isHovered || isDragged || isLegal || isEnchanted) ? LightTexture.FULL_BRIGHT : packedLight;
 
         poseStack.pushPose();
         poseStack.translate(pose.x(), pose.y() + legalLiftY, pose.z());
@@ -325,7 +391,16 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
                 CardRenderer.getCardTexture(card), CardRenderer.getCardEmissiveTexture(card),
                 w, h, light, tint, tint, tint, 255);
+        if (isEnchanted) {
+            TableBlockEntityRenderer.renderEnchantmentGlint3D(poseStack, bufferSource, w, h);
+        }
         poseStack.popPose();
+    }
+
+    private static boolean isSpecialEnchantedCard(Card card) {
+        return card != null
+                && card.suit() == Suit.CLUBS
+                && (card.rank() == Rank.SIX || card.rank() == Rank.QUEEN);
     }
 
     private void renderLobbyRimNameplates(BlockPos tablePos,

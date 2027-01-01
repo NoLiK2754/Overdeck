@@ -110,6 +110,7 @@ public final class TableParticipantRenderer {
         }
         float p = elapsedNs / (float) EMOTE_DURATION_NS;
         boolean topDown = TableCameraManager.isTopDownActiveForTable(tablePos);
+        boolean seatedPov = !topDown && TableCameraManager.isSeatedPovActiveForTable(tablePos);
         float alpha;
         float scale;
         float drawX;
@@ -129,6 +130,21 @@ public final class TableParticipantRenderer {
             drawX = ux * radius;
             drawZ = uz * radius;
             drawY = 0.14F + 0.16F * (float) Math.sin(Math.min(1.0F, p * 1.45F) * Math.PI * 0.5F);
+        } else if (seatedPov) {
+            // In seated lean-in 1P, float emotes cleanly above the sender's table rim so both
+            // opponents across the table and the local player's own emotes stay fully in frame.
+            alpha = p < 0.15F ? (p / 0.15F) : (p > 0.68F ? (1.0F - (p - 0.68F) / 0.32F) : 1.0F);
+            alpha = Mth.clamp(alpha, 0.0F, 1.0F);
+            scale = p < 0.15F ? Mth.lerp(p / 0.15F, 0.20F, 0.46F) : 0.43F;
+
+            double horiz = Math.hypot(localX, localZ);
+            float ux = horiz > 1e-4 ? (float) (localX / horiz) : 0.0F;
+            float uz = horiz > 1e-4 ? (float) (localZ / horiz) : 1.0F;
+            float easeOut = 1.0F - (1.0F - p) * (1.0F - p);
+            float radius = Mth.lerp(easeOut, 1.24F, 0.88F);
+            drawX = ux * radius;
+            drawZ = uz * radius;
+            drawY = 0.22F + 0.32F * easeOut;
         } else {
             alpha = p < 0.15F ? (p / 0.15F) : (p > 0.65F ? (1.0F - (p - 0.65F) / 0.35F) : 1.0F);
             alpha = Mth.clamp(alpha, 0.0F, 1.0F);
@@ -474,7 +490,7 @@ public final class TableParticipantRenderer {
                                           TableChairSlots.Slot slot,
                                           float viewerAngleDeg,
                                           int packedLight) {
-        if (isLocal && TableCameraManager.isTopDownActive()) {
+        if (isLocal && TableCameraManager.isTableCameraActive()) {
             return;
         }
         String pureName = RimNameplateFormat.stripBotPrefixOrSuffix(BotNameLocalizer.localize(rawName));

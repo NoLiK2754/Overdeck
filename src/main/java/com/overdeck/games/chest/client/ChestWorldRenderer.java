@@ -11,6 +11,7 @@ import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
+import com.overdeck.core.client.render.TableDealAnimator;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
@@ -67,6 +68,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
 
         if (state.phase() == ChestPhase.LOBBY) {
+            TableDealAnimator.clear(tablePos);
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
@@ -109,8 +111,23 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
 
         renderCenterDrawPile(tablePos, state, isActiveOpen, nowNs, poseStack, bufferSource, packedLight);
 
+        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+        for (ChestWorldRenderState.SeatVisual sv : state.seats()) {
+            dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                    sv.angleRad(), sv.cardCount(),
+                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        }
+        TableDealAnimator.observeAndRender(
+                tablePos, state.isMatchActive(), state.phase() == ChestPhase.DEALING,
+                ChestTable3DInteraction.DECK_X, ChestTable3DInteraction.DECK_Z,
+                false, dealTargets, clientAngle, isActiveOpen,
+                ChestTable3DInteraction.getCurrentHandBaseX(),
+                ChestTable3DInteraction.getCurrentHandBaseY(),
+                ChestTable3DInteraction.getCurrentHandBaseZ(),
+                nowNs, poseStack, bufferSource, packedLight);
+
         if (hideOwnFan && ChestTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
-            renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
+            renderLocalPlayerHand(tablePos, snap, nowNs, poseStack, bufferSource, packedLight);
         }
 
         poseStack.popPose();
@@ -394,15 +411,19 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
         }
     }
 
-    private void renderLocalPlayerHand(ChestClientSnapshot snap,
+    private void renderLocalPlayerHand(BlockPos tablePos,
+                                       ChestClientSnapshot snap,
+                                       long nowNs,
                                        PoseStack poseStack,
                                        MultiBufferSource bufferSource,
                                        int packedLight) {
         List<Card> hand = ChestTable3DInteraction.getOrderedHand(snap);
-        int count = hand.size();
+        int fullCount = hand.size();
+        int count = TableDealAnimator.getLocalVisibleHandCount(tablePos, fullCount, nowNs);
         if (count == 0) {
             return;
         }
+        boolean dealingPartial = count < fullCount;
         boolean sortMode = ChestTable3DInteraction.isSortModeActive();
         int draggingId = ChestTable3DInteraction.getDraggingHandCardId();
         int hoveredId = ChestTable3DInteraction.getHoveredHandCardId();
@@ -431,7 +452,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
             renderSingleHandCard(hand.get(topIdx), topIdx, count, selectedRank, hoveredRank, askedRankActive,
                     hoveredId, draggingId, sortMode, isMyChooseTurn, poseStack, bufferSource, packedLight);
         }
-        if (ChestTable3DInteraction.shouldShowSortButton(count)) {
+        if (!dealingPartial && ChestTable3DInteraction.shouldShowSortButton(count)) {
             HandSortButton3D.render(
                     poseStack, bufferSource,
                     ChestTable3DInteraction.computeSortButtonPose(count),

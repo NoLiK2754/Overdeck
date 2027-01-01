@@ -406,9 +406,7 @@ final class DurakTable3DInteraction {
         if (hitTestDeckOrDiscard(localRay)) {
             return;
         }
-        if (!snap.spectator() && !finalBluffCheck) {
-            hitTestTableSlots(localRay, snap);
-        }
+        hitTestTableSlots(localRay, snap);
     }
 
     private static void resetHoverFlags() {

@@ -6,6 +6,7 @@ import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.BotNameLocalizer;
+import com.overdeck.core.client.ui.TableCardPreviewOverlay;
 import com.overdeck.core.util.ApproximateCardCount;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakEpoletRank;
@@ -629,14 +630,14 @@ final class DurakHudRenderer {
                 Suit trumpSuit = snap.trumpSuit();
                 if (trumpCard != null) {
                     Suit s = trumpCard.suit();
-                    Component rankComp = Component.translatable("gui.overdeck.rank." + trumpCard.rank().getTextureKey());
-                    Component cardComp = Component.empty()
-                            .append(rankComp)
-                            .append(s.getSymbol())
-                            .withStyle(CardRenderer.getActiveSuitTextStyle(s));
+                    Component cardComp = formatCardLabel(trumpCard);
                     Component suitName = Component.translatable("gui.overdeck.suit." + s.getTextureKey())
                             .withStyle(CardRenderer.getActiveSuitTextStyle(s));
                     lines.add(Component.translatable("gui.overdeck.pile.trump_card", cardComp, suitName));
+                    TableCardPreviewOverlay.renderSingleCard(
+                            graphics, font, trumpCard, lines, List.of(),
+                            mouseX, mouseY, layout.geo.screenW, layout.geo.screenH);
+                    return;
                 } else if (trumpSuit != null) {
                     Component symComp = Component.literal(trumpSuit.getSymbol())
                             .withStyle(CardRenderer.getActiveSuitTextStyle(trumpSuit));
@@ -645,12 +646,51 @@ final class DurakHudRenderer {
                     lines.add(Component.translatable("gui.overdeck.pile.trump_suit", symComp, suitName));
                 }
                 graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
-            } else if (DurakTable3DInteraction.isHoveredDiscard()) {
+                return;
+            }
+            if (DurakTable3DInteraction.isHoveredDiscard()) {
                 graphics.renderTooltip(font,
                         Component.translatable("gui.overdeck.pile.discard", formatApprox(snap.discardCount())),
                         mouseX, mouseY);
+                return;
+            }
+            int hoveredSlot = DurakTable3DInteraction.getHoveredSlotIndex();
+            if (hoveredSlot >= 0 && hoveredSlot < snap.tableSlots().size()) {
+                DurakClientSnapshot.TableSlotView slot = snap.tableSlots().get(hoveredSlot);
+                Card atk = slot.attackCard();
+                Card def = slot.defenseCard();
+                int offset = snap.holdingMagnifier() ? 26 : 18;
+                if (def != null) {
+                    Component header = Component.empty()
+                            .append(formatCardLabel(atk))
+                            .append(Component.literal("  /  ").withStyle(ChatFormatting.GRAY))
+                            .append(formatCardLabel(def));
+                    Component atkLabel = Component.translatable("gui.overdeck.rim.attack")
+                            .withStyle(s -> s.withColor(0xFFD480));
+                    Component defLabel = Component.translatable("gui.overdeck.rim.defend")
+                            .withStyle(s -> s.withColor(0x9EE8FF));
+                    TableCardPreviewOverlay.renderCardPair(
+                            graphics, font, atk, atkLabel, def, defLabel,
+                            List.of(header), List.of(),
+                            mouseX, mouseY, layout.geo.screenW, layout.geo.screenH, offset);
+                } else {
+                    Component atkLabel = Component.translatable("gui.overdeck.rim.attack")
+                            .withStyle(s -> s.withColor(0xFFD480));
+                    TableCardPreviewOverlay.renderCardPair(
+                            graphics, font, atk, atkLabel, null, null,
+                            List.of(formatCardLabel(atk)), List.of(),
+                            mouseX, mouseY, layout.geo.screenW, layout.geo.screenH, offset);
+                }
             }
         }
+    }
+
+    private static Component formatCardLabel(Card card) {
+        Suit s = card.suit();
+        return Component.empty()
+                .append(Component.translatable("gui.overdeck.rank." + card.rank().getTextureKey()))
+                .append(s.getSymbol())
+                .withStyle(CardRenderer.getActiveSuitTextStyle(s));
     }
 
     private static Component formatApprox(int count) {

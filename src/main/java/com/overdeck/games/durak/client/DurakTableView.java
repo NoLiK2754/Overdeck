@@ -314,15 +314,15 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
             return;
         }
         long now = System.nanoTime();
+        boolean spectator = isEffectiveSpectator(snap);
         boolean block3DHover = chromeModalOpen
-                || isEffectiveSpectator(snap)
                 || snap.phase() == DurakGamePhase.PAUSED
                 || snap.phase() == DurakGamePhase.LOBBY
                 || snap.phase() == DurakGamePhase.FINISHED;
         DurakTable3DInteraction.setLatestSnapshot(snap);
         DurakTable3DInteraction.updateHover(mouseX, mouseY, block3DHover);
 
-        if (!block3DHover && snap.holdingMagnifier() && snap.bluffEnabled()
+        if (!block3DHover && !spectator && snap.holdingMagnifier() && snap.bluffEnabled()
                 && DurakTable3DInteraction.isActiveBoutPhase(snap.phase())) {
             // Throttled ~10 Hz (100 ms) MoveMagnifier updates when displacement > 0.01
             if (DurakTable3DInteraction.hasCursorOnTable()) {

@@ -176,6 +176,18 @@ final class QosTable3DInteraction {
         return HAND.computeSortButtonPose(handCount);
     }
 
+    static float getCurrentHandBaseX() {
+        return HAND.getCurrentHandBaseX();
+    }
+
+    static float getCurrentHandBaseY() {
+        return HAND.getCurrentHandBaseY();
+    }
+
+    static float getCurrentHandBaseZ() {
+        return HAND.getCurrentHandBaseZ();
+    }
+
     @Nullable
     static QosClientSnapshot getLatestSnapshot() {
         return latestSnapshot;

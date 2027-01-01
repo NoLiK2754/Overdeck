@@ -60,6 +60,7 @@ final class DevyatkaTable3DInteraction {
     private static int selectedCardId = -1;
     private static int hoveredHandCardId = -1;
     private static int hoveredTargetCardId = -1;
+    private static int hoveredBoardCardId = -1;
     @Nullable
     private static Suit hoveredUnopenedSuit = null;
     private static boolean hoveredSortButton3D = false;
@@ -89,6 +90,7 @@ final class DevyatkaTable3DInteraction {
         selectedCardId = -1;
         hoveredHandCardId = -1;
         hoveredTargetCardId = -1;
+        hoveredBoardCardId = -1;
         hoveredUnopenedSuit = null;
         hoveredSortButton3D = false;
         HAND.clearViewState();
@@ -181,6 +183,18 @@ final class DevyatkaTable3DInteraction {
         return HAND.getCurrentHandHideOffsetY();
     }
 
+    static float getCurrentHandBaseX() {
+        return HAND.getCurrentHandBaseX();
+    }
+
+    static float getCurrentHandBaseY() {
+        return HAND.getCurrentHandBaseY();
+    }
+
+    static float getCurrentHandBaseZ() {
+        return HAND.getCurrentHandBaseZ();
+    }
+
     static void setSelectedCardId(int cardId) {
         selectedCardId = cardId;
     }
@@ -195,6 +209,10 @@ final class DevyatkaTable3DInteraction {
 
     static int getHoveredTargetCardId() {
         return hoveredTargetCardId;
+    }
+
+    static int getHoveredBoardCardId() {
+        return hoveredBoardCardId;
     }
 
     @Nullable
@@ -244,6 +262,7 @@ final class DevyatkaTable3DInteraction {
     static void updateHover(double mouseX, double mouseY, boolean blocked) {
         hoveredHandCardId = -1;
         hoveredTargetCardId = -1;
+        hoveredBoardCardId = -1;
         hoveredUnopenedSuit = null;
         hoveredSortButton3D = false;
         if (blocked || activeTablePos == null || latestSnapshot == null) {
@@ -263,44 +282,68 @@ final class DevyatkaTable3DInteraction {
         Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
         TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
 
-        if (snap.spectator()) {
-            return;
-        }
+        if (!snap.spectator()) {
+            List<Card> orderedHand = getOrderedHand(snap);
+            if (HAND.hitTestSortButton(localRay, orderedHand.size())) {
+                hoveredSortButton3D = true;
+                return;
+            }
 
-        List<Card> orderedHand = getOrderedHand(snap);
-        if (HAND.hitTestSortButton(localRay, orderedHand.size())) {
-            hoveredSortButton3D = true;
-            return;
-        }
+            int hitHand = HAND.hitTestHandCard(localRay, orderedHand);
+            if (hitHand >= 0) {
+                hoveredHandCardId = hitHand;
+                return;
+            }
 
-        int hitHand = HAND.hitTestHandCard(localRay, orderedHand);
-        if (hitHand >= 0) {
-            hoveredHandCardId = hitHand;
-            return;
-        }
-
-        if (!HAND.isSortModeActive() && snap.canPlayCard() && !snap.legalCardIds().isEmpty()) {
-            // If a legal card is selected, prioritize its target slot; otherwise allow hovering any legal slot
-            if (selectedCardId >= 0 && snap.legalCardIds().contains(selectedCardId)) {
-                Card sel = Card.fromId(selectedCardId);
-                BoardSlotPose pose = computeBoardSlotPose(sel.suit(), sel.rank(), snap.deckSize());
-                if (TableCameraRaycaster.intersectCardQuad(
-                        localRay, pose.x(), pose.y() + 0.005F, pose.z(), 0.0F, 0.0F,
-                        pose.w() * 0.62, pose.h() * 0.58) > 0.0) {
-                    hoveredTargetCardId = selectedCardId;
-                    return;
+            if (!HAND.isSortModeActive() && snap.canPlayCard() && !snap.legalCardIds().isEmpty()) {
+                // If a legal card is selected, prioritize its target slot; otherwise allow hovering any legal slot
+                if (selectedCardId >= 0 && snap.legalCardIds().contains(selectedCardId)) {
+                    Card sel = Card.fromId(selectedCardId);
+                    BoardSlotPose pose = computeBoardSlotPose(sel.suit(), sel.rank(), snap.deckSize());
+                    if (TableCameraRaycaster.intersectCardQuad(
+                            localRay, pose.x(), pose.y() + 0.005F, pose.z(), 0.0F, 0.0F,
+                            pose.w() * 0.62, pose.h() * 0.58) > 0.0) {
+                        hoveredTargetCardId = selectedCardId;
+                        return;
+                    }
+                }
+                for (int legalId : snap.legalCardIds()) {
+                    Card c = Card.fromId(legalId);
+                    BoardSlotPose pose = computeBoardSlotPose(c.suit(), c.rank(), snap.deckSize());
+                    if (TableCameraRaycaster.intersectCardQuad(
+                            localRay, pose.x(), pose.y() + 0.005F, pose.z(), 0.0F, 0.0F,
+                            pose.w() * 0.58, pose.h() * 0.54) > 0.0) {
+                        hoveredTargetCardId = legalId;
+                        return;
+                    }
                 }
             }
-            for (int legalId : snap.legalCardIds()) {
-                Card c = Card.fromId(legalId);
-                BoardSlotPose pose = computeBoardSlotPose(c.suit(), c.rank(), snap.deckSize());
-                if (TableCameraRaycaster.intersectCardQuad(
-                        localRay, pose.x(), pose.y() + 0.005F, pose.z(), 0.0F, 0.0F,
-                        pose.w() * 0.58, pose.h() * 0.54) > 0.0) {
-                    hoveredTargetCardId = legalId;
-                    return;
+        }
+
+        // Hit-test face-up cards already placed on the 4 suit tracks (closest ray hit wins)
+        double bestT = Double.MAX_VALUE;
+        int bestBoardCardId = -1;
+        for (DevyatkaClientSnapshot.TrackView tv : snap.tracks()) {
+            if (!tv.opened() || tv.low() == null || tv.high() == null) {
+                continue;
+            }
+            for (Rank rank : Rank.values()) {
+                if (rank.getValue() < tv.low().getValue() || rank.getValue() > tv.high().getValue()) {
+                    continue;
+                }
+                BoardSlotPose pose = computeBoardSlotPose(tv.suit(), rank, snap.deckSize());
+                double t = TableCameraRaycaster.intersectCardQuad(
+                        localRay, pose.x(), pose.y(), pose.z(), 0.0F, 0.0F,
+                        pose.w() * 0.50, pose.h() * 0.50);
+                if (t > 0.0 && t < bestT) {
+                    bestT = t;
+                    bestBoardCardId = new Card(tv.suit(), rank).getId();
                 }
             }
+        }
+        if (bestBoardCardId >= 0) {
+            hoveredBoardCardId = bestBoardCardId;
+            return;
         }
 
         // Fallback: hover unopened suit center markers to show deck-colored suit tooltip

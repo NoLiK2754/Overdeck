@@ -12,6 +12,7 @@ import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
+import com.overdeck.core.client.render.TableDealAnimator;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
@@ -51,6 +52,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
         if (state.phase() == QosPhase.LOBBY) {
+            TableDealAnimator.clear(tablePos);
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
@@ -106,8 +108,22 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             renderRevealedQueen(state.revealedQueenCard(), poseStack, bufferSource, nowNs);
         }
 
+        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+        for (QosWorldRenderState.SeatVisual sv : state.seats()) {
+            dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                    sv.angleRad(), sv.cardCount(),
+                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        }
+        TableDealAnimator.observeAndRender(
+                tablePos, state.isMatchActive(), state.phase() == QosPhase.DEALING,
+                0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
+                QosTable3DInteraction.getCurrentHandBaseX(),
+                QosTable3DInteraction.getCurrentHandBaseY(),
+                QosTable3DInteraction.getCurrentHandBaseZ(),
+                nowNs, poseStack, bufferSource, packedLight);
+
         if (hideOwnFan) {
-            renderLocalHand(snap, poseStack, bufferSource, packedLight, nowNs);
+            renderLocalHand(tablePos, snap, poseStack, bufferSource, packedLight, nowNs);
         }
 
         poseStack.popPose();
@@ -336,34 +352,37 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         poseStack.popPose();
     }
 
-    private void renderLocalHand(QosClientSnapshot snap, PoseStack poseStack, MultiBufferSource bufferSource,
-                                 int packedLight, long nowNs) {
+    private void renderLocalHand(BlockPos tablePos, QosClientSnapshot snap, PoseStack poseStack,
+                                 MultiBufferSource bufferSource, int packedLight, long nowNs) {
         List<Card> hand = QosTable3DInteraction.getOrderedHand(snap);
-        if (hand.isEmpty()) {
+        int fullCount = hand.size();
+        int count = TableDealAnimator.getLocalVisibleHandCount(tablePos, fullCount, nowNs);
+        if (count == 0) {
             return;
         }
+        boolean dealingPartial = count < fullCount;
         boolean sortMode = QosTable3DInteraction.isSortModeActive();
         int draggingId = QosTable3DInteraction.getDraggingHandCardId();
         int selectedId = QosTable3DInteraction.getSelectedCardId();
         int hoveredId = QosTable3DInteraction.getHoveredHandCardId();
         int topIdx = -1;
-        for (int i = 0; i < hand.size(); i++) {
+        for (int i = 0; i < count; i++) {
             Card c = hand.get(i);
             if (c.getId() == draggingId || (draggingId < 0 && c.getId() == hoveredId)) {
                 topIdx = i;
                 continue;
             }
-            renderSingleHandCard(c, i, hand.size(), selectedId, hoveredId, draggingId, sortMode,
+            renderSingleHandCard(c, i, count, selectedId, hoveredId, draggingId, sortMode,
                     poseStack, bufferSource, packedLight, nowNs);
         }
         if (topIdx >= 0) {
-            renderSingleHandCard(hand.get(topIdx), topIdx, hand.size(), selectedId, hoveredId, draggingId, sortMode,
+            renderSingleHandCard(hand.get(topIdx), topIdx, count, selectedId, hoveredId, draggingId, sortMode,
                     poseStack, bufferSource, packedLight, nowNs);
         }
-        if (QosTable3DInteraction.shouldShowSortButton(hand.size())) {
+        if (!dealingPartial && QosTable3DInteraction.shouldShowSortButton(count)) {
             HandSortButton3D.render(
                     poseStack, bufferSource,
-                    QosTable3DInteraction.computeSortButtonPose(hand.size()),
+                    QosTable3DInteraction.computeSortButtonPose(count),
                     sortMode,
                     QosTable3DInteraction.isHoveredSortButton3D(),
                     packedLight);

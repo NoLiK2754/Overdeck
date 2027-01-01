@@ -13,6 +13,7 @@ import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.client.ui.GameInfoModal;
 import com.overdeck.core.client.ui.LobbyGameShowcasePanel;
 import com.overdeck.core.client.ui.TableButton;
+import com.overdeck.core.client.ui.TableCardPreviewOverlay;
 import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.registry.ModSounds;
@@ -216,7 +217,7 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
                        float partialTick, int mouseX, int mouseY) {
         if (snap == null) return;
         this.latestSnapshot = snap;
-        boolean block3D = chromeModalOpen || isEffectiveSpectator(snap)
+        boolean block3D = chromeModalOpen
                 || snap.phase() == DevyatkaPhase.LOBBY
                 || snap.phase() == DevyatkaPhase.PAUSED
                 || snap.phase() == DevyatkaPhase.ROUND_END;
@@ -370,6 +371,24 @@ public final class DevyatkaTableView implements TableGameView<DevyatkaClientSnap
                 graphics.renderTooltip(font,
                         Component.empty().append(cardComp).append(Component.literal(" — ")).append(suitName),
                         mouseX, mouseY);
+                return;
+            }
+            int boardCardId = DevyatkaTable3DInteraction.getHoveredBoardCardId();
+            if (boardCardId >= 0 && boardCardId < Card.TOTAL_CARDS) {
+                Card c = Card.fromId(boardCardId);
+                Suit s = c.suit();
+                Component cardComp = Component.empty()
+                        .append(Component.translatable("gui.overdeck.rank." + c.rank().getTextureKey()))
+                        .append(s.getSymbol())
+                        .withStyle(CardRenderer.getActiveSuitTextStyle(s));
+                Component suitName = Component.translatable("gui.overdeck.suit." + s.getTextureKey())
+                        .withStyle(CardRenderer.getActiveSuitTextStyle(s));
+                TableGeometry geo = context.geometry();
+                TableCardPreviewOverlay.renderSingleCard(
+                        graphics, font, c,
+                        List.of(Component.empty().append(cardComp).append(Component.literal(" — ")).append(suitName)),
+                        List.of(),
+                        mouseX, mouseY, geo.screenW, geo.screenH);
                 return;
             }
             Suit unopenedSuit = DevyatkaTable3DInteraction.getHoveredUnopenedSuit();

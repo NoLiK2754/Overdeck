@@ -12,6 +12,7 @@ import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableClientTransform;
+import com.overdeck.core.client.render.TableDealAnimator;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
@@ -63,6 +64,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
 
         if (state.phase() == DevyatkaPhase.LOBBY) {
+            TableDealAnimator.clear(tablePos);
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
@@ -101,8 +103,22 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
 
         renderBoardTracks(state, snap, isActiveOpen, poseStack, bufferSource, packedLight, nowNs);
 
+        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+        for (DevyatkaWorldRenderState.SeatVisual sv : state.seats()) {
+            dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                    sv.angleRad(), sv.cardCount(),
+                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        }
+        TableDealAnimator.observeAndRender(
+                tablePos, state.isMatchActive(), state.phase() == DevyatkaPhase.DEALING,
+                0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
+                DevyatkaTable3DInteraction.getCurrentHandBaseX(),
+                DevyatkaTable3DInteraction.getCurrentHandBaseY(),
+                DevyatkaTable3DInteraction.getCurrentHandBaseZ(),
+                nowNs, poseStack, bufferSource, packedLight);
+
         if (hideOwnFan && DevyatkaTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
-            renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
+            renderLocalPlayerHand(tablePos, snap, nowNs, poseStack, bufferSource, packedLight);
         }
 
         poseStack.popPose();
@@ -223,15 +239,19 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                 isLastPlayed ? LightTexture.FULL_BRIGHT : packedLight);
     }
 
-    private void renderLocalPlayerHand(DevyatkaClientSnapshot snap,
+    private void renderLocalPlayerHand(BlockPos tablePos,
+                                       DevyatkaClientSnapshot snap,
+                                       long nowNs,
                                        PoseStack poseStack,
                                        MultiBufferSource bufferSource,
                                        int packedLight) {
         List<Card> hand = DevyatkaTable3DInteraction.getOrderedHand(snap);
-        int count = hand.size();
+        int fullCount = hand.size();
+        int count = TableDealAnimator.getLocalVisibleHandCount(tablePos, fullCount, nowNs);
         if (count == 0) {
             return;
         }
+        boolean dealingPartial = count < fullCount;
         boolean sortMode = DevyatkaTable3DInteraction.isSortModeActive();
         int draggingId = DevyatkaTable3DInteraction.getDraggingHandCardId();
         int selectedId = DevyatkaTable3DInteraction.getSelectedCardId();
@@ -252,7 +272,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
             renderSingleHandCard(hand.get(topIdx), topIdx, count, snap, selectedId, hoveredId, draggingId, sortMode, isMyTurn,
                     poseStack, bufferSource, packedLight);
         }
-        if (DevyatkaTable3DInteraction.shouldShowSortButton(count)) {
+        if (!dealingPartial && DevyatkaTable3DInteraction.shouldShowSortButton(count)) {
             HandSortButton3D.render(
                     poseStack, bufferSource,
                     DevyatkaTable3DInteraction.computeSortButtonPose(count),

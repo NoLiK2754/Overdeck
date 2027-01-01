@@ -70,6 +70,19 @@ public final class TableTransformMath {
     }
 
     /**
+     * Converts a compass azimuth (radians clockwise from North {@code -Z}, as produced by
+     * {@code SeatRing.compassAzimuth(dx, dz)}) into a unit XZ direction vector in client-rotated
+     * local tabletop space (rotated by {@code -clientAngleDeg}).
+     * Applying {@code rotateY(local, +clientAngleDeg)} reproduces the exact world-space direction
+     * from the table center toward the seat.
+     */
+    public static Vec3d seatAzimuthToLocalDir(double seatAngleRad, float clientAngleDeg) {
+        double wx = Math.sin(seatAngleRad);
+        double wz = -Math.cos(seatAngleRad);
+        return rotateY(wx, 0.0, wz, -clientAngleDeg);
+    }
+
+    /**
      * Wraps an angle in degrees into {@code [-180, 180)}, matching {@code Mth.wrapDegrees(float)}.
      */
     public static float wrapDegrees(float value) {

@@ -1037,4 +1037,38 @@ class CoreModulesTest {
         assertEquals(new HashSet<>(hand), new HashSet<>(shuffled));
         assertNotEquals(initial, shuffled);
     }
+
+    @Test
+    void seatAzimuthToLocalDir_matchesExactWorldSeatSideAcrossAllFacingsAndViewers() {
+        float[] viewerAngles = {0.0F, 90.0F, 180.0F, 270.0F};
+        for (SeatRing.TableFacing facing : SeatRing.TableFacing.values()) {
+            List<SeatRing.LocalSeat> seats = SeatRing.orderedSeats(facing);
+            for (SeatRing.LocalSeat seat : seats) {
+                double len = Math.hypot(seat.worldDx(), seat.worldDz());
+                double expectedWx = seat.worldDx() / len;
+                double expectedWz = seat.worldDz() / len;
+
+                // For every viewer orientation, rotating the local direction back by +clientAngle must
+                // reproduce the exact physical world direction toward that seat.
+                for (float clientAngle : viewerAngles) {
+                    TableTransformMath.Vec3d local =
+                            TableTransformMath.seatAzimuthToLocalDir(seat.angleRad(), clientAngle);
+                    TableTransformMath.Vec3d world =
+                            TableTransformMath.rotateY(local.x(), 0.0, local.z(), clientAngle);
+                    assertEquals(expectedWx, world.x(), 1e-6,
+                            "World X mismatch for facing=" + facing + " seat=" + seat.index() + " viewer=" + clientAngle);
+                    assertEquals(expectedWz, world.z(), 1e-6,
+                            "World Z mismatch for facing=" + facing + " seat=" + seat.index() + " viewer=" + clientAngle);
+                }
+
+                // For the viewer sitting on this exact seat, their own card direction must always sit on +Z (near side).
+                float ownClientAngle = TableTransformMath.snapAngleDegrees(seat.worldDx(), seat.worldDz(), null);
+                TableTransformMath.Vec3d ownLocal =
+                        TableTransformMath.seatAzimuthToLocalDir(seat.angleRad(), ownClientAngle);
+                assertTrue(ownLocal.z() > 0.75,
+                        "Own seat must project to +Z (near side), got z=" + ownLocal.z()
+                                + " for facing=" + facing + " seat=" + seat.index());
+            }
+        }
+    }
 }

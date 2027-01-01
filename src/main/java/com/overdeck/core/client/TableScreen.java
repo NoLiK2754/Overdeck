@@ -355,9 +355,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         deckStyleOverlay.updateLayout(geometry, inLobby, showDeckBtn);
 
         if (snap == null || snap.isLobby()) {
-            if (TableCameraManager.isTopDownActive()) {
+            if (TableCameraManager.isTableCameraActive()) {
                 TableCameraManager.resetCamera();
             }
+        } else {
+            TableCameraManager.ensureMatchCamera(menu.getTablePos());
         }
         boolean finished = snap != null && snap.isFinished();
         if (finished && !wasFinished) {

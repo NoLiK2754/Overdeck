@@ -11,6 +11,7 @@ import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.client.ui.GameInfoModal;
 import com.overdeck.core.client.ui.LobbyGameShowcasePanel;
 import com.overdeck.core.client.ui.TableButton;
+import com.overdeck.core.client.ui.TableCardPreviewOverlay;
 import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.registry.ModSounds;
@@ -200,7 +201,7 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                        float partialTick, int mouseX, int mouseY) {
         if (snap == null) return;
         this.latestSnapshot = snap;
-        boolean block3D = chromeModalOpen || isEffectiveSpectator(snap)
+        boolean block3D = chromeModalOpen
                 || snap.phase() == KozelPhase.LOBBY
                 || snap.phase() == KozelPhase.PAUSED
                 || snap.phase() == KozelPhase.MATCH_END
@@ -243,7 +244,7 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             return;
         }
         if (snap != null && !chromeModalOpen && snap.phase() == KozelPhase.PAUSED) {
-            renderPausedOverlay(graphics, font, snap);
+            renderPausedOverlay(graphics, font, snap, mouseX, mouseY, partialTick);
         }
     }
 
@@ -355,22 +356,35 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 geo.centerX, y + 62, 0xFFC5DDF7);
     }
 
-    private void renderPausedOverlay(GuiGraphics graphics, Font font, KozelClientSnapshot snap) {
+    private void renderPausedOverlay(GuiGraphics graphics, Font font, KozelClientSnapshot snap,
+                                     int mouseX, int mouseY, float partialTick) {
         TableGeometry geo = context.geometry();
+        graphics.fill(0, 0, geo.screenW, geo.screenH, 0x66000000);
         int w = 276;
-        int h = 88;
+        int h = 96;
         int x = geo.centerX - w / 2;
-        int y = geo.centerY - h / 2 - 6;
-        graphics.fill(x, y, x + w, y + h, 0xE014171D);
-        graphics.renderOutline(x, y, w, h, 0xFFD4AF37);
+        int y = geo.centerY - h / 2 - 4;
+        graphics.fill(x, y, x + w, y + h, 0xF00C2216);
+        graphics.renderOutline(x, y, w, h, TableGeometry.GOLD_TRIM);
+        graphics.drawCenteredString(font,
+                Component.translatable("gui.overdeck.pause.title"),
+                geo.centerX, y + 10, 0xFFFFE599);
         graphics.drawCenteredString(font,
                 Component.translatable("gui.overdeck.status.paused_player_left",
                         BotNameLocalizer.localize(null, snap.pausedMissingNames())),
-                geo.centerX, y + 12, 0xFFFFD866);
-        graphics.drawCenteredString(font,
-                Component.translatable("gui.overdeck.pause.votes",
-                        snap.pauseReplaceVoteCount(), snap.pauseReplaceVotesRequired()),
-                geo.centerX, y + 28, 0xFFCCCCCC);
+                geo.centerX, y + 25, 0xFFEFE6D0);
+        Component votesLine = snap.pauseReplaceVotesRequired() <= 1
+                ? Component.translatable("gui.overdeck.pause.continue_hint")
+                : Component.translatable("gui.overdeck.pause.votes",
+                        snap.pauseReplaceVoteCount(), snap.pauseReplaceVotesRequired());
+        graphics.drawCenteredString(font, votesLine, geo.centerX, y + 39, 0xFF9EFFB8);
+        graphics.flush();
+        if (voteReplaceBotButton != null && voteReplaceBotButton.visible) {
+            voteReplaceBotButton.render(graphics, mouseX, mouseY, partialTick);
+        }
+        if (abortPausedButton != null && abortPausedButton.visible) {
+            abortPausedButton.render(graphics, mouseX, mouseY, partialTick);
+        }
     }
 
     @Override
@@ -438,28 +452,105 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             int hoveredCardId = KozelTable3DInteraction.getHoveredHandCardId();
             if (hoveredCardId >= 0 && hoveredCardId < Card.TOTAL_CARDS) {
                 Card c = Card.fromId(hoveredCardId);
-                int pts = KozelRules.cardPoints(c);
-                Component cardComp = Component.empty()
-                        .append(Component.translatable("gui.overdeck.rank." + c.rank().getTextureKey()))
-                        .append(c.suit().getSymbol())
-                        .withStyle(CardRenderer.getActiveSuitTextStyle(c.suit()));
-                net.minecraft.network.chat.MutableComponent tip = Component.empty()
-                        .append(cardComp)
-                        .append(Component.literal(" — "))
-                        .append(Component.translatable("gui.overdeck.kozel.hint.card_pts", pts)
-                                .withStyle(s -> s.withColor(pts > 0 ? 0xFFE8A0 : 0xB8C2CC)));
-                if (KozelRules.trumpPower(c) == 12) {
-                    tip.append(Component.literal(" · "))
-                            .append(Component.translatable("gui.overdeck.kozel.hint.top_trump")
-                                    .withStyle(s -> s.withColor(0xFFD866)));
-                } else if (KozelRules.isTrump(c)) {
-                    tip.append(Component.literal(" · "))
-                            .append(Component.translatable("gui.overdeck.kozel.hint.trump")
-                                    .withStyle(s -> s.withColor(0x77E6A0)));
-                }
-                graphics.renderTooltip(font, tip, mouseX, mouseY);
+                graphics.renderTooltip(font, formatCardInfoLine(c), mouseX, mouseY);
+                return;
             }
         }
+        if (snap.phase().isInMatch() && snap.phase() != KozelPhase.PAUSED && snap.phase() != KozelPhase.MATCH_END) {
+            int hoveredTrickIdx = KozelTable3DInteraction.getHoveredTrickIndex();
+            List<KozelClientSnapshot.TrickCardView> trick = snap.currentTrick();
+            if (hoveredTrickIdx >= 0 && hoveredTrickIdx < trick.size()) {
+                KozelClientSnapshot.TrickCardView tc = trick.get(hoveredTrickIdx);
+                boolean isWinnerCard = snap.phase() == KozelPhase.TRICK_PAUSE
+                        && snap.trickWinnerUuid() != null
+                        && Objects.equals(snap.trickWinnerUuid(), tc.playerUuid());
+                boolean isLead = (hoveredTrickIdx == 0);
+                Component orderComp = isWinnerCard
+                        ? Component.translatable("gui.overdeck.kozel.trick_tag.winner", hoveredTrickIdx + 1)
+                                .withStyle(s -> s.withColor(0xFFD866))
+                        : (isLead
+                                ? Component.translatable("gui.overdeck.kozel.trick_tag.lead")
+                                        .withStyle(s -> s.withColor(0xF2D27A))
+                                : Component.literal("#" + (hoveredTrickIdx + 1))
+                                        .withStyle(s -> s.withColor(0xD6DCE2)));
+                String ownerName = resolvePlayerShortName(snap, tc.playerUuid());
+                int ownerTeam = resolvePlayerTeamIndex(snap, tc.seatIndex(), tc.playerUuid());
+                int ownerCol = ownerTeam == 0 ? 0x77E6A0 : 0x88C8FF;
+                Component header = Component.empty()
+                        .append(orderComp)
+                        .append(Component.literal(" · ").withStyle(s -> s.withColor(0x9A9280)))
+                        .append(Component.literal(ownerName).withStyle(s -> s.withColor(ownerCol)));
+                TableGeometry geo = context.geometry();
+                TableCardPreviewOverlay.renderSingleCard(
+                        graphics, font, tc.card(),
+                        List.of(header),
+                        List.of(formatCardInfoLine(tc.card())),
+                        mouseX, mouseY, geo.screenW, geo.screenH);
+                return;
+            }
+            int hoveredPileTeam = KozelTable3DInteraction.getHoveredTrickPileTeam();
+            if (hoveredPileTeam == 0 || hoveredPileTeam == 1) {
+                int tricks = hoveredPileTeam == 0 ? snap.team0RoundTricks() : snap.team1RoundTricks();
+                int pts = hoveredPileTeam == 0 ? snap.team0RoundPoints() : snap.team1RoundPoints();
+                boolean isMine = !snap.spectator() && snap.viewerTeamIndex() == hoveredPileTeam;
+                int teamColor = hoveredPileTeam == 0 ? 0x77E6A0 : 0x88C8FF;
+                String titleKey = hoveredPileTeam == 0
+                        ? (isMine ? "gui.overdeck.kozel.lobby.team1_you" : "gui.overdeck.kozel.lobby.team1")
+                        : (isMine ? "gui.overdeck.kozel.lobby.team2_you" : "gui.overdeck.kozel.lobby.team2");
+                StringBuilder members = new StringBuilder();
+                for (KozelClientSnapshot.PlayerView pv : snap.players()) {
+                    if (pv.teamIndex() == hoveredPileTeam) {
+                        if (!members.isEmpty()) {
+                            members.append(" & ");
+                        }
+                        members.append(BotNameLocalizer.localize(pv.uuid(), pv.name()));
+                    }
+                }
+                List<Component> lines = new ArrayList<>(3);
+                lines.add(Component.translatable(titleKey).withStyle(s -> s.withColor(teamColor)));
+                lines.add(Component.translatable("gui.overdeck.kozel.pile.tricks", tricks, pts)
+                        .withStyle(s -> s.withColor(0xFFE8A0)));
+                if (!members.isEmpty()) {
+                    lines.add(Component.literal(members.toString()).withStyle(s -> s.withColor(0xCBD4CE)));
+                }
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
+            }
+        }
+    }
+
+    private static Component formatCardInfoLine(Card c) {
+        int pts = KozelRules.cardPoints(c);
+        Component cardComp = Component.empty()
+                .append(Component.translatable("gui.overdeck.rank." + c.rank().getTextureKey()))
+                .append(c.suit().getSymbol())
+                .withStyle(CardRenderer.getActiveSuitTextStyle(c.suit()));
+        net.minecraft.network.chat.MutableComponent tip = Component.empty()
+                .append(cardComp)
+                .append(Component.literal(" — "))
+                .append(Component.translatable("gui.overdeck.kozel.hint.card_pts", pts)
+                        .withStyle(s -> s.withColor(pts > 0 ? 0xFFE8A0 : 0xB8C2CC)));
+        if (KozelRules.trumpPower(c) == 12) {
+            tip.append(Component.literal(" · "))
+                    .append(Component.translatable("gui.overdeck.kozel.hint.top_trump")
+                            .withStyle(s -> s.withColor(0xFFD866)));
+        } else if (KozelRules.isTrump(c)) {
+            tip.append(Component.literal(" · "))
+                    .append(Component.translatable("gui.overdeck.kozel.hint.trump")
+                            .withStyle(s -> s.withColor(0x77E6A0)));
+        }
+        return tip;
+    }
+
+    private static int resolvePlayerTeamIndex(KozelClientSnapshot snap, int seatIndex, UUID uuid) {
+        if (seatIndex >= 0 && seatIndex < snap.players().size()) {
+            return snap.players().get(seatIndex).teamIndex();
+        }
+        for (KozelClientSnapshot.PlayerView pv : snap.players()) {
+            if (Objects.equals(pv.uuid(), uuid)) {
+                return pv.teamIndex();
+            }
+        }
+        return 0;
     }
 
     private Component formatStatus(KozelClientSnapshot snap) {

@@ -8,9 +8,13 @@ import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
+import com.overdeck.core.table.block.TableChairSlots;
+import com.overdeck.core.util.TableTransformMath;
 import com.overdeck.games.kozel.engine.KozelClientSnapshot;
 import com.overdeck.games.kozel.engine.KozelPhase;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,8 +30,15 @@ final class KozelTable3DInteraction {
 
     static final float TRICK_CARD_W = 0.24F;
     static final float TRICK_CARD_H = 0.34F;
-    static final float TRICK_RADIUS = 0.23F;
-    static final float TRICK_ZONE_HALF = 0.42F;
+    static final float TRICK_RADIUS = 0.31F;
+    static final float TRICK_THROW_START_RADIUS = 1.12F;
+    static final float TRICK_ZONE_HALF = 0.46F;
+
+    static final float TEAM0_PILE_X = -0.70F;
+    static final float TEAM1_PILE_X = 0.70F;
+    static final float TEAM_PILE_Z = -0.10F;
+    static final float TEAM0_PILE_ROT_DEG = -14.0F;
+    static final float TEAM1_PILE_ROT_DEG = 14.0F;
 
     record HandCardPose(float x, float y, float z, float yawDeg, float tiltXDeg, float scale) {
     }
@@ -44,6 +55,8 @@ final class KozelTable3DInteraction {
     private static KozelClientSnapshot latestSnapshot;
     private static int selectedCardId = -1;
     private static int hoveredHandCardId = -1;
+    private static int hoveredTrickIndex = -1;
+    private static int hoveredTrickPileTeam = -1;
     private static boolean hoveredCenterDrop = false;
     private static boolean hoveredSortButton3D = false;
 
@@ -71,6 +84,8 @@ final class KozelTable3DInteraction {
         latestSnapshot = null;
         selectedCardId = -1;
         hoveredHandCardId = -1;
+        hoveredTrickIndex = -1;
+        hoveredTrickPileTeam = -1;
         hoveredCenterDrop = false;
         hoveredSortButton3D = false;
         HAND.clearViewState();
@@ -163,6 +178,18 @@ final class KozelTable3DInteraction {
         return HAND.getCurrentHandHideOffsetY();
     }
 
+    static float getCurrentHandBaseX() {
+        return HAND.getCurrentHandBaseX();
+    }
+
+    static float getCurrentHandBaseY() {
+        return HAND.getCurrentHandBaseY();
+    }
+
+    static float getCurrentHandBaseZ() {
+        return HAND.getCurrentHandBaseZ();
+    }
+
     static void setSelectedCardId(int cardId) {
         selectedCardId = cardId;
     }
@@ -175,6 +202,14 @@ final class KozelTable3DInteraction {
         return hoveredHandCardId;
     }
 
+    static int getHoveredTrickIndex() {
+        return hoveredTrickIndex;
+    }
+
+    static int getHoveredTrickPileTeam() {
+        return hoveredTrickPileTeam;
+    }
+
     static boolean isHoveredCenterDrop() {
         return hoveredCenterDrop;
     }
@@ -185,16 +220,51 @@ final class KozelTable3DInteraction {
     }
 
     /**
-     * Computes a clean position in client-rotated tabletop space for the {@code orderIndex}-th card
-     * of the current trick, offset slightly toward the player who played it.
+     * Computes a synchronized tabletop position in client-rotated local space for the
+     * {@code orderIndex}-th card of the current trick, placed strictly on the side of the
+     * player who threw it across all table facings and viewer seat orientations.
      */
     static TrickPose computeTrickCardPose(int orderIndex, float seatAngleRad, float clientAngleDeg) {
-        double relRad = seatAngleRad - Math.toRadians(clientAngleDeg);
-        float x = (float) Math.sin(relRad) * TRICK_RADIUS;
-        float z = (float) Math.cos(relRad) * TRICK_RADIUS;
+        TableTransformMath.Vec3d dir = TableTransformMath.seatAzimuthToLocalDir(seatAngleRad, clientAngleDeg);
+        float ux = (float) dir.x();
+        float uz = (float) dir.z();
+        float x = ux * TRICK_RADIUS;
+        float z = uz * TRICK_RADIUS;
         float y = 0.005F + orderIndex * 0.004F;
-        float rotDeg = (float) Math.toDegrees(relRad) + ((orderIndex % 2 == 0) ? -4.0F : 4.0F);
+        float rotDeg = Mth.clamp(-ux * 16.0F, -18.0F, 18.0F) + ((orderIndex % 2 == 0) ? -3.0F : 3.0F);
         return new TrickPose(x, y, z, rotDeg, TRICK_CARD_W, TRICK_CARD_H);
+    }
+
+    /**
+     * Computes the starting point at the thrower's edge of the table in client-rotated local space
+     * so thrown cards visibly fly in from the exact player who played them.
+     */
+    static float[] computeTrickThrowStart(float seatAngleRad, float clientAngleDeg) {
+        TableTransformMath.Vec3d dir = TableTransformMath.seatAzimuthToLocalDir(seatAngleRad, clientAngleDeg);
+        return new float[]{(float) dir.x() * TRICK_THROW_START_RADIUS, (float) dir.z() * TRICK_THROW_START_RADIUS};
+    }
+
+    static float resolveTrickSeatAngleRad(BlockPos tablePos,
+                                          KozelClientSnapshot snap,
+                                          KozelClientSnapshot.TrickCardView tc) {
+        int slotIdx = -1;
+        List<KozelClientSnapshot.PlayerView> players = snap.players();
+        if (tc.seatIndex() >= 0 && tc.seatIndex() < players.size()) {
+            slotIdx = players.get(tc.seatIndex()).chairSlotIndex();
+        }
+        if (slotIdx < 0) {
+            for (KozelClientSnapshot.PlayerView pv : players) {
+                if (Objects.equals(pv.uuid(), tc.playerUuid())) {
+                    slotIdx = pv.chairSlotIndex();
+                    break;
+                }
+            }
+        }
+        List<TableChairSlots.Slot> slots = TableChairSlots.getSlotsForTable(Minecraft.getInstance().level, tablePos);
+        if (slotIdx >= 0 && slotIdx < slots.size()) {
+            return slots.get(slotIdx).angleRad();
+        }
+        return 0.0F;
     }
 
     static void advanceAnimations() {
@@ -204,6 +274,8 @@ final class KozelTable3DInteraction {
 
     static void updateHover(double mouseX, double mouseY, boolean blocked) {
         hoveredHandCardId = -1;
+        hoveredTrickIndex = -1;
+        hoveredTrickPileTeam = -1;
         hoveredCenterDrop = false;
         hoveredSortButton3D = false;
         if (blocked || activeTablePos == null || latestSnapshot == null) {
@@ -223,23 +295,46 @@ final class KozelTable3DInteraction {
         Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
         TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
 
-        if (snap.spectator()) {
-            return;
+        if (!snap.spectator()) {
+            List<Card> orderedHand = getOrderedHand(snap);
+            if (HAND.hitTestSortButton(localRay, orderedHand.size())) {
+                hoveredSortButton3D = true;
+                return;
+            }
+
+            int hitHand = HAND.hitTestHandCard(localRay, orderedHand);
+            if (hitHand >= 0) {
+                hoveredHandCardId = hitHand;
+                return;
+            }
         }
 
-        List<Card> orderedHand = getOrderedHand(snap);
-        if (HAND.hitTestSortButton(localRay, orderedHand.size())) {
-            hoveredSortButton3D = true;
-            return;
+        // Hit-test played trick cards in reverse draw order (topmost overlapping card wins)
+        List<KozelClientSnapshot.TrickCardView> trick = snap.currentTrick();
+        for (int i = trick.size() - 1; i >= 0; i--) {
+            float seatAngleRad = resolveTrickSeatAngleRad(activeTablePos, snap, trick.get(i));
+            TrickPose pose = computeTrickCardPose(i, seatAngleRad, clientAngle);
+            if (TableCameraRaycaster.intersectCardQuad(
+                    localRay, pose.x(), pose.y(), pose.z(), pose.rotDeg(), 0.0F,
+                    pose.w() * 0.52, pose.h() * 0.52) > 0.0) {
+                hoveredTrickIndex = i;
+                break;
+            }
         }
 
-        int hitHand = HAND.hitTestHandCard(localRay, orderedHand);
-        if (hitHand >= 0) {
-            hoveredHandCardId = hitHand;
-            return;
+        if (hoveredTrickIndex < 0) {
+            if (snap.team0RoundTricks() > 0 && TableCameraRaycaster.intersectCardQuad(
+                    localRay, TEAM0_PILE_X, 0.025F, TEAM_PILE_Z, TEAM0_PILE_ROT_DEG, 0.0F,
+                    TRICK_CARD_W * 0.68, TRICK_CARD_H * 0.68) > 0.0) {
+                hoveredTrickPileTeam = 0;
+            } else if (snap.team1RoundTricks() > 0 && TableCameraRaycaster.intersectCardQuad(
+                    localRay, TEAM1_PILE_X, 0.025F, TEAM_PILE_Z, TEAM1_PILE_ROT_DEG, 0.0F,
+                    TRICK_CARD_W * 0.68, TRICK_CARD_H * 0.68) > 0.0) {
+                hoveredTrickPileTeam = 1;
+            }
         }
 
-        if (!HAND.isSortModeActive() && snap.canPlayCard()
+        if (!snap.spectator() && !HAND.isSortModeActive() && snap.canPlayCard()
                 && selectedCardId >= 0 && snap.legalCardIds().contains(selectedCardId)) {
             if (TableCameraRaycaster.intersectCardQuad(
                     localRay, 0.0F, 0.008F, 0.0F, 0.0F, 0.0F,

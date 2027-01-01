@@ -9,9 +9,9 @@ import java.util.List;
 
 /**
  * Team-aware heuristic AI for 24-card Kozel.
- * Coordinates with partner (across the table): sloughs high points when partner is safely
- * winning the trick, wins valuable tricks with the cheapest winning card, and otherwise
- * dumps low-value cards while conserving strong trumps.
+ * Coordinates with partner (across the table), protects Queen of Clubs (Q♣) from 6♣ capture
+ * while eagerly dumping Q♣ on safe tricks (last to act without 6♣, or when 6♣ is already gone /
+ * held in hand), sloughs high points when partner is safely winning, and conserves strong trumps.
  */
 public final class KozelBotAI {
     private KozelBotAI() {
@@ -22,6 +22,15 @@ public final class KozelBotAI {
                                   List<Card> hand,
                                   List<KozelTrickCard> currentTrick,
                                   List<KozelPlayerSeatState> players) {
+        return chooseCard(mySeatIndex, myTeamIndex, hand, currentTrick, players, false);
+    }
+
+    public static Card chooseCard(int mySeatIndex,
+                                  int myTeamIndex,
+                                  List<Card> hand,
+                                  List<KozelTrickCard> currentTrick,
+                                  List<KozelPlayerSeatState> players,
+                                  boolean sixClubsAlreadyGone) {
         if (hand == null || hand.isEmpty()) {
             return null;
         }
@@ -34,27 +43,36 @@ public final class KozelBotAI {
             return legal.get(0);
         }
 
+        boolean holdSixClubs = hand.contains(KozelRules.SIX_OF_CLUBS);
+        boolean holdQueenClubs = hand.contains(KozelRules.QUEEN_OF_CLUBS);
+        // Q♣ is in danger whenever 6♣ is still out in another player's hand
+        boolean queenClubsInDanger = holdQueenClubs && !sixClubsAlreadyGone && !holdSixClubs;
+
         // Leading a new trick
         if (leadCard == null) {
-            return chooseLead(legal);
+            return chooseLead(legal, queenClubsInDanger, holdSixClubs);
         }
 
         // Following in an existing trick
-        // Hard rule awareness: 6♣ beating Q♣ instantly ends the round with +4 penalty to Q♣'s team!
-        if (legal.contains(KozelRules.SIX_OF_CLUBS)) {
-            KozelTrickCard enemyQueenClubs = null;
-            boolean partnerPlayedQueenClubs = false;
-            for (KozelTrickCard tc : currentTrick) {
-                if (KozelRules.QUEEN_OF_CLUBS.equals(tc.card())) {
-                    int tcTeam = (tc.seatIndex() >= 0 && tc.seatIndex() < players.size())
-                            ? players.get(tc.seatIndex()).getTeamIndex() : -1;
-                    if (tcTeam == myTeamIndex) {
-                        partnerPlayedQueenClubs = true;
-                    } else {
-                        enemyQueenClubs = tc;
-                    }
+        boolean trickHasSixClubs = false;
+        KozelTrickCard enemyQueenClubs = null;
+        boolean partnerPlayedQueenClubs = false;
+        for (KozelTrickCard tc : currentTrick) {
+            if (KozelRules.SIX_OF_CLUBS.equals(tc.card())) {
+                trickHasSixClubs = true;
+            } else if (KozelRules.QUEEN_OF_CLUBS.equals(tc.card())) {
+                int tcTeam = (tc.seatIndex() >= 0 && tc.seatIndex() < players.size())
+                        ? players.get(tc.seatIndex()).getTeamIndex() : -1;
+                if (tcTeam == myTeamIndex) {
+                    partnerPlayedQueenClubs = true;
+                } else {
+                    enemyQueenClubs = tc;
                 }
             }
+        }
+
+        // Hard rule awareness for 6♣ holder: capture enemy Q♣ immediately, never capture partner's Q♣
+        if (legal.contains(KozelRules.SIX_OF_CLUBS)) {
             if (enemyQueenClubs != null) {
                 return KozelRules.SIX_OF_CLUBS;
             }
@@ -65,12 +83,37 @@ public final class KozelBotAI {
             }
         }
 
+        boolean lastToAct = currentTrick.size() == KozelRules.PLAYER_COUNT - 1;
+
+        // Hard rule awareness for Q♣ holder:
+        if (legal.contains(KozelRules.QUEEN_OF_CLUBS)) {
+            // 1. NEVER throw Q♣ onto 6♣ in the current trick if any other card is legal!
+            if (trickHasSixClubs && legal.size() > 1) {
+                List<Card> safe = new ArrayList<>(legal);
+                safe.remove(KozelRules.QUEEN_OF_CLUBS);
+                legal = safe;
+            } else if (queenClubsInDanger) {
+                if (lastToAct) {
+                    // 2. Golden safe window: we are 4th to act and 6♣ was NOT played!
+                    // Playing Q♣ right now guarantees winning the trick for our team AND
+                    // permanently neutralizes the -4 instant-loss risk.
+                    return KozelRules.QUEEN_OF_CLUBS;
+                }
+                // 3. Other players still act after us while 6♣ is out: strictly avoid exposing Q♣
+                // whenever any other legal card exists.
+                if (legal.size() > 1) {
+                    List<Card> safe = new ArrayList<>(legal);
+                    safe.remove(KozelRules.QUEEN_OF_CLUBS);
+                    legal = safe;
+                }
+            }
+        }
+
         KozelTrickCard currentWinner = KozelRules.determineTrickWinner(currentTrick);
         boolean partnerWinning = currentWinner != null
                 && currentWinner.seatIndex() >= 0
                 && currentWinner.seatIndex() < players.size()
                 && players.get(currentWinner.seatIndex()).getTeamIndex() == myTeamIndex;
-        boolean lastToAct = currentTrick.size() == KozelRules.PLAYER_COUNT - 1;
         int currentPoints = KozelRules.trickPoints(currentTrick);
 
         List<Card> winningCards = new ArrayList<>();
@@ -115,30 +158,54 @@ public final class KozelBotAI {
         return chooseCheapestDiscard(legal);
     }
 
-    private static Card chooseLead(List<Card> legal) {
+    private static Card chooseLead(List<Card> legal, boolean queenClubsInDanger, boolean holdSixClubs) {
+        // Never voluntarily lead Q♣ while 6♣ is still out in another player's hand
+        List<Card> candidates = legal;
+        if (queenClubsInDanger && legal.size() > 1 && legal.contains(KozelRules.QUEEN_OF_CLUBS)) {
+            candidates = new ArrayList<>(legal);
+            candidates.remove(KozelRules.QUEEN_OF_CLUBS);
+        }
+
         // 1. Lead a non-trump Ace to cash 11 points
-        for (Card c : legal) {
+        for (Card c : candidates) {
             if (!KozelRules.isTrump(c) && c.rank() == Rank.ACE) {
                 return c;
             }
         }
-        // 2. If holding 6♣ or strong trumps (3+ trumps), draw out enemy trumps with a top trump
+
+        // 2. If holding Q♣ in danger plus another safe trump, prefer drawing out 6♣ with a safe non-Q♣ trump
+        //    (when we have 3+ total trumps) so Q♣ becomes unbeatable once 6♣ is flushed.
         int trumpCount = 0;
-        Card strongestTrump = null;
-        for (Card c : legal) {
+        Card strongestSafeTrump = null;
+        Card strongestNonSixTrump = null;
+        for (Card c : candidates) {
             if (KozelRules.isTrump(c)) {
                 trumpCount++;
-                if (strongestTrump == null || KozelRules.trumpPower(c) > KozelRules.trumpPower(strongestTrump)) {
-                    strongestTrump = c;
+                int power = KozelRules.trumpPower(c);
+                if (strongestSafeTrump == null || power > KozelRules.trumpPower(strongestSafeTrump)) {
+                    strongestSafeTrump = c;
+                }
+                if (!KozelRules.SIX_OF_CLUBS.equals(c)
+                        && (strongestNonSixTrump == null || power > KozelRules.trumpPower(strongestNonSixTrump))) {
+                    strongestNonSixTrump = c;
                 }
             }
         }
-        if (trumpCount >= 3 && strongestTrump != null && KozelRules.trumpPower(strongestTrump) >= 9) {
-            return strongestTrump;
+        int totalTrumps = trumpCount + (queenClubsInDanger && legal.contains(KozelRules.QUEEN_OF_CLUBS) ? 1 : 0);
+        if (totalTrumps >= 3 && strongestSafeTrump != null) {
+            // When holding 6♣ alongside another strong trump (Q♠/Q♥/Q♦), lead that first to strip low trumps
+            // and keep 6♣ in reserve to ambush enemy Q♣.
+            if (holdSixClubs && strongestNonSixTrump != null && KozelRules.trumpPower(strongestNonSixTrump) >= 8) {
+                return strongestNonSixTrump;
+            }
+            if (KozelRules.trumpPower(strongestSafeTrump) >= 8 || queenClubsInDanger) {
+                return strongestSafeTrump;
+            }
         }
+
         // 3. Lead a safe low non-trump card (6 or K)
         Card bestSafe = null;
-        for (Card c : legal) {
+        for (Card c : candidates) {
             if (!KozelRules.isTrump(c) && (c.rank() == Rank.SIX || c.rank() == Rank.KING)) {
                 if (bestSafe == null || KozelRules.cardPoints(c) < KozelRules.cardPoints(bestSafe)) {
                     bestSafe = c;
@@ -148,20 +215,19 @@ public final class KozelBotAI {
         if (bestSafe != null) {
             return bestSafe;
         }
-        // 4. Fallback: lowest-value legal card
-        return chooseCheapestDiscard(legal);
+        // 4. Fallback: lowest-value candidate card
+        return chooseCheapestDiscard(candidates);
     }
 
     private static Card chooseBestFeedToPartner(List<Card> legal) {
-        // Prefer feeding non-trump 10s, Aces, Kings (and low Club 10/A if trumps) without wasting Queens/6♣
+        // Prefer feeding non-trump 10s, Aces, Kings (and low Club 10/A if trumps) without wasting Jacks/Queens/6♣
         Card best = null;
         int bestScore = -1;
         for (Card c : legal) {
             if (KozelRules.isTrump(c) && KozelRules.trumpPower(c) >= 4) {
-                continue; // Don't waste Jacks, Queens, or 6♣ just to feed 2-3 pts
+                continue;
             }
             int pts = KozelRules.cardPoints(c);
-            // Slightly prefer feeding 10 (10 pts) over A (11 pts) only if both non-trump? Actually 11 > 10 is great!
             if (pts > bestScore) {
                 bestScore = pts;
                 best = c;

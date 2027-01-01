@@ -10,6 +10,7 @@ import com.overdeck.core.client.radio.StandaloneRadioManager;
 import com.overdeck.core.client.render.CardRenderTypes;
 import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.LocalHand3DController;
+import com.overdeck.core.client.render.TableDealAnimator;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.client.ui.RadioMusicScreen;
@@ -111,13 +112,18 @@ public final class CoreClientSetup {
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Pre e) -> {
-            if (Minecraft.getInstance().screen instanceof TableScreen || TableCameraManager.isTopDownActive()) {
+            if (Minecraft.getInstance().screen instanceof TableScreen || TableCameraManager.isTableCameraActive()) {
                 e.setCanceled(true);
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderHandEvent e) -> {
             Minecraft mc = Minecraft.getInstance();
-            if (mc.screen instanceof TableScreen || TableCameraManager.isTopDownActive() || isPlayerSeatedAtTable(mc.player)) {
+            if (mc.screen instanceof TableScreen || TableCameraManager.isTableCameraActive() || isPlayerSeatedAtTable(mc.player)) {
+                e.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, (RenderPlayerEvent.Pre e) -> {
+            if (e.getEntity() == Minecraft.getInstance().player && TableCameraManager.isSeatedPovActive()) {
                 e.setCanceled(true);
             }
         });
@@ -169,11 +175,10 @@ public final class CoreClientSetup {
             TableCameraManager.onRenderFrame();
         });
         NeoForge.EVENT_BUS.addListener((ViewportEvent.ComputeFov e) -> {
-            Minecraft mc = Minecraft.getInstance();
             if (TableCameraManager.isTopDownActive()) {
                 e.setFOV(TableCameraManager.getTopDownFov());
-            } else if (mc.screen instanceof TableScreen) {
-                e.setFOV(110.0D);
+            } else if (TableCameraManager.isSeatedPovActive()) {
+                e.setFOV(TableCameraManager.SEATED_POV_FOV);
             }
         });
         NeoForge.EVENT_BUS.addListener((InputEvent.MouseScrollingEvent e) -> {
@@ -206,6 +211,7 @@ public final class CoreClientSetup {
         TableCameraRaycaster.reset();
         TableRadioInteraction.clear();
         TableVisualSyncState.clearAll();
+        TableDealAnimator.clearAll();
         TableParticipantRenderer.clearAll();
         LocalHand3DController.resetManualHandTucked();
         hiddenHandPlayer = null;

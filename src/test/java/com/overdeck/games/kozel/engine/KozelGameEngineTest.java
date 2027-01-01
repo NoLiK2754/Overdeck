@@ -416,4 +416,66 @@ class KozelGameEngineTest {
         assertEquals(1, engine.getRoundHistoryView().size());
         assertTrue(engine.getRoundHistoryView().get(0).queenClubsCaptured());
     }
+
+    @Test
+    void botProtectsAndRationallyDumpsQueenOfClubs() {
+        List<KozelPlayerSeatState> players = List.of(
+                new KozelPlayerSeatState(UUID.randomUUID(), "P0", 0, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P1", 1, 1),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P2", 2, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P3", 3, 1)
+        );
+        Card qClubs = KozelRules.QUEEN_OF_CLUBS;
+        Card sixClubs = KozelRules.SIX_OF_CLUBS;
+        Card kClubs = new Card(Suit.CLUBS, Rank.KING);
+        Card jHearts = new Card(Suit.HEARTS, Rank.JACK);
+        Card qSpades = new Card(Suit.SPADES, Rank.QUEEN);
+        Card sixSpades = new Card(Suit.SPADES, Rank.SIX);
+
+        // 1. Leading while 6♣ is still out: bot must NEVER lead Q♣ even with 3+ trumps
+        Card leadChoice = KozelBotAI.chooseCard(0, 0,
+                List.of(qClubs, qSpades, jHearts, sixSpades), List.of(), players, false);
+        assertNotEquals(qClubs, leadChoice, "Bot must not lead Q♣ while 6♣ is unplayed");
+
+        // 2. Following when 6♣ is already in the current trick: bot must NEVER throw Q♣ onto 6♣
+        List<KozelTrickCard> trickWithSix = List.of(
+                new KozelTrickCard(1, players.get(1).getUuid(), sixClubs)
+        );
+        Card avoidSix = KozelBotAI.chooseCard(2, 0,
+                List.of(qClubs, kClubs), trickWithSix, players, false);
+        assertEquals(kClubs, avoidSix, "Bot must play K♣ instead of throwing Q♣ onto 6♣");
+
+        // 3. Following early (not last to act) while 6♣ is still out: must NOT expose Q♣
+        List<KozelTrickCard> earlyTrumpTrick = List.of(
+                new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.CLUBS, Rank.ACE))
+        );
+        Card earlyChoice = KozelBotAI.chooseCard(2, 0,
+                List.of(qClubs, kClubs), earlyTrumpTrick, players, false);
+        assertEquals(kClubs, earlyChoice, "Bot must not expose Q♣ early with players left to act");
+
+        // 4. Last to act (4th player) and 6♣ is NOT in the trick: MUST dump Q♣ safely to neutralize -4 risk!
+        List<KozelTrickCard> safeFourthTrick = List.of(
+                new KozelTrickCard(0, players.get(0).getUuid(), new Card(Suit.DIAMONDS, Rank.KING)),
+                new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.DIAMONDS, Rank.TEN)),
+                new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.DIAMONDS, Rank.SIX))
+        );
+        Card safeDump = KozelBotAI.chooseCard(3, 1,
+                List.of(qClubs, kClubs, sixSpades), safeFourthTrick, players, false);
+        assertEquals(qClubs, safeDump, "Bot must safely dump Q♣ as 4th player when 6♣ was not played");
+
+        // 5. Even when partner is already winning as 4th player without 6♣, safely dump Q♣ to keep trick & eliminate bomb
+        List<KozelTrickCard> partnerWinningFourth = List.of(
+                new KozelTrickCard(0, players.get(0).getUuid(), jHearts),
+                new KozelTrickCard(1, players.get(1).getUuid(), qSpades),
+                new KozelTrickCard(2, players.get(2).getUuid(), kClubs)
+        );
+        Card dumpOnPartner = KozelBotAI.chooseCard(3, 1,
+                List.of(qClubs, new Card(Suit.CLUBS, Rank.TEN)), partnerWinningFourth, players, false);
+        assertEquals(qClubs, dumpOnPartner, "Bot should safely cash Q♣ as 4th player on partner's trick");
+
+        // 6. Once 6♣ is already gone in a previous trick, Q♣ is completely safe to lead with 3+ trumps
+        Card safeLeadAfterSix = KozelBotAI.chooseCard(0, 0,
+                List.of(qClubs, jHearts, kClubs, sixSpades), List.of(), players, true);
+        assertEquals(qClubs, safeLeadAfterSix, "Once 6♣ is gone, Q♣ is unbeatable and safe to lead");
+    }
 }

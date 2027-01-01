@@ -8,6 +8,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -16,8 +17,8 @@ import java.util.List;
 /**
  * Immersive tabletop paper notepad for 24-card Kozel:
  * renders a clickable notepad icon in the top-left HUD corner with live penalty score,
- * and expands into a large ruled notebook sheet with wrapped player names, round-by-round history,
- * points, tricks, and carried "eggs".
+ * and expands into a ruled notebook sheet with clear column headers, aligned points/tricks/penalty
+ * badges, per-round breakdown tooltips, penalty progress bars, and carried "eggs".
  */
 final class KozelNotepadModal {
     static final int ICON_X = 10;
@@ -25,8 +26,8 @@ final class KozelNotepadModal {
     static final int ICON_W = 58;
     static final int ICON_H = 44;
 
-    private static final int MAX_MODAL_W = 372;
-    private static final int MAX_MODAL_H = 264;
+    private static final int MAX_MODAL_W = 396;
+    private static final int MAX_MODAL_H = 278;
 
     private boolean open = false;
 
@@ -39,11 +40,11 @@ final class KozelNotepadModal {
     }
 
     private int modalWidth(TableGeometry geo) {
-        return Math.max(260, Math.min(MAX_MODAL_W, geo.screenW - 24));
+        return Math.max(276, Math.min(MAX_MODAL_W, geo.screenW - 24));
     }
 
     private int modalHeight(TableGeometry geo) {
-        return Math.max(200, Math.min(MAX_MODAL_H, geo.screenH - 24));
+        return Math.max(210, Math.min(MAX_MODAL_H, geo.screenH - 24));
     }
 
     boolean isHoveringIcon(double mouseX, double mouseY) {
@@ -123,15 +124,17 @@ final class KozelNotepadModal {
         int ph = modalH - 16;
         graphics.fill(px, py, px + pw, py + ph, 0xFFF5ECD6);
 
-        // Horizontal ruled notebook lines
-        for (int ly = py + 24; ly < py + ph - 6; ly += 14) {
-            graphics.fill(px + 2, ly, px + pw - 2, ly + 1, 0x337095B8);
-        }
-        // Red left margin line + center team divider
+        int footY = py + ph - 38;
         int marginX = px + 28;
         int dividerX = marginX + (pw - 28) / 2;
+
+        // Horizontal ruled notebook lines
+        for (int ly = py + 24; ly < footY - 2; ly += 15) {
+            graphics.fill(px + 2, ly, px + pw - 2, ly + 1, 0x2E7095B8);
+        }
+        // Red left margin line + center team divider
         graphics.fill(marginX, py + 2, marginX + 1, py + ph - 2, 0x55C85A5A);
-        graphics.fill(dividerX, py + 24, dividerX + 1, py + ph - 34, 0x336A5A46);
+        graphics.fill(dividerX, py + 24, dividerX + 1, footY - 1, 0x386A5A46);
 
         // Spiral rings across top
         int ringCount = Math.max(8, (modalW - 24) / 24);
@@ -150,70 +153,93 @@ final class KozelNotepadModal {
         graphics.drawCenteredString(font, Component.literal("×"), closeX + 6, closeY + 2,
                 hoverClose ? 0xFFFFFFFF : 0xFF3A2818);
 
-        // Header
+        // Title
         Component title = Component.translatable("gui.overdeck.kozel.notepad.title", snap.scoreLimit().getPoints());
         graphics.drawString(font, title, marginX + 6, py + 6, 0xFF2B2118, false);
 
-        // Team headers & wrapped player name lines
+        // Team headers & wrapped player names
         int col1X = marginX + 6;
+        int col1Right = dividerX - 5;
         int col2X = dividerX + 6;
-        int col1W = dividerX - col1X - 4;
-        int col2W = (px + pw - 6) - col2X;
+        int col2Right = px + pw - 6;
+        int col1W = col1Right - col1X;
+        int col2W = col2Right - col2X;
 
         String t1Label = (snap.viewerTeamIndex() == 0 ? "★ " : "")
                 + Component.translatable("gui.overdeck.kozel.hud.team", 1).getString();
         String t2Label = (snap.viewerTeamIndex() == 1 ? "★ " : "")
                 + Component.translatable("gui.overdeck.kozel.hud.team", 2).getString();
-        graphics.drawString(font, t1Label, col1X, py + 27, 0xFF1A6B38, false);
-        graphics.drawString(font, t2Label, col2X, py + 27, 0xFF1A4B84, false);
+        graphics.drawString(font, t1Label, col1X, py + 26, 0xFF1A6B38, false);
+        graphics.drawString(font, t2Label, col2X, py + 26, 0xFF1A4B84, false);
 
-        int namesStartY = py + 39;
+        int namesStartY = py + 37;
         int team0EndY = drawWrappedTeamNames(graphics, font, snap, 0, col1X, namesStartY, col1W, 0xFF3E352B);
         int team1EndY = drawWrappedTeamNames(graphics, font, snap, 1, col2X, namesStartY, col2W, 0xFF3E352B);
-        int historyStartY = Math.max(team0EndY, team1EndY) + 6;
+        int subHeaderY = Math.max(team0EndY, team1EndY) + 4;
 
-        // Subtle separator under team names
-        graphics.fill(px + 4, historyStartY - 3, px + pw - 4, historyStartY - 2, 0x446A5A46);
+        // Column sub-header strip ("Rnd | Pts · Tr.   Penalty | Pts · Tr.   Penalty")
+        graphics.fill(px + 2, subHeaderY - 1, px + pw - 2, subHeaderY + 11, 0x225A4832);
+        graphics.fill(px + 2, subHeaderY + 11, px + pw - 2, subHeaderY + 12, 0x556A5A46);
+        Component colRnd = Component.translatable("gui.overdeck.kozel.notepad.col_round");
+        Component colPts = Component.translatable("gui.overdeck.kozel.notepad.col_pts_tricks");
+        Component colPen = Component.translatable("gui.overdeck.kozel.notepad.col_penalty");
+        int penW = font.width(colPen);
+        graphics.drawString(font, colRnd, px + 4, subHeaderY + 1, 0xFF6B5E50, false);
+        graphics.drawString(font, colPts, col1X, subHeaderY + 1, 0xFF5A4E40, false);
+        graphics.drawString(font, colPen, col1Right - penW, subHeaderY + 1, 0xFF7A4038, false);
+        graphics.drawString(font, colPts, col2X, subHeaderY + 1, 0xFF5A4E40, false);
+        graphics.drawString(font, colPen, col2Right - penW, subHeaderY + 1, 0xFF7A4038, false);
 
-        // Round history rows fitted cleanly above the footer
-        int footY = py + ph - 32;
-        int rowStep = 14;
-        int availableRows = Math.max(1, (footY - historyStartY - 4) / rowStep);
+        int historyStartY = subHeaderY + 15;
+        int rowStep = 15;
+        int availableRows = Math.max(1, (footY - historyStartY - 2) / rowStep);
         boolean showCurrentRow = snap.phase().isActivePlay();
         int maxCompletedRows = Math.max(0, availableRows - (showCurrentRow ? 1 : 0));
 
         List<KozelRoundRecord> hist = snap.roundHistory();
         int startIdx = Math.max(0, hist.size() - maxCompletedRows);
         int ry = historyStartY;
+        @Nullable KozelRoundRecord hoveredRecord = null;
         for (int i = startIdx; i < hist.size(); i++) {
             KozelRoundRecord rec = hist.get(i);
-            graphics.drawString(font, "#" + rec.roundNumber(), px + 5, ry, 0xFF6B5E50, false);
-
-            String t0Str = rec.team0Points() + " (" + rec.team0Tricks() + ")";
-            String t1Str = rec.team1Points() + " (" + rec.team1Tricks() + ")";
-            if (!rec.draw()) {
-                String penSuffix = (rec.queenClubsCaptured() ? "  6♣→Д♣ +" : "  +") + rec.penaltyApplied();
-                if (rec.winningTeam() == 1) {
-                    t0Str += penSuffix;
-                } else {
-                    t1Str += penSuffix;
-                }
+            boolean rowHover = mouseX >= px + 2 && mouseX <= px + pw - 2
+                    && mouseY >= ry - 2 && mouseY < ry + rowStep - 2;
+            if (rowHover) {
+                hoveredRecord = rec;
+                graphics.fill(px + 2, ry - 2, px + pw - 2, ry + rowStep - 3, 0x26C49A45);
             }
-            int c0 = rec.draw() ? 0xFF9C5E00 : (rec.winningTeam() == 0 ? 0xFF1A6B38 : 0xFF9E2B25);
-            int c1 = rec.draw() ? 0xFF9C5E00 : (rec.winningTeam() == 1 ? 0xFF1A4B84 : 0xFF9E2B25);
-            graphics.drawString(font, t0Str, col1X, ry, c0, false);
-            graphics.drawString(font, t1Str, col2X, ry, c1, false);
+
+            graphics.drawString(font, "#" + rec.roundNumber(), px + 5, ry + 1, 0xFF6B5E50, false);
+
+            drawTeamRoundCell(graphics, font, col1X, col1Right, ry,
+                    rec.team0Points(), rec.team0Tricks(),
+                    rec.draw(), rec.winningTeam() == 0, rec.queenClubsCaptured(), rec.penaltyApplied(),
+                    0xFF1A6B38);
+            drawTeamRoundCell(graphics, font, col2X, col2Right, ry,
+                    rec.team1Points(), rec.team1Tricks(),
+                    rec.draw(), rec.winningTeam() == 1, rec.queenClubsCaptured(), rec.penaltyApplied(),
+                    0xFF1A4B84);
+
             ry += rowStep;
         }
 
         if (showCurrentRow && ry + 10 <= footY) {
-            graphics.drawString(font, "#" + snap.roundNumber() + "·", px + 5, ry, 0xFFB06D10, false);
-            Component cur0 = Component.translatable("gui.overdeck.kozel.notepad.cur_round",
+            graphics.fill(px + 2, ry - 2, px + pw - 2, ry + rowStep - 3, 0x18B07A20);
+            graphics.drawString(font, "▶" + snap.roundNumber(), px + 4, ry + 1, 0xFFB06D10, false);
+            Component cur0 = Component.translatable("gui.overdeck.kozel.notepad.row_pts",
                     snap.team0RoundPoints(), snap.team0RoundTricks());
-            Component cur1 = Component.translatable("gui.overdeck.kozel.notepad.cur_round",
+            Component cur1 = Component.translatable("gui.overdeck.kozel.notepad.row_pts",
                     snap.team1RoundPoints(), snap.team1RoundTricks());
-            graphics.drawString(font, cur0, col1X, ry, 0xFF3E352B, false);
-            graphics.drawString(font, cur1, col2X, ry, 0xFF3E352B, false);
+            Component live = Component.translatable("gui.overdeck.kozel.notepad.live_badge");
+            int liveW = font.width(live);
+            graphics.drawString(font, cur0, col1X, ry + 1, 0xFF3E352B, false);
+            graphics.drawString(font, cur1, col2X, ry + 1, 0xFF3E352B, false);
+            if (col1Right - col1X - font.width(cur0) > liveW + 6) {
+                graphics.drawString(font, live, col1Right - liveW, ry + 1, 0xFF9E7020, false);
+            }
+            if (col2Right - col2X - font.width(cur1) > liveW + 6) {
+                graphics.drawString(font, live, col2Right - liveW, ry + 1, 0xFF9E7020, false);
+            }
         }
 
         // Bottom totals divider (double ink line)
@@ -221,20 +247,113 @@ final class KozelNotepadModal {
         graphics.fill(px + 4, footY + 2, px + pw - 4, footY + 3, 0x663A2818);
 
         int limit = snap.scoreLimit().getPoints();
-        Component pen0 = Component.translatable("gui.overdeck.kozel.hud.penalty", snap.team0Penalty(), limit);
-        Component pen1 = Component.translatable("gui.overdeck.kozel.hud.penalty", snap.team1Penalty(), limit);
-        graphics.drawString(font, pen0, col1X, footY + 6,
-                snap.team0Penalty() >= limit ? 0xFFB02020 : 0xFF1A6B38, false);
-        graphics.drawString(font, pen1, col2X, footY + 6,
-                snap.team1Penalty() >= limit ? 0xFFB02020 : 0xFF1A4B84, false);
+        drawPenaltyTotal(graphics, font, col1X, col1W, footY + 6, snap.team0Penalty(), limit, 0xFF1A6B38);
+        drawPenaltyTotal(graphics, font, col2X, col2W, footY + 6, snap.team1Penalty(), limit, 0xFF1A4B84);
 
         if (snap.eggsPenalty() > 0) {
             Component eggsLine = Component.translatable("gui.overdeck.kozel.notepad.eggs_bank", snap.eggsPenalty());
-            graphics.drawCenteredString(font, eggsLine, px + pw / 2 + 12, footY + 19, 0xFFB06000);
+            graphics.drawCenteredString(font, eggsLine, px + pw / 2 + 10, footY + 25, 0xFFB06000);
         } else {
-            Component hint = Component.translatable("gui.overdeck.kozel.notepad.pts_legend");
-            graphics.drawCenteredString(font, hint, px + pw / 2 + 12, footY + 19, 0xFF7A6E60);
+            Component hint = Component.translatable("gui.overdeck.kozel.notepad.hover_hint");
+            graphics.drawCenteredString(font, hint, px + pw / 2 + 10, footY + 25, 0xFF7A6E60);
         }
+
+        if (hoveredRecord != null) {
+            renderRoundTooltip(graphics, font, hoveredRecord, mouseX, mouseY);
+        }
+    }
+
+    private static void drawTeamRoundCell(GuiGraphics graphics, Font font,
+                                          int colLeft, int colRight, int ry,
+                                          int pts, int tricks,
+                                          boolean draw, boolean won, boolean qClubsCaptured, int penaltyApplied,
+                                          int winInkColor) {
+        Component badge = draw
+                ? Component.translatable("gui.overdeck.kozel.notepad.draw_badge")
+                : (won
+                        ? Component.literal("✓")
+                        : (qClubsCaptured
+                                ? Component.translatable("gui.overdeck.kozel.notepad.qclubs_badge", penaltyApplied)
+                                : Component.translatable("gui.overdeck.kozel.notepad.pen_badge", penaltyApplied)));
+        Component ptsText = Component.translatable("gui.overdeck.kozel.notepad.row_pts", pts, tricks);
+        int availForPts = (colRight - colLeft) - (font.width(badge) + 8);
+        if (font.width(ptsText) > availForPts) {
+            ptsText = Component.literal(pts + " (" + tricks + ")");
+        }
+        int textColor = draw ? 0xFF8C5500 : (won ? winInkColor : 0xFF5A403A);
+        graphics.drawString(font, ptsText, colLeft, ry + 1, textColor, false);
+
+        if (draw) {
+            drawRightBadge(graphics, font, badge, colRight, ry, 0x26C08010, 0xFF9C5E00);
+        } else if (won) {
+            int bw = font.width(badge);
+            graphics.drawString(font, badge, colRight - bw - 2, ry + 1, winInkColor, false);
+        } else {
+            drawRightBadge(graphics, font, badge, colRight, ry, 0x28B82820, 0xFFA81E1A);
+        }
+    }
+
+    private static void drawRightBadge(GuiGraphics graphics, Font font, Component text,
+                                       int rightX, int ry, int bgColor, int fgColor) {
+        int tw = font.width(text);
+        int bx = rightX - tw - 4;
+        graphics.fill(bx, ry - 1, rightX, ry + 10, bgColor);
+        graphics.drawString(font, text, bx + 2, ry + 1, fgColor, false);
+    }
+
+    private static void drawPenaltyTotal(GuiGraphics graphics, Font font,
+                                         int x, int width, int y,
+                                         int penalty, int limit, int teamInkColor) {
+        Component penText = Component.translatable("gui.overdeck.kozel.hud.penalty", penalty, limit);
+        int color = penalty >= limit ? 0xFFB02020 : teamInkColor;
+        graphics.drawString(font, penText, x, y, color, false);
+
+        int barY = y + 11;
+        int barW = Math.max(40, width - 4);
+        graphics.fill(x, barY, x + barW, barY + 4, 0x333A2818);
+        float frac = limit > 0 ? Math.min(1.0F, (float) penalty / (float) limit) : 0.0F;
+        int fillW = Math.round(barW * frac);
+        if (fillW > 0) {
+            int barColor = frac >= 0.75F ? 0xFFC83228 : (frac >= 0.45F ? 0xFFD08A18 : 0xFF2E8B52);
+            graphics.fill(x, barY, x + fillW, barY + 4, barColor);
+        }
+        graphics.renderOutline(x, barY, barW, 4, 0x443A2818);
+    }
+
+    private static void renderRoundTooltip(GuiGraphics graphics, Font font,
+                                           KozelRoundRecord rec, int mouseX, int mouseY) {
+        List<Component> lines = new ArrayList<>(4);
+        if (rec.draw()) {
+            lines.add(Component.translatable("gui.overdeck.kozel.notepad.tip.round_draw", rec.roundNumber())
+                    .withStyle(s -> s.withColor(0xFFD866)));
+        } else {
+            int winCol = rec.winningTeam() == 0 ? 0x77E6A0 : 0x88C8FF;
+            lines.add(Component.translatable("gui.overdeck.kozel.notepad.tip.round_win",
+                            rec.roundNumber(), rec.winningTeam() + 1)
+                    .withStyle(s -> s.withColor(winCol)));
+        }
+        lines.add(Component.translatable("gui.overdeck.kozel.notepad.tip.team_line",
+                        1, rec.team0Points(), rec.team0Tricks())
+                .withStyle(s -> s.withColor(0xC5F0D4)));
+        lines.add(Component.translatable("gui.overdeck.kozel.notepad.tip.team_line",
+                        2, rec.team1Points(), rec.team1Tricks())
+                .withStyle(s -> s.withColor(0xC5DDF7)));
+        if (rec.draw()) {
+            lines.add(Component.translatable("gui.overdeck.kozel.notepad.tip.reason_eggs", rec.eggsAfter())
+                    .withStyle(s -> s.withColor(0xFFD866)));
+        } else {
+            int loserTeam = (rec.winningTeam() == 0 ? 1 : 0) + 1;
+            if (rec.queenClubsCaptured()) {
+                lines.add(Component.translatable("gui.overdeck.kozel.notepad.tip.reason_qclubs",
+                                loserTeam, rec.penaltyApplied())
+                        .withStyle(s -> s.withColor(0xFF8877)));
+            } else {
+                lines.add(Component.translatable("gui.overdeck.kozel.notepad.tip.reason_pen",
+                                loserTeam, rec.penaltyApplied())
+                        .withStyle(s -> s.withColor(0xFF9E80)));
+            }
+        }
+        graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
     }
 
     private static int drawWrappedTeamNames(GuiGraphics graphics, Font font, KozelClientSnapshot snap,

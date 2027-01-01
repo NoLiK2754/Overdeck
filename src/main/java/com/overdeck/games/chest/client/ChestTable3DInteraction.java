@@ -221,6 +221,9 @@ final class ChestTable3DInteraction {
     static boolean shouldShowSortButton(int handCount) { return HAND.shouldShowSortButton(handCount); }
     static HandSortButton3D.ButtonPose computeSortButtonPose(int handCount) { return HAND.computeSortButtonPose(handCount); }
     static float getCurrentHandHideOffsetY() { return HAND.getCurrentHandHideOffsetY(); }
+    static float getCurrentHandBaseX() { return HAND.getCurrentHandBaseX(); }
+    static float getCurrentHandBaseY() { return HAND.getCurrentHandBaseY(); }
+    static float getCurrentHandBaseZ() { return HAND.getCurrentHandBaseZ(); }
 
     @Nullable
     static Rank getSelectedRank() { return selectedRank; }
