@@ -280,4 +280,37 @@ class BettingSystemTest {
         assertEquals(1000, session.getBalance(HUMAN_1));
         assertEquals(1000, session.getBalance(BOT_1));
     }
+
+    @Test
+    void autoContinueAndParticipantTransferAndSnapshot() {
+        TableBettingSession session = new TableBettingSession();
+        session.updateConfig(TableBettingConfig.DEFAULT.withEnabled(true).withAnte(25));
+        List<UUID> seats = List.of(HUMAN_1, BOT_1);
+        BettingRuleProfile profile = BettingRuleProfile.loserPaysWinners(2);
+
+        session.syncParticipants(seats);
+        assertTrue(session.startAutoContinueMatch(seats, profile));
+        assertTrue(session.isMatchActive());
+        assertEquals(50, session.getCurrentPot());
+
+        // Transfer BOT_1 seat to HUMAN_2 mid-match
+        session.transferParticipant(BOT_1, HUMAN_2);
+        var snap = session.buildSnapshot(List.of(HUMAN_1, HUMAN_2), profile);
+        assertEquals(975, snap.balanceFor(HUMAN_2));
+        assertEquals(25, snap.contributionFor(HUMAN_2));
+
+        // Settle with HUMAN_2 winning
+        TableBettingSettlement res = session.settleMatch(
+                TableMatchOutcome.loserPaysWinners(HUMAN_1, List.of(HUMAN_2), 1, ""),
+                profile
+        );
+        assertEquals(1025, session.getBalance(HUMAN_2));
+        assertEquals(975, session.getBalance(HUMAN_1));
+        assertEquals(25, res.netDeltaFor(HUMAN_2));
+
+        // Bankrupt participant blocks auto-continue
+        session.setBalance(HUMAN_1, 20); // < 50 strict minimum
+        assertFalse(session.startAutoContinueMatch(List.of(HUMAN_1, HUMAN_2), profile));
+        assertFalse(session.isMatchActive());
+    }
 }

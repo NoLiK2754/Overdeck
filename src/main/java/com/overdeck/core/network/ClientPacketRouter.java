@@ -4,6 +4,7 @@ import com.overdeck.core.network.payload.RadioBackendSyncPayload;
 import com.overdeck.core.network.payload.RadioLimitRejectedPayload;
 import com.overdeck.core.network.payload.RadioOpenScreenPayload;
 import com.overdeck.core.network.payload.RadioSyncPayload;
+import com.overdeck.core.network.payload.TableBettingSyncS2CPayload;
 import com.overdeck.core.network.payload.TableDeckShuffleS2CPayload;
 import com.overdeck.core.network.payload.TableEmotePayload;
 import com.overdeck.core.network.payload.TableEventPayload;
@@ -43,6 +44,9 @@ public final class ClientPacketRouter {
         }
 
         default void onDeckShuffle(TableDeckShuffleS2CPayload payload) {
+        }
+
+        default void onBettingSync(TableBettingSyncS2CPayload payload) {
         }
     }
 
@@ -130,6 +134,13 @@ public final class ClientPacketRouter {
         Handler h = handler;
         if (h != null) {
             h.onDeckShuffle(payload);
+        }
+    }
+
+    static void dispatchBettingSync(TableBettingSyncS2CPayload payload) {
+        Handler h = handler;
+        if (h != null) {
+            h.onBettingSync(payload);
         }
     }
 }

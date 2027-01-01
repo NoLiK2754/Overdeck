@@ -166,6 +166,13 @@ public final class TableBettingSession {
     }
 
     /**
+     * Clears all human ready confirmations (e.g. when switching games in the lobby).
+     */
+    public void clearReadyHumans() {
+        readyHumans.clear();
+    }
+
+    /**
      * Toggles a human player's bet acceptance in the lobby.
      */
     public boolean toggleReady(UUID humanUuid, BettingRuleProfile profile) {
@@ -280,6 +287,80 @@ public final class TableBettingSession {
         }
         readyHumans.clear();
         return true;
+    }
+
+    /**
+     * Starts a subsequent auto-continued round without requiring manual lobby re-confirmation,
+     * provided every participant still meets the strict minimum reserve.
+     */
+    public boolean startAutoContinueMatch(List<UUID> participants, BettingRuleProfile profile) {
+        if (!config.enabled()) {
+            return startMatch(participants, profile);
+        }
+        if (participants == null || participants.isEmpty()) {
+            return false;
+        }
+        syncParticipants(participants);
+        if (hasBankruptParticipant(participants, profile)) {
+            return false;
+        }
+        for (UUID uuid : participants) {
+            if (!BotIdentityRegistry.isBotUuid(uuid)) {
+                readyHumans.add(uuid);
+            }
+        }
+        return startMatch(participants, profile);
+    }
+
+    /**
+     * Transfers bankroll and active round contribution when a seat changes UUID
+     * (e.g., substitute bot replacing a disconnected player, or a human taking over a bot seat).
+     */
+    public void transferParticipant(UUID oldUuid, UUID newUuid) {
+        if (oldUuid == null || newUuid == null || oldUuid.equals(newUuid)) {
+            return;
+        }
+        Integer oldBal = balances.remove(oldUuid);
+        if (oldBal != null) {
+            balances.put(newUuid, oldBal);
+        }
+        Integer oldContrib = roundContributions.remove(oldUuid);
+        if (oldContrib != null) {
+            roundContributions.put(newUuid, oldContrib);
+        }
+        if (readyHumans.remove(oldUuid) && !BotIdentityRegistry.isBotUuid(newUuid)) {
+            readyHumans.add(newUuid);
+        }
+    }
+
+    /**
+     * Builds an immutable snapshot for client UI and 3D chip rendering.
+     */
+    public TableBettingSnapshot buildSnapshot(List<UUID> participants, BettingRuleProfile profile) {
+        List<UUID> safeParticipants = participants == null ? List.of() : participants;
+        Map<UUID, Integer> visibleBalances = new LinkedHashMap<>();
+        for (UUID uuid : safeParticipants) {
+            if (uuid != null) {
+                visibleBalances.put(uuid, getBalance(uuid));
+            }
+        }
+        for (Map.Entry<UUID, Integer> entry : balances.entrySet()) {
+            visibleBalances.putIfAbsent(entry.getKey(), entry.getValue());
+        }
+        return new TableBettingSnapshot(
+                config,
+                matchActive,
+                currentPot,
+                requiredMinimum(profile),
+                activeMultiplier,
+                activeMultiplierReasonKey,
+                canStartMatch(safeParticipants, profile),
+                hasBankruptParticipant(safeParticipants, profile),
+                visibleBalances,
+                readyHumans,
+                roundContributions,
+                lastSettlement
+        );
     }
 
     /**

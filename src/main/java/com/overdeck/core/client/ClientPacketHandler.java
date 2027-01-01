@@ -11,6 +11,7 @@ import com.overdeck.core.network.payload.RadioBackendSyncPayload;
 import com.overdeck.core.network.payload.RadioLimitRejectedPayload;
 import com.overdeck.core.network.payload.RadioOpenScreenPayload;
 import com.overdeck.core.network.payload.RadioSyncPayload;
+import com.overdeck.core.network.payload.TableBettingSyncS2CPayload;
 import com.overdeck.core.network.payload.TableDeckShuffleS2CPayload;
 import com.overdeck.core.network.payload.TableEmotePayload;
 import com.overdeck.core.network.payload.TableEventPayload;
@@ -20,6 +21,7 @@ import com.overdeck.core.network.payload.TableMusicSyncPayload;
 import com.overdeck.core.network.payload.TableStateSyncPayload;
 import com.overdeck.core.registry.ModBlocks;
 import com.overdeck.core.registry.ModSounds;
+import com.overdeck.core.table.blockentity.TableBlockEntity;
 import com.overdeck.core.table.menu.TableMenu;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -115,5 +117,13 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
     @Override
     public void onDeckShuffle(TableDeckShuffleS2CPayload payload) {
         TableVisualSyncState.onDeckShuffle(payload.tablePos());
+    }
+
+    @Override
+    public void onBettingSync(TableBettingSyncS2CPayload payload) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(payload.tablePos()) instanceof TableBlockEntity tableBe) {
+            tableBe.setClientBettingSnapshot(payload.snapshot());
+        }
     }
 }

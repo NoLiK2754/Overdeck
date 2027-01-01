@@ -1,5 +1,9 @@
 package com.overdeck.core.table.blockentity;
 
+import com.overdeck.core.betting.BettingRuleProfile;
+import com.overdeck.core.betting.TableBettingConfig;
+import com.overdeck.core.betting.TableBettingSession;
+import com.overdeck.core.betting.TableBettingSnapshot;
 import com.overdeck.core.catalog.CardGameDescriptor;
 import com.overdeck.core.catalog.GameCatalogRegistry;
 import com.overdeck.core.game.TableAutoContinueController;
@@ -14,6 +18,8 @@ import com.overdeck.core.lobby.TableHandHoverTracker;
 import com.overdeck.core.media.YoutubeUrlValidator;
 import com.overdeck.core.network.payload.RadioLimitRejectedPayload;
 import com.overdeck.core.network.payload.TableActionPayload;
+import com.overdeck.core.network.payload.TableBettingActionC2SPayload;
+import com.overdeck.core.network.payload.TableBettingSyncS2CPayload;
 import com.overdeck.core.network.payload.TableDeckShuffleS2CPayload;
 import com.overdeck.core.network.payload.TableEmotePayload;
 import com.overdeck.core.network.payload.TableEventPayload;
@@ -64,6 +70,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -84,6 +91,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private TableGameDefinition definition;
     private TableGameEngine engine;
     private final TableMusicState musicState = new TableMusicState();
+    private final TableBettingSession bettingSession = new TableBettingSession();
     private final TableHandHoverTracker hoverTracker = new TableHandHoverTracker();
     private final TableAutoContinueController autoContinue = new TableAutoContinueController();
     private final Map<UUID, Long> syncedMusicStampByPlayer = new HashMap<>();
@@ -100,6 +108,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
     // Client-side public visual snapshot for 3D BlockEntityRenderer
     private TableWorldState clientRenderState;
+    private TableBettingSnapshot clientBettingSnapshot = TableBettingSnapshot.EMPTY;
 
     public TableBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.CARD_TABLE.get(), pos, state);
@@ -136,8 +145,11 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
     private void resetTransientStateForCurrentGame() {
         this.autoContinue.cancel(this.engine);
+        this.bettingSession.cancelMatchAndRefund();
+        this.bettingSession.resetAllBanks(List.of());
         this.engine = this.definition.createEngine();
         this.clientRenderState = this.definition.emptyWorldState();
+        this.clientBettingSnapshot = TableBettingSnapshot.EMPTY;
         this.humanSeatAngles.clear();
         this.matchHumanSeatAngles.clear();
         this.reservedSlotToParticipant.clear();
@@ -185,6 +197,18 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
     public TableWorldState getClientRenderState() {
         return clientRenderState;
+    }
+
+    public TableBettingSession getBettingSession() {
+        return bettingSession;
+    }
+
+    public TableBettingSnapshot getClientBettingSnapshot() {
+        return clientBettingSnapshot;
+    }
+
+    public void setClientBettingSnapshot(TableBettingSnapshot snapshot) {
+        this.clientBettingSnapshot = snapshot == null ? TableBettingSnapshot.EMPTY : snapshot;
     }
 
     @Override
@@ -276,6 +300,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         UUID oldBotId = reservedSlotToParticipant.put(seatIndex, playerUuid);
         if (oldBotId != null) {
             participantToReservedSlot.remove(oldBotId);
+            bettingSession.transferParticipant(oldBotId, playerUuid);
         }
         participantToReservedSlot.put(playerUuid, seatIndex);
         seatRegistry.replaceBotWithPlayer(seatIndex, playerUuid, playerName);
@@ -606,6 +631,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
 
         if (be.engine.isInMatch() && be.engine.tickEngine()) {
+            be.flushBettingUpdates();
             be.flushEventsAndDirty();
             be.broadcastStateToViewers();
         }
@@ -616,6 +642,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             } else if (be.engine.tickBotStep()) {
                 be.syncMatchHumanSeatAngles();
                 be.botActionCooldown = be.engine.getBotActionDelayTicks();
+                be.flushBettingUpdates();
                 be.flushEventsAndDirty();
                 be.broadcastStateToViewers();
             }
@@ -629,8 +656,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             be.resetTableToInitialLobby();
             be.broadcastStateToViewers();
         } else if (acOutcome == TableAutoContinueController.TickOutcome.TRIGGERED) {
+            if (be.bettingSession.isEnabled()
+                    && !be.bettingSession.startAutoContinueMatch(be.bettingParticipants(), be.currentBettingProfile())) {
+                be.engine.forceReturnToLobby();
+                be.syncBettingParticipants();
+            }
             be.syncMatchHumanSeatAngles();
             be.botActionCooldown = be.engine.getBotActionDelayTicks();
+            be.flushBettingUpdates();
             be.flushEventsAndDirty();
             be.flushVisualTriggers();
             be.broadcastStateToViewers();
@@ -720,6 +753,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (syncLobbyBotsWithEngine(clockwise)) {
             changed = true;
         }
+        syncBettingParticipants();
         if (changed) {
             setChanged();
         }
@@ -825,6 +859,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             UUID oldId = reservedSlotToParticipant.put(slotIdx, newId);
             if (oldId != null) {
                 participantToReservedSlot.remove(oldId);
+                bettingSession.transferParticipant(oldId, newId);
             }
             participantToReservedSlot.put(newId, slotIdx);
             if (BotIdentityRegistry.isBotUuid(newId)) {
@@ -928,12 +963,26 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (actorSeat >= 0 && hoverTracker.clearSeat(actorSeat)) {
             broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, actorSeat, -1));
         }
-        boolean wasNotLobby = !engine.isLobby();
+        boolean wasLobby = engine.isLobby();
+        boolean wasNotLobby = !wasLobby;
+        if (wasLobby && bettingSession.isEnabled() && engine.isStartMatchAction(payload.action())) {
+            syncBettingParticipants();
+            if (!bettingSession.canStartMatch(bettingParticipants(), currentBettingProfile())) {
+                syncToPlayer(player);
+                return;
+            }
+        }
         boolean changed = engine.handleAction(player.getUUID(), payload.action());
         if (changed) {
             // +Bot / -Bot / phase change: re-sync seats[0..5] (bots only ever take fully free slots).
             List<SeatPlayerInfo> humans = new ArrayList<>(physicallySeated);
             syncLobbyBotsWithEngine(humans);
+            syncBettingParticipants();
+            if (wasLobby && !engine.isLobby() && bettingSession.isEnabled()) {
+                bettingSession.startMatch(bettingParticipants(), currentBettingProfile());
+            } else if (wasNotLobby && engine.isLobby() && bettingSession.isMatchActive()) {
+                bettingSession.cancelMatchAndRefund();
+            }
             setChanged();
         }
         if (changed && wasNotLobby && engine.isLobby()) {
@@ -943,6 +992,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
         syncMatchHumanSeatAngles();
+        flushBettingUpdates();
         TableAutoContinueController.TickOutcome acOutcome =
                 autoContinue.onStateChanged(engine, !humanSeatAngles.isEmpty());
         if (acOutcome == TableAutoContinueController.TickOutcome.ALL_HUMANS_LEFT) {
@@ -958,6 +1008,91 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             broadcastStateToViewers();
         } else {
             syncToPlayer(player);
+        }
+    }
+
+    public void handleBettingAction(ServerPlayer player, TableBettingActionC2SPayload.ActionType action) {
+        if (level == null || level.isClientSide || action == null || !isPlayerInInteractRange(player)) {
+            return;
+        }
+        refreshSeatedPlayers();
+        if (!isValidSeatedPlayer(player) || !engine.isLobby()) {
+            syncToPlayer(player);
+            return;
+        }
+        syncBettingParticipants();
+        List<UUID> participants = bettingParticipants();
+        BettingRuleProfile profile = currentBettingProfile();
+        TableBettingConfig cfg = bettingSession.getConfig();
+
+        boolean changed = switch (action) {
+            case TOGGLE_ENABLED -> bettingSession.updateConfig(cfg.withEnabled(!cfg.enabled()));
+            case CYCLE_STARTING_BANK -> bettingSession.updateConfig(cfg.cycleStartingBank());
+            case CYCLE_ANTE -> bettingSession.updateConfig(cfg.cycleAnte());
+            case TOGGLE_CHEST_MISS_PENALTY ->
+                    bettingSession.updateConfig(cfg.withChestMissPenaltyEnabled(!cfg.chestMissPenaltyEnabled()));
+            case TOGGLE_READY -> bettingSession.toggleReady(player.getUUID(), profile);
+            case RESET_ALL_BANKS -> bettingSession.resetAllBanks(participants);
+            case REFILL_BANKRUPT -> bettingSession.refillBankrupt(participants, profile);
+        };
+
+        if (changed) {
+            setChanged();
+            broadcastStateToViewers();
+        } else {
+            syncToPlayer(player);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<UUID> bettingParticipants() {
+        List<UUID> fromEngine = engine.getBettingParticipantUuids();
+        if (fromEngine != null && !fromEngine.isEmpty()) {
+            return fromEngine;
+        }
+        List<UUID> fromDef = definition.getParticipantOrder(engine);
+        if (fromDef != null && !fromDef.isEmpty()) {
+            return fromDef;
+        }
+        List<UUID> fallback = new ArrayList<>();
+        for (TableSeatRegistry.SeatSlot slot : seatRegistry.getSlotsView()) {
+            if (slot.hasPlayer() && slot.getPlayerUuid() != null) {
+                fallback.add(slot.getPlayerUuid());
+            } else if (slot.hasBot() && slot.getBot() != null) {
+                fallback.add(slot.getBot().uuid());
+            }
+        }
+        return fallback;
+    }
+
+    private BettingRuleProfile currentBettingProfile() {
+        BettingRuleProfile profile = engine.getBettingProfile(bettingSession.getConfig());
+        return profile != null ? profile : BettingRuleProfile.DEFAULT;
+    }
+
+    private void syncBettingParticipants() {
+        bettingSession.syncParticipants(bettingParticipants());
+    }
+
+    private void flushBettingUpdates() {
+        if (!bettingSession.isMatchActive()) {
+            return;
+        }
+        int penaltyAmount = bettingSession.getConfig().dynamicPenaltyAmount();
+        for (UUID actor : engine.drainPendingBettingPenaltyActors()) {
+            if (bettingSession.applyDynamicPenalty(actor, penaltyAmount) > 0) {
+                setChanged();
+            }
+        }
+        bettingSession.setActiveMultiplier(
+                engine.getLiveBettingMultiplier(),
+                engine.getLiveBettingMultiplierReasonKey()
+        );
+        if (engine.isFinished()) {
+            engine.getMatchOutcome().ifPresent(outcome -> {
+                bettingSession.settleMatch(outcome, currentBettingProfile());
+                setChanged();
+            });
         }
     }
 
@@ -1005,6 +1140,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
     private void resetTableToInitialLobby() {
         this.autoContinue.cancel(this.engine);
+        this.bettingSession.cancelMatchAndRefund();
+        this.bettingSession.resetAllBanks(List.of());
         this.gameId = TableGameRegistry.DEFAULT_GAME_ID;
         this.definition = TableGameRegistry.getOrThrow(this.gameId);
         this.engine = this.definition.createEngine();
@@ -1060,6 +1197,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 this.reservedSlotToParticipant.clear();
                 this.participantToReservedSlot.clear();
                 this.matchHumanSeatAngles.clear();
+                this.bettingSession.clearReadyHumans();
                 refreshSeatedPlayers();
             }
             boolean previewChanged = this.engine.selectPreviewCatalogIndex(player.getUUID(), catalogIdx);
@@ -1168,6 +1306,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     public void syncToPlayer(ServerPlayer player) {
         TableGameSnapshot snapshot = engine.buildSnapshotFor(player.getUUID());
         PacketDistributor.sendToPlayer(player, new TableStateSyncPayload(worldPosition, gameId, snapshot));
+        TableBettingSnapshot bettingSnap = bettingSession.buildSnapshot(bettingParticipants(), currentBettingProfile());
+        PacketDistributor.sendToPlayer(player, new TableBettingSyncS2CPayload(worldPosition, bettingSnap));
     }
 
     public void sendMusicSyncToPlayer(ServerPlayer player) {
@@ -1288,6 +1428,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         tag.putString("GameId", gameId.toString());
         tag.put("WorldView", writeWorldViewTag());
         tag.put("SeatSlots", writeSeatSlotsTag());
+        tag.put("BettingView", writeBettingViewTag());
         return tag;
     }
 
@@ -1300,10 +1441,81 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        // Only persist long-lived table configuration (selected gameId).
+        // Only persist long-lived table configuration (selected gameId and betting config).
         // Active matches, seated players, bots, and reserved seats are intentionally transient
         // and reset cleanly to an empty lobby on every world restart.
         tag.putString("GameId", gameId.toString());
+        tag.put("BettingConfig", writeBettingConfigTag(bettingSession.getConfig()));
+    }
+
+    private CompoundTag writeBettingConfigTag(TableBettingConfig cfg) {
+        CompoundTag bt = new CompoundTag();
+        bt.putBoolean("Enabled", cfg.enabled());
+        bt.putInt("StartingBank", cfg.startingBank());
+        bt.putInt("Ante", cfg.ante());
+        bt.putBoolean("ChestMissPenalty", cfg.chestMissPenaltyEnabled());
+        return bt;
+    }
+
+    private TableBettingConfig readBettingConfigTag(CompoundTag bt) {
+        return new TableBettingConfig(
+                bt.getBoolean("Enabled"),
+                bt.getInt("StartingBank"),
+                bt.getInt("Ante"),
+                bt.getBoolean("ChestMissPenalty")
+        );
+    }
+
+    private CompoundTag writeBettingViewTag() {
+        TableBettingSnapshot snap = bettingSession.buildSnapshot(bettingParticipants(), currentBettingProfile());
+        CompoundTag tag = new CompoundTag();
+        tag.put("Config", writeBettingConfigTag(snap.config()));
+        tag.putBoolean("MatchActive", snap.matchActive());
+        tag.putInt("CurrentPot", snap.currentPot());
+        tag.putInt("RequiredMin", snap.requiredMinimum());
+        tag.putInt("ActiveMult", snap.activeMultiplier());
+        tag.putString("MultReason", snap.activeMultiplierReasonKey());
+        tag.putBoolean("CanStart", snap.canStartMatch());
+        tag.putBoolean("HasBankrupt", snap.hasBankruptParticipant());
+        ListTag balList = new ListTag();
+        for (Map.Entry<UUID, Integer> e : snap.balancesByPlayer().entrySet()) {
+            CompoundTag bt = new CompoundTag();
+            bt.putUUID("Uuid", e.getKey());
+            bt.putInt("Bal", e.getValue());
+            balList.add(bt);
+        }
+        tag.put("Balances", balList);
+        return tag;
+    }
+
+    private TableBettingSnapshot readBettingViewTag(CompoundTag tag) {
+        TableBettingConfig cfg = tag.contains("Config", Tag.TAG_COMPOUND)
+                ? readBettingConfigTag(tag.getCompound("Config"))
+                : TableBettingConfig.DEFAULT;
+        Map<UUID, Integer> balances = new LinkedHashMap<>();
+        if (tag.contains("Balances", Tag.TAG_LIST)) {
+            ListTag balList = tag.getList("Balances", Tag.TAG_COMPOUND);
+            for (int i = 0; i < balList.size(); i++) {
+                CompoundTag bt = balList.getCompound(i);
+                if (bt.hasUUID("Uuid")) {
+                    balances.put(bt.getUUID("Uuid"), Math.max(0, bt.getInt("Bal")));
+                }
+            }
+        }
+        return new TableBettingSnapshot(
+                cfg,
+                tag.getBoolean("MatchActive"),
+                tag.getInt("CurrentPot"),
+                tag.getInt("RequiredMin"),
+                Math.max(1, tag.getInt("ActiveMult")),
+                tag.getString("MultReason"),
+                tag.getBoolean("CanStart"),
+                tag.getBoolean("HasBankrupt"),
+                balances,
+                clientBettingSnapshot.readyHumans(),
+                clientBettingSnapshot.roundContributions(),
+                clientBettingSnapshot.lastSettlement()
+        );
     }
 
     private ListTag writeSeatSlotsTag() {
@@ -1361,12 +1573,19 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             if (tag.contains("SeatSlots", Tag.TAG_LIST)) {
                 readSeatSlotsTag(tag.getList("SeatSlots", Tag.TAG_COMPOUND));
             }
+            if (tag.contains("BettingView", Tag.TAG_COMPOUND)) {
+                this.clientBettingSnapshot = readBettingViewTag(tag.getCompound("BettingView"));
+            }
             this.clientRenderState = readWorldViewTag(tag.getCompound("WorldView"));
             return;
         }
 
         // Server-side load from disk (including legacy saves that persisted GameData / ReservedSeats / SeatSlots):
-        // always reset into a fresh empty lobby for the saved gameId.
+        // always reset into a fresh empty lobby for the saved gameId, preserving betting config.
+        TableBettingConfig loadedBettingCfg = tag.contains("BettingConfig", Tag.TAG_COMPOUND)
+                ? readBettingConfigTag(tag.getCompound("BettingConfig"))
+                : TableBettingConfig.DEFAULT;
+        this.bettingSession.loadPersistedState(loadedBettingCfg, Map.of());
         resetTransientStateForCurrentGame();
         this.needsPostLoadCleanup = true;
     }

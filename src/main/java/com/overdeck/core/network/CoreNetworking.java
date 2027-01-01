@@ -9,6 +9,8 @@ import com.overdeck.core.network.payload.RadioSetBackendPayload;
 import com.overdeck.core.network.payload.RadioSetMusicPayload;
 import com.overdeck.core.network.payload.RadioSyncPayload;
 import com.overdeck.core.network.payload.TableActionPayload;
+import com.overdeck.core.network.payload.TableBettingActionC2SPayload;
+import com.overdeck.core.network.payload.TableBettingSyncS2CPayload;
 import com.overdeck.core.network.payload.TableDeckShuffleS2CPayload;
 import com.overdeck.core.network.payload.TableEmotePayload;
 import com.overdeck.core.network.payload.TableEventPayload;
@@ -110,11 +112,21 @@ public final class CoreNetworking {
                 TableTakeBotSeatPayload.STREAM_CODEC,
                 CoreNetworking::handleTakeBotSeatOnServer
         );
+        registrar.playToServer(
+                TableBettingActionC2SPayload.TYPE,
+                TableBettingActionC2SPayload.STREAM_CODEC,
+                CoreNetworking::handleBettingActionOnServer
+        );
 
         registrar.playToClient(
                 TableStateSyncPayload.TYPE,
                 TableStateSyncPayload.STREAM_CODEC,
                 CoreNetworking::handleStateSyncOnClient
+        );
+        registrar.playToClient(
+                TableBettingSyncS2CPayload.TYPE,
+                TableBettingSyncS2CPayload.STREAM_CODEC,
+                CoreNetworking::handleBettingSyncOnClient
         );
         registrar.playToClient(
                 TableEventPayload.TYPE,
@@ -357,6 +369,21 @@ public final class CoreNetworking {
                 }
             }
         });
+    }
+
+    private static void handleBettingActionOnServer(TableBettingActionC2SPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleBettingAction(sp, payload.action());
+                }
+            }
+        });
+    }
+
+    private static void handleBettingSyncOnClient(TableBettingSyncS2CPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> ClientPacketRouter.dispatchBettingSync(payload));
     }
 
     private static void handleHandHoverOnClient(TableHandHoverS2CPayload payload, IPayloadContext context) {
