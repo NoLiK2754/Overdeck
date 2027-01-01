@@ -11,6 +11,7 @@ com.overdeck
 ├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule, QueenOfSpadesGameModule, DevyatkaGameModule, ChestGameModule, KozelGameModule) и core-реестры
 ├── core/                                # Переиспользуемое ядро (НЕ знает о games.*)
 │   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler, HandOrderState
+│   ├── betting/                         # Чистая Java: ChipDenomination, TableBettingConfig, BettingRuleProfile, TableMatchOutcome, TableBettingSettlement, TableBettingSnapshot, TableBettingSession
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, BotIdentityRegistry, TableHandHoverTracker, TableSeatRegistry
 │   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState, TableAutoContinueController
 │   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier, RadioSlotTracker, RadioAudioBackend
@@ -23,13 +24,13 @@ com.overdeck
 │   │   ├── entity/                      # SeatEntity (сиденье стула)
 │   │   └── menu/                        # TableMenu (tablePos + gameId + TableGameSnapshot)
 │   ├── network/                         # Common MC: CoreNetworking, ClientPacketRouter (БЕЗ client.*)
-│   │   └── payload/                     # Общие пакеты C2S/S2C (table: action, state, event, sync, reopen, select_game, emote, music, take_bot_seat, hand_hover, hand_shuffle, deck_shuffle; radio: control, sync, open, music, limit, backend)
+│   │   └── payload/                     # Общие пакеты C2S/S2C (table: action, state, event, sync, reopen, select_game, emote, music, take_bot_seat, hand_hover, hand_shuffle, deck_shuffle, betting_action, betting_sync; radio: control, sync, open, music, limit, backend)
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModBlockEntities, ModEntities, ModMenus, ModSounds, ModCreativeTabs)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster, TableRadioInteraction (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableDealAnimator, TableParticipantRenderer, TablePropsRenderer, TableRadioRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
-│       ├── ui/                          # TableButton, TableIconButton, TableTopDock, TableVolumeSlider, TableEmoteController, TableMusicOverlay, RadioDeckChrome, TableDeckStyleOverlay, TableCardPreviewOverlay, LobbyGameShowcasePanel, GameInfoModal, RadioMusicScreen, BotNameLocalizer
+│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableDealAnimator, TableParticipantRenderer, TablePropsRenderer, TableRadioRenderer, TableChipsRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
+│       ├── ui/                          # TableButton, TableIconButton, TableTopDock, TableVolumeSlider, TableEmoteController, TableMusicOverlay, RadioDeckChrome, TableDeckStyleOverlay, TableBettingOverlay, TableCardPreviewOverlay, LobbyGameShowcasePanel, GameInfoModal, RadioMusicScreen, BotNameLocalizer
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer, RadioStreamChannel, RadioBackendState, AutoFallbackChannel
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen
 ├── games/                               # Изолированные модули конкретных игр (знают только core.*)
@@ -76,7 +77,7 @@ addons/overdeck-lavaplayer/              # Опциональный клиент
 |---|---|---|
 | `core.*` | `games.*` | **ЗАПРЕЩЕНО** (инверсия зависимостей через реестры) |
 | `core.catalog`, `core.table`, `core.radio`, `core.network`, `core.registry`, `games.*.common`, `OverdeckMod` | `*.client.*`, `compat.jei`, `compat.watermedia` | **ЗАПРЕЩЕНО** (риск краша на выделенном сервере) |
-| `core.card`, `core.lobby`, `core.game`, `core.media`, `core.util`, `games.*.engine` | `net.minecraft.*`, `net.neoforged.*`, `com.mojang.*` | **ЗАПРЕЩЕНО** (чистая Java для быстрых JUnit-тестов) |
+| `core.card`, `core.betting`, `core.lobby`, `core.game`, `core.media`, `core.util`, `games.*.engine` | `net.minecraft.*`, `net.neoforged.*`, `com.mojang.*` | **ЗАПРЕЩЕНО** (чистая Java для быстрых JUnit-тестов) |
 | `games.<A>.*` | `games.<B>.*` | **ЗАПРЕЩЕНО** (игры не зависят друг от друга) |
 | `com.overdeck.*` | `com.overdeck.lavaplayer.*` | **ЗАПРЕЩЕНО** (опциональный аддон подключается через `RadioBackendState.registerLavaPlayerFactory`) |
 

@@ -1,5 +1,6 @@
 package com.overdeck.core.client;
 
+import com.overdeck.core.betting.TableBettingSnapshot;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
 
 import com.overdeck.core.client.audio.TableMusicManager;
@@ -8,6 +9,7 @@ import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableBackdropRenderer;
 import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.client.ui.TableBettingOverlay;
 import com.overdeck.core.client.ui.TableButton;
 import com.overdeck.core.client.ui.TableDeckStyleOverlay;
 import com.overdeck.core.client.ui.TableEmoteController;
@@ -18,6 +20,7 @@ import com.overdeck.core.game.TableGameAction;
 import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.game.TableGameSnapshot;
 import com.overdeck.core.network.payload.TableActionPayload;
+import com.overdeck.core.network.payload.TableBettingActionC2SPayload;
 import com.overdeck.core.network.payload.TableMusicControlPayload;
 import com.overdeck.core.network.payload.TableRequestSyncPayload;
 import com.overdeck.core.network.payload.TableSelectGamePayload;
@@ -52,6 +55,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private final TableEmoteController emoteController = new TableEmoteController();
     private final TableMusicOverlay musicOverlay;
     private final TableDeckStyleOverlay deckStyleOverlay;
+    private final TableBettingOverlay bettingOverlay;
     private final TableTopDock topDock;
     @SuppressWarnings("rawtypes")
     @Nullable
@@ -76,6 +80,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 this::onOpeningMusicModal
         );
         this.deckStyleOverlay = new TableDeckStyleOverlay(this::onOpeningDeckStyleOverlay);
+        this.bettingOverlay = new TableBettingOverlay(
+                action -> PacketDistributor.sendToServer(new TableBettingActionC2SPayload(menu.getTablePos(), action)),
+                this::onOpeningBettingPanel
+        );
         this.topDock = new TableTopDock(new TableTopDock.Callbacks() {
             @Override
             public void onToggleCamera() {
@@ -133,12 +141,29 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         emoteController.closePicker();
         topDock.closeMenu();
         deckStyleOverlay.close();
+        bettingOverlay.closePanel();
     }
 
     private void onOpeningDeckStyleOverlay() {
         emoteController.closePicker();
         topDock.closeMenu();
         musicOverlay.closeModal();
+        bettingOverlay.closePanel();
+    }
+
+    private void onOpeningBettingPanel() {
+        emoteController.closePicker();
+        topDock.closeMenu();
+        musicOverlay.closeModal();
+        deckStyleOverlay.close();
+    }
+
+    private TableBettingSnapshot currentBettingSnapshot() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(menu.getTablePos()) instanceof TableBlockEntity tableBe) {
+            return tableBe.getClientBettingSnapshot();
+        }
+        return TableBettingSnapshot.EMPTY;
     }
 
     public List<Rect2i> getDeckStyleExtraAreas() {
@@ -501,6 +526,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         boolean allowEdgePan = TableCameraManager.isTopDownActive()
                 && !musicOverlay.isModalOpen()
                 && !deckStyleOverlay.isOpen()
+                && !bettingOverlay.isPanelOpen()
                 && !topDock.isMenuOpen()
                 && !emoteController.isPickerOpen()
                 && snap != null
@@ -519,8 +545,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         boolean allowDeckBtnHover = !musicOverlay.isModalOpen()
                 && !emoteController.isPickerOpen()
+                && !bettingOverlay.isPanelOpen()
                 && (gameView == null || !gameView.blocksChromeTooltips(snap));
         deckStyleOverlay.renderButton(graphics, mouseX, mouseY, allowDeckBtnHover);
+        bettingOverlay.renderHudAndTrigger(graphics, this.font, snap, currentBettingSnapshot(),
+                this.activeViewGameId, focusMode, mouseX, mouseY);
         renderFocusToast(graphics, now);
     }
 
@@ -542,6 +571,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     private boolean isCursorOverInteractiveHud(TableGameSnapshot snap, double mouseX, double mouseY) {
         if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
+            return true;
+        }
+        if (bettingOverlay.isMouseOver(mouseX, mouseY, snap, currentBettingSnapshot())) {
             return true;
         }
         if (topDock.isMouseOverMenuOrTrigger(mouseX, mouseY)) {
@@ -585,6 +617,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (!musicOpen) {
             renderAtZ(graphics, 380.0F, () -> topDock.renderOverlay(graphics, mouseX, mouseY, partialTick));
         }
+        if (bettingOverlay.isPanelOpen() && !musicOpen) {
+            renderAtZ(graphics, 395.0F, () -> bettingOverlay.renderPanelOverlay(
+                    graphics, this.font, snap, currentBettingSnapshot(), this.activeViewGameId, mouseX, mouseY));
+        }
         if (deckStyleOverlay.isOpen() && !musicOpen) {
             renderAtZ(graphics, 420.0F, () -> deckStyleOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY));
         }
@@ -605,6 +641,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private void renderTooltipsIfAllowed(GuiGraphics graphics, @Nullable TableGameSnapshot snap, int mouseX, int mouseY) {
         boolean blockTooltips = musicOverlay.isModalOpen()
                 || deckStyleOverlay.isOpen()
+                || bettingOverlay.isPanelOpen()
                 || emoteController.isPickerOpen()
                 || (gameView != null && gameView.blocksChromeTooltips(snap));
         if (blockTooltips) {
@@ -644,6 +681,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (deckStyleOverlay.isOpen()) {
             deckStyleOverlay.mouseClicked(mouseX, mouseY, button);
             updateChromeAndViewStates(snap);
+            return true;
+        }
+        if (bettingOverlay.mouseClicked(mouseX, mouseY, button, snap, currentBettingSnapshot())) {
             return true;
         }
         if (handleTopMenuClick(snap, mouseX, mouseY, button)) {

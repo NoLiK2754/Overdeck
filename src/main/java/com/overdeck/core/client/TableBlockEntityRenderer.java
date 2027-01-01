@@ -9,6 +9,7 @@ import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.DeckStyle;
 import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.SnowGlobeRenderer;
+import com.overdeck.core.client.render.TableChipsRenderer;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableRadioRenderer;
@@ -91,6 +92,8 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         if (renderer != null) {
             renderer.render(be.getBlockPos(), be.getClientRenderState(), partialTick, poseStack, bufferSource, packedLight, packedOverlay);
         }
+
+        TableChipsRenderer.render(be, poseStack, bufferSource, packedLight);
 
         poseStack.popPose();
     }
