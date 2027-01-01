@@ -3,6 +3,7 @@ package com.overdeck.lavaplayer;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
 import org.lwjgl.openal.ALC10;
@@ -54,6 +55,11 @@ final class OpenAlStreamSink {
     private volatile long pendingSeekMs = -1L;
     private volatile long pendingSeekSetAtMs = 0L;
     private volatile long stablePlaybackMs = 0L;
+    @Nullable
+    private volatile Runnable deferredSeekAction;
+    private volatile long deferredSeekTargetMs = -1L;
+    private volatile long lastDeferredSeekTriggeredAtMs = 0L;
+    private volatile int deferredSeekTriggers = 0;
     private volatile Thread streamThread;
 
     OpenAlStreamSink(AudioPlayer player) {
@@ -84,6 +90,10 @@ final class OpenAlStreamSink {
 
     void notifySeek(long targetPositionMs) {
         long clamped = Math.max(0L, targetPositionMs);
+        deferredSeekAction = null;
+        deferredSeekTargetMs = -1L;
+        lastDeferredSeekTriggeredAtMs = 0L;
+        deferredSeekTriggers = 0;
         pendingSeekMs = clamped;
         pendingSeekSetAtMs = System.currentTimeMillis();
         audiblePositionMs = clamped;
@@ -92,8 +102,35 @@ final class OpenAlStreamSink {
         flushRequested.set(true);
     }
 
+    /**
+     * Registers a seek to be executed only after the track has connected to a working client and
+     * produced its first decoded audio frame, preventing {@code YoutubeAudioTrack}'s
+     * {@code BAD_STREAM_POSITION_THRESHOLD_MS} guard from aborting client fallback on initial connect.
+     */
+    void notifyDeferredSeek(long targetPositionMs, Runnable seekAction) {
+        long clamped = Math.max(0L, targetPositionMs);
+        deferredSeekTargetMs = clamped;
+        deferredSeekAction = seekAction;
+        lastDeferredSeekTriggeredAtMs = 0L;
+        deferredSeekTriggers = 0;
+        pendingSeekMs = clamped;
+        pendingSeekSetAtMs = System.currentTimeMillis();
+        audiblePositionMs = clamped;
+        stablePlaybackMs = 0L;
+        seekEpoch.incrementAndGet();
+        flushRequested.set(true);
+    }
+
+    boolean hasUnfiredDeferredSeek() {
+        return deferredSeekAction != null && deferredSeekTriggers == 0;
+    }
+
     void resetAudiblePosition(long positionMs) {
         long clamped = Math.max(0L, positionMs);
+        deferredSeekAction = null;
+        deferredSeekTargetMs = -1L;
+        lastDeferredSeekTriggeredAtMs = 0L;
+        deferredSeekTriggers = 0;
         pendingSeekMs = -1L;
         audiblePositionMs = clamped;
         stablePlaybackMs = 0L;
@@ -203,12 +240,38 @@ final class OpenAlStreamSink {
                     if (seekEpoch.get() != epochBeforeRead || flushRequested.get()) {
                         continue;
                     }
+                    // Execute deferred initial seek once a working client actually starts producing frames
+                    Runnable pendingAction = deferredSeekAction;
+                    long defTarget = deferredSeekTargetMs;
+                    if (pendingAction != null && defTarget > 1500L) {
+                        long tc = filled.startTimecodeMs();
+                        if (tc >= 0L && Math.abs(tc - defTarget) <= 4500L) {
+                            deferredSeekAction = null;
+                            deferredSeekTargetMs = -1L;
+                            pendingSeekMs = -1L;
+                        } else if (deferredSeekTriggers == 0
+                                || (tc >= 0L && tc < 2500L && deferredSeekTriggers < 3
+                                && System.currentTimeMillis() - lastDeferredSeekTriggeredAtMs >= 1200L)) {
+                            deferredSeekTriggers++;
+                            lastDeferredSeekTriggeredAtMs = System.currentTimeMillis();
+                            pendingSeekSetAtMs = System.currentTimeMillis();
+                            try {
+                                pendingAction.run();
+                            } catch (Throwable ignored) {
+                            }
+                            sleepQuietly(5L);
+                            continue;
+                        }
+                    }
+
                     // If a seek is pending, drop any stale pre-seek frames that slipped through before seek took effect
                     long seekTarget = pendingSeekMs;
                     if (seekTarget >= 0L && filled.startTimecodeMs() >= 0L) {
                         long elapsedSinceSeek = System.currentTimeMillis() - pendingSeekSetAtMs;
-                        if (Math.abs(filled.startTimecodeMs() - seekTarget) <= 4500L || elapsedSinceSeek > 5000L) {
+                        if (Math.abs(filled.startTimecodeMs() - seekTarget) <= 4500L || elapsedSinceSeek > 6000L) {
                             pendingSeekMs = -1L;
+                            deferredSeekAction = null;
+                            deferredSeekTargetMs = -1L;
                         } else {
                             // Still stale pre-seek frame; discard without queueing to OpenAL
                             sleepQuietly(2L);

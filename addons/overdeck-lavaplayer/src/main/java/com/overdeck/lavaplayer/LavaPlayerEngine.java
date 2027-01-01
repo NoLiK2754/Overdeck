@@ -46,6 +46,8 @@ public final class LavaPlayerEngine {
     private static volatile AudioPlayerManager manager;
     @Nullable
     private static volatile AudioPlayerManager fallbackManager;
+    @Nullable
+    private static volatile AudioPlayerManager secondaryFallbackManager;
     private static volatile boolean available = false;
 
     private LavaPlayerEngine() {
@@ -87,15 +89,17 @@ public final class LavaPlayerEngine {
     public static boolean init() {
         if (INIT_ATTEMPTED.compareAndSet(false, true)) {
             try {
-                // Prioritize AndroidVr & TV clients (direct seekable Opus/AAC without broken ANDROID or iOS HLS)
+                // Prioritize clients with requirePlayerScript() == false (AndroidVr, AndroidMusic, Ios)
+                // so YouTube base.js cipher changes never break playback before reaching working clients.
                 manager = buildManager(
                         new AndroidVr(),
+                        new AndroidMusic(),
+                        new Ios(),
                         new TvHtml5Simply(),
                         new Tv(),
                         new WebEmbedded(),
                         new MWeb(),
                         new Web(),
-                        new AndroidMusic(),
                         new Music()
                 );
                 available = true;
@@ -110,21 +114,43 @@ public final class LavaPlayerEngine {
     }
 
     @Nullable
-    private static synchronized AudioPlayerManager getOrCreateFallbackManager() {
+    private static synchronized AudioPlayerManager getOrCreateFallbackManager(int profile) {
         if (!init()) {
             return null;
         }
+        if (profile == 2) {
+            if (secondaryFallbackManager == null) {
+                try {
+                    secondaryFallbackManager = buildManager(
+                            new Ios(),
+                            new AndroidMusic(),
+                            new AndroidVr(),
+                            new Tv(),
+                            new TvHtml5Simply(),
+                            new Web(),
+                            new WebEmbedded(),
+                            new MWeb(),
+                            new Music()
+                    );
+                } catch (Throwable t) {
+                    LOGGER.warn("Failed to initialize LavaPlayer secondary fallback manager: {}", t.toString());
+                    return manager;
+                }
+            }
+            return secondaryFallbackManager;
+        }
         if (fallbackManager == null) {
             try {
-                // Alternate client priority for seek/stream recovery when primary client drops or rejects Range requests
+                // Rotate no-script clients first for seek/stream recovery when AndroidVr rejects a video with 403
                 fallbackManager = buildManager(
+                        new AndroidMusic(),
+                        new Ios(),
+                        new AndroidVr(),
                         new TvHtml5Simply(),
                         new Tv(),
                         new WebEmbedded(),
-                        new Web(),
                         new MWeb(),
-                        new Ios(),
-                        new AndroidVr(),
+                        new Web(),
                         new Music()
                 );
             } catch (Throwable t) {
@@ -165,7 +191,14 @@ public final class LavaPlayerEngine {
 
     @Nullable
     public static Future<Void> loadItemFallback(String identifier, AudioLoadResultHandler handler) {
-        AudioPlayerManager pm = getOrCreateFallbackManager();
+        return loadItemWithProfile(identifier, handler, 1);
+    }
+
+    @Nullable
+    public static Future<Void> loadItemWithProfile(String identifier, AudioLoadResultHandler handler, int profile) {
+        AudioPlayerManager pm = (profile <= 0)
+                ? (init() ? manager : null)
+                : getOrCreateFallbackManager(profile);
         if (pm == null) {
             return null;
         }
@@ -175,8 +208,10 @@ public final class LavaPlayerEngine {
     public static void shutdown() {
         AudioPlayerManager pm = manager;
         AudioPlayerManager fb = fallbackManager;
+        AudioPlayerManager fb2 = secondaryFallbackManager;
         manager = null;
         fallbackManager = null;
+        secondaryFallbackManager = null;
         available = false;
         INIT_ATTEMPTED.set(false);
         if (pm != null) {
@@ -188,6 +223,12 @@ public final class LavaPlayerEngine {
         if (fb != null) {
             try {
                 fb.shutdown();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (fb2 != null) {
+            try {
+                fb2.shutdown();
             } catch (Throwable ignored) {
             }
         }

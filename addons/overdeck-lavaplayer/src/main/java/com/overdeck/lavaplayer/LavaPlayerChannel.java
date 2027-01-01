@@ -117,14 +117,14 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
         notifyStatus(reqId, callback, YoutubeMusicPlayer.Status.LOADING, 1, activeTitle,
                 AudioErrorClassifier.ErrorKind.NONE, "");
 
-        startLoadAttempt(reqId, activeUrl, 1, false, false);
+        startLoadAttempt(reqId, activeUrl, 1, false, 0);
     }
 
     private void startLoadAttempt(long reqId,
                                   String targetUrl,
                                   int attempt,
                                   boolean resolvedDirect,
-                                  boolean useFallbackManager) {
+                                  int clientProfile) {
         if (requestSeq.get() != reqId) {
             return;
         }
@@ -158,9 +158,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                         exception.getMessage() != null ? exception.getMessage() : exception.toString());
             }
         };
-        Future<Void> future = useFallbackManager
-                ? LavaPlayerEngine.loadItemFallback(targetUrl, handler)
-                : LavaPlayerEngine.loadItem(targetUrl, handler);
+        Future<Void> future = LavaPlayerEngine.loadItemWithProfile(targetUrl, handler, clientProfile);
         pendingLoad = future;
         if (future == null) {
             onAttemptFailed(reqId, attempt, resolvedDirect, null, "LavaPlayer manager unavailable");
@@ -191,22 +189,28 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             } else {
                 effectiveStartMs = seekTarget;
             }
-            track.setPosition(effectiveStartMs);
         }
 
         boolean pausedNow = desiredPaused;
         ap.setPaused(pausedNow);
         alSink.setVolume(targetVolume);
         alSink.setMuted(pausedNow || targetVolume <= 0.0F);
-        if (effectiveStartMs > 0L) {
-            alSink.notifySeek(effectiveStartMs);
+        if (effectiveStartMs > 1500L) {
+            final long deferredPos = effectiveStartMs;
+            // Defer track.setPosition until a working client connects & decodes its first frame,
+            // so YoutubeAudioTrack's BAD_STREAM_POSITION_THRESHOLD_MS (3s) doesn't abort client fallback on 403.
+            alSink.notifyDeferredSeek(deferredPos, () -> {
+                if (requestSeq.get() == reqId && activeTrack == track) {
+                    track.setPosition(deferredPos);
+                }
+            });
         } else {
             alSink.resetAudiblePosition(0L);
             alSink.requestFlush();
         }
         activeTrack = track;
         ap.startTrack(track, false);
-        if (effectiveStartMs > 0L) {
+        if (effectiveStartMs > 1500L) {
             alSink.requestFlush();
         }
         trackStartedAtMs = System.currentTimeMillis();
@@ -241,7 +245,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                     return;
                 }
                 if (res.success() && res.finalUri() != null) {
-                    startLoadAttempt(reqId, res.finalUri().toString(), 2, true, false);
+                    startLoadAttempt(reqId, res.finalUri().toString(), 2, true, 0);
                 } else {
                     failFinal(reqId, 2, ex, res.errorDetail().isEmpty() ? detail : res.errorDetail(), res.httpStatus());
                 }
@@ -295,6 +299,16 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
         lastSeekIssuedMs = System.currentTimeMillis();
         desiredStartPositionMs = clamped;
         try {
+            if (alSink != null && alSink.hasUnfiredDeferredSeek() && clamped > 1500L) {
+                final long reqSnapshot = requestSeq.get();
+                final long deferredTarget = clamped;
+                alSink.notifyDeferredSeek(deferredTarget, () -> {
+                    if (requestSeq.get() == reqSnapshot && activeTrack == track) {
+                        track.setPosition(deferredTarget);
+                    }
+                });
+                return true;
+            }
             if (alSink != null) {
                 alSink.notifySeek(clamped);
             }
@@ -530,14 +544,14 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                         long resumePos = Math.max(0L, pos);
                         desiredStartPositionMs = resumePos;
                         loading = true;
-                        boolean useFallbackMgr = (recoveryAttempt % 2 == 1);
-                        LOGGER.warn("LavaPlayer ended prematurely at {}ms/{}ms for '{}'; resuming in place (attempt {}/{}, fallbackClients={})",
-                                resumePos, dur, activeUrl, recoveryAttempt, MAX_STREAM_RECOVERIES, useFallbackMgr);
+                        int nextProfile = recoveryAttempt % 3;
+                        LOGGER.warn("LavaPlayer ended prematurely at {}ms/{}ms for '{}'; resuming in place (attempt {}/{}, clientProfile={})",
+                                resumePos, dur, activeUrl, recoveryAttempt, MAX_STREAM_RECOVERIES, nextProfile);
                         OpenAlStreamSink alSink = sink;
                         if (alSink != null) {
                             alSink.notifySeek(resumePos);
                         }
-                        startLoadAttempt(reqId, activeUrl, recoveryAttempt + 1, false, useFallbackMgr);
+                        startLoadAttempt(reqId, activeUrl, recoveryAttempt + 1, false, nextProfile);
                         return;
                     }
                     failFinal(reqId, prematureEndRecoveries + 1, null,
@@ -578,18 +592,18 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                 int recoveryAttempt = ++streamRecoveries;
                 boolean recentSeek = lastSeekTargetMs >= 0L && (System.currentTimeMillis() - lastSeekIssuedMs) < 12_000L;
                 long resumePos = recentSeek ? lastSeekTargetMs : Math.max(0L, getTimeMs());
-                boolean useFallbackMgr = (recoveryAttempt % 2 == 1);
+                int nextProfile = recoveryAttempt % 3;
                 desiredStartPositionMs = resumePos;
                 loading = true;
-                LOGGER.warn("LavaPlayer stream hit recoverable error ({}) for '{}'; recovering at {}ms (attempt {}/{}, fallbackClients={})",
-                        summarizeRootCause(exception), activeUrl, resumePos, recoveryAttempt, MAX_STREAM_RECOVERIES, useFallbackMgr);
+                LOGGER.warn("LavaPlayer stream hit recoverable error ({}) for '{}'; recovering at {}ms (attempt {}/{}, clientProfile={})",
+                        summarizeRootCause(exception), activeUrl, resumePos, recoveryAttempt, MAX_STREAM_RECOVERIES, nextProfile);
                 notifyStatus(reqId, activeCallback, YoutubeMusicPlayer.Status.RETRYING, recoveryAttempt + 1, activeTitle,
                         AudioErrorClassifier.ErrorKind.NONE, "");
                 OpenAlStreamSink alSink = sink;
                 if (alSink != null) {
                     alSink.notifySeek(resumePos);
                 }
-                startLoadAttempt(reqId, activeUrl, recoveryAttempt + 1, false, useFallbackMgr);
+                startLoadAttempt(reqId, activeUrl, recoveryAttempt + 1, false, nextProfile);
                 return;
             }
             String msg = exception.getMessage() != null ? exception.getMessage() : exception.toString();
@@ -604,6 +618,10 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
             if (cur instanceof SocketTimeoutException) {
                 return true;
             }
+            String className = cur.getClass().getSimpleName();
+            if (className.contains("ScriptExtraction") || className.contains("AllClientsFailed")) {
+                return true;
+            }
             String msg = cur.getMessage();
             if (msg != null) {
                 String lower = msg.toLowerCase(Locale.ROOT);
@@ -612,6 +630,7 @@ public final class LavaPlayerChannel implements RadioStreamChannel {
                         || lower.contains("500")
                         || lower.contains("503")
                         || lower.contains("not success status code")
+                        || lower.contains("sig function")
                         || lower.contains("sabr")
                         || lower.contains("timed out")
                         || lower.contains("connection reset")
