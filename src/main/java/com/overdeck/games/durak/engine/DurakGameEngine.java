@@ -1,5 +1,8 @@
 package com.overdeck.games.durak.engine;
 
+import com.overdeck.core.betting.BettingRuleProfile;
+import com.overdeck.core.betting.TableBettingConfig;
+import com.overdeck.core.betting.TableMatchOutcome;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Deck;
 import com.overdeck.core.card.Rank;
@@ -15,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -253,6 +257,44 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean isInMatch() { return phase.isInMatch(); }
     @Override
     public boolean isFinished() { return phase == DurakGamePhase.FINISHED; }
+
+    @Override
+    public BettingRuleProfile getBettingProfile(TableBettingConfig config) {
+        return BettingRuleProfile.loserPaysWinners(epoletsEnabled ? 2 : 1);
+    }
+
+    @Override
+    public boolean isStartMatchAction(TableGameAction action) {
+        return action instanceof DurakAction da
+                && (da.type() == DurakAction.ActionType.START_GAME || da.type() == DurakAction.ActionType.NEW_GAME);
+    }
+
+    @Override
+    public List<UUID> getBettingParticipantUuids() {
+        if (phase == DurakGamePhase.LOBBY) {
+            return seating.getCurrentlySeated().stream().map(SeatPlayerInfo::uuid).toList();
+        }
+        return matchPlayers.stream().map(DurakPlayerSeatState::getUuid).toList();
+    }
+
+    @Override
+    public Optional<TableMatchOutcome> getMatchOutcome() {
+        if (phase != DurakGamePhase.FINISHED) {
+            return Optional.empty();
+        }
+        if (draw || loserUuid == null) {
+            return Optional.of(TableMatchOutcome.drawOutcome());
+        }
+        List<UUID> winners = new ArrayList<>();
+        for (DurakPlayerSeatState ps : matchPlayers) {
+            if (!loserUuid.equals(ps.getUuid())) {
+                winners.add(ps.getUuid());
+            }
+        }
+        int mult = (epoletsEnabled && session.isLastMatchEpoletsAwarded()) ? 2 : 1;
+        String reason = mult > 1 ? "gui.overdeck.bet.mult.epolets" : "";
+        return Optional.of(TableMatchOutcome.loserPaysWinners(loserUuid, winners, mult, reason));
+    }
     @Override
     public boolean isLobby() { return phase == DurakGamePhase.LOBBY; }
     @Override

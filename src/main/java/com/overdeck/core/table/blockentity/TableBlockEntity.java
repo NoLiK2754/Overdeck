@@ -1076,12 +1076,17 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
     private void flushBettingUpdates() {
         if (!bettingSession.isMatchActive()) {
+            engine.drainPendingBettingPenaltyActors();
             return;
         }
-        int penaltyAmount = bettingSession.getConfig().dynamicPenaltyAmount();
-        for (UUID actor : engine.drainPendingBettingPenaltyActors()) {
-            if (bettingSession.applyDynamicPenalty(actor, penaltyAmount) > 0) {
-                setChanged();
+        BettingRuleProfile profile = currentBettingProfile();
+        List<UUID> penaltyActors = engine.drainPendingBettingPenaltyActors();
+        if (profile.supportsDynamicPenalty() && !penaltyActors.isEmpty()) {
+            int penaltyAmount = bettingSession.getConfig().dynamicPenaltyAmount();
+            for (UUID actor : penaltyActors) {
+                if (bettingSession.applyDynamicPenalty(actor, penaltyAmount) > 0) {
+                    setChanged();
+                }
             }
         }
         bettingSession.setActiveMultiplier(
@@ -1090,7 +1095,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         );
         if (engine.isFinished()) {
             engine.getMatchOutcome().ifPresent(outcome -> {
-                bettingSession.settleMatch(outcome, currentBettingProfile());
+                bettingSession.settleMatch(outcome, profile);
                 setChanged();
             });
         }

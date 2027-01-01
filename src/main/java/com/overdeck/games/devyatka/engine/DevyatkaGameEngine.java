@@ -1,5 +1,8 @@
 package com.overdeck.games.devyatka.engine;
 
+import com.overdeck.core.betting.BettingRuleProfile;
+import com.overdeck.core.betting.TableBettingConfig;
+import com.overdeck.core.betting.TableMatchOutcome;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Deck;
 import com.overdeck.core.card.Suit;
@@ -19,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -68,6 +72,7 @@ public final class DevyatkaGameEngine implements TableGameEngine {
     private String statusArg1 = "";
     private String statusArg2 = "";
     private final List<TableGameEvent> pendingEvents = new ArrayList<>();
+    private final List<UUID> pendingBettingPenaltyActors = new ArrayList<>();
     private boolean persistenceDirty = false;
     private boolean deckShufflePending = false;
     private int autoContinueTicks = 0;
@@ -140,6 +145,54 @@ public final class DevyatkaGameEngine implements TableGameEngine {
 
     @Override
     public boolean isFinished() { return phase == DevyatkaPhase.ROUND_END; }
+
+    @Override
+    public BettingRuleProfile getBettingProfile(TableBettingConfig config) {
+        return endMode == DevyatkaEndMode.UNTIL_LAST
+                ? BettingRuleProfile.ranked7030(2, true)
+                : BettingRuleProfile.winnerTakesAll(2, true);
+    }
+
+    @Override
+    public boolean isStartMatchAction(TableGameAction action) {
+        return action instanceof DevyatkaAction da && da.type() == DevyatkaAction.ActionType.START_GAME;
+    }
+
+    @Override
+    public List<UUID> getBettingParticipantUuids() {
+        if (phase == DevyatkaPhase.LOBBY) {
+            return currentlySeated.stream().map(SeatPlayerInfo::uuid).toList();
+        }
+        return matchPlayers.stream().map(DevyatkaPlayerSeatState::getUuid).toList();
+    }
+
+    @Override
+    public List<UUID> drainPendingBettingPenaltyActors() {
+        if (pendingBettingPenaltyActors.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> drained = List.copyOf(pendingBettingPenaltyActors);
+        pendingBettingPenaltyActors.clear();
+        return drained;
+    }
+
+    @Override
+    public Optional<TableMatchOutcome> getMatchOutcome() {
+        if (phase != DevyatkaPhase.ROUND_END) {
+            return Optional.empty();
+        }
+        if (endMode == DevyatkaEndMode.UNTIL_LAST) {
+            List<UUID> ranked = matchPlayers.stream()
+                    .sorted(Comparator.comparingInt(ps -> ps.getFinishPlace() > 0 ? ps.getFinishPlace() : Integer.MAX_VALUE))
+                    .map(DevyatkaPlayerSeatState::getUuid)
+                    .toList();
+            return Optional.of(TableMatchOutcome.ranked(ranked));
+        }
+        if (winnerUuid == null) {
+            return Optional.of(TableMatchOutcome.drawOutcome());
+        }
+        return Optional.of(TableMatchOutcome.winnerTakesAll(List.of(winnerUuid)));
+    }
 
     @Override
     public boolean isLobby() { return phase == DevyatkaPhase.LOBBY; }
@@ -584,6 +637,7 @@ public final class DevyatkaGameEngine implements TableGameEngine {
 
         consecutivePasses++;
         active.setPassedLastTurn(true);
+        pendingBettingPenaltyActors.add(active.getUuid());
         pendingEvents.add(new DevyatkaEvent(DevyatkaEvent.EventType.PLAYER_PASSED, active.getUuid(), -1, -1));
         advanceTurnClockwise();
         return true;

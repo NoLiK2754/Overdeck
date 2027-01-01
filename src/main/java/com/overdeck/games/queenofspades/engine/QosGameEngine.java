@@ -1,5 +1,8 @@
 package com.overdeck.games.queenofspades.engine;
 
+import com.overdeck.core.betting.BettingRuleProfile;
+import com.overdeck.core.betting.TableBettingConfig;
+import com.overdeck.core.betting.TableMatchOutcome;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Deck;
 import com.overdeck.core.card.HandShuffler;
@@ -17,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -144,6 +148,43 @@ public final class QosGameEngine implements TableGameEngine {
 
     @Override
     public boolean isFinished() { return phase == QosPhase.ROUND_END; }
+
+    @Override
+    public BettingRuleProfile getBettingProfile(TableBettingConfig config) {
+        return gameMode == QosGameMode.REVERSE
+                ? BettingRuleProfile.winnerTakesAll(1, false)
+                : BettingRuleProfile.loserPaysWinners(1);
+    }
+
+    @Override
+    public boolean isStartMatchAction(TableGameAction action) {
+        return action instanceof QosAction qa && qa.type() == QosAction.ActionType.START_GAME;
+    }
+
+    @Override
+    public List<UUID> getBettingParticipantUuids() {
+        if (phase == QosPhase.LOBBY) {
+            return currentlySeated.stream().map(SeatPlayerInfo::uuid).toList();
+        }
+        return matchPlayers.stream().map(QosPlayerSeatState::getUuid).toList();
+    }
+
+    @Override
+    public Optional<TableMatchOutcome> getMatchOutcome() {
+        if (phase != QosPhase.ROUND_END || finalHolderUuid == null) {
+            return Optional.empty();
+        }
+        if (gameMode == QosGameMode.REVERSE) {
+            return Optional.of(TableMatchOutcome.winnerTakesAll(List.of(finalHolderUuid)));
+        }
+        List<UUID> winners = new ArrayList<>();
+        for (QosPlayerSeatState ps : matchPlayers) {
+            if (!finalHolderUuid.equals(ps.getUuid())) {
+                winners.add(ps.getUuid());
+            }
+        }
+        return Optional.of(TableMatchOutcome.loserPaysWinners(finalHolderUuid, winners, 1, ""));
+    }
 
     @Override
     public boolean isLobby() { return phase == QosPhase.LOBBY; }

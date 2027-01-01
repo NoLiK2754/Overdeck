@@ -1,5 +1,8 @@
 package com.overdeck.games.chest.engine;
 
+import com.overdeck.core.betting.BettingRuleProfile;
+import com.overdeck.core.betting.TableBettingConfig;
+import com.overdeck.core.betting.TableMatchOutcome;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Rank;
 import com.overdeck.core.game.TableGameAction;
@@ -18,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -71,6 +75,7 @@ public final class ChestGameEngine implements TableGameEngine {
     private String statusArg1 = "";
     private String statusArg2 = "";
     private final List<TableGameEvent> pendingEvents = new ArrayList<>();
+    private final List<UUID> pendingBettingPenaltyActors = new ArrayList<>();
     private boolean persistenceDirty = false;
     private boolean deckShufflePending = false;
     private int autoContinueTicks = 0;
@@ -162,6 +167,46 @@ public final class ChestGameEngine implements TableGameEngine {
 
     @Override
     public boolean isFinished() { return phase == ChestPhase.ROUND_END; }
+
+    @Override
+    public BettingRuleProfile getBettingProfile(TableBettingConfig config) {
+        boolean missPenalty = config != null && config.chestMissPenaltyEnabled();
+        return BettingRuleProfile.winnerTakesAll(missPenalty ? 2 : 1, missPenalty);
+    }
+
+    @Override
+    public boolean isStartMatchAction(TableGameAction action) {
+        return action instanceof ChestAction ca && ca.type() == ChestAction.ActionType.START_GAME;
+    }
+
+    @Override
+    public List<UUID> getBettingParticipantUuids() {
+        if (phase == ChestPhase.LOBBY) {
+            return currentlySeated.stream().map(SeatPlayerInfo::uuid).toList();
+        }
+        return matchPlayers.stream().map(ChestPlayerSeatState::getUuid).toList();
+    }
+
+    @Override
+    public List<UUID> drainPendingBettingPenaltyActors() {
+        if (pendingBettingPenaltyActors.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> drained = List.copyOf(pendingBettingPenaltyActors);
+        pendingBettingPenaltyActors.clear();
+        return drained;
+    }
+
+    @Override
+    public Optional<TableMatchOutcome> getMatchOutcome() {
+        if (phase != ChestPhase.ROUND_END) {
+            return Optional.empty();
+        }
+        if (winnerUuids.isEmpty()) {
+            return Optional.of(TableMatchOutcome.drawOutcome());
+        }
+        return Optional.of(TableMatchOutcome.winnerTakesAll(winnerUuids));
+    }
 
     @Override
     public boolean isLobby() { return phase == ChestPhase.LOBBY; }
@@ -753,6 +798,9 @@ public final class ChestGameEngine implements TableGameEngine {
         }
 
         Rank chestRank = resolveChestsAndRefill(active, true, luckyBonus ? askedRank : null);
+        if (!luckyBonus) {
+            pendingBettingPenaltyActors.add(active.getUuid());
+        }
         ChestTurnOutcome finalOutcome = luckyBonus ? ChestTurnOutcome.LUCKY_DRAW_BONUS : missOutcome;
 
         active.recordQuestion(new ChestQuestionRecord(

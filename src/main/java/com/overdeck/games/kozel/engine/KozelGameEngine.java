@@ -1,5 +1,8 @@
 package com.overdeck.games.kozel.engine;
 
+import com.overdeck.core.betting.BettingRuleProfile;
+import com.overdeck.core.betting.TableBettingConfig;
+import com.overdeck.core.betting.TableMatchOutcome;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Deck;
 import com.overdeck.core.game.TableGameAction;
@@ -19,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -69,6 +73,7 @@ public final class KozelGameEngine implements TableGameEngine {
     private int team0Penalty = 0;
     private int team1Penalty = 0;
     private int eggsPenalty = 0;
+    private boolean eggsOccurredInMatch = false;
     private int lastRoundWinningTeam = -1;
     private int lastRoundPenaltyApplied = 0;
     private boolean lastRoundDraw = false;
@@ -186,6 +191,63 @@ public final class KozelGameEngine implements TableGameEngine {
     public boolean isFinished() { return phase == KozelPhase.MATCH_END; }
 
     @Override
+    public BettingRuleProfile getBettingProfile(TableBettingConfig config) {
+        return BettingRuleProfile.teamSplit5050(4);
+    }
+
+    @Override
+    public int getLiveBettingMultiplier() {
+        return eggsOccurredInMatch ? 2 : 1;
+    }
+
+    @Override
+    public String getLiveBettingMultiplierReasonKey() {
+        return eggsOccurredInMatch ? "gui.overdeck.bet.mult.eggs" : "";
+    }
+
+    @Override
+    public boolean isStartMatchAction(TableGameAction action) {
+        return action instanceof KozelAction ka && ka.type() == KozelAction.ActionType.START_GAME;
+    }
+
+    @Override
+    public List<UUID> getBettingParticipantUuids() {
+        if (phase == KozelPhase.LOBBY) {
+            return currentlySeated.stream().map(SeatPlayerInfo::uuid).toList();
+        }
+        return matchPlayers.stream().map(KozelPlayerSeatState::getUuid).toList();
+    }
+
+    @Override
+    public Optional<TableMatchOutcome> getMatchOutcome() {
+        if (phase != KozelPhase.MATCH_END || winningTeamIndex < 0) {
+            return Optional.empty();
+        }
+        List<UUID> winners = new ArrayList<>();
+        List<UUID> losers = new ArrayList<>();
+        for (KozelPlayerSeatState ps : matchPlayers) {
+            if (ps.getTeamIndex() == winningTeamIndex) {
+                winners.add(ps.getUuid());
+            } else {
+                losers.add(ps.getUuid());
+            }
+        }
+        boolean shutout = (winningTeamIndex == 0 ? team0Penalty : team1Penalty) == 0;
+        int mult = (eggsOccurredInMatch ? 2 : 1) * (shutout ? 2 : 1);
+        String reason;
+        if (eggsOccurredInMatch && shutout) {
+            reason = "gui.overdeck.bet.mult.eggs_shutout";
+        } else if (eggsOccurredInMatch) {
+            reason = "gui.overdeck.bet.mult.eggs";
+        } else if (shutout) {
+            reason = "gui.overdeck.bet.mult.shutout";
+        } else {
+            reason = "";
+        }
+        return Optional.of(TableMatchOutcome.teamWin(winners, losers, mult, reason));
+    }
+
+    @Override
     public boolean isLobby() { return phase == KozelPhase.LOBBY; }
 
     @Override
@@ -223,6 +285,7 @@ public final class KozelGameEngine implements TableGameEngine {
         team0Penalty = 0;
         team1Penalty = 0;
         eggsPenalty = 0;
+        eggsOccurredInMatch = false;
         lastRoundWinningTeam = -1;
         lastRoundPenaltyApplied = 0;
         lastRoundDraw = false;
@@ -599,6 +662,7 @@ public final class KozelGameEngine implements TableGameEngine {
         team0Penalty = 0;
         team1Penalty = 0;
         eggsPenalty = 0;
+        eggsOccurredInMatch = false;
         lastCompletedTrick.clear();
         completedTricksThisRound.clear();
         lastTrickWinnerUuid = null;
@@ -888,6 +952,9 @@ public final class KozelGameEngine implements TableGameEngine {
 
         KozelRules.RoundOutcome outcome = KozelRules.scoreRound(t0Pts, t1Pts, t0Tricks, t1Tricks, eggsPenalty);
         eggsPenalty = outcome.nextEggsPenalty();
+        if (outcome.draw() || eggsPenalty > 0) {
+            eggsOccurredInMatch = true;
+        }
         lastRoundDraw = outcome.draw();
         lastRoundWinningTeam = outcome.winningTeam();
         lastRoundPenaltyApplied = outcome.appliedPenalty();
