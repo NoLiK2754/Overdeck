@@ -52,6 +52,7 @@ public final class KozelGameEngine implements TableGameEngine {
     private final Map<UUID, KozelPlayerSessionStats> sessionStats = new HashMap<>();
     private final List<KozelTrickCard> currentTrick = new ArrayList<>();
     private final List<KozelTrickCard> lastCompletedTrick = new ArrayList<>();
+    private final List<List<KozelTrickCard>> completedTricksThisRound = new ArrayList<>();
     private UUID lastTrickWinnerUuid = null;
     private int lastTrickPoints = 0;
     private final List<KozelRoundRecord> roundHistory = new ArrayList<>();
@@ -208,6 +209,7 @@ public final class KozelGameEngine implements TableGameEngine {
         sessionStats.clear();
         currentTrick.clear();
         lastCompletedTrick.clear();
+        completedTricksThisRound.clear();
         lastTrickWinnerUuid = null;
         lastTrickPoints = 0;
         roundHistory.clear();
@@ -597,6 +599,7 @@ public final class KozelGameEngine implements TableGameEngine {
         team1Penalty = 0;
         eggsPenalty = 0;
         lastCompletedTrick.clear();
+        completedTricksThisRound.clear();
         lastTrickWinnerUuid = null;
         lastTrickPoints = 0;
         roundHistory.clear();
@@ -621,6 +624,7 @@ public final class KozelGameEngine implements TableGameEngine {
      */
     public void dealRound(Deck forcedDeck) {
         currentTrick.clear();
+        completedTricksThisRound.clear();
         pendingTrickWinnerSeat = -1;
         trickWinnerUuid = null;
         for (KozelPlayerSeatState ps : matchPlayers) {
@@ -767,6 +771,7 @@ public final class KozelGameEngine implements TableGameEngine {
         }
         lastCompletedTrick.clear();
         lastCompletedTrick.addAll(currentTrick);
+        completedTricksThisRound.add(List.copyOf(currentTrick));
         lastTrickWinnerUuid = trickWinnerUuid;
         lastTrickPoints = pts;
         if (pendingTrickWinnerSeat >= 0 && pendingTrickWinnerSeat < matchPlayers.size()) {
@@ -1069,6 +1074,7 @@ public final class KozelGameEngine implements TableGameEngine {
                     bot.getTeamIndex(),
                     bot.getHandView(),
                     currentTrick,
+                    completedTricksThisRound,
                     matchPlayers,
                     sixClubsPlayedThisRound);
         }

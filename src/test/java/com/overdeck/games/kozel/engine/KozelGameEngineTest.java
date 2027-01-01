@@ -478,4 +478,269 @@ class KozelGameEngineTest {
                 List.of(qClubs, jHearts, kClubs, sixSpades), List.of(), players, true);
         assertEquals(qClubs, safeLeadAfterSix, "Once 6♣ is gone, Q♣ is unbeatable and safe to lead");
     }
+
+    @Test
+    void botFeedsHighPointsToWinningPartnerAndDumpsMinimumToWinningOpponents() {
+        List<KozelPlayerSeatState> players = List.of(
+                new KozelPlayerSeatState(UUID.randomUUID(), "P0", 0, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P1", 1, 1),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P2", 2, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P3", 3, 1)
+        );
+
+        // 1. Partner winning as 4th player -> feed A♣ (11 pts) over K♦ (4) and 6♦ (0)
+        List<KozelTrickCard> partnerWinningTrick = List.of(
+                new KozelTrickCard(0, players.get(0).getUuid(), new Card(Suit.SPADES, Rank.SIX)),
+                new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.SPADES, Rank.QUEEN)),
+                new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.SPADES, Rank.KING))
+        );
+        Card feedAceClubs = KozelBotAI.chooseCard(3, 1,
+                List.of(new Card(Suit.CLUBS, Rank.ACE), new Card(Suit.DIAMONDS, Rank.KING), new Card(Suit.DIAMONDS, Rank.SIX)),
+                partnerWinningTrick, List.of(), players, false);
+        assertEquals(new Card(Suit.CLUBS, Rank.ACE), feedAceClubs,
+                "Bot must maximize trick points by feeding A♣ (11 pts) onto partner's winning trick");
+
+        // 2. Partner winning as 4th player (void in led suit) with A♥, K♦, 6♦ -> feed A♥ (11 pts)
+        Card feedAceHearts = KozelBotAI.chooseCard(3, 1,
+                List.of(new Card(Suit.HEARTS, Rank.ACE), new Card(Suit.DIAMONDS, Rank.KING), new Card(Suit.DIAMONDS, Rank.SIX)),
+                partnerWinningTrick, List.of(), players, false);
+        assertEquals(new Card(Suit.HEARTS, Rank.ACE), feedAceHearts,
+                "Bot must feed A♥ (11 pts) when partner is guaranteed to win the trick");
+
+        // 3. Partner winning as 3rd player with J♦, and opponent #3 is KNOWN void in trumps from earlier trick!
+        List<List<KozelTrickCard>> prevWithOpp3VoidTrump = List.of(
+                List.of(
+                        new KozelTrickCard(0, players.get(0).getUuid(), new Card(Suit.CLUBS, Rank.SIX)),
+                        new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.CLUBS, Rank.KING)),
+                        new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.HEARTS, Rank.JACK)),
+                        new KozelTrickCard(3, players.get(3).getUuid(), new Card(Suit.DIAMONDS, Rank.SIX)) // seat 3 void in trump!
+                )
+        );
+        List<KozelTrickCard> partnerLeadsJack = List.of(
+                new KozelTrickCard(0, players.get(0).getUuid(), new Card(Suit.DIAMONDS, Rank.JACK)),
+                new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.DIAMONDS, Rank.SIX))
+        );
+        Card feedWithVoidInfo = KozelBotAI.chooseCard(2, 0,
+                List.of(new Card(Suit.HEARTS, Rank.TEN), new Card(Suit.HEARTS, Rank.SIX)),
+                partnerLeadsJack, prevWithOpp3VoidTrump, players, true);
+        assertEquals(new Card(Suit.HEARTS, Rank.TEN), feedWithVoidInfo,
+                "Bot must recognize opponent #3 is void in trumps and feed 10♥ (10 pts) to partner's J♦");
+
+        // 4. Opponents winning -> throw 0-point 6♥ instead of K/10/A
+        List<KozelTrickCard> enemyWinningTrick = List.of(
+                new KozelTrickCard(0, players.get(0).getUuid(), new Card(Suit.SPADES, Rank.QUEEN)),
+                new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.CLUBS, Rank.KING)),
+                new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.HEARTS, Rank.ACE))
+        );
+        Card minDiscard = KozelBotAI.chooseCard(3, 1,
+                List.of(new Card(Suit.DIAMONDS, Rank.ACE), new Card(Suit.DIAMONDS, Rank.TEN),
+                        new Card(Suit.DIAMONDS, Rank.KING), new Card(Suit.DIAMONDS, Rank.SIX)),
+                enemyWinningTrick, List.of(), players, false);
+        assertEquals(new Card(Suit.DIAMONDS, Rank.SIX), minDiscard,
+                "Bot must throw 0-point 6♦ when opponents take the trick");
+
+        // 5. Opponent wins with unbeatable 6♣ and bot must follow trumps with [Q♠ (3 pts, power 10), K♣ (4 pts, power 1), 10♣ (10 pts)]:
+        //    must preserve strong Q♠ and avoid giving 10♣ -> throw K♣!
+        List<KozelTrickCard> enemySixClubsTrick = List.of(
+                new KozelTrickCard(0, players.get(0).getUuid(), KozelRules.SIX_OF_CLUBS),
+                new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.DIAMONDS, Rank.JACK)),
+                new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.HEARTS, Rank.TEN))
+        );
+        Card preserveQueen = KozelBotAI.chooseCard(3, 1,
+                List.of(new Card(Suit.SPADES, Rank.QUEEN), new Card(Suit.CLUBS, Rank.KING), new Card(Suit.CLUBS, Rank.TEN)),
+                enemySixClubsTrick, List.of(), players, true);
+        assertEquals(new Card(Suit.CLUBS, Rank.KING), preserveQueen,
+                "Bot must discard K♣ instead of sacrificing Q♠ or donating 10♣ to unbeatable 6♣");
+
+        // 6. Opponent wins with Q♠, bot is void holding [A♥ (11), 10♦ (10), J♦ (2)] -> dump J♦ (2 pts) instead of 10-11 pts!
+        Card avoidDonatingTen = KozelBotAI.chooseCard(3, 1,
+                List.of(new Card(Suit.HEARTS, Rank.ACE), new Card(Suit.DIAMONDS, Rank.TEN), new Card(Suit.DIAMONDS, Rank.JACK)),
+                enemyWinningTrick, List.of(), players, false);
+        assertEquals(new Card(Suit.DIAMONDS, Rank.JACK), avoidDonatingTen,
+                "Bot must not donate 10 or Ace to opponents when low-point J♦ is available");
+    }
+
+    @Test
+    void botOptimizesLastSeatRuffCardCountingLeadsAndScoreThresholds() {
+        List<KozelPlayerSeatState> players = List.of(
+                new KozelPlayerSeatState(UUID.randomUUID(), "P0", 0, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P1", 1, 1),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P2", 2, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P3", 3, 1)
+        );
+
+        // 1. 4th to act on a 14-point enemy trick (K♠ + 10♠), void in Spades with [A♣, K♣, J♦, 6♥]:
+        //    must ruff with A♣ to win the trick AND safely bank 11 vulnerable trump points (25 pts total)!
+        List<KozelTrickCard> fatEnemyTrick = List.of(
+                new KozelTrickCard(0, players.get(0).getUuid(), new Card(Suit.SPADES, Rank.KING)),
+                new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.SPADES, Rank.SIX)),
+                new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.SPADES, Rank.TEN))
+        );
+        Card optimalRuff = KozelBotAI.chooseCard(3, 1,
+                List.of(new Card(Suit.CLUBS, Rank.ACE), new Card(Suit.CLUBS, Rank.KING),
+                        new Card(Suit.DIAMONDS, Rank.JACK), new Card(Suit.HEARTS, Rank.SIX)),
+                fatEnemyTrick, List.of(), players, false);
+        assertEquals(new Card(Suit.CLUBS, Rank.ACE), optimalRuff,
+                "4th-seat bot should win fat enemy trick with A♣ to bank 25 points safely");
+
+        // 2. Leading when enemy #1 is KNOWN void in Spades (and still has trumps):
+        //    must NOT blindly lead A♠ into enemy ruff when safe 6♥ is available!
+        List<List<KozelTrickCard>> enemyVoidSpades = List.of(
+                List.of(
+                        new KozelTrickCard(0, players.get(0).getUuid(), new Card(Suit.SPADES, Rank.KING)),
+                        new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.DIAMONDS, Rank.JACK)), // seat 1 trumped Spades -> void in ♠!
+                        new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.SPADES, Rank.SIX)),
+                        new KozelTrickCard(3, players.get(3).getUuid(), new Card(Suit.SPADES, Rank.TEN))
+                )
+        );
+        Card safeLead = KozelBotAI.chooseCard(0, 0,
+                List.of(new Card(Suit.SPADES, Rank.ACE), new Card(Suit.HEARTS, Rank.SIX), new Card(Suit.DIAMONDS, Rank.KING)),
+                List.of(), enemyVoidSpades, players, false);
+        assertEquals(new Card(Suit.HEARTS, Rank.SIX), safeLead,
+                "Bot must avoid leading A♠ into an opponent known to be void in Spades");
+
+        // 3. Leading boss 10♥ when A♥ is gone and both opponents are known void in trumps:
+        //    must cash guaranteed 10♥!
+        List<List<KozelTrickCard>> noEnemyTrumpsAndAceHeartsGone = List.of(
+                List.of(
+                        new KozelTrickCard(0, players.get(0).getUuid(), KozelRules.SIX_OF_CLUBS),
+                        new KozelTrickCard(1, players.get(1).getUuid(), new Card(Suit.HEARTS, Rank.ACE)), // void trump + A♥ gone
+                        new KozelTrickCard(2, players.get(2).getUuid(), new Card(Suit.CLUBS, Rank.KING)),
+                        new KozelTrickCard(3, players.get(3).getUuid(), new Card(Suit.DIAMONDS, Rank.SIX)) // void trump
+                )
+        );
+        Card cashBossTen = KozelBotAI.chooseCard(0, 0,
+                List.of(new Card(Suit.HEARTS, Rank.TEN), new Card(Suit.DIAMONDS, Rank.KING), new Card(Suit.SPADES, Rank.SIX)),
+                List.of(), noEnemyTrumpsAndAceHeartsGone, players, true);
+        assertEquals(new Card(Suit.HEARTS, Rank.TEN), cashBossTen,
+                "Bot must cash boss 10♥ when A♥ is played and opponents have no trumps");
+
+        // 4. Score threshold awareness: team has 54 points, enemy wins an 8-point trick (54 + 8 + 3 = 65 >= 61):
+        //    even in 2nd/3rd seat, bot should spend Q♠ to clinch the 61-point round win!
+        List<KozelPlayerSeatState> nearWinPlayers = List.of(
+                new KozelPlayerSeatState(UUID.randomUUID(), "P0", 0, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P1", 1, 1),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P2", 2, 0),
+                new KozelPlayerSeatState(UUID.randomUUID(), "P3", 3, 1)
+        );
+        nearWinPlayers.get(1).addTrick(54); // Team 1 has 54 pts
+        nearWinPlayers.get(0).addTrick(40); // Team 0 has 40 pts
+        List<KozelTrickCard> clinchTrick = List.of(
+                new KozelTrickCard(0, nearWinPlayers.get(0).getUuid(), new Card(Suit.SPADES, Rank.KING)),
+                new KozelTrickCard(1, nearWinPlayers.get(1).getUuid(), new Card(Suit.SPADES, Rank.SIX)),
+                new KozelTrickCard(2, nearWinPlayers.get(2).getUuid(), new Card(Suit.CLUBS, Rank.KING))
+        );
+        Card clinchChoice = KozelBotAI.chooseCard(3, 1,
+                List.of(new Card(Suit.SPADES, Rank.QUEEN), new Card(Suit.HEARTS, Rank.SIX)),
+                clinchTrick, List.of(), nearWinPlayers, false);
+        assertEquals(new Card(Suit.SPADES, Rank.QUEEN), clinchChoice,
+                "Bot must spend Q♠ when winning the trick clinches 61+ points");
+
+        // 5. Smart bot team decisively outperforms naive legal-card team across 300 simulated rounds
+        Random rng = new Random(20270101L);
+        int smartTotalPts = 0;
+        int naiveTotalPts = 0;
+        int smartRoundWins = 0;
+        int naiveRoundWins = 0;
+        int smartPenaltyDealt = 0;
+        int naivePenaltyDealt = 0;
+        int rounds = 300;
+
+        for (int r = 0; r < rounds; r++) {
+            List<KozelPlayerSeatState> simPlayers = List.of(
+                    new KozelPlayerSeatState(UUID.randomUUID(), "S0", 0, 0),
+                    new KozelPlayerSeatState(UUID.randomUUID(), "N1", 1, 1),
+                    new KozelPlayerSeatState(UUID.randomUUID(), "S2", 2, 0),
+                    new KozelPlayerSeatState(UUID.randomUUID(), "N3", 3, 1)
+            );
+            List<List<Card>> hands = List.of(new java.util.ArrayList<>(), new java.util.ArrayList<>(),
+                    new java.util.ArrayList<>(), new java.util.ArrayList<>());
+            for (int attempt = 0; attempt < 50; attempt++) {
+                hands.forEach(List::clear);
+                Deck deck = KozelRules.buildDeck24();
+                deck.shuffle(rng);
+                for (int c = 0; c < KozelRules.HAND_SIZE; c++) {
+                    for (int p = 0; p < KozelRules.PLAYER_COUNT; p++) {
+                        hands.get(p).add(deck.draw());
+                    }
+                }
+                if (!KozelRules.shouldRedeal(hands)) break;
+            }
+            for (int p = 0; p < 4; p++) {
+                simPlayers.get(p).getHand().addAll(hands.get(p));
+            }
+            int leadSeat = r % 4;
+            boolean sixGone = false;
+            boolean abortedByQueenCapture = false;
+            List<List<KozelTrickCard>> completed = new java.util.ArrayList<>();
+
+            for (int t = 0; t < KozelRules.HAND_SIZE; t++) {
+                List<KozelTrickCard> trick = new java.util.ArrayList<>(4);
+                for (int step = 0; step < 4; step++) {
+                    int seat = (leadSeat + step) % 4;
+                    KozelPlayerSeatState ps = simPlayers.get(seat);
+                    Card chosen;
+                    if (ps.getTeamIndex() == 0) {
+                        chosen = KozelBotAI.chooseCard(seat, 0, ps.getHandView(), trick, completed, simPlayers, sixGone);
+                    } else {
+                        // Naive baseline: picks first legal card (lowest-effort play)
+                        Card lead = trick.isEmpty() ? null : trick.get(0).card();
+                        List<Card> legal = KozelRules.getLegalPlays(ps.getHandView(), lead);
+                        chosen = legal.get(0);
+                    }
+                    assertNotNull(chosen);
+                    assertTrue(KozelRules.isLegalPlay(chosen, ps.getHandView(), trick.isEmpty() ? null : trick.get(0).card()));
+                    ps.getHand().remove(chosen);
+                    trick.add(new KozelTrickCard(seat, ps.getUuid(), chosen));
+                }
+                boolean hasSix = trick.stream().anyMatch(tc -> KozelRules.SIX_OF_CLUBS.equals(tc.card()));
+                boolean hasQueen = trick.stream().anyMatch(tc -> KozelRules.QUEEN_OF_CLUBS.equals(tc.card()));
+                if (hasSix) sixGone = true;
+                int pts = KozelRules.trickPoints(trick);
+                KozelTrickCard w = KozelRules.determineTrickWinner(trick);
+                simPlayers.get(w.seatIndex()).addTrick(pts);
+                leadSeat = w.seatIndex();
+                completed.add(List.copyOf(trick));
+                if (hasSix && hasQueen) {
+                    int qTeam = trick.stream()
+                            .filter(tc -> KozelRules.QUEEN_OF_CLUBS.equals(tc.card()))
+                            .findFirst().orElseThrow().seatIndex() % 2;
+                    if (qTeam == 1) {
+                        smartRoundWins++;
+                        smartPenaltyDealt += KozelRules.QUEEN_CLUBS_CAPTURE_PENALTY;
+                    } else {
+                        naiveRoundWins++;
+                        naivePenaltyDealt += KozelRules.QUEEN_CLUBS_CAPTURE_PENALTY;
+                    }
+                    abortedByQueenCapture = true;
+                    break;
+                }
+            }
+            if (!abortedByQueenCapture) {
+                int t0 = simPlayers.get(0).getPointsWon() + simPlayers.get(2).getPointsWon();
+                int t1 = simPlayers.get(1).getPointsWon() + simPlayers.get(3).getPointsWon();
+                int tr0 = simPlayers.get(0).getTricksWon() + simPlayers.get(2).getTricksWon();
+                int tr1 = simPlayers.get(1).getTricksWon() + simPlayers.get(3).getTricksWon();
+                assertEquals(120, t0 + t1);
+                smartTotalPts += t0;
+                naiveTotalPts += t1;
+                KozelRules.RoundOutcome out = KozelRules.scoreRound(t0, t1, tr0, tr1, 0);
+                if (!out.draw()) {
+                    if (out.winningTeam() == 0) {
+                        smartRoundWins++;
+                        smartPenaltyDealt += out.appliedPenalty();
+                    } else {
+                        naiveRoundWins++;
+                        naivePenaltyDealt += out.appliedPenalty();
+                    }
+                }
+            }
+        }
+        assertTrue(smartTotalPts > naiveTotalPts * 1.35,
+                "Smart Kozel bots should decisively outscore naive baseline (" + smartTotalPts + " vs " + naiveTotalPts + ")");
+        assertTrue(smartRoundWins > naiveRoundWins * 1.8,
+                "Smart Kozel bots should win far more rounds (" + smartRoundWins + " vs " + naiveRoundWins + ")");
+        assertTrue(smartPenaltyDealt > naivePenaltyDealt * 2.0,
+                "Smart Kozel bots should deal over 2x more penalty eyes (" + smartPenaltyDealt + " vs " + naivePenaltyDealt + ")");
+    }
 }

@@ -54,7 +54,7 @@ public final class LobbyGameShowcasePanel {
         void onStartGame();
     }
 
-    private int carouselOffset = 0;
+    private static int carouselOffset = 0;
     private int settingsScrollY = 0;
     private int settingsMaxScrollY = 0;
 
@@ -175,8 +175,9 @@ public final class LobbyGameShowcasePanel {
             return;
         }
         int selIdx = Mth.clamp(selectedCatalogIndex, 0, games.size() - 1);
-        int maxOffset = Math.max(0, games.size() - VISIBLE_CARDS);
-        carouselOffset = Mth.clamp(carouselOffset, 0, maxOffset);
+        int gameCount = games.size();
+        boolean canCycle = gameCount > VISIBLE_CARDS;
+        carouselOffset = canCycle ? Math.floorMod(carouselOffset, gameCount) : 0;
 
         if (spectatorMode) {
             Component banner = Component.translatable("gui.overdeck.lobby.spectator_banner");
@@ -195,18 +196,16 @@ public final class LobbyGameShowcasePanel {
         drawOrnateFrame(graphics, px, py, pw, ph, GOLD, 0xFF7D5D24);
 
         // 1. Top Game Showcase Cards
-        if (games.size() > VISIBLE_CARDS) {
-            boolean hoverL = !blockHover && carouselOffset > 0 && isIn(mouseX, mouseY, leftArrowX, arrowY, arrowW, arrowH);
-            boolean hoverR = !blockHover && carouselOffset < maxOffset && isIn(mouseX, mouseY, rightArrowX, arrowY, arrowW, arrowH);
-            drawArrowButton(graphics, font, leftArrowX, arrowY, arrowW, arrowH, "<", carouselOffset > 0, hoverL);
-            drawArrowButton(graphics, font, rightArrowX, arrowY, arrowW, arrowH, ">", carouselOffset < maxOffset, hoverR);
+        if (canCycle) {
+            boolean hoverL = !blockHover && isIn(mouseX, mouseY, leftArrowX, arrowY, arrowW, arrowH);
+            boolean hoverR = !blockHover && isIn(mouseX, mouseY, rightArrowX, arrowY, arrowW, arrowH);
+            drawArrowButton(graphics, font, leftArrowX, arrowY, arrowW, arrowH, "<", true, hoverL);
+            drawArrowButton(graphics, font, rightArrowX, arrowY, arrowW, arrowH, ">", true, hoverR);
         }
 
-        for (int i = 0; i < VISIBLE_CARDS; i++) {
-            int gameIdx = carouselOffset + i;
-            if (gameIdx >= games.size()) {
-                break;
-            }
+        int visibleCount = Math.min(VISIBLE_CARDS, gameCount);
+        for (int i = 0; i < visibleCount; i++) {
+            int gameIdx = canCycle ? Math.floorMod(carouselOffset + i, gameCount) : i;
             CardGameDescriptor game = games.get(gameIdx);
             int cx = cardsStartX + i * (cardW + cardGap);
             boolean selected = (gameIdx == selIdx);
@@ -370,9 +369,11 @@ public final class LobbyGameShowcasePanel {
     public void renderTooltips(GuiGraphics graphics, Font font, TableGeometry geo, int mouseX, int mouseY) {
         computeLayout(geo);
         List<CardGameDescriptor> games = GameCatalogRegistry.all();
-        for (int i = 0; i < VISIBLE_CARDS; i++) {
-            int gameIdx = carouselOffset + i;
-            if (gameIdx >= games.size()) break;
+        int gameCount = games.size();
+        boolean canCycle = gameCount > VISIBLE_CARDS;
+        int visibleCount = Math.min(VISIBLE_CARDS, gameCount);
+        for (int i = 0; i < visibleCount; i++) {
+            int gameIdx = canCycle ? Math.floorMod(carouselOffset + i, gameCount) : i;
             int cx = cardsStartX + i * (cardW + cardGap);
             int infoX = cx + cardW - 15;
             int infoY = showcaseY + 3;
@@ -415,24 +416,26 @@ public final class LobbyGameShowcasePanel {
         }
         computeLayout(geo);
         List<CardGameDescriptor> games = GameCatalogRegistry.all();
-        int maxOffset = Math.max(0, games.size() - VISIBLE_CARDS);
+        int gameCount = games.size();
+        boolean canCycle = gameCount > VISIBLE_CARDS;
+        carouselOffset = canCycle ? Math.floorMod(carouselOffset, gameCount) : 0;
 
-        // Carousel arrows
-        if (games.size() > VISIBLE_CARDS) {
-            if (carouselOffset > 0 && isIn(mouseX, mouseY, leftArrowX, arrowY, arrowW, arrowH)) {
-                carouselOffset--;
+        // Cyclic ("Pac-Man") carousel arrows
+        if (canCycle) {
+            if (isIn(mouseX, mouseY, leftArrowX, arrowY, arrowW, arrowH)) {
+                carouselOffset = Math.floorMod(carouselOffset - 1, gameCount);
                 return true;
             }
-            if (carouselOffset < maxOffset && isIn(mouseX, mouseY, rightArrowX, arrowY, arrowW, arrowH)) {
-                carouselOffset++;
+            if (isIn(mouseX, mouseY, rightArrowX, arrowY, arrowW, arrowH)) {
+                carouselOffset = Math.floorMod(carouselOffset + 1, gameCount);
                 return true;
             }
         }
 
         // Game cards: check 'i' info button BEFORE card body!
-        for (int i = 0; i < VISIBLE_CARDS; i++) {
-            int gameIdx = carouselOffset + i;
-            if (gameIdx >= games.size()) break;
+        int visibleCount = Math.min(VISIBLE_CARDS, gameCount);
+        for (int i = 0; i < visibleCount; i++) {
+            int gameIdx = canCycle ? Math.floorMod(carouselOffset + i, gameCount) : i;
             int cx = cardsStartX + i * (cardW + cardGap);
             int infoX = cx + cardW - 15;
             int infoY = showcaseY + 3;
@@ -486,6 +489,13 @@ public final class LobbyGameShowcasePanel {
 
     public boolean mouseScrolled(TableGeometry geo, double mouseX, double mouseY, double scrollY) {
         computeLayout(geo);
+        List<CardGameDescriptor> games = GameCatalogRegistry.all();
+        if (games.size() > VISIBLE_CARDS && scrollY != 0.0
+                && isIn(mouseX, mouseY, leftArrowX, showcaseY, (rightArrowX + arrowW) - leftArrowX, cardH)) {
+            int step = scrollY > 0.0 ? -1 : 1;
+            carouselOffset = Math.floorMod(carouselOffset + step, games.size());
+            return true;
+        }
         if (settingsMaxScrollY > 0 && isIn(mouseX, mouseY, settingsX, settingsListY, settingsW, settingsListH)) {
             settingsScrollY = Mth.clamp(settingsScrollY - (int) Math.round(scrollY * 12.0), 0, settingsMaxScrollY);
             return true;
