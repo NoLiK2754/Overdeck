@@ -341,6 +341,11 @@ public class TextureGenerator {
                 System.out.println("Generated tintable suit icons successfully!");
                 return;
             }
+            if ("--chips".equals(arg)) {
+                generateAllChipTextures();
+                System.out.println("Generated 5 casino chip textures successfully!");
+                return;
+            }
         }
         String[] suits = {"hearts", "diamonds", "clubs", "spades"};
         String[] ranks = {"6", "7", "8", "9", "10", "jack", "queen", "king", "ace"};
@@ -1391,5 +1396,108 @@ public class TextureGenerator {
             throw new IOException("Could not create directory: " + parent);
         }
         ImageIO.write(img, "PNG", out);
+    }
+
+    private static void generateAllChipTextures() throws IOException {
+        // Matches ChipDenomination: 1 (white), 5 (red), 25 (green), 100 (navy/black), 500 (gold)
+        savePng(generateChipTexture("1",   0xFFF2EFE8, 0xFF2B4C7E, 0xFFBDB5A6, 0xFFFFFFFF, 0xFF1F2A3A),
+                BASE_TEX_DIR + "/gui/chips/chip_1.png");
+        savePng(generateChipTexture("5",   0xFFC9282E, 0xFFF5F0E1, 0xFF8C141A, 0xFFEB5258, 0xFF8A1318),
+                BASE_TEX_DIR + "/gui/chips/chip_5.png");
+        savePng(generateChipTexture("25",  0xFF1F7A42, 0xFFF5F0E1, 0xFF124D29, 0xFF3DA664, 0xFF124D29),
+                BASE_TEX_DIR + "/gui/chips/chip_25.png");
+        savePng(generateChipTexture("100", 0xFF1F2B44, 0xFFE8C15A, 0xFF101726, 0xFF475B82, 0xFF151E30),
+                BASE_TEX_DIR + "/gui/chips/chip_100.png");
+        savePng(generateChipTexture("500", 0xFFD9A32A, 0xFF7B1E3A, 0xFF966914, 0xFFF7E29C, 0xFF6B1830),
+                BASE_TEX_DIR + "/gui/chips/chip_500.png");
+    }
+
+    private static BufferedImage generateChipTexture(String label,
+                                                     int primary,
+                                                     int stripe,
+                                                     int dark,
+                                                     int highlight,
+                                                     int textColor) {
+        int size = 32;
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        double cx = (size - 1) * 0.5;
+        double cy = (size - 1) * 0.5;
+        int centerCream = 0xFFF7F1E1;
+        int centerCreamSh = 0xFFE3D8BE;
+        int outline = 0xFF1A1614;
+
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                double dx = x - cx;
+                double dy = y - cy;
+                double dist = Math.hypot(dx, dy);
+                if (dist > 15.2) {
+                    img.setRGB(x, y, C_TRANSPARENT);
+                    continue;
+                }
+                if (dist > 14.1) {
+                    img.setRGB(x, y, outline);
+                    continue;
+                }
+
+                double angle = Math.atan2(dy, dx);
+                if (angle < 0) {
+                    angle += Math.PI * 2.0;
+                }
+
+                int col;
+                if (dist > 10.2) {
+                    // Outer clay rim with 8 contrasting edge spots
+                    double sector = (angle / (Math.PI * 2.0)) * 8.0;
+                    double frac = sector - Math.floor(sector);
+                    boolean isStripe = frac < 0.34;
+                    col = isStripe ? stripe : primary;
+                    // Subtle top-left bevel highlight and bottom-right shade
+                    if (dx + dy < -9.5) {
+                        col = isStripe ? lighten(col, 1.08f) : highlight;
+                    } else if (dx + dy > 9.5) {
+                        col = isStripe ? darken(col, 0.84f) : dark;
+                    }
+                } else if (dist > 9.0) {
+                    // Recessed decorative ring around inner medallion
+                    double dash = (angle / (Math.PI * 2.0)) * 16.0;
+                    boolean brightDash = (dash - Math.floor(dash)) < 0.5;
+                    col = brightDash ? dark : stripe;
+                } else {
+                    // Inner ivory medallion
+                    col = (dx + dy > 4.5) ? centerCreamSh : centerCream;
+                }
+                img.setRGB(x, y, col);
+            }
+        }
+
+        // Draw crisp 3x5 digits centered inside the medallion
+        Map<Character, String[]> miniDigits = Map.of(
+                '0', new String[]{"###", "#.#", "#.#", "#.#", "###"},
+                '1', new String[]{".#.", "##.", ".#.", ".#.", "###"},
+                '2', new String[]{"###", "..#", "###", "#..", "###"},
+                '5', new String[]{"###", "#..", "###", "..#", "###"}
+        );
+        int digitW = 3;
+        int digitH = 5;
+        int gap = 1;
+        int totalW = label.length() * digitW + (label.length() - 1) * gap;
+        int startX = (size - totalW) / 2;
+        int startY = (size - digitH) / 2;
+
+        for (int i = 0; i < label.length(); i++) {
+            String[] glyph = miniDigits.get(label.charAt(i));
+            if (glyph == null) continue;
+            int ox = startX + i * (digitW + gap);
+            for (int gy = 0; gy < digitH; gy++) {
+                for (int gx = 0; gx < digitW; gx++) {
+                    if (glyph[gy].charAt(gx) == '#') {
+                        setPixelSafe(img, ox + gx, startY + gy, textColor);
+                    }
+                }
+            }
+        }
+
+        return img;
     }
 }

@@ -1,8 +1,12 @@
 package com.overdeck.core.game;
 
+import com.overdeck.core.betting.BettingRuleProfile;
+import com.overdeck.core.betting.TableBettingConfig;
+import com.overdeck.core.betting.TableMatchOutcome;
 import com.overdeck.core.lobby.SeatPlayerInfo;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -98,5 +102,49 @@ public interface TableGameEngine {
 
     default boolean relocatePlayerSeat(UUID playerUuid, int newChairSlotIndex) {
         return false;
+    }
+
+    // ---- Optional betting integration hooks (implemented by each game engine) ----
+
+    default BettingRuleProfile getBettingProfile(TableBettingConfig config) {
+        return BettingRuleProfile.DEFAULT;
+    }
+
+    default Optional<TableMatchOutcome> getMatchOutcome() {
+        return Optional.empty();
+    }
+
+    /**
+     * Drains UUIDs of participants who triggered an in-match dynamic penalty since the last tick
+     * (e.g., passing in Devyatka, missing a query in Chest).
+     */
+    default List<UUID> drainPendingBettingPenaltyActors() {
+        return List.of();
+    }
+
+    /**
+     * Returns the current live match multiplier (>= 1) for HUD display (e.g., 2 when Kozel eggs occur).
+     */
+    default int getLiveBettingMultiplier() {
+        return 1;
+    }
+
+    default String getLiveBettingMultiplierReasonKey() {
+        return "";
+    }
+
+    /**
+     * Returns true if the given action attempts to start a new match from the lobby.
+     */
+    default boolean isStartMatchAction(TableGameAction action) {
+        return false;
+    }
+
+    /**
+     * Returns ordered UUIDs of all participants (humans + bots) who will play if a match starts now,
+     * or who are currently in the active match.
+     */
+    default List<UUID> getBettingParticipantUuids() {
+        return List.of();
     }
 }
