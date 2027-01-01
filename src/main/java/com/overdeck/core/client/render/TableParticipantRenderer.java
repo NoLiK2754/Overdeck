@@ -490,6 +490,21 @@ public final class TableParticipantRenderer {
                                           TableChairSlots.Slot slot,
                                           float viewerAngleDeg,
                                           int packedLight) {
+        renderRimNameplate(poseStack, bufferSource, rawName, statusLabel, statusColorRgb, -1,
+                isLocal, isActiveTurn, slot, viewerAngleDeg, packedLight);
+    }
+
+    public static void renderRimNameplate(PoseStack poseStack,
+                                          MultiBufferSource bufferSource,
+                                          @Nullable String rawName,
+                                          @Nullable String statusLabel,
+                                          int statusColorRgb,
+                                          int nameColorOverrideRgb,
+                                          boolean isLocal,
+                                          boolean isActiveTurn,
+                                          TableChairSlots.Slot slot,
+                                          float viewerAngleDeg,
+                                          int packedLight) {
         if (isLocal && TableCameraManager.isTableCameraActive()) {
             return;
         }
@@ -517,17 +532,17 @@ public final class TableParticipantRenderer {
         int sepW = hasStatus ? font.width(sep) : 0;
         int statusW = hasStatus ? font.width(trimmedStatus) : 0;
         int totalW = Math.max(1, nameW + sepW + statusW);
-        float scale = Math.min(0.0102F, 0.70F / totalW);
+        float scale = Math.min(0.0145F, 0.96F / totalW);
 
-        float padX = 0.036F;
-        float pipSize = 0.022F;
-        float pipGap = 0.020F;
+        float padX = 0.044F;
+        float pipSize = 0.028F;
+        float pipGap = 0.024F;
         float textBlockW = totalW * scale;
         float contentW = pipSize + pipGap + textBlockW;
         float plaqueW = contentW + padX * 2.0F;
-        float plaqueH = 9.0F * scale + 0.026F;
-        float borderThick = 0.0065F;
-        float woodBezel = 0.0070F;
+        float plaqueH = 9.0F * scale + 0.036F;
+        float borderThick = 0.0080F;
+        float woodBezel = 0.0075F;
 
         int stR = (statusColorRgb >> 16) & 0xFF;
         int stG = (statusColorRgb >> 8) & 0xFF;
@@ -562,11 +577,11 @@ public final class TableParticipantRenderer {
                 plaqueH + borderThick * 2.0F,
                 plaqueLight, br, bg, bb);
 
-        // Deep emerald-charcoal plaque face
+        // Deep high-contrast dark plaque face for crisp text readability
         poseStack.translate(0.0F, 0.0003F, 0.0F);
-        int bgR = isActiveTurn ? 15 : 11;
-        int bgG = isActiveTurn ? 36 : 26;
-        int bgB = isActiveTurn ? 23 : 18;
+        int bgR = isActiveTurn ? 14 : 8;
+        int bgG = isActiveTurn ? 30 : 18;
+        int bgB = isActiveTurn ? 19 : 13;
         TableBlockEntityRenderer.renderOpaqueColoredQuad3D(
                 poseStack, bufferSource, plaqueW, plaqueH,
                 plaqueLight, bgR, bgG, bgB);
@@ -606,8 +621,10 @@ public final class TableParticipantRenderer {
         poseStack.popPose();
 
         // Pass 2: Crisp readable text aligned to the right of the status pip
-        int nameColor = 0xFF000000 | (isActiveTurn ? 0xFFF0C4 : (isLocal ? 0xBDF2BF : 0xEFE4C8));
-        int sepColor = 0xFFA89266;
+        int nameColor = nameColorOverrideRgb > 0
+                ? (0xFF000000 | (nameColorOverrideRgb & 0x00FFFFFF))
+                : (0xFF000000 | (isActiveTurn ? 0xFFF4CE : (isLocal ? 0xC6F7C8 : 0xF5ECD4)));
+        int sepColor = 0xFFB8A274;
         int statusColor = 0xFF000000 | (statusColorRgb & 0x00FFFFFF);
 
         poseStack.pushPose();

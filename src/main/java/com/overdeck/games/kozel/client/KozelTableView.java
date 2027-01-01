@@ -371,13 +371,16 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 strip.append(Component.literal("  →  ").withStyle(s -> s.withColor(0x9A9280)));
             }
             String name = resolvePlayerShortName(snap, tc.playerUuid());
+            int teamCol = resolvePlayerTeamTextColor(snap, tc.playerUuid()) & 0x00FFFFFF;
             Card c = tc.card();
             Component cardComp = Component.empty()
                     .append(Component.translatable("gui.overdeck.rank." + c.rank().getTextureKey()))
                     .append(c.suit().getSymbol())
                     .withStyle(CardRenderer.getActiveSuitTextStyle(c.suit()));
             int idxCol = (i == 0) ? 0xF2D27A : 0xCCCCCC;
-            strip.append(Component.literal("#" + (i + 1) + " " + name + ": ").withStyle(s -> s.withColor(idxCol)));
+            strip.append(Component.literal("#" + (i + 1) + " ").withStyle(s -> s.withColor(idxCol)));
+            strip.append(Component.literal(name).withStyle(s -> s.withColor(teamCol)));
+            strip.append(Component.literal(": ").withStyle(s -> s.withColor(0xCCCCCC)));
             strip.append(cardComp);
         }
         int w = font.width(strip) + 14;
@@ -394,6 +397,41 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             }
         }
         return "";
+    }
+
+    public static int resolvePlayerTeamTextColor(KozelClientSnapshot snap, @Nullable UUID uuid) {
+        if (snap != null && uuid != null) {
+            for (KozelClientSnapshot.PlayerView pv : snap.players()) {
+                if (pv.uuid().equals(uuid)) {
+                    int colorIdx = pv.teamIndex() == 0 ? snap.team0ColorIndex() : snap.team1ColorIndex();
+                    return teamTextColor(colorIdx);
+                }
+            }
+        }
+        return 0xFFEFE6D0;
+    }
+
+    private static Component coloredStatusArg(KozelClientSnapshot snap, String statusKey, String rawArg) {
+        String localized = BotNameLocalizer.localize(null, rawArg);
+        if (localized.isEmpty() || snap == null) {
+            return Component.literal(localized);
+        }
+        // If this status references a team number ("1" or "2"), substitute the custom team name & color
+        if (("1".equals(rawArg) || "2".equals(rawArg))
+                && statusKey != null
+                && (statusKey.contains("match_ended") || statusKey.contains("round_won") || statusKey.contains("queen_captured"))) {
+            int teamIdx = "1".equals(rawArg) ? 0 : 1;
+            int col = teamTextColor(teamIdx == 0 ? snap.team0ColorIndex() : snap.team1ColorIndex()) & 0x00FFFFFF;
+            return Component.literal(resolveTeamDisplayName(snap, teamIdx)).withStyle(s -> s.withColor(col));
+        }
+        for (KozelClientSnapshot.PlayerView pv : snap.players()) {
+            String pLoc = BotNameLocalizer.localize(pv.uuid(), pv.name());
+            if (localized.equals(pLoc) || rawArg.equals(pv.name())) {
+                int col = teamTextColor(pv.teamIndex() == 0 ? snap.team0ColorIndex() : snap.team1ColorIndex()) & 0x00FFFFFF;
+                return Component.literal(localized).withStyle(s -> s.withColor(col));
+            }
+        }
+        return Component.literal(localized);
     }
 
     private void renderMatchEndPanel(GuiGraphics graphics, Font font, KozelClientSnapshot snap) {
@@ -598,10 +636,8 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 int tricks = hoveredPileTeam == 0 ? snap.team0RoundTricks() : snap.team1RoundTricks();
                 int pts = hoveredPileTeam == 0 ? snap.team0RoundPoints() : snap.team1RoundPoints();
                 boolean isMine = !snap.spectator() && snap.viewerTeamIndex() == hoveredPileTeam;
-                int teamColor = hoveredPileTeam == 0 ? 0x77E6A0 : 0x88C8FF;
-                String titleKey = hoveredPileTeam == 0
-                        ? (isMine ? "gui.overdeck.kozel.lobby.team1_you" : "gui.overdeck.kozel.lobby.team1")
-                        : (isMine ? "gui.overdeck.kozel.lobby.team2_you" : "gui.overdeck.kozel.lobby.team2");
+                int teamColor = teamTextColor(hoveredPileTeam == 0 ? snap.team0ColorIndex() : snap.team1ColorIndex()) & 0x00FFFFFF;
+                String teamLabel = resolveTeamDisplayName(snap, hoveredPileTeam) + (isMine ? " ★" : "");
                 StringBuilder members = new StringBuilder();
                 for (KozelClientSnapshot.PlayerView pv : snap.players()) {
                     if (pv.teamIndex() == hoveredPileTeam) {
@@ -612,11 +648,11 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                     }
                 }
                 List<Component> lines = new ArrayList<>(3);
-                lines.add(Component.translatable(titleKey).withStyle(s -> s.withColor(teamColor)));
+                lines.add(Component.literal(teamLabel).withStyle(s -> s.withColor(teamColor)));
                 lines.add(Component.translatable("gui.overdeck.kozel.pile.tricks", tricks, pts)
                         .withStyle(s -> s.withColor(0xFFE8A0)));
                 if (!members.isEmpty()) {
-                    lines.add(Component.literal(members.toString()).withStyle(s -> s.withColor(0xCBD4CE)));
+                    lines.add(Component.literal(members.toString()).withStyle(s -> s.withColor(teamColor)));
                 }
                 graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             }
@@ -663,13 +699,13 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         if (key == null || key.isEmpty()) {
             return Component.empty();
         }
-        String arg1 = BotNameLocalizer.localize(null, snap.statusArg1());
-        String arg2 = BotNameLocalizer.localize(null, snap.statusArg2());
-        if (!arg2.isEmpty()) {
-            return Component.translatable(key, arg1, arg2);
+        String raw1 = snap.statusArg1() != null ? snap.statusArg1() : "";
+        String raw2 = snap.statusArg2() != null ? snap.statusArg2() : "";
+        if (!raw2.isEmpty()) {
+            return Component.translatable(key, coloredStatusArg(snap, key, raw1), coloredStatusArg(snap, key, raw2));
         }
-        if (!arg1.isEmpty()) {
-            return Component.translatable(key, arg1);
+        if (!raw1.isEmpty()) {
+            return Component.translatable(key, coloredStatusArg(snap, key, raw1));
         }
         return Component.translatable(key);
     }

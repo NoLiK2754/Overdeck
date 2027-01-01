@@ -17,6 +17,10 @@ import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
+import com.overdeck.core.table.blockentity.TableBlockEntity;
+import com.overdeck.core.team.TableTeamSnapshot;
+import com.overdeck.core.team.TeamColorPalette;
+import org.jetbrains.annotations.Nullable;
 import com.overdeck.games.kozel.engine.KozelClientSnapshot;
 import com.overdeck.games.kozel.engine.KozelPhase;
 import com.overdeck.games.kozel.engine.KozelWorldRenderState;
@@ -425,12 +429,12 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                     ? tableSlots.get(slotIdx)
                     : TableChairSlots.findClosestSlotToAngle(tableSlots, seat.angleRad());
             boolean isLocal = localPlayer != null && localPlayer.getUUID().equals(seat.playerUuid());
-            String teamTag = I18n.get(seat.teamIndex() == 0
-                    ? "gui.overdeck.tag.kozel.team1"
-                    : "gui.overdeck.tag.kozel.team2");
-            int teamCol = seat.teamIndex() == 0 ? 0xFF77E6A0 : 0xFF88C8FF;
+            TableTeamSnapshot teamSnap = resolveClientTeamSnapshot(tablePos);
+            int teamIdx = (teamSnap != null && teamSnap.isEnabled()) ? teamSnap.teamOf(seat.playerUuid()) : seat.teamIndex();
+            String teamTag = resolveTeamTag(teamSnap, teamIdx);
+            int teamCol = resolveTeamTextColor(teamSnap, teamIdx);
             TableParticipantRenderer.renderRimNameplate(
-                    poseStack, bufferSource, seat.playerName(), teamTag, teamCol,
+                    poseStack, bufferSource, seat.playerName(), teamTag, teamCol, teamCol,
                     isLocal, false, slot, viewerAngle, packedLight);
         }
     }
@@ -476,9 +480,11 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                 continue;
             }
 
-            SeatBadgeStyle style = resolveSeatBadgeStyle(seat);
+            TableTeamSnapshot teamSnap = resolveClientTeamSnapshot(tablePos);
+            SeatBadgeStyle style = resolveSeatBadgeStyle(seat, teamSnap);
+            int teamNameCol = resolveTeamTextColor(teamSnap, seat.teamIndex());
             TableParticipantRenderer.renderRimNameplate(
-                    poseStack, bufferSource, name, style.rimStatus(), style.rimStatusColor(),
+                    poseStack, bufferSource, name, style.rimStatus(), style.rimStatusColor(), teamNameCol,
                     isLocal, style.activeTurn(), slot, viewerAngle, packedLight);
             float chairYawRad = TableParticipantRenderer.resolveChairYawRad(level, tablePos, slot);
 
@@ -516,16 +522,41 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         nametagScratch.clear();
     }
 
-    private static SeatBadgeStyle resolveSeatBadgeStyle(KozelWorldRenderState.SeatVisual seat) {
+    @Nullable
+    private static TableTeamSnapshot resolveClientTeamSnapshot(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.getBlockEntity(tablePos) instanceof TableBlockEntity be) {
+            return be.getClientTeamSnapshot();
+        }
+        return null;
+    }
+
+    private static String resolveTeamTag(@Nullable TableTeamSnapshot teamSnap, int teamIdx) {
+        if (teamSnap != null && teamSnap.isEnabled()) {
+            String custom = teamSnap.teamDef(teamIdx).customName();
+            if (custom != null && !custom.isBlank()) {
+                return custom;
+            }
+        }
+        return I18n.get(teamIdx == 0 ? "gui.overdeck.tag.kozel.team1" : "gui.overdeck.tag.kozel.team2");
+    }
+
+    private static int resolveTeamTextColor(@Nullable TableTeamSnapshot teamSnap, int teamIdx) {
+        if (teamSnap != null && teamSnap.isEnabled()) {
+            return TeamColorPalette.byIndex(teamSnap.teamDef(teamIdx).colorIndex()).textArgb();
+        }
+        return teamIdx == 0 ? 0xFF77E6A0 : 0xFF88C8FF;
+    }
+
+    private static SeatBadgeStyle resolveSeatBadgeStyle(KozelWorldRenderState.SeatVisual seat,
+                                                        @Nullable TableTeamSnapshot teamSnap) {
+        int teamCol = resolveTeamTextColor(teamSnap, seat.teamIndex());
+        int teamRgb = teamCol & 0x00FFFFFF;
         if (seat.activeTurn()) {
             String label = I18n.get("gui.overdeck.tag.kozel.turn");
-            return new SeatBadgeStyle(0xFFFFD866, label, 0xFFFFD866, label, 0xFFD866, true);
+            return new SeatBadgeStyle(teamCol, label, 0xFFFFD866, label, 0xFFD866, true);
         }
-        if (seat.teamIndex() == 0) {
-            String label = I18n.get("gui.overdeck.tag.kozel.team1");
-            return new SeatBadgeStyle(0xFFE0F7E8, label, 0xFF77E6A0, label, 0x77E6A0, false);
-        }
-        String label = I18n.get("gui.overdeck.tag.kozel.team2");
-        return new SeatBadgeStyle(0xFFE0EEFF, label, 0xFF88C8FF, label, 0x88C8FF, false);
+        String label = resolveTeamTag(teamSnap, seat.teamIndex());
+        return new SeatBadgeStyle(teamCol, label, teamCol, label, teamRgb, false);
     }
 }

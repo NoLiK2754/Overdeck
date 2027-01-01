@@ -127,8 +127,8 @@ public final class TableBettingOverlay {
             pillY = 8;
             renderLobbyTrigger(graphics, font, betSnap, localUuid, mouseX, mouseY);
         } else if (cfg.enabled()) {
-            // In Kozel, top-left (y=10..60) is occupied by the Score Notepad, [?] hint, and Last Trick buttons
-            pillY = KOZEL_GAME_ID.equals(activeGameId) ? 66 : 8;
+            // In Kozel, top-left (y=10..82) is occupied by Score Notepad (10..56), [?] hint (10..30), and Last Trick (60..82)
+            pillY = KOZEL_GAME_ID.equals(activeGameId) ? 88 : 8;
             renderInMatchHud(graphics, font, gameSnap, betSnap, localUuid);
         }
     }

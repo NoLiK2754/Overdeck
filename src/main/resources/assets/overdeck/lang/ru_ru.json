@@ -522,5 +522,9 @@
   "gui.overdeck.team.status_unbalanced": "! В каждой команде должно быть по %s игрока",
   "gui.overdeck.team.shuffle": "Перемешать",
   "gui.overdeck.team.auto_balance": "Автобаланс",
-  "gui.overdeck.team.done": "Готово"
+  "gui.overdeck.team.done": "Готово",
+  "gui.overdeck.kozel.notepad.tip.round_win_named": "Кон #%s — победа: %s",
+  "gui.overdeck.kozel.notepad.tip.team_line_named": "%s: %s очк. (%s вз.)",
+  "gui.overdeck.kozel.notepad.tip.reason_qclubs_named": "%s потеряли Д♣ под 6♣ (+%s штр.)",
+  "gui.overdeck.kozel.notepad.tip.reason_pen_named": "%s получили +%s штрафных"
 }

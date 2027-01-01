@@ -522,5 +522,9 @@
   "gui.overdeck.team.status_unbalanced": "! Each team must have exactly %s players",
   "gui.overdeck.team.shuffle": "Shuffle",
   "gui.overdeck.team.auto_balance": "Auto-Balance",
-  "gui.overdeck.team.done": "Done"
+  "gui.overdeck.team.done": "Done",
+  "gui.overdeck.kozel.notepad.tip.round_win_named": "Round #%s — %s won",
+  "gui.overdeck.kozel.notepad.tip.team_line_named": "%s: %s pts (%s tr.)",
+  "gui.overdeck.kozel.notepad.tip.reason_qclubs_named": "%s lost Q♣ to 6♣ (+%s pen.)",
+  "gui.overdeck.kozel.notepad.tip.reason_pen_named": "%s received +%s penalty"
 }

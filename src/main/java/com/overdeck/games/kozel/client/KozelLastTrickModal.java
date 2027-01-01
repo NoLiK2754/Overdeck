@@ -90,9 +90,11 @@ final class KozelLastTrickModal {
         graphics.fill(closeX, closeY, closeX + 12, closeY + 12, hoverClose ? 0xFFAA3B32 : 0x44000000);
         graphics.drawCenteredString(font, Component.literal("×"), closeX + 6, closeY + 2, 0xFFFFFFFF);
 
-        // Title + winner summary
+        // Title + winner summary (winner name styled in their team color)
         String winnerName = resolvePlayerName(snap, snap.lastTrickWinnerUuid());
-        Component title = Component.translatable("gui.overdeck.kozel.last_trick.title", winnerName, snap.lastTrickPoints());
+        int winnerTeamCol = KozelTableView.resolvePlayerTeamTextColor(snap, snap.lastTrickWinnerUuid()) & 0x00FFFFFF;
+        Component styledWinner = Component.literal(winnerName).withStyle(s -> s.withColor(winnerTeamCol));
+        Component title = Component.translatable("gui.overdeck.kozel.last_trick.title", styledWinner, snap.lastTrickPoints());
         graphics.drawString(font, title, x + 10, y + 8, 0xFFFFEC9E, false);
 
         List<KozelClientSnapshot.TrickCardView> cards = snap.lastCompletedTrick();
@@ -127,10 +129,9 @@ final class KozelLastTrickModal {
             graphics.blit(CardRenderer.getCardTexture(card), cx, cardY, cardW, cardH, 0, 0, 128, 192, 128, 192);
             RenderSystem.disableBlend();
 
-            // Owner name (wrapped up to 2 lines) in team color
+            // Owner name (wrapped up to 2 lines) in their custom team color
             String ownerName = resolvePlayerName(snap, tc.playerUuid());
-            int teamIdx = resolvePlayerTeam(snap, tc.playerUuid());
-            int nameColor = isWinner ? 0xFFFFE580 : (teamIdx == 0 ? 0xFF77E6A0 : 0xFF88C8FF);
+            int nameColor = KozelTableView.resolvePlayerTeamTextColor(snap, tc.playerUuid());
             List<FormattedCharSequence> lines = font.split(Component.literal(ownerName), Math.max(40, slotW - 4));
             int ny = cardY + cardH + 5;
             for (int li = 0; li < Math.min(2, lines.size()); li++) {

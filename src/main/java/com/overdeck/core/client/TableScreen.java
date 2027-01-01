@@ -705,9 +705,22 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         } else if (TableChipsInteraction.getHovered(menu.getTablePos()) != null) {
             TableChipsInteraction.HoveredChips chipHover = TableChipsInteraction.getHovered(menu.getTablePos());
             if (chipHover != null) {
-                Component tip = chipHover.isPot()
-                        ? Component.translatable("gui.overdeck.bet.tooltip_pot", chipHover.amount())
-                        : Component.translatable("gui.overdeck.bet.tooltip_player", chipHover.ownerName(), chipHover.amount());
+                Component tip;
+                if (chipHover.isPot()) {
+                    tip = Component.translatable("gui.overdeck.bet.tooltip_pot", chipHover.amount());
+                } else {
+                    TableTeamSnapshot teamSnap = currentTeamSnapshot();
+                    Component ownerComp;
+                    if (teamSnap != null && teamSnap.isEnabled() && chipHover.ownerUuid() != null) {
+                        int teamIdx = teamSnap.teamOf(chipHover.ownerUuid());
+                        int col = com.overdeck.core.team.TeamColorPalette.byIndex(
+                                teamSnap.teamDef(teamIdx).colorIndex()).textArgb() & 0x00FFFFFF;
+                        ownerComp = Component.literal(chipHover.ownerName()).withStyle(s -> s.withColor(col));
+                    } else {
+                        ownerComp = Component.literal(chipHover.ownerName());
+                    }
+                    tip = Component.translatable("gui.overdeck.bet.tooltip_player", ownerComp, chipHover.amount());
+                }
                 graphics.renderTooltip(this.font, tip, mouseX, mouseY);
             }
         } else if (gameView != null) {
