@@ -3,6 +3,16 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [2.0.11] — 2027-01-02 (ветка `main`)
+
+### Исправлено
+- **Качество звука и стабильность перемотки в аддоне `overdeck-lavaplayer` (`OpenAlStreamSink`, `LavaPlayerEngine`, `LavaPlayerChannel`):**
+  - Включён `AL_DIRECT_CHANNELS_SOFT` (`AL_REMIX_UNMATCHED_SOFT` / `AL_TRUE`) на OpenAL-источнике, чтобы стереомузыка выводилась напрямую без HRTF-окраски и «глухого» звучания OpenAL Soft.
+  - Качество передискретизации LavaPlayer повышено с `MEDIUM` до `HIGH` (`SRC_SINC_BEST_QUALITY`).
+  - Убран сломанный клиент YouTube `Android`, а во всех 3 ротационных профилях на первые места поставлены клиенты без `base.js`-шифрования (`AndroidVr`, `AndroidMusic`, `Ios`), обходящие поломку парсера сигнатур `ScriptExtractionException`.
+  - Добавлен отложенный начальный seek (`notifyDeferredSeek`): при старте или восстановлении с позиции `> 1.5s` `track.setPosition(...)` выполняется только после подключения рабочего клиента и декодирования первого кадра, чтобы порог `BAD_STREAM_POSITION_THRESHOLD_MS` (3 с) внутри `YoutubeAudioTrack` не обрывал перебор клиентов при `HTTP 403`.
+  - Устранены сбросы трека к `0:00` при перемотке и самопроизвольных обрывах потока: удалён принудительный сброс `resumePos = 0L`, добавлена проверка `activeTrack` и сброс счётчиков восстановления после 8 с стабильной игры, исправлена обёртка `targetPositionMs % duration` при синхронизации позиции, добавлена обработка `ScriptExtractionException`/`AllClientsFailedException` и преждевременного EOF.
+
 ## [2.0.9] — 2027-01-01 (ветка `main`)
 
 ### Изменено
