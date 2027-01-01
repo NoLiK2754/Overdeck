@@ -33,6 +33,8 @@ import java.util.function.Consumer;
 public final class TableBettingOverlay {
     private static final ResourceLocation CHEST_GAME_ID =
             ResourceLocation.fromNamespaceAndPath("overdeck", "chest");
+    private static final ResourceLocation KOZEL_GAME_ID =
+            ResourceLocation.fromNamespaceAndPath("overdeck", "kozel");
 
     private final Consumer<TableBettingActionC2SPayload.ActionType> actionSender;
     private final Runnable onOpeningPanel;
@@ -122,8 +124,11 @@ public final class TableBettingOverlay {
         TableBettingConfig cfg = betSnap.config();
 
         if (gameSnap.isLobby()) {
+            pillY = 8;
             renderLobbyTrigger(graphics, font, betSnap, localUuid, mouseX, mouseY);
         } else if (cfg.enabled()) {
+            // In Kozel, top-left (y=10..60) is occupied by the Score Notepad, [?] hint, and Last Trick buttons
+            pillY = KOZEL_GAME_ID.equals(activeGameId) ? 66 : 8;
             renderInMatchHud(graphics, font, gameSnap, betSnap, localUuid);
         }
     }
