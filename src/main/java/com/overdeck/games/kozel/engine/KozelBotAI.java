@@ -28,6 +28,16 @@ import java.util.Set;
  * </ul>
  */
 public final class KozelBotAI {
+    /** Maximum number of cards from completed past tricks a bot can hold in memory (out of 20). */
+    public static final int MAX_REMEMBERED_PAST_CARDS = 10;
+
+    private static final double FORGET_HIGH_CARD_AGE1 = 0.18;
+    private static final double FORGET_LOW_CARD_AGE1 = 0.35;
+    private static final double FORGET_HIGH_CARD_AGE2_PLUS = 0.32;
+    private static final double FORGET_LOW_CARD_AGE2_PLUS = 0.55;
+    private static final double FORGET_VOID_AGE1 = 0.20;
+    private static final double FORGET_VOID_AGE2_PLUS = 0.38;
+
     private static final List<Card> FULL_DECK_24 = List.copyOf(KozelRules.buildDeck24().asList());
 
     private KozelBotAI() {
@@ -38,7 +48,7 @@ public final class KozelBotAI {
                                   List<Card> hand,
                                   List<KozelTrickCard> currentTrick,
                                   List<KozelPlayerSeatState> players) {
-        return chooseCard(mySeatIndex, myTeamIndex, hand, currentTrick, List.of(), players, false);
+        return chooseCard(mySeatIndex, myTeamIndex, hand, currentTrick, List.of(), players, false, null);
     }
 
     public static Card chooseCard(int mySeatIndex,
@@ -47,7 +57,7 @@ public final class KozelBotAI {
                                   List<KozelTrickCard> currentTrick,
                                   List<KozelPlayerSeatState> players,
                                   boolean sixClubsAlreadyGone) {
-        return chooseCard(mySeatIndex, myTeamIndex, hand, currentTrick, List.of(), players, sixClubsAlreadyGone);
+        return chooseCard(mySeatIndex, myTeamIndex, hand, currentTrick, List.of(), players, sixClubsAlreadyGone, null);
     }
 
     public static Card chooseCard(int mySeatIndex,
@@ -57,6 +67,22 @@ public final class KozelBotAI {
                                   List<List<KozelTrickCard>> completedTricks,
                                   List<KozelPlayerSeatState> players,
                                   boolean sixClubsAlreadyGone) {
+        return chooseCard(mySeatIndex, myTeamIndex, hand, currentTrick, completedTricks, players,
+                sixClubsAlreadyGone, null);
+    }
+
+    /**
+     * Chooses a card using bounded, human-like memory with reasonable forgetfulness when
+     * {@code memorySeed != null} (used in live matches), or full public memory when {@code null}.
+     */
+    public static Card chooseCard(int mySeatIndex,
+                                  int myTeamIndex,
+                                  List<Card> hand,
+                                  List<KozelTrickCard> currentTrick,
+                                  List<List<KozelTrickCard>> completedTricks,
+                                  List<KozelPlayerSeatState> players,
+                                  boolean sixClubsAlreadyGone,
+                                  Long memorySeed) {
         if (hand == null || hand.isEmpty()) {
             return null;
         }
@@ -74,7 +100,7 @@ public final class KozelBotAI {
         }
 
         RoundKnowledge knowledge = RoundKnowledge.build(
-                mySeatIndex, myTeamIndex, hand, trick, history, seatStates, sixClubsAlreadyGone);
+                mySeatIndex, myTeamIndex, hand, trick, history, seatStates, sixClubsAlreadyGone, memorySeed);
 
         boolean holdSixClubs = hand.contains(KozelRules.SIX_OF_CLUBS);
         boolean holdQueenClubs = hand.contains(KozelRules.QUEEN_OF_CLUBS);
@@ -808,6 +834,91 @@ public final class KozelBotAI {
         return v;
     }
 
+    /**
+     * Package-private helper exposing the exact subset of cards from completed past tricks
+     * remembered by {@code mySeatIndex} under the bounded, human-like forgetfulness model.
+     */
+    static Set<Card> computeRememberedPastCards(int mySeatIndex,
+                                                List<List<KozelTrickCard>> completedTricks,
+                                                long memorySeed) {
+        Set<Card> remembered = new HashSet<>();
+        if (completedTricks == null || completedTricks.isEmpty()) {
+            return remembered;
+        }
+        // 1. Landmark rule cards (6♣ and Q♣) are always remembered once played
+        for (List<KozelTrickCard> trick : completedTricks) {
+            if (trick == null) continue;
+            for (KozelTrickCard tc : trick) {
+                Card c = tc.card();
+                if (KozelRules.SIX_OF_CLUBS.equals(c) || KozelRules.QUEEN_OF_CLUBS.equals(c)) {
+                    remembered.add(c);
+                }
+            }
+        }
+        // 2. Scan from newest to oldest trick up to MAX_REMEMBERED_PAST_CARDS
+        int totalTricks = completedTricks.size();
+        for (int trickIdx = totalTricks - 1; trickIdx >= 0; trickIdx--) {
+            if (remembered.size() >= MAX_REMEMBERED_PAST_CARDS) {
+                break;
+            }
+            List<KozelTrickCard> trick = completedTricks.get(trickIdx);
+            if (trick == null || trick.isEmpty()) continue;
+            int age = (totalTricks - 1) - trickIdx;
+            for (KozelTrickCard tc : trick) {
+                if (remembered.size() >= MAX_REMEMBERED_PAST_CARDS) {
+                    break;
+                }
+                Card c = tc.card();
+                if (remembered.contains(c)) {
+                    continue;
+                }
+                if (age == 0 || remembersPastCard(memorySeed, mySeatIndex, trickIdx, c, age)) {
+                    remembered.add(c);
+                }
+            }
+        }
+        return remembered;
+    }
+
+    private static boolean remembersPastCard(long memorySeed, int mySeatIndex, int trickIdx, Card card, int age) {
+        if (age <= 0) {
+            return true;
+        }
+        boolean highSalience = card.rank() == Rank.ACE || card.rank() == Rank.TEN || card.rank() == Rank.QUEEN;
+        double forgetProb;
+        if (age == 1) {
+            forgetProb = highSalience ? FORGET_HIGH_CARD_AGE1 : FORGET_LOW_CARD_AGE1;
+        } else {
+            forgetProb = highSalience ? FORGET_HIGH_CARD_AGE2_PLUS : FORGET_LOW_CARD_AGE2_PLUS;
+        }
+        return deterministicRoll(memorySeed, mySeatIndex, trickIdx, card.getId(), 1) >= forgetProb;
+    }
+
+    private static boolean remembersPastVoid(long memorySeed, int mySeatIndex, int trickIdx, int voidSeat,
+                                             int suitKey, int age) {
+        if (age <= 0) {
+            return true;
+        }
+        double forgetProb = age == 1 ? FORGET_VOID_AGE1 : FORGET_VOID_AGE2_PLUS;
+        return deterministicRoll(memorySeed, mySeatIndex, trickIdx, voidSeat * 16 + suitKey, 2) >= forgetProb;
+    }
+
+    /**
+     * Deterministic uniform roll in [0.0, 1.0) using SplitMix64 mixing so a bot's memory
+     * of a given card/void is monotonic with age and never "un-forgets" in later tricks.
+     */
+    private static double deterministicRoll(long seed, int seat, int trickIdx, int itemKey, int salt) {
+        long z = seed
+                ^ (seat * 0x9E3779B97F4A7C15L)
+                ^ (trickIdx * 0xBF58476D1CE4E5B9L)
+                ^ (itemKey * 0x94D049BB133111EBL)
+                ^ (salt * 0x2545F4914F6CDD1DL);
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        z = z ^ (z >>> 31);
+        return ((z >>> 11) * 0x1.0p-53);
+    }
+
     // ---- Public Round Knowledge (100% Fair, No Hidden-Hand Peeking) ----
 
     private static final class RoundKnowledge {
@@ -839,7 +950,8 @@ public final class KozelBotAI {
                                     List<KozelTrickCard> currentTrick,
                                     List<List<KozelTrickCard>> completedTricks,
                                     List<KozelPlayerSeatState> players,
-                                    boolean sixClubsAlreadyGone) {
+                                    boolean sixClubsAlreadyGone,
+                                    Long memorySeed) {
             RoundKnowledge k = new RoundKnowledge(mySeatIndex, myTeamIndex);
 
             Set<Integer> playedInCurrentTrickSeats = new HashSet<>();
@@ -878,9 +990,14 @@ public final class KozelBotAI {
                 k.sixClubsGone = true;
             }
 
-            for (List<KozelTrickCard> trick : completedTricks) {
-                k.observeTrick(trick, seen);
+            if (memorySeed == null) {
+                for (List<KozelTrickCard> trick : completedTricks) {
+                    k.observeTrick(trick, seen);
+                }
+            } else {
+                k.observeCompletedTricksBounded(completedTricks, seen, mySeatIndex, memorySeed);
             }
+            // Current trick on the table is always directly visible
             k.observeTrick(currentTrick, seen);
 
             int unseenPtsSum = 0;
@@ -897,6 +1014,50 @@ public final class KozelBotAI {
             }
             k.avgUnseenPoints = k.unseenCards.isEmpty() ? 0.0 : (double) unseenPtsSum / k.unseenCards.size();
             return k;
+        }
+
+        private void observeCompletedTricksBounded(List<List<KozelTrickCard>> completedTricks,
+                                                   Set<Card> seen,
+                                                   int mySeatIndex,
+                                                   long memorySeed) {
+            if (completedTricks == null || completedTricks.isEmpty()) {
+                return;
+            }
+            Set<Card> rememberedCards = computeRememberedPastCards(mySeatIndex, completedTricks, memorySeed);
+            for (Card c : rememberedCards) {
+                seen.add(c);
+                if (KozelRules.SIX_OF_CLUBS.equals(c)) {
+                    sixClubsGone = true;
+                } else if (KozelRules.QUEEN_OF_CLUBS.equals(c)) {
+                    queenClubsGone = true;
+                }
+            }
+            int totalTricks = completedTricks.size();
+            for (int trickIdx = 0; trickIdx < totalTricks; trickIdx++) {
+                List<KozelTrickCard> trick = completedTricks.get(trickIdx);
+                if (trick == null || trick.isEmpty()) continue;
+                int age = (totalTricks - 1) - trickIdx;
+                Card lead = trick.get(0).card();
+                boolean leadIsTrump = KozelRules.isTrump(lead);
+                Suit leadSuit = lead.suit();
+                for (int i = 1; i < trick.size(); i++) {
+                    KozelTrickCard tc = trick.get(i);
+                    int seat = tc.seatIndex();
+                    if (seat < 0 || seat >= KozelRules.PLAYER_COUNT) continue;
+                    Card card = tc.card();
+                    if (leadIsTrump) {
+                        if (!KozelRules.isTrump(card)
+                                && remembersPastVoid(memorySeed, mySeatIndex, trickIdx, seat, 15, age)) {
+                            voidTrump[seat] = true;
+                        }
+                    } else {
+                        if ((KozelRules.isTrump(card) || card.suit() != leadSuit)
+                                && remembersPastVoid(memorySeed, mySeatIndex, trickIdx, seat, leadSuit.ordinal(), age)) {
+                            voidSuit[seat][leadSuit.ordinal()] = true;
+                        }
+                    }
+                }
+            }
         }
 
         private void observeTrick(List<KozelTrickCard> trick, Set<Card> seen) {

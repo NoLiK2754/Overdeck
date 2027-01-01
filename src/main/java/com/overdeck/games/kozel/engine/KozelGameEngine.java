@@ -64,6 +64,7 @@ public final class KozelGameEngine implements TableGameEngine {
     private int pendingTrickWinnerSeat = -1;
     private UUID trickWinnerUuid = null;
     private boolean sixClubsPlayedThisRound = false;
+    private long botMemoryRoundSeed = 0L;
 
     private int team0Penalty = 0;
     private int team1Penalty = 0;
@@ -669,6 +670,7 @@ public final class KozelGameEngine implements TableGameEngine {
         activePlayerIndex = roundLeadSeatIndex;
 
         sixClubsPlayedThisRound = false;
+        botMemoryRoundSeed = random.nextLong();
         deckShufflePending = true;
         phase = KozelPhase.DEALING;
         phaseTimerTicks = DEAL_DURATION_TICKS;
@@ -1076,7 +1078,8 @@ public final class KozelGameEngine implements TableGameEngine {
                     currentTrick,
                     completedTricksThisRound,
                     matchPlayers,
-                    sixClubsPlayedThisRound);
+                    sixClubsPlayedThisRound,
+                    botMemoryRoundSeed);
         }
         if (chosen == null) {
             return false;

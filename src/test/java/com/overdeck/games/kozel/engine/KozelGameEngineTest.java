@@ -670,6 +670,7 @@ class KozelGameEngineTest {
                 simPlayers.get(p).getHand().addAll(hands.get(p));
             }
             int leadSeat = r % 4;
+            long roundMemorySeed = rng.nextLong();
             boolean sixGone = false;
             boolean abortedByQueenCapture = false;
             List<List<KozelTrickCard>> completed = new java.util.ArrayList<>();
@@ -681,7 +682,8 @@ class KozelGameEngineTest {
                     KozelPlayerSeatState ps = simPlayers.get(seat);
                     Card chosen;
                     if (ps.getTeamIndex() == 0) {
-                        chosen = KozelBotAI.chooseCard(seat, 0, ps.getHandView(), trick, completed, simPlayers, sixGone);
+                        chosen = KozelBotAI.chooseCard(seat, 0, ps.getHandView(), trick, completed,
+                                simPlayers, sixGone, roundMemorySeed);
                     } else {
                         // Naive baseline: picks first legal card (lowest-effort play)
                         Card lead = trick.isEmpty() ? null : trick.get(0).card();
@@ -742,5 +744,86 @@ class KozelGameEngineTest {
                 "Smart Kozel bots should win far more rounds (" + smartRoundWins + " vs " + naiveRoundWins + ")");
         assertTrue(smartPenaltyDealt > naivePenaltyDealt * 2.0,
                 "Smart Kozel bots should deal over 2x more penalty eyes (" + smartPenaltyDealt + " vs " + naivePenaltyDealt + ")");
+    }
+
+    @Test
+    void botMemoryIsBoundedAndHasReasonableForgetfulness() {
+        UUID u0 = UUID.randomUUID();
+        UUID u1 = UUID.randomUUID();
+        UUID u2 = UUID.randomUUID();
+        UUID u3 = UUID.randomUUID();
+
+        // 5 completed tricks = 20 played cards (including 6♣ in trick 0 and Q♣ in trick 1)
+        List<List<KozelTrickCard>> fiveTricks = List.of(
+                List.of(
+                        new KozelTrickCard(0, u0, KozelRules.SIX_OF_CLUBS),
+                        new KozelTrickCard(1, u1, new Card(Suit.SPADES, Rank.SIX)),
+                        new KozelTrickCard(2, u2, new Card(Suit.HEARTS, Rank.ACE)),
+                        new KozelTrickCard(3, u3, new Card(Suit.DIAMONDS, Rank.KING))
+                ),
+                List.of(
+                        new KozelTrickCard(0, u0, KozelRules.QUEEN_OF_CLUBS),
+                        new KozelTrickCard(1, u1, new Card(Suit.DIAMONDS, Rank.TEN)),
+                        new KozelTrickCard(2, u2, new Card(Suit.HEARTS, Rank.SIX)),
+                        new KozelTrickCard(3, u3, new Card(Suit.SPADES, Rank.JACK))
+                ),
+                List.of(
+                        new KozelTrickCard(0, u0, new Card(Suit.SPADES, Rank.ACE)),
+                        new KozelTrickCard(1, u1, new Card(Suit.SPADES, Rank.KING)),
+                        new KozelTrickCard(2, u2, new Card(Suit.SPADES, Rank.TEN)),
+                        new KozelTrickCard(3, u3, new Card(Suit.DIAMONDS, Rank.SIX))
+                ),
+                List.of(
+                        new KozelTrickCard(0, u0, new Card(Suit.HEARTS, Rank.QUEEN)),
+                        new KozelTrickCard(1, u1, new Card(Suit.HEARTS, Rank.JACK)),
+                        new KozelTrickCard(2, u2, new Card(Suit.CLUBS, Rank.KING)),
+                        new KozelTrickCard(3, u3, new Card(Suit.CLUBS, Rank.TEN))
+                ),
+                List.of(
+                        new KozelTrickCard(0, u0, new Card(Suit.DIAMONDS, Rank.ACE)),
+                        new KozelTrickCard(1, u1, new Card(Suit.DIAMONDS, Rank.QUEEN)),
+                        new KozelTrickCard(2, u2, new Card(Suit.CLUBS, Rank.JACK)),
+                        new KozelTrickCard(3, u3, new Card(Suit.HEARTS, Rank.KING))
+                )
+        );
+
+        int highRemembered = 0; // A♠ in trick 2 (age 1 when 4 tricks done)
+        int lowRemembered = 0;  // 6♦ in trick 2 (age 1 when 4 tricks done)
+        List<List<KozelTrickCard>> firstFour = fiveTricks.subList(0, 4);
+        List<List<KozelTrickCard>> firstThree = fiveTricks.subList(0, 3);
+        Card highCard = new Card(Suit.SPADES, Rank.ACE);
+        Card lowCard = new Card(Suit.DIAMONDS, Rank.SIX);
+        Card trick0Low = new Card(Suit.SPADES, Rank.SIX);
+
+        for (long seed = 1; seed <= 200; seed++) {
+            var mem5 = KozelBotAI.computeRememberedPastCards(1, fiveTricks, seed);
+            // Strictly capped at MAX_REMEMBERED_PAST_CARDS (10 out of 20)
+            assertTrue(mem5.size() <= KozelBotAI.MAX_REMEMBERED_PAST_CARDS,
+                    "Bot must never remember more than MAX_REMEMBERED_PAST_CARDS past cards");
+            // Landmark cards 6♣ & Q♣ and the immediately preceding trick (trick 4) are always remembered
+            assertTrue(mem5.contains(KozelRules.SIX_OF_CLUBS));
+            assertTrue(mem5.contains(KozelRules.QUEEN_OF_CLUBS));
+            for (KozelTrickCard tc : fiveTricks.get(4)) {
+                assertTrue(mem5.contains(tc.card()), "Most recent completed trick must always be remembered");
+            }
+
+            // Monotonicity: if trick0Low was already forgotten at trick 3, it stays forgotten at trick 4
+            var mem3 = KozelBotAI.computeRememberedPastCards(1, firstThree, seed);
+            var mem4 = KozelBotAI.computeRememberedPastCards(1, firstFour, seed);
+            if (!mem3.contains(trick0Low)) {
+                assertFalse(mem4.contains(trick0Low), "Forgotten card must not mysteriously reappear later");
+            }
+
+            if (mem4.contains(highCard)) highRemembered++;
+            if (mem4.contains(lowCard)) lowRemembered++;
+        }
+
+        // Reasonable forgetfulness: neither 0% nor 100%, and high cards are remembered better than low cards
+        assertTrue(highRemembered > 120 && highRemembered < 195,
+                "High-salience older card should be remembered ~82% of the time, got " + highRemembered + "/200");
+        assertTrue(lowRemembered > 90 && lowRemembered < 170,
+                "Low-salience older card should be remembered ~65% of the time, got " + lowRemembered + "/200");
+        assertTrue(highRemembered > lowRemembered,
+                "Bots should remember Aces/10s/Queens more reliably than 6s/Ks/Js");
     }
 }
