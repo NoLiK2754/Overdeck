@@ -28,7 +28,7 @@ com.overdeck
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModBlockEntities, ModEntities, ModMenus, ModSounds, ModCreativeTabs)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
-│       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster, TableRadioInteraction (гибридная камера и 3D-рейкаст)
+│       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster, TableRadioInteraction, TableChipsInteraction (гибридная камера и 3D-рейкаст)
 │       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableDealAnimator, TableParticipantRenderer, TablePropsRenderer, TableRadioRenderer, TableChipsRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableIconButton, TableTopDock, TableVolumeSlider, TableEmoteController, TableMusicOverlay, RadioDeckChrome, TableDeckStyleOverlay, TableBettingOverlay, TableCardPreviewOverlay, LobbyGameShowcasePanel, GameInfoModal, RadioMusicScreen, BotNameLocalizer
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer, RadioStreamChannel, RadioBackendState, AutoFallbackChannel

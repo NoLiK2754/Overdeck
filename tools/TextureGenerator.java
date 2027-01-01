@@ -346,6 +346,11 @@ public class TextureGenerator {
                 System.out.println("Generated 5 casino chip textures successfully!");
                 return;
             }
+            if ("--game-icons".equals(arg)) {
+                generateAllGameIcons64();
+                System.out.println("Generated 5 crisp 64x64 game showcase icons successfully!");
+                return;
+            }
         }
         String[] suits = {"hearts", "diamonds", "clubs", "spades"};
         String[] ranks = {"6", "7", "8", "9", "10", "jack", "queen", "king", "ace"};
@@ -1498,6 +1503,210 @@ public class TextureGenerator {
             }
         }
 
+        return img;
+    }
+
+    private static void generateAllGameIcons64() throws IOException {
+        savePng(generateDurakIcon64(), BASE_TEX_DIR + "/gui/games/durak.png");
+        savePng(generateQosIcon64(), BASE_TEX_DIR + "/gui/games/queen_of_spades.png");
+        savePng(generateDevyatkaIcon64(), BASE_TEX_DIR + "/gui/games/devyatka.png");
+        savePng(generateChestIcon64(), BASE_TEX_DIR + "/gui/games/chest.png");
+        savePng(generateKozelIcon64(), BASE_TEX_DIR + "/gui/games/kozel.png");
+    }
+
+    private static BufferedImage newIconCanvas64(int haloColor) {
+        BufferedImage img = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        double cx = 31.5, cy = 31.5;
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                double d = Math.hypot(x - cx, y - cy);
+                if (d < 27.0) {
+                    int a = (int) Math.round(72 * (1.0 - d / 27.0));
+                    img.setRGB(x, y, (a << 24) | (haloColor & 0x00FFFFFF));
+                }
+            }
+        }
+        return img;
+    }
+
+    private static void drawMiniCard64(BufferedImage img, int x, int y, int w, int h, int borderCol, int fillCol) {
+        // Drop shadow
+        fillRect(img, x + 2, y + 2, w, h, 0x66000000);
+        // Card body
+        fillRect(img, x + 1, y + 1, w - 2, h - 2, fillCol);
+        // Crisp 1px dark outline + inner gold/cream trim
+        drawBox(img, x, y, w, h, C_OUTLINE);
+        drawBox(img, x + 1, y + 1, w - 2, h - 2, borderCol);
+        // Corner pixel rounding
+        setPixelSafe(img, x, y, C_TRANSPARENT);
+        setPixelSafe(img, x + w - 1, y, C_TRANSPARENT);
+        setPixelSafe(img, x, y + h - 1, C_TRANSPARENT);
+        setPixelSafe(img, x + w - 1, y + h - 1, C_TRANSPARENT);
+    }
+
+    private static void drawIconGlyph(BufferedImage img, String[] rows, int ox, int oy, int color) {
+        for (int r = 0; r < rows.length; r++) {
+            for (int c = 0; c < rows[r].length(); c++) {
+                if (rows[r].charAt(c) == '#') {
+                    setPixelSafe(img, ox + c, oy + r, color);
+                }
+            }
+        }
+    }
+
+    private static void drawSparkle64(BufferedImage img, int cx, int cy, int color) {
+        setPixelSafe(img, cx, cy, 0xFFFFFFFF);
+        setPixelSafe(img, cx - 1, cy, color);
+        setPixelSafe(img, cx + 1, cy, color);
+        setPixelSafe(img, cx, cy - 1, color);
+        setPixelSafe(img, cx, cy + 1, color);
+        setPixelSafe(img, cx - 2, cy, darken(color, 0.7f));
+        setPixelSafe(img, cx + 2, cy, darken(color, 0.7f));
+        setPixelSafe(img, cx, cy - 2, darken(color, 0.7f));
+        setPixelSafe(img, cx, cy + 2, darken(color, 0.7f));
+    }
+
+    private static final String[] ICON_SPADE = {
+            "....#....",
+            "...###...",
+            "..#####..",
+            ".#######.",
+            "#########",
+            "#########",
+            ".###.###.",
+            "....#....",
+            "..#####.."
+    };
+    private static final String[] ICON_HEART = {
+            ".##...##.",
+            "####.####",
+            "#########",
+            "#########",
+            ".#######.",
+            "..#####..",
+            "...###...",
+            "....#...."
+    };
+    private static final String[] ICON_DIAMOND = {
+            "....#....",
+            "...###...",
+            "..#####..",
+            ".#######.",
+            "#########",
+            ".#######.",
+            "..#####..",
+            "...###...",
+            "....#...."
+    };
+    private static final String[] ICON_CLUB = {
+            "...###...",
+            "..#####..",
+            "..#####..",
+            "###.#.###",
+            "#########",
+            "###.#.###",
+            "....#....",
+            "..#####.."
+    };
+    private static final String[] ICON_CROWN = {
+            "#...#...#",
+            "##.###.##",
+            "#########",
+            "#########",
+            ".#######."
+    };
+
+    private static BufferedImage generateDurakIcon64() {
+        BufferedImage img = newIconCanvas64(0xE8C25B);
+        // Back card (left): Ace of Spades
+        drawMiniCard64(img, 8, 12, 28, 40, C_PAPER_SH, C_PAPER);
+        drawIconGlyph(img, ICON_SPADE, 17, 27, C_BLK);
+        drawIconGlyph(img, new String[]{".#.", "#.#", "###", "#.#", "#.#"}, 11, 15, C_BLK);
+        // Front card (right): Ace of Hearts with gold border
+        drawMiniCard64(img, 26, 10, 30, 42, C_FRAME_GOLD, C_PAPER_HI);
+        drawIconGlyph(img, ICON_HEART, 36, 27, C_RED);
+        drawIconGlyph(img, new String[]{".#.", "#.#", "###", "#.#", "#.#"}, 30, 14, C_RED);
+        drawSparkle64(img, 12, 8, C_FRAME_GOLD_HI);
+        drawSparkle64(img, 54, 14, C_FRAME_GOLD_HI);
+        return img;
+    }
+
+    private static BufferedImage generateQosIcon64() {
+        BufferedImage img = newIconCanvas64(0x6A3A8C);
+        drawMiniCard64(img, 15, 7, 34, 48, C_FRAME_GOLD, C_PAPER_HI);
+        // Dark inner portrait frame
+        drawBox(img, 20, 15, 24, 32, C_BLK);
+        fillRect(img, 21, 16, 22, 30, 0xFFEDE4CE);
+        // Golden crown + royal spade emblem
+        drawIconGlyph(img, ICON_CROWN, 27, 19, C_FRAME_GOLD);
+        drawIconGlyph(img, ICON_SPADE, 27, 28, C_BLK);
+        // Crisp 'Q' in corners
+        String[] glyphQ = {"###", "#.#", "#.#", "###", "..#"};
+        drawIconGlyph(img, glyphQ, 18, 10, C_BLK);
+        drawIconGlyph(img, glyphQ, 43, 47, C_BLK);
+        drawSparkle64(img, 10, 20, 0xFFD99BFF);
+        drawSparkle64(img, 54, 42, C_FRAME_GOLD_HI);
+        return img;
+    }
+
+    private static BufferedImage generateDevyatkaIcon64() {
+        BufferedImage img = newIconCanvas64(0xE05246);
+        // Left card (8♦)
+        drawMiniCard64(img, 5, 16, 22, 34, C_PAPER_SH, C_PAPER);
+        drawIconGlyph(img, new String[]{"###", "#.#", "###", "#.#", "###"}, 8, 19, C_RED);
+        // Right card (10♦)
+        drawMiniCard64(img, 37, 16, 22, 34, C_PAPER_SH, C_PAPER);
+        drawIconGlyph(img, new String[]{"#.#", "#.#", "#.#", "#.#", "#.#"}, 49, 19, C_RED);
+        // Center hero card (9♦)
+        drawMiniCard64(img, 17, 9, 30, 44, C_FRAME_GOLD, C_PAPER_HI);
+        drawIconGlyph(img, new String[]{"###", "#.#", "###", "..#", "###"}, 21, 13, C_RED);
+        drawIconGlyph(img, ICON_DIAMOND, 27, 26, C_RED);
+        drawIconGlyph(img, new String[]{"###", "#.#", "###", "..#", "###"}, 40, 44, C_RED);
+        drawSparkle64(img, 12, 10, C_FRAME_GOLD_HI);
+        drawSparkle64(img, 52, 12, C_FRAME_GOLD_HI);
+        return img;
+    }
+
+    private static BufferedImage generateChestIcon64() {
+        BufferedImage img = newIconCanvas64(0xE5B54A);
+        // Two fanned cards peeking out of the chest
+        drawMiniCard64(img, 14, 7, 20, 26, C_PAPER_SH, C_PAPER);
+        drawIconGlyph(img, ICON_DIAMOND, 19, 14, C_RED);
+        drawMiniCard64(img, 30, 6, 20, 26, C_FRAME_GOLD, C_PAPER_HI);
+        drawIconGlyph(img, ICON_SPADE, 35, 13, C_BLK);
+
+        // Wooden treasure chest body
+        fillRect(img, 10, 28, 44, 26, 0xFF7A4B24);
+        fillRect(img, 12, 30, 40, 8, 0xFF945D2E);
+        fillRect(img, 12, 40, 40, 12, 0xFF663D1C);
+        drawBox(img, 10, 28, 44, 26, C_OUTLINE);
+        // Horizontal seam & gold iron bands
+        fillRect(img, 11, 38, 42, 2, C_OUTLINE);
+        fillRect(img, 16, 29, 4, 24, C_FRAME_GOLD);
+        fillRect(img, 44, 29, 4, 24, C_FRAME_GOLD);
+        // Central golden lock clasp
+        fillRect(img, 28, 34, 8, 10, C_FRAME_GOLD_HI);
+        drawBox(img, 28, 34, 8, 10, C_FRAME_GOLD_DK);
+        fillRect(img, 31, 38, 2, 3, C_OUTLINE);
+        drawSparkle64(img, 10, 14, C_FRAME_GOLD_HI);
+        drawSparkle64(img, 54, 18, C_FRAME_GOLD_HI);
+        return img;
+    }
+
+    private static BufferedImage generateKozelIcon64() {
+        BufferedImage img = newIconCanvas64(0x9A5CFF);
+        // Back card: Q♣
+        drawMiniCard64(img, 9, 12, 28, 40, 0xFF9B6BFF, C_PAPER);
+        drawIconGlyph(img, new String[]{"###", "#.#", "#.#", "###", "..#"}, 12, 15, C_BLK);
+        drawIconGlyph(img, ICON_CLUB, 18, 28, C_BLK);
+        // Front hero card: 6♣ (Top Trump with enchanted violet-gold frame)
+        drawMiniCard64(img, 25, 9, 31, 44, C_FRAME_GOLD_HI, C_PAPER_HI);
+        drawBox(img, 27, 11, 27, 40, 0xFF8C52FF);
+        drawIconGlyph(img, new String[]{"###", "#..", "###", "#.#", "###"}, 30, 14, C_BLK);
+        drawIconGlyph(img, ICON_CLUB, 36, 27, C_BLK);
+        drawIconGlyph(img, new String[]{"###", "#..", "###", "#.#", "###"}, 47, 44, C_BLK);
+        drawSparkle64(img, 14, 8, 0xFFD99BFF);
+        drawSparkle64(img, 55, 11, C_FRAME_GOLD_HI);
         return img;
     }
 }

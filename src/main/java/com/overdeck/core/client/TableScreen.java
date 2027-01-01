@@ -5,6 +5,7 @@ import com.overdeck.core.table.blockentity.TableBlockEntity;
 
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableCameraManager;
+import com.overdeck.core.client.camera.TableChipsInteraction;
 import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableBackdropRenderer;
@@ -448,14 +449,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         if (!canToggleHideHand(snap)) {
             return;
         }
-        boolean tucked = LocalHand3DController.toggleManualHandTucked();
-        if (tucked) {
-            focusToastMessage = Component.translatable("gui.overdeck.hand_tuck.enabled",
-                    ModKeyMappings.getToggleHideHandDisplayName());
-        } else {
-            focusToastMessage = Component.translatable("gui.overdeck.hand_tuck.disabled");
-        }
-        focusToastUntilNs = System.nanoTime() + 2_000_000_000L;
+        LocalHand3DController.toggleManualHandTucked();
     }
 
     private void updateTakeBotButtons(@Nullable TableGameSnapshot snap, boolean modalOpen, boolean seatedParticipant) {
@@ -515,6 +509,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         boolean festive = FestiveSeason.isNewYearSeason();
 
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
+        TableChipsInteraction.updateFromScreenMouse(
+                menu.getTablePos(), mouseX, mouseY,
+                musicOverlay.isModalOpen() || deckStyleOverlay.isOpen() || bettingOverlay.isPanelOpen()
+                        || emoteController.isPickerOpen() || (snap != null && snap.isLobby()));
         if (snap == null) {
             graphics.drawCenteredString(this.font, Component.translatable("gui.overdeck.status.loading"),
                     geometry.centerX, geometry.centerY - 4, 0xFFE8E0C8);
@@ -666,6 +664,14 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         if (deckStyleOverlay.isMouseOverButton(mouseX, mouseY)) {
             deckStyleOverlay.renderButtonTooltip(graphics, this.font, mouseX, mouseY);
+        } else if (TableChipsInteraction.getHovered(menu.getTablePos()) != null) {
+            TableChipsInteraction.HoveredChips chipHover = TableChipsInteraction.getHovered(menu.getTablePos());
+            if (chipHover != null) {
+                Component tip = chipHover.isPot()
+                        ? Component.translatable("gui.overdeck.bet.tooltip_pot", chipHover.amount())
+                        : Component.translatable("gui.overdeck.bet.tooltip_player", chipHover.ownerName(), chipHover.amount());
+                graphics.renderTooltip(this.font, tip, mouseX, mouseY);
+            }
         } else if (gameView != null) {
             gameView.renderTooltips(graphics, this.font, snap, mouseX, mouseY);
         }

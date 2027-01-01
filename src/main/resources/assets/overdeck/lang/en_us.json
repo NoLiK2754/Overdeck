@@ -506,5 +506,12 @@
   "gui.overdeck.bet.mult.epolets": "×%s Epolets!",
   "gui.overdeck.bet.mult.eggs": "×%s Eggs (60:60)!",
   "gui.overdeck.bet.mult.shutout": "×%s Shutout!",
-  "gui.overdeck.bet.mult.eggs_shutout": "×%s Eggs + Shutout!"
+  "gui.overdeck.bet.mult.eggs_shutout": "×%s Eggs + Shutout!",
+  "gui.overdeck.bet.tooltip_pot": "Shared Pot: %s chips",
+  "gui.overdeck.bet.tooltip_player": "%s: %s chips",
+  "gui.overdeck.kozel.lobby.color_tooltip": "Click to change team color",
+  "gui.overdeck.kozel.lobby.rename_tooltip": "Click to rename team (Enter to save)",
+  "gui.overdeck.kozel.lobby.click_swap_seat_tooltip": "Click to move player to the other team",
+  "gui.overdeck.kozel.match_end.winner_named": "%s wins!",
+  "gui.overdeck.kozel.match_end.kozel_named": "%s is the Kozel (%s/%s)"
 }

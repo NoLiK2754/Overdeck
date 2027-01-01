@@ -47,10 +47,15 @@ public final class KozelCodecs {
     public static void encodeAction(RegistryFriendlyByteBuf buf, KozelAction action) {
         buf.writeVarInt(action.type().ordinal());
         buf.writeVarInt(action.value());
+        buf.writeUtf(action.text() != null ? action.text() : "", 32);
     }
 
     public static KozelAction decodeAction(RegistryFriendlyByteBuf buf) {
-        return new KozelAction(KozelAction.ActionType.fromOrdinal(buf.readVarInt()), buf.readVarInt());
+        return new KozelAction(
+                KozelAction.ActionType.fromOrdinal(buf.readVarInt()),
+                buf.readVarInt(),
+                buf.readUtf(32)
+        );
     }
 
     public static void encodeEvent(RegistryFriendlyByteBuf buf, KozelEvent event) {
@@ -73,6 +78,10 @@ public final class KozelCodecs {
         buf.writeByte(s.phase().ordinal());
         buf.writeByte(s.scoreLimit().ordinal());
         buf.writeByte(s.teamPairing());
+        buf.writeUtf(s.team0Name() != null ? s.team0Name() : "", 32);
+        buf.writeUtf(s.team1Name() != null ? s.team1Name() : "", 32);
+        buf.writeByte(s.team0ColorIndex());
+        buf.writeByte(s.team1ColorIndex());
         buf.writeVarInt(s.selectedCatalogIndex());
         buf.writeVarInt(s.roundNumber());
         buf.writeVarInt(s.matchesPlayed());
@@ -169,6 +178,10 @@ public final class KozelCodecs {
         KozelPhase phase = KozelPhase.fromOrdinal(buf.readByte());
         KozelScoreLimit scoreLimit = KozelScoreLimit.fromOrdinal(buf.readByte());
         int teamPairing = buf.readByte();
+        String team0Name = buf.readUtf(32);
+        String team1Name = buf.readUtf(32);
+        int team0ColorIndex = buf.readByte();
+        int team1ColorIndex = buf.readByte();
         int catalogIdx = buf.readVarInt();
         int roundNumber = buf.readVarInt();
         int matchesPlayed = buf.readVarInt();
@@ -281,7 +294,8 @@ public final class KozelCodecs {
         }
 
         return new KozelClientSnapshot(
-                phase, scoreLimit, teamPairing, catalogIdx, roundNumber, matchesPlayed, lobbyBotCount,
+                phase, scoreLimit, teamPairing, team0Name, team1Name, team0ColorIndex, team1ColorIndex,
+                catalogIdx, roundNumber, matchesPlayed, lobbyBotCount,
                 hostUuid, viewerUuid, spectator, viewerTeam, activeUuid, trickWinnerUuid,
                 t0Pen, t1Pen, eggsPen, t0Pts, t1Pts, t0Tricks, t1Tricks,
                 lastRoundWin, lastRoundPen, lastRoundDraw, winTeam, mandatoryFirst, canPlayCard,

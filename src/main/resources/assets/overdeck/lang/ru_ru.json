@@ -506,5 +506,12 @@
   "gui.overdeck.bet.mult.epolets": "×%s Погоны!",
   "gui.overdeck.bet.mult.eggs": "×%s Яйца (60:60)!",
   "gui.overdeck.bet.mult.shutout": "×%s Всухую!",
-  "gui.overdeck.bet.mult.eggs_shutout": "×%s Яйца + всухую!"
+  "gui.overdeck.bet.mult.eggs_shutout": "×%s Яйца + всухую!",
+  "gui.overdeck.bet.tooltip_pot": "Общий банк: %s фишек",
+  "gui.overdeck.bet.tooltip_player": "%s: %s фишек",
+  "gui.overdeck.kozel.lobby.color_tooltip": "Нажмите, чтобы сменить цвет команды",
+  "gui.overdeck.kozel.lobby.rename_tooltip": "Нажмите, чтобы переименовать команду (Enter — сохранить)",
+  "gui.overdeck.kozel.lobby.click_swap_seat_tooltip": "Нажмите, чтобы перенести игрока в другую команду",
+  "gui.overdeck.kozel.match_end.winner_named": "Победа: %s!",
+  "gui.overdeck.kozel.match_end.kozel_named": "Козёл: %s (%s/%s)"
 }

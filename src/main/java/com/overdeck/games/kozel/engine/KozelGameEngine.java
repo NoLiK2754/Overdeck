@@ -34,6 +34,8 @@ import java.util.UUID;
  */
 public final class KozelGameEngine implements TableGameEngine {
     public static final int PLAYER_COUNT = KozelRules.PLAYER_COUNT;
+    public static final int TEAM_COLOR_COUNT = 8;
+    public static final int MAX_TEAM_NAME_LENGTH = 18;
     public static final int DEAL_DURATION_TICKS = 14;
     public static final int TRICK_PAUSE_TICKS = 55;
     public static final int ROUND_SUMMARY_TICKS = 80;
@@ -50,6 +52,10 @@ public final class KozelGameEngine implements TableGameEngine {
     private KozelPhase phaseBeforePause = KozelPhase.LOBBY;
     private KozelScoreLimit scoreLimit = KozelScoreLimit.LIMIT_12;
     private int lobbyTeamPairing = 0; // 0: (0+2 vs 1+3), 1: (0+1 vs 2+3), 2: (0+3 vs 1+2)
+    private String team0Name = "";
+    private String team1Name = "";
+    private int team0ColorIndex = 0;
+    private int team1ColorIndex = 1;
     private int selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
 
     private final List<KozelPlayerSeatState> matchPlayers = new ArrayList<>();
@@ -110,6 +116,10 @@ public final class KozelGameEngine implements TableGameEngine {
     public void setScoreLimit(KozelScoreLimit limit) { if (limit != null) this.scoreLimit = limit; }
     public int getLobbyTeamPairing() { return lobbyTeamPairing; }
     public void setLobbyTeamPairing(int pairing) { this.lobbyTeamPairing = Math.floorMod(pairing, 3); }
+    public String getTeam0Name() { return team0Name; }
+    public String getTeam1Name() { return team1Name; }
+    public int getTeam0ColorIndex() { return team0ColorIndex; }
+    public int getTeam1ColorIndex() { return team1ColorIndex; }
 
     public int teamIndexForSeat(int seatIndex) {
         int s = Math.floorMod(seatIndex, PLAYER_COUNT);
@@ -568,6 +578,9 @@ public final class KozelGameEngine implements TableGameEngine {
         boolean changed = switch (kozel.type()) {
             case CYCLE_SCORE_LIMIT -> cycleScoreLimit(actorUuid);
             case CYCLE_TEAM_PAIRING -> cycleTeamPairing(actorUuid);
+            case CYCLE_TEAM_COLOR -> cycleTeamColor(actorUuid, kozel.value());
+            case SET_TEAM_NAME -> setTeamName(actorUuid, kozel.value(), kozel.text());
+            case SWAP_SEAT_TEAM -> swapSeatTeam(actorUuid, kozel.value());
             case START_GAME -> startGame(actorUuid);
             case PLAY_CARD -> playCard(actorUuid, kozel.value());
             case NEXT_MATCH -> startNextMatch(actorUuid);
@@ -595,6 +608,67 @@ public final class KozelGameEngine implements TableGameEngine {
             return false;
         }
         lobbyTeamPairing = (lobbyTeamPairing + 1) % 3;
+        return true;
+    }
+
+    public boolean cycleTeamColor(UUID actorUuid, int teamIdx) {
+        if (phase != KozelPhase.LOBBY || !canControlTable(actorUuid) || (teamIdx != 0 && teamIdx != 1)) {
+            return false;
+        }
+        int otherColor = teamIdx == 0 ? team1ColorIndex : team0ColorIndex;
+        int next = ((teamIdx == 0 ? team0ColorIndex : team1ColorIndex) + 1) % TEAM_COLOR_COUNT;
+        if (next == otherColor) {
+            next = (next + 1) % TEAM_COLOR_COUNT;
+        }
+        if (teamIdx == 0) {
+            team0ColorIndex = next;
+        } else {
+            team1ColorIndex = next;
+        }
+        return true;
+    }
+
+    public boolean setTeamName(UUID actorUuid, int teamIdx, String rawName) {
+        if (phase != KozelPhase.LOBBY || !canControlTable(actorUuid) || (teamIdx != 0 && teamIdx != 1)) {
+            return false;
+        }
+        String sanitized = rawName == null ? "" : rawName.trim().replaceAll("[\\r\\n\\t]+", " ");
+        if (sanitized.length() > MAX_TEAM_NAME_LENGTH) {
+            sanitized = sanitized.substring(0, MAX_TEAM_NAME_LENGTH).trim();
+        }
+        if (teamIdx == 0) {
+            if (sanitized.equals(team0Name)) return false;
+            team0Name = sanitized;
+        } else {
+            if (sanitized.equals(team1Name)) return false;
+            team1Name = sanitized;
+        }
+        return true;
+    }
+
+    /**
+     * Intuitive 1-click lobby sorting: clicking a player on Team 2 moves them to Team 1
+     * (paired with seat 0); clicking a player on Team 1 moves them to Team 2.
+     */
+    public boolean swapSeatTeam(UUID actorUuid, int seatIndex) {
+        if (phase != KozelPhase.LOBBY || !canControlTable(actorUuid) || seatIndex < 0 || seatIndex >= PLAYER_COUNT) {
+            return false;
+        }
+        if (seatIndex == 0) {
+            lobbyTeamPairing = (lobbyTeamPairing + 1) % 3;
+            return true;
+        }
+        int currentTeam = teamIndexForSeat(seatIndex);
+        if (currentTeam == 1) {
+            lobbyTeamPairing = switch (seatIndex) {
+                case 1 -> 1; // 0+1 vs 2+3
+                case 2 -> 0; // 0+2 vs 1+3
+                case 3 -> 2; // 0+3 vs 1+2
+                default -> lobbyTeamPairing;
+            };
+        } else {
+            lobbyTeamPairing = (lobbyTeamPairing + 1) % 3;
+        }
         return true;
     }
 
@@ -1379,6 +1453,10 @@ public final class KozelGameEngine implements TableGameEngine {
                 phase,
                 scoreLimit,
                 lobbyTeamPairing,
+                team0Name,
+                team1Name,
+                team0ColorIndex,
+                team1ColorIndex,
                 selectedCatalogIndex,
                 roundNumber,
                 matchesPlayed,

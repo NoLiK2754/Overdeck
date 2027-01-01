@@ -123,4 +123,28 @@ class AllGamesBettingIntegrationTest {
         int sumAfter = participants.stream().mapToInt(session::getBalance).sum();
         assertEquals(3000, sumAfter, "Total chips across all 3 participants must be conserved");
     }
+
+    @Test
+    void kozelLobbyTeams_customNameColorAndClickSwapSorting() {
+        KozelGameEngine kozel = new KozelGameEngine(new Random(7));
+        kozel.syncSeatedPlayers(List.of(new SeatPlayerInfo(P1, "Tester", 0)));
+
+        // Custom names (trimmed & clamped to 18 chars)
+        assertTrue(kozel.handleAction(P1, KozelAction.withText(KozelAction.ActionType.SET_TEAM_NAME, 0, "  Огненные  ")));
+        assertEquals("Огненные", kozel.getTeam0Name());
+        assertTrue(kozel.handleAction(P1, KozelAction.withText(KozelAction.ActionType.SET_TEAM_NAME, 1, "12345678901234567890EXTRA")));
+        assertEquals(18, kozel.getTeam1Name().length());
+
+        // Color cycling skips the other team's current color
+        assertEquals(0, kozel.getTeam0ColorIndex());
+        assertEquals(1, kozel.getTeam1ColorIndex());
+        assertTrue(kozel.handleAction(P1, KozelAction.withValue(KozelAction.ActionType.CYCLE_TEAM_COLOR, 0)));
+        assertEquals(2, kozel.getTeam0ColorIndex(), "Team 0 should skip Team 1's color index 1");
+
+        // 1-click seat swap: default pairing 0 has seat 1 on Team 1; clicking seat 1 moves it to Team 0 (pairing 1)
+        assertEquals(1, kozel.teamIndexForSeat(1));
+        assertTrue(kozel.handleAction(P1, KozelAction.withValue(KozelAction.ActionType.SWAP_SEAT_TEAM, 1)));
+        assertEquals(0, kozel.teamIndexForSeat(1));
+        assertEquals(1, kozel.getLobbyTeamPairing());
+    }
 }
