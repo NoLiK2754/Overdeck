@@ -1,10 +1,7 @@
 package com.overdeck.core.card;
 
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.random.RandomGenerator;
 
 /**
@@ -16,6 +13,13 @@ public final class HandOrderState {
     private final List<Integer> orderedIds = new ArrayList<>();
     private boolean sortModeActive = false;
     private int draggingCardId = -1;
+    private int[] cachedServerIds = null;
+    private List<Card> cachedOrdered = List.of();
+    private boolean cacheValid = false;
+
+    private void invalidateCache() {
+        cacheValid = false;
+    }
 
     public boolean isSortModeActive() {
         return sortModeActive;
@@ -56,6 +60,9 @@ public final class HandOrderState {
         orderedIds.clear();
         sortModeActive = false;
         draggingCardId = -1;
+        cachedServerIds = null;
+        cachedOrdered = List.of();
+        cacheValid = false;
     }
 
     /**
@@ -67,33 +74,68 @@ public final class HandOrderState {
             orderedIds.clear();
             sortModeActive = false;
             draggingCardId = -1;
+            cachedServerIds = null;
+            cachedOrdered = List.of();
+            cacheValid = true;
             return List.of();
         }
-        Map<Integer, Card> byId = new HashMap<>(serverHand.size() * 2);
-        for (Card c : serverHand) {
-            byId.put(c.getId(), c);
-        }
-        orderedIds.removeIf(id -> !byId.containsKey(id));
-        for (Card c : serverHand) {
-            int id = c.getId();
-            if (!orderedIds.contains(id)) {
-                orderedIds.add(id);
+        int sz = serverHand.size();
+        if (cacheValid && cachedServerIds != null && cachedServerIds.length == sz) {
+            boolean same = true;
+            for (int i = 0; i < sz; i++) {
+                if (cachedServerIds[i] != serverHand.get(i).getId()) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) {
+                return cachedOrdered;
             }
         }
+
+        int[] newServerIds = new int[sz];
+        long presentMask = 0L;
+        for (int i = 0; i < sz; i++) {
+            int id = serverHand.get(i).getId();
+            newServerIds[i] = id;
+            if (id >= 0 && id < 64) {
+                presentMask |= (1L << id);
+            }
+        }
+
+        final long mask = presentMask;
+        orderedIds.removeIf(id -> id < 0 || id >= 64 || (mask & (1L << id)) == 0L);
+
+        long orderedMask = 0L;
+        for (int i = 0; i < orderedIds.size(); i++) {
+            int id = orderedIds.get(i);
+            if (id >= 0 && id < 64) {
+                orderedMask |= (1L << id);
+            }
+        }
+        for (int i = 0; i < sz; i++) {
+            int id = newServerIds[i];
+            if (id >= 0 && id < 64 && (orderedMask & (1L << id)) == 0L) {
+                orderedIds.add(id);
+                orderedMask |= (1L << id);
+            }
+        }
+
         if (orderedIds.size() <= 1) {
             sortModeActive = false;
             draggingCardId = -1;
-        } else if (draggingCardId >= 0 && !byId.containsKey(draggingCardId)) {
+        } else if (draggingCardId >= 0 && (draggingCardId >= 64 || (presentMask & (1L << draggingCardId)) == 0L)) {
             draggingCardId = -1;
         }
+
         List<Card> result = new ArrayList<>(orderedIds.size());
-        for (int id : orderedIds) {
-            Card c = byId.get(id);
-            if (c != null) {
-                result.add(c);
-            }
+        for (int i = 0; i < orderedIds.size(); i++) {
+            result.add(Card.fromId(orderedIds.get(i)));
         }
-        return result;
+        cachedServerIds = newServerIds;
+        cachedOrdered = List.copyOf(result);
+        cacheValid = true;
+        return cachedOrdered;
     }
 
     /**
@@ -105,6 +147,7 @@ public final class HandOrderState {
      */
     public void autoSort(List<Card> serverHand, Suit trumpSuit) {
         draggingCardId = -1;
+        invalidateCache();
         if (serverHand == null || serverHand.isEmpty()) {
             orderedIds.clear();
             sortModeActive = false;
@@ -144,6 +187,7 @@ public final class HandOrderState {
         if (orderedIds.size() <= 1) {
             sortModeActive = false;
         }
+        invalidateCache();
     }
 
     /**
@@ -157,6 +201,7 @@ public final class HandOrderState {
     public void randomShuffle(List<Card> serverHand, RandomGenerator random) {
         draggingCardId = -1;
         sortModeActive = false;
+        invalidateCache();
         if (serverHand == null || serverHand.isEmpty()) {
             orderedIds.clear();
             return;
@@ -169,6 +214,7 @@ public final class HandOrderState {
                 HandShuffler.shuffleGuaranteedChange(orderedIds);
             }
         }
+        invalidateCache();
     }
 
     public boolean beginDrag(int cardId) {
@@ -195,6 +241,7 @@ public final class HandOrderState {
         }
         orderedIds.remove(fromIdx);
         orderedIds.add(toIdx, draggingCardId);
+        invalidateCache();
         return true;
     }
 

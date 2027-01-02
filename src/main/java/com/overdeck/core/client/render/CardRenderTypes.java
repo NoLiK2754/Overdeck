@@ -15,9 +15,8 @@ import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL30;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -25,8 +24,7 @@ import java.util.function.Function;
  * Eliminates minification aliasing and rank striping at far camera distances and shallow viewing angles.
  */
 public final class CardRenderTypes extends RenderType {
-    private static final Set<ResourceLocation> MIPMAPPED_TEXTURES =
-            Collections.synchronizedSet(new HashSet<>());
+    private static final Set<ResourceLocation> MIPMAPPED_TEXTURES = ConcurrentHashMap.newKeySet();
 
     private static final Function<ResourceLocation, RenderType> CARD_CUTOUT = Util.memoize(tex ->
             create("overdeck_card_cutout",

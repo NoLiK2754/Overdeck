@@ -20,6 +20,7 @@ public final class DeckStyleRegistry {
 
     private static final Map<String, DeckStyle> STYLES = new LinkedHashMap<>();
     private static String activeStyleId = DEFAULT_STYLE_ID;
+    private static volatile DeckStyle activeStyle;
     private static boolean defaultsRegistered = false;
 
     private DeckStyleRegistry() {
@@ -35,13 +36,18 @@ public final class DeckStyleRegistry {
         register(DeckStyle.standard("obsidian", true, new int[]{0xFF3E63, 0xF7CC52, 0x46E0FF, 0xB46BFF}));
         register(DeckStyle.standard("gemstone", true, new int[]{0xF03552, 0x4BE6FF, 0x2ED668, 0x9F4CFF}));
         register(DeckStyle.standard("error", true, new int[]{0xFF3B4D, 0xFFD942, 0x2FE06B, 0x38AEFF}));
+        activeStyle = get(activeStyleId);
     }
 
     public static synchronized void register(DeckStyle style) {
         if (style == null || style.id().isBlank()) {
             return;
         }
-        STYLES.put(normalizeId(style.id()), style);
+        String key = normalizeId(style.id());
+        STYLES.put(key, style);
+        if (key.equals(activeStyleId)) {
+            activeStyle = style;
+        }
     }
 
     public static synchronized List<DeckStyle> all() {
@@ -64,12 +70,21 @@ public final class DeckStyleRegistry {
         return STYLES.values().iterator().next();
     }
 
-    public static synchronized DeckStyle getActive() {
-        ensureDefaults();
-        return get(activeStyleId);
+    public static DeckStyle getActive() {
+        DeckStyle cached = activeStyle;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (DeckStyleRegistry.class) {
+            ensureDefaults();
+            if (activeStyle == null) {
+                activeStyle = get(activeStyleId);
+            }
+            return activeStyle;
+        }
     }
 
-    public static synchronized String getActiveId() {
+    public static String getActiveId() {
         return getActive().id();
     }
 
@@ -86,6 +101,7 @@ public final class DeckStyleRegistry {
         ensureDefaults();
         DeckStyle resolved = get(id);
         activeStyleId = resolved.id();
+        activeStyle = resolved;
         if (persist) {
             OverdeckClientConfig.saveDeckStyle(activeStyleId);
         }

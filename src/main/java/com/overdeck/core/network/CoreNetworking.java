@@ -352,6 +352,10 @@ public final class CoreNetworking {
     private static void handleRadioSetBackendOnServer(RadioSetBackendPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer sp && sp.getServer() != null && payload.backend() != null) {
+                boolean allowed = sp.hasPermissions(2) || sp.getServer().isSingleplayerOwner(sp.getGameProfile());
+                if (!allowed) {
+                    return;
+                }
                 RadioBackendSavedData.setBackend(sp.getServer(), payload.backend(), sp.getName().getString());
             }
         });

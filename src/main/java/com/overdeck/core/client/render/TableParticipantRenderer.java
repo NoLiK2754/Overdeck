@@ -87,8 +87,12 @@ public final class TableParticipantRenderer {
         if (emoteId < 0 || emoteId >= CardRenderer.EMOTE_COUNT) {
             return;
         }
+        long nowNs = System.nanoTime();
+        if (ACTIVE_EMOTES.size() >= 16) {
+            ACTIVE_EMOTES.entrySet().removeIf(e -> nowNs - e.getValue().startNs() >= EMOTE_DURATION_NS);
+        }
         ACTIVE_EMOTES.put(new EmoteKey(tablePos.immutable(), senderUuid),
-                new Active3DEmote(emoteId, System.nanoTime()));
+                new Active3DEmote(emoteId, nowNs));
     }
 
     public static void renderFloatingEmoteIfActive(BlockPos tablePos,

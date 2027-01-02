@@ -61,6 +61,9 @@ public class RadioBlockEntity extends BlockEntity implements RadioSource {
             be.updatePlayingBlockState();
         }
         if (be.tickCounter % 20 == 0 && level instanceof ServerLevel sl) {
+            if (be.radioState.isIdleEmpty() && be.syncedStampByPlayer.isEmpty()) {
+                return;
+            }
             long stamp = be.radioState.getSyncStamp();
             double syncRange = Math.max(be.radioState.getRadius() + 16, 48);
             double syncRangeSq = syncRange * syncRange;
@@ -76,7 +79,10 @@ public class RadioBlockEntity extends BlockEntity implements RadioSource {
             }
             if (!be.syncedStampByPlayer.isEmpty() && sl.getServer() != null) {
                 var playerList = sl.getServer().getPlayerList();
-                be.syncedStampByPlayer.keySet().removeIf(uuid -> playerList.getPlayer(uuid) == null);
+                be.syncedStampByPlayer.keySet().removeIf(uuid -> {
+                    ServerPlayer p = playerList.getPlayer(uuid);
+                    return p == null || p.level() != sl;
+                });
             }
         }
     }

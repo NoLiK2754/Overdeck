@@ -129,11 +129,9 @@ public final class TableChipsInteraction {
             }
 
             TableChairSlots.Slot chairSlot = slots.get(slotIdx);
-            double len = Math.hypot(chairSlot.dx(), chairSlot.dz());
-            if (len < 1e-4) continue;
-            double sx = (chairSlot.dx() / len) * TableChipsRenderer.PERSONAL_RADIUS;
-            double sz = (chairSlot.dz() / len) * TableChipsRenderer.PERSONAL_RADIUS;
-            double dSq = (localX - sx) * (localX - sx) + (localZ - sz) * (localZ - sz);
+            TableChipsRenderer.PersonalChipAnchor anchor = TableChipsRenderer.computePersonalChipAnchor(chairSlot);
+            double dSq = (localX - anchor.x()) * (localX - anchor.x())
+                    + (localZ - anchor.z()) * (localZ - anchor.z());
             if (dSq < bestDistSq) {
                 bestDistSq = dSq;
                 String displayName = resolveOwnerName(uid, rawName, localPlayerUuid);

@@ -64,6 +64,10 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
     private final Set<Integer> humanOccupiedScratch = new HashSet<>(6);
     private final Map<BlockPos, Map<Integer, Long>> trickThrowTimesByTable = new HashMap<>();
 
+    void clearAll() {
+        trickThrowTimesByTable.clear();
+    }
+
     @Override
     public void render(BlockPos tablePos, KozelWorldRenderState state, float clientAngle, float viewerAngle,
                        float partialTick, PoseStack poseStack, MultiBufferSource bufferSource,
@@ -74,6 +78,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
 
         if (state.phase() == KozelPhase.LOBBY) {
             TableDealAnimator.clear(tablePos);
+            trickThrowTimesByTable.remove(tablePos);
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
@@ -465,6 +470,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
             }
         }
 
+        TableTeamSnapshot teamSnap = resolveClientTeamSnapshot(tablePos);
         for (KozelWorldRenderState.SeatVisual seat : state.seats()) {
             boolean isBot = BotIdentityRegistry.isBotUuid(seat.playerUuid());
             boolean isLocal = localPlayer != null && localPlayer.getUUID().equals(seat.playerUuid());
@@ -478,7 +484,6 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                 continue;
             }
 
-            TableTeamSnapshot teamSnap = resolveClientTeamSnapshot(tablePos);
             SeatBadgeStyle style = resolveSeatBadgeStyle(seat, teamSnap);
             int teamNameCol = resolveTeamTextColor(teamSnap, seat.teamIndex());
             TableParticipantRenderer.renderRimNameplate(

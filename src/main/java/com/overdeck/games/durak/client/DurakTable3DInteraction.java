@@ -29,13 +29,13 @@ final class DurakTable3DInteraction {
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
 
-    static final float DECK_X = -0.86F;
-    static final float DECK_Z = -0.78F;
-    static final float DISCARD_X = 0.88F;
-    static final float DISCARD_Z = 0.72F;
+    static final float DECK_X = -0.92F;
+    static final float DECK_Z = -0.84F;
+    static final float DISCARD_X = 0.94F;
+    static final float DISCARD_Z = 0.76F;
     static final float DISCARD_ROT_DEG = -26.0F;
-    static final float MAGNIFIER_BASE_X = -0.88F;
-    static final float MAGNIFIER_BASE_Z = 0.70F;
+    static final float MAGNIFIER_BASE_X = -0.94F;
+    static final float MAGNIFIER_BASE_Z = 0.74F;
     static final float MAGNIFIER_HIT_HALF_W = 0.16F;
     static final float MAGNIFIER_HIT_HALF_H = 0.22F;
     static final float MAGNIFIER_BASE_YAW_DEG = 26.0F;

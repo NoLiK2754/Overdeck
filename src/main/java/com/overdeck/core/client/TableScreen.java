@@ -9,7 +9,6 @@ import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableChipsInteraction;
 import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.render.LocalHand3DController;
-import com.overdeck.core.client.render.TableBackdropRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.client.ui.TableBettingOverlay;
 import com.overdeck.core.client.ui.TableButton;
@@ -34,7 +33,6 @@ import com.overdeck.core.network.payload.TableTeamActionC2SPayload;
 import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.menu.TableMenu;
-import com.overdeck.core.util.FestiveSeason;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -338,6 +336,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     @Override
     public void removed() {
         TableRadioInteraction.clear();
+        TableChipsInteraction.clear();
         if (!TableCameraManager.isFreeLookActive()) {
             if (this.gameView != null) {
                 this.gameView.onClosed();
@@ -534,8 +533,6 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         TableRadioInteraction.updateFromScreenMouse(
                 menu.getTablePos(), mouseX, mouseY,
                 musicOverlay.isModalOpen() || deckStyleOverlay.isOpen() || emoteController.isPickerOpen());
-
-        boolean festive = FestiveSeason.isNewYearSeason();
 
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         TableChipsInteraction.updateFromScreenMouse(

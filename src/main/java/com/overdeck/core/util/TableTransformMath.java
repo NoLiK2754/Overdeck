@@ -42,27 +42,6 @@ public final class TableTransformMath {
     }
 
     /**
-     * Computes the exact tabletop Y-rotation angle in degrees ({@code [0, 360)}) for a seat at
-     * {@code (dx, dz)} relative to the table center so the local near side ({@code +Z}) points
-     * directly at the seat and the view ray ({@code -Z}) points directly toward the table center.
-     * Matches {@link #snapAngleDegrees} on all 4 cardinal axes ({@code 0° / 90° / 180° / 270°}).
-     */
-    public static float exactSeatAngleDegrees(double dx, double dz) {
-        if (dx * dx + dz * dz < 1e-8) {
-            return 0.0F;
-        }
-        double deg = Math.toDegrees(Math.atan2(dx, dz));
-        float norm = (float) (deg % 360.0);
-        if (norm < 0.0F) {
-            norm += 360.0F;
-        }
-        if (Math.abs(norm) < ANGLE_EPS || Math.abs(norm - 360.0F) < ANGLE_EPS) {
-            return 0.0F;
-        }
-        return norm;
-    }
-
-    /**
      * Converts a table's canonical {@link CardinalFacing} into its default tabletop orientation angle
      * ({@code 0° / 90° / 180° / 270°}) for unseated/distant observers.
      */

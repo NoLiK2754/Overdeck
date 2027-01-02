@@ -111,6 +111,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private int botActionCooldown = 0;
     private int emptyTableMusicTicks = 0;
     private boolean needsPostLoadCleanup = false;
+    private boolean dirtyAfterPostLoadCleanup = false;
 
     // Client-side public visual snapshot for 3D BlockEntityRenderer
     private TableWorldState clientRenderState;
@@ -143,10 +144,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
         needsPostLoadCleanup = false;
+        boolean shouldSave = dirtyAfterPostLoadCleanup;
+        dirtyAfterPostLoadCleanup = false;
         resetTransientStateForCurrentGame();
         discardStaleSeatsAroundTable();
         clearBotGhostedChairs();
-        setChanged();
+        if (shouldSave) {
+            setChanged();
+        }
         broadcastStateToViewers();
     }
 
@@ -347,7 +352,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
 
         refreshSeatedPlayers();
         syncMatchHumanSeatAngles();
-        setChanged();
         broadcastStateToViewers();
         return true;
     }
@@ -379,6 +383,9 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         Map<Integer, SeatPlayerInfo> bySlot = new HashMap<>();
         for (TableChairSlots.Slot slot : tableSlots()) {
             BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slot);
+            if (!level.isLoaded(chairPos)) {
+                continue;
+            }
             if (!(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
                 continue;
             }
@@ -515,11 +522,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             if (!activeParticipants.contains(entry.getValue())) {
                 participantToReservedSlot.remove(entry.getValue());
                 it.remove();
-                changed = true;
             }
-        }
-        if (changed) {
-            setChanged();
         }
     }
 
@@ -554,7 +557,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             reconcileSeatedPlayers();
         }
         seatRegistry.seatPlayer(seatIndex, player.getUUID(), player.getGameProfile().getName(), matchActive);
-        setChanged();
     }
 
     private void relocateReservedPlayer(UUID playerUuid, int oldSlot, int newSlot, String playerName) {
@@ -587,7 +589,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         float newAngle = slots.get(newSlot).angleRad();
         humanSeatAngles.put(playerUuid, newAngle);
         matchHumanSeatAngles.put(playerUuid, newAngle);
-        setChanged();
     }
 
     /** Keeps lobby bots in {@code seats[0..5]} and the engine bot count in lock-step. */
@@ -605,29 +606,51 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         return changed;
     }
 
+    private boolean hasNearbyPlayer(ServerLevel serverLevel, double rangeSq) {
+        double cx = worldPosition.getX() + 0.5;
+        double cy = worldPosition.getY() + 0.5;
+        double cz = worldPosition.getZ() + 0.5;
+        for (ServerPlayer sp : serverLevel.players()) {
+            if (sp.distanceToSqr(cx, cy, cz) <= rangeSq) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, TableBlockEntity be) {
         be.ensurePostLoadCleanup();
         be.tickCounter++;
         if (be.tickCounter % 10 == 0) {
-            if (be.refreshSeatedPlayers()) {
+            boolean tableIdle = !be.engine.isInMatch()
+                    && be.humanSeatAngles.isEmpty()
+                    && be.seatRegistry.getBotCount() == 0;
+            boolean shouldPoll = !tableIdle
+                    || (level instanceof ServerLevel sl && be.hasNearbyPlayer(sl, 100.0));
+            if (shouldPoll && be.refreshSeatedPlayers()) {
                 be.broadcastStateToViewers();
             }
         }
         if (be.tickCounter % 20 == 0 && level instanceof ServerLevel serverLevel) {
-            long stamp = be.musicState.getSyncStamp();
-            for (ServerPlayer sp : serverLevel.players()) {
-                double dSq = sp.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-                if (dSq <= 256.0) {
-                    if (!Long.valueOf(stamp).equals(be.syncedMusicStampByPlayer.get(sp.getUUID()))) {
-                        be.sendMusicSyncToPlayer(sp);
+            if (!be.musicState.isIdleEmpty() || !be.syncedMusicStampByPlayer.isEmpty()) {
+                long stamp = be.musicState.getSyncStamp();
+                for (ServerPlayer sp : serverLevel.players()) {
+                    double dSq = sp.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
+                    if (dSq <= 256.0) {
+                        if (!Long.valueOf(stamp).equals(be.syncedMusicStampByPlayer.get(sp.getUUID()))) {
+                            be.sendMusicSyncToPlayer(sp);
+                        }
+                    } else if (dSq > 676.0) {
+                        be.syncedMusicStampByPlayer.remove(sp.getUUID());
                     }
-                } else if (dSq > 676.0) {
-                    be.syncedMusicStampByPlayer.remove(sp.getUUID());
                 }
-            }
-            if (!be.syncedMusicStampByPlayer.isEmpty() && serverLevel.getServer() != null) {
-                var playerList = serverLevel.getServer().getPlayerList();
-                be.syncedMusicStampByPlayer.keySet().removeIf(uuid -> playerList.getPlayer(uuid) == null);
+                if (!be.syncedMusicStampByPlayer.isEmpty() && serverLevel.getServer() != null) {
+                    var playerList = serverLevel.getServer().getPlayerList();
+                    be.syncedMusicStampByPlayer.keySet().removeIf(uuid -> {
+                        ServerPlayer p = playerList.getPlayer(uuid);
+                        return p == null || p.level() != serverLevel;
+                    });
+                }
             }
         }
 
@@ -720,7 +743,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 }
             }
             tableBe.refreshSeatedPlayers();
-            tableBe.setChanged();
             tableBe.broadcastStateToViewers();
         }
     }
@@ -748,9 +770,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 tableBe.autoContinue.cancel(tableBe.engine);
                 tableBe.resetTableToInitialLobby();
             }
-            if (tableBe.engine.consumePersistenceDirty()) {
-                tableBe.setChanged();
-            }
+            tableBe.engine.consumePersistenceDirty();
             tableBe.broadcastStateToViewers();
         }
     }
@@ -773,13 +793,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         syncBettingParticipants();
         syncTeamParticipants();
-        if (changed) {
-            setChanged();
-        }
         syncMatchHumanSeatAngles();
-        if (engine.consumePersistenceDirty()) {
-            setChanged();
-        }
+        engine.consumePersistenceDirty();
         return changed;
     }
 
@@ -803,7 +818,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, worldPosition);
         if (reservedSlotToParticipant.isEmpty()) {
             assignInitialMatchSeats(participants, tableSlots);
-            setChanged();
             return;
         }
         remapSubstitutedMatchSeats(participants);
@@ -886,7 +900,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 seatRegistry.replacePlayerWithBot(slotIdx, newId, "");
             }
         }
-        setChanged();
     }
 
     public boolean hasLockedSeatAssignments() {
@@ -1014,7 +1027,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             } else if (wasNotLobby && engine.isLobby() && bettingSession.isMatchActive()) {
                 bettingSession.cancelMatchAndRefund();
             }
-            setChanged();
         }
         if (changed && wasNotLobby && engine.isLobby()) {
             autoContinue.cancel(engine);
@@ -1067,8 +1079,15 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             case REFILL_BANKRUPT -> bettingSession.refillBankrupt(participants, profile);
         };
 
+        boolean configPersistedChanged = changed && (action == TableBettingActionC2SPayload.ActionType.TOGGLE_ENABLED
+                || action == TableBettingActionC2SPayload.ActionType.CYCLE_STARTING_BANK
+                || action == TableBettingActionC2SPayload.ActionType.CYCLE_ANTE
+                || action == TableBettingActionC2SPayload.ActionType.TOGGLE_CHEST_MISS_PENALTY);
+
         if (changed) {
-            setChanged();
+            if (configPersistedChanged) {
+                setChanged();
+            }
             broadcastStateToViewers();
         } else {
             syncToPlayer(player);
@@ -1122,12 +1141,11 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             case MOVE_PLAYER -> teamSession.movePlayerToTeam(payload.targetUuid(), payload.teamIndex(), profile);
             case SET_NAME -> teamSession.setTeamName(payload.teamIndex(), payload.text(), profile);
             case SET_COLOR -> teamSession.setTeamColor(payload.teamIndex(), payload.intValue(), profile);
-            case SHUFFLE -> teamSession.shuffleTeams(participants, profile, new java.security.SecureRandom());
+            case SHUFFLE -> teamSession.shuffleTeams(participants, profile, java.util.concurrent.ThreadLocalRandom.current());
             case AUTO_BALANCE -> teamSession.autoBalance(participants, profile);
         };
         if (changed) {
             engine.applyLobbyTeams(teamSession.buildSnapshot(participants, profile));
-            setChanged();
             broadcastStateToViewers();
         } else {
             syncToPlayer(player);
@@ -1159,9 +1177,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (profile.supportsDynamicPenalty() && !penaltyActors.isEmpty()) {
             int penaltyAmount = bettingSession.getConfig().dynamicPenaltyAmount();
             for (UUID actor : penaltyActors) {
-                if (bettingSession.applyDynamicPenalty(actor, penaltyAmount) > 0) {
-                    setChanged();
-                }
+                bettingSession.applyDynamicPenalty(actor, penaltyAmount);
             }
         }
         bettingSession.setActiveMultiplier(
@@ -1169,10 +1185,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 engine.getLiveBettingMultiplierReasonKey()
         );
         if (engine.isFinished()) {
-            engine.getMatchOutcome().ifPresent(outcome -> {
-                bettingSession.settleMatch(outcome, profile);
-                setChanged();
-            });
+            engine.getMatchOutcome().ifPresent(outcome -> bettingSession.settleMatch(outcome, profile));
         }
     }
 
@@ -1219,6 +1232,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     private void resetTableToInitialLobby() {
+        boolean gameIdChanged = !TableGameRegistry.DEFAULT_GAME_ID.equals(this.gameId);
         this.autoContinue.cancel(this.engine);
         this.bettingSession.cancelMatchAndRefund();
         this.bettingSession.resetAllBanks(List.of());
@@ -1235,7 +1249,9 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         clearBotGhostedChairs();
         refreshSeatedPlayers();
         broadcastToNearbyPlayers(new TableDeckShuffleS2CPayload(worldPosition));
-        setChanged();
+        if (gameIdChanged) {
+            setChanged();
+        }
     }
 
     public void handleRequestSync(ServerPlayer player) {
@@ -1281,15 +1297,16 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 refreshSeatedPlayers();
             }
             boolean previewChanged = this.engine.selectPreviewCatalogIndex(player.getUUID(), catalogIdx);
-            if (switched || previewChanged) {
+            if (switched) {
                 setChanged();
+            }
+            if (switched || previewChanged) {
                 broadcastStateToViewers();
             } else {
                 syncToPlayer(player);
             }
         } else {
             if (this.engine.selectPreviewCatalogIndex(player.getUUID(), catalogIdx)) {
-                setChanged();
                 broadcastStateToViewers();
             } else {
                 syncToPlayer(player);
@@ -1442,7 +1459,6 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     public void broadcastStateToViewers() {
-        syncBotGhostedChairs();
         syncWorldVisuals();
         if (!(level instanceof ServerLevel serverLevel)) {
             return;
@@ -1480,11 +1496,8 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             for (TableGameEvent ev : events) {
                 broadcastGameEvent(ev);
             }
-            setChanged();
         }
-        if (engine.consumePersistenceDirty()) {
-            setChanged();
-        }
+        engine.consumePersistenceDirty();
     }
 
     private boolean isPlayerInInteractRange(ServerPlayer player) {
@@ -1673,6 +1686,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                 : TableBettingConfig.DEFAULT;
         this.bettingSession.loadPersistedState(loadedBettingCfg, Map.of());
         resetTransientStateForCurrentGame();
+        this.dirtyAfterPostLoadCleanup = tag.contains("GameData")
+                || tag.contains("ReservedSeats")
+                || tag.contains("SeatSlots")
+                || tag.contains("Balances");
         this.needsPostLoadCleanup = true;
     }
 

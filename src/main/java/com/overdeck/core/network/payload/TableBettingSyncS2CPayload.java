@@ -108,16 +108,24 @@ public record TableBettingSyncS2CPayload(BlockPos tablePos, TableBettingSnapshot
                 }
             };
 
+    private static final int MAX_MAP_ENTRIES = 32;
+
     private static void writeUuidIntMap(FriendlyByteBuf buf, Map<UUID, Integer> map) {
-        buf.writeVarInt(map.size());
+        int count = Math.min(MAX_MAP_ENTRIES, map.size());
+        buf.writeVarInt(count);
+        int written = 0;
         for (Map.Entry<UUID, Integer> e : map.entrySet()) {
+            if (written >= count) {
+                break;
+            }
             buf.writeUUID(e.getKey());
             buf.writeVarInt(Math.max(0, e.getValue()));
+            written++;
         }
     }
 
     private static Map<UUID, Integer> readUuidIntMap(FriendlyByteBuf buf) {
-        int size = Math.min(32, Math.max(0, buf.readVarInt()));
+        int size = Math.min(MAX_MAP_ENTRIES, Math.max(0, buf.readVarInt()));
         Map<UUID, Integer> map = new LinkedHashMap<>(size);
         for (int i = 0; i < size; i++) {
             map.put(buf.readUUID(), buf.readVarInt());
@@ -126,15 +134,21 @@ public record TableBettingSyncS2CPayload(BlockPos tablePos, TableBettingSnapshot
     }
 
     private static void writeUuidSignedIntMap(FriendlyByteBuf buf, Map<UUID, Integer> map) {
-        buf.writeVarInt(map.size());
+        int count = Math.min(MAX_MAP_ENTRIES, map.size());
+        buf.writeVarInt(count);
+        int written = 0;
         for (Map.Entry<UUID, Integer> e : map.entrySet()) {
+            if (written >= count) {
+                break;
+            }
             buf.writeUUID(e.getKey());
             buf.writeInt(e.getValue());
+            written++;
         }
     }
 
     private static Map<UUID, Integer> readUuidSignedIntMap(FriendlyByteBuf buf) {
-        int size = Math.min(32, Math.max(0, buf.readVarInt()));
+        int size = Math.min(MAX_MAP_ENTRIES, Math.max(0, buf.readVarInt()));
         Map<UUID, Integer> map = new LinkedHashMap<>(size);
         for (int i = 0; i < size; i++) {
             map.put(buf.readUUID(), buf.readInt());
@@ -143,14 +157,20 @@ public record TableBettingSyncS2CPayload(BlockPos tablePos, TableBettingSnapshot
     }
 
     private static void writeUuidSet(FriendlyByteBuf buf, Set<UUID> set) {
-        buf.writeVarInt(set.size());
+        int count = Math.min(MAX_MAP_ENTRIES, set.size());
+        buf.writeVarInt(count);
+        int written = 0;
         for (UUID uuid : set) {
+            if (written >= count) {
+                break;
+            }
             buf.writeUUID(uuid);
+            written++;
         }
     }
 
     private static Set<UUID> readUuidSet(FriendlyByteBuf buf) {
-        int size = Math.min(32, Math.max(0, buf.readVarInt()));
+        int size = Math.min(MAX_MAP_ENTRIES, Math.max(0, buf.readVarInt()));
         Set<UUID> set = new LinkedHashSet<>(size);
         for (int i = 0; i < size; i++) {
             set.add(buf.readUUID());

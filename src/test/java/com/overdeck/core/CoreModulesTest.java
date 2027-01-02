@@ -1073,48 +1073,53 @@ class CoreModulesTest {
     }
 
     @Test
-    void exactSeatAngleDegrees_alignsAllSixSeatsIdenticallyAcrossAllTableFacings() {
-        for (SeatRing.TableFacing facing : SeatRing.TableFacing.values()) {
-            List<SeatRing.LocalSeat> seats = SeatRing.orderedSeats(facing);
-            for (SeatRing.LocalSeat seat : seats) {
-                float angle = TableTransformMath.exactSeatAngleDegrees(seat.worldDx(), seat.worldDz());
-                assertTrue(angle >= 0.0F && angle < 360.0F, "Angle out of range: " + angle);
-
-                // 1. Local +Z vector rotated by +angle must point strictly to the seat's world offset.
-                double dist = Math.hypot(seat.worldDx(), seat.worldDz());
-                TableTransformMath.Vec3d worldFromLocal = TableTransformMath.rotateY(0.0, 0.0, dist, angle);
-                assertEquals(seat.worldDx(), worldFromLocal.x(), 1e-4,
-                        "Exact angle world X mismatch for facing=" + facing + " seat=" + seat.index());
-                assertEquals(seat.worldDz(), worldFromLocal.z(), 1e-4,
-                        "Exact angle world Z mismatch for facing=" + facing + " seat=" + seat.index());
-
-                // 2. Own seat azimuth in local space must be strictly (0, 0, +1) (6 o'clock).
-                TableTransformMath.Vec3d ownLocal = TableTransformMath.seatAzimuthToLocalDir(seat.angleRad(), angle);
-                assertEquals(0.0, ownLocal.x(), 1e-4, "Own seat local X must be 0");
-                assertEquals(1.0, ownLocal.z(), 1e-4, "Own seat local Z must be +1");
-
-                // 3. Directly opposite seat (index + 3 mod 6) must be strictly (0, 0, -1) (12 o'clock).
-                SeatRing.LocalSeat opposite = seats.get((seat.index() + 3) % SeatRing.SEAT_COUNT);
-                TableTransformMath.Vec3d oppLocal = TableTransformMath.seatAzimuthToLocalDir(opposite.angleRad(), angle);
-                assertEquals(0.0, oppLocal.x(), 1e-4, "Opposite seat local X must be 0");
-                assertEquals(-1.0, oppLocal.z(), 1e-4, "Opposite seat local Z must be -1");
-
-                // 4. Minecraft top-down camera forward vector (-sin(yaw), cos(yaw)) must point from seat to center.
-                float camYawRad = (float) Math.toRadians(TableTransformMath.topDownCameraYaw(angle));
-                double fwdX = -Math.sin(camYawRad);
-                double fwdZ = Math.cos(camYawRad);
-                assertEquals(-seat.worldDx() / dist, fwdX, 1e-4, "Camera forward X must point to center");
-                assertEquals(-seat.worldDz() / dist, fwdZ, 1e-4, "Camera forward Z must point to center");
-            }
-        }
-    }
-
-    @Test
     void facingToAngleDegrees_matchesSeatFourCanonicalOrientation() {
         assertEquals(0.0F, TableTransformMath.facingToAngleDegrees(TableTransformMath.CardinalFacing.NORTH));
         assertEquals(90.0F, TableTransformMath.facingToAngleDegrees(TableTransformMath.CardinalFacing.WEST));
         assertEquals(180.0F, TableTransformMath.facingToAngleDegrees(TableTransformMath.CardinalFacing.SOUTH));
         assertEquals(270.0F, TableTransformMath.facingToAngleDegrees(TableTransformMath.CardinalFacing.EAST));
         assertEquals(0.0F, TableTransformMath.facingToAngleDegrees(null));
+    }
+
+    @Test
+    void cardFromIdAndOf_returnCachedFlyweightInstances() {
+        for (int id = 0; id < Card.TOTAL_CARDS; id++) {
+            Card a = Card.fromId(id);
+            Card b = Card.fromId(id);
+            assertSame(a, b);
+            assertSame(a, Card.of(a.suit(), a.rank()));
+            assertEquals(id, a.getId());
+        }
+    }
+
+    @Test
+    void handOrderState_cachesSyncResultAndInvalidatesOnReorder() {
+        HandOrderState state = new HandOrderState();
+        List<Card> hand = List.of(Card.fromId(1), Card.fromId(10), Card.fromId(25));
+        List<Card> first = state.syncAndOrder(hand);
+        List<Card> second = state.syncAndOrder(hand);
+        assertSame(first, second, "Repeated sync with identical hand should reuse cached list");
+
+        assertTrue(state.toggleSortMode());
+        assertTrue(state.beginDrag(1));
+        assertTrue(state.dragOver(25));
+        state.endDrag();
+        List<Card> afterDrag = state.syncAndOrder(hand);
+        assertNotSame(first, afterDrag);
+        assertEquals(List.of(Card.fromId(10), Card.fromId(25), Card.fromId(1)), afterDrag);
+    }
+
+    @Test
+    void bettingSession_prunesDepartedDefaultBalancesAndCapsAt32() {
+        com.overdeck.core.betting.TableBettingSession session = new com.overdeck.core.betting.TableBettingSession();
+        for (int i = 0; i < 45; i++) {
+            session.syncParticipants(List.of(UUID.randomUUID()));
+        }
+        UUID current = UUID.randomUUID();
+        session.syncParticipants(List.of(current));
+        com.overdeck.core.betting.TableBettingSnapshot snap =
+                session.buildSnapshot(List.of(current), com.overdeck.core.betting.BettingRuleProfile.DEFAULT);
+        assertTrue(snap.balancesByPlayer().size() <= 32);
+        assertTrue(snap.balancesByPlayer().containsKey(current));
     }
 }

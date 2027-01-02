@@ -19,6 +19,7 @@ import com.overdeck.core.util.FestiveSeason;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -29,6 +30,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -40,6 +42,8 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     public static final float CARD_W = 0.23F;
     public static final float CARD_H = 0.33F;
     public static final float TABLE_TOP_Y = 0.9415F;
+    private static final int TABLE_VIEW_DISTANCE = 40;
+    private static final double DETAIL_LOD_DIST_SQ = 22.0D * 22.0D;
 
     public TableBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -47,23 +51,32 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     @Override
     public void render(TableBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+        BlockPos pos = be.getBlockPos();
+        TableRadioInteraction.recordVisibleTable(pos);
+
+        Vec3 camPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        double dx = camPos.x - (pos.getX() + 0.5D);
+        double dy = camPos.y - (pos.getY() + TABLE_TOP_Y);
+        double dz = camPos.z - (pos.getZ() + 0.5D);
+        boolean highDetail = (dx * dx + dy * dy + dz * dz) <= DETAIL_LOD_DIST_SQ;
+
         poseStack.pushPose();
         poseStack.translate(0.5D, TABLE_TOP_Y, 0.5D);
 
-        if (be.getLevel() != null && (be.getClientRenderState() == null || !be.getClientRenderState().isMatchActive())) {
+        if (highDetail && be.getLevel() != null && (be.getClientRenderState() == null || !be.getClientRenderState().isMatchActive())) {
             TableParticipantRenderer.renderGhostChairHints(
-                    be.getLevel(), be.getBlockPos(), poseStack, bufferSource, packedLight, packedOverlay);
+                    be.getLevel(), pos, poseStack, bufferSource, packedLight, packedOverlay);
         }
 
-        boolean newYearSeason = FestiveSeason.isNewYearSeason();
+        boolean newYearSeason = highDetail && FestiveSeason.isNewYearSeason();
         if (newYearSeason) {
             renderFestiveGarland(poseStack, bufferSource);
         }
 
         TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
 
-        float clientAngle = TableClientTransform.getClientAngleDegrees(be.getBlockPos());
-        float viewerAngle = TableClientTransform.getViewerAngleDegrees(be.getBlockPos());
+        float clientAngle = TableClientTransform.getClientAngleDegrees(pos);
+        float viewerAngle = TableClientTransform.getViewerAngleDegrees(pos);
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
@@ -81,17 +94,19 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                 poseStack,
                 bufferSource,
                 packedLight,
-                TableMusicManager.isPlayingForTable(be.getBlockPos()),
-                TableRadioInteraction.isRadioHovered(be.getBlockPos()));
+                TableMusicManager.isPlayingForTable(pos),
+                TableRadioInteraction.isRadioHovered(pos));
 
         poseStack.popPose();
 
         if (renderer != null) {
-            renderer.render(be.getBlockPos(), be.getClientRenderState(), clientAngle, viewerAngle,
+            renderer.render(pos, be.getClientRenderState(), clientAngle, viewerAngle,
                     partialTick, poseStack, bufferSource, packedLight, packedOverlay);
         }
 
-        TableChipsRenderer.render(be, clientAngle, poseStack, bufferSource, packedLight);
+        if (highDetail) {
+            TableChipsRenderer.render(be, clientAngle, poseStack, bufferSource, packedLight);
+        }
 
         poseStack.popPose();
     }
@@ -504,11 +519,16 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
     @Override
     public boolean shouldRenderOffScreen(TableBlockEntity blockEntity) {
-        return true;
+        return false;
+    }
+
+    @Override
+    public int getViewDistance() {
+        return TABLE_VIEW_DISTANCE;
     }
 
     @Override
     public AABB getRenderBoundingBox(TableBlockEntity blockEntity) {
-        return new AABB(blockEntity.getBlockPos()).inflate(3.5D, 2.5D, 3.5D);
+        return new AABB(blockEntity.getBlockPos()).inflate(4.0D, 3.0D, 4.0D);
     }
 }

@@ -323,8 +323,7 @@ public final class LocalHand3DController {
                         double desiredR = (seatedOffsetMode == SeatedOffsetMode.RIM_OFFSET)
                                 ? Math.max(0.0, dist - (2.0 - HAND_SEATED_Z))
                                 : Math.min(1.36, dist * 0.62);
-                        // For exact seat azimuth chairLocal lies on +Z, so targetX and targetYaw stay 0
-                        // while radial distance still adapts cleanly to cardinal (2.0) vs side (~2.24) chairs.
+                        // Place hand along the chair-to-center ray so raw 1P hand tracks the physical seat.
                         targetX = (float) (chairLocal.x / dist * desiredR);
                         targetZ = (float) (chairLocal.z / dist * desiredR);
                         targetYaw = Math.abs(chairLocal.x) < 1e-3

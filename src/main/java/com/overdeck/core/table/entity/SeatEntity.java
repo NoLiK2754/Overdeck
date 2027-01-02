@@ -84,6 +84,11 @@ public class SeatEntity extends Entity {
     }
 
     @Override
+    public boolean shouldBeSaved() {
+        return false;
+    }
+
+    @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         this.loadedFromDisk = true;
         if (tag.contains("ChairX")) {

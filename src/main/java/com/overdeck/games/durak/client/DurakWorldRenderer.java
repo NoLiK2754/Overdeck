@@ -50,9 +50,9 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         // In Durak the top-left corner holds the deck/trump; place snow globe in the free
         // bottom-left corner when bluff is off, or neatly tucked along the far top edge when on.
         if (!state.bluffEnabled()) {
-            return new SnowGlobePlacement(-0.88F, 0.72F, 0.92F);
+            return new SnowGlobePlacement(-0.94F, 0.76F, 0.94F);
         }
-        return new SnowGlobePlacement(0.38F, -0.98F, 0.74F);
+        return new SnowGlobePlacement(0.42F, -0.86F, 0.74F);
     }
 
     @Override
@@ -61,7 +61,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                        int packedLight, int packedOverlay) {
         if (state.phase() == DurakGamePhase.LOBBY) {
             DurakCardFlightAnimator.clear(tablePos);
-            DurakMagnifierRenderer.clear();
+            DurakMagnifierRenderer.clear(tablePos);
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));

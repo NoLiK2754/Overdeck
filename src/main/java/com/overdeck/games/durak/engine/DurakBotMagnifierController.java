@@ -142,6 +142,7 @@ final class DurakBotMagnifierController {
         lookAroundTicksBySeat.clear();
         finalBluffEvaluatedSeats.clear();
         finalBluffAcceptDelayBySeat.clear();
+        lastNormalBoutScanFingerprint = -1;
     }
 
     void resetForNewBout() {
@@ -150,12 +151,14 @@ final class DurakBotMagnifierController {
         lookAroundTicksBySeat.clear();
         finalBluffEvaluatedSeats.clear();
         finalBluffAcceptDelayBySeat.clear();
+        lastNormalBoutScanFingerprint = -1;
     }
 
     void onEnterFinalBluffCheck(DurakMagnifierManager magnifierManager) {
         cancelAll(magnifierManager);
         finalBluffEvaluatedSeats.clear();
         finalBluffAcceptDelayBySeat.clear();
+        lastNormalBoutScanFingerprint = -1;
     }
 
     void setForcedFinalCheckActionForTest(DurakBotBluffEvaluator.EvaluationAction action) {
@@ -202,6 +205,7 @@ final class DurakBotMagnifierController {
         finalBluffAcceptDelayBySeat.remove(seatIndex);
         int delay = LOOK_AROUND_MIN_TICKS + random.nextInt(LOOK_AROUND_MAX_TICKS - LOOK_AROUND_MIN_TICKS + 1);
         lookAroundTicksBySeat.put(seatIndex, delay);
+        lastNormalBoutScanFingerprint = -1;
     }
 
     void onBotReplacedByPlayer(int seatIndex, UUID botUuid, DurakMagnifierManager magnifierManager) {
@@ -210,6 +214,7 @@ final class DurakBotMagnifierController {
         evaluatedTargets.removeIf(k -> k.seatIndex() == seatIndex);
         finalBluffEvaluatedSeats.remove(seatIndex);
         finalBluffAcceptDelayBySeat.remove(seatIndex);
+        lastNormalBoutScanFingerprint = -1;
         if (botUuid != null) {
             magnifierManager.drop(botUuid);
         }
@@ -220,6 +225,7 @@ final class DurakBotMagnifierController {
             magnifierManager.drop(task.botUuid);
         }
         activeTasksBySeat.clear();
+        lastNormalBoutScanFingerprint = -1;
     }
 
     /**
@@ -296,16 +302,33 @@ final class DurakBotMagnifierController {
         return changed;
     }
 
+    private int lastNormalBoutScanFingerprint = -1;
+
+    private static int computeNormalBoutScanFingerprint(List<DurakTableSlot> slots, int activeTaskCount, int playerCount) {
+        int cardsOnTable = slots.size();
+        for (int i = 0; i < slots.size(); i++) {
+            if (slots.get(i).isDefended()) {
+                cardsOnTable++;
+            }
+        }
+        return (slots.size() << 16) ^ (cardsOnTable << 8) ^ (activeTaskCount << 4) ^ playerCount;
+    }
+
     private boolean evaluateIdleBotsForNormalBout(DurakGameEngine engine,
                                                   DurakMagnifierManager magnifierManager,
                                                   Set<Integer> justLookedAroundSeats,
                                                   Random random) {
         List<DurakTableSlot> slots = engine.getTableSlotsView();
         if (slots.isEmpty()) {
+            lastNormalBoutScanFingerprint = -1;
+            return false;
+        }
+        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
+        int fp = computeNormalBoutScanFingerprint(slots, activeTasksBySeat.size(), players.size());
+        if ((justLookedAroundSeats == null || justLookedAroundSeats.isEmpty()) && fp == lastNormalBoutScanFingerprint) {
             return false;
         }
         boolean changed = false;
-        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
         for (int matchIdx = 0; matchIdx < players.size(); matchIdx++) {
             DurakPlayerSeatState ps = players.get(matchIdx);
             if (!ps.isActive() || !DurakBotRegistry.isBotUuid(ps.getUuid())) {
@@ -326,6 +349,7 @@ final class DurakBotMagnifierController {
                 changed = true;
             }
         }
+        lastNormalBoutScanFingerprint = computeNormalBoutScanFingerprint(slots, activeTasksBySeat.size(), players.size());
         return changed;
     }
 

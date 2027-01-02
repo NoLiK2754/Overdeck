@@ -118,6 +118,9 @@ public final class DurakGameEngine implements TableGameEngine {
     private int finalBluffCheckBaseTicksRemaining = 0;
     private int finalBluffCheckHardCapTicksRemaining = 0;
     private boolean finalBluffCheckLastPaused = false;
+    private boolean cachedBotMoveValid = false;
+    private long cachedBotStateSig = 0L;
+    private DurakBotRegistry.BotMove cachedBotMove = null;
     private final Set<UUID> finalBluffCheckAccepted = new HashSet<>();
 
     public DurakGameEngine() {
@@ -503,21 +506,79 @@ public final class DurakGameEngine implements TableGameEngine {
         return true;
     }
 
+    private long computeBotStateSignature() {
+        long h = phase.ordinal();
+        h = h * 31L + (firstTurnRevealTicks > 0 ? 1 : 0);
+        h = h * 31L + mainAttackerIndex;
+        h = h * 31L + defenderIndex;
+        h = h * 31L + tableSlots.size();
+        int defended = 0;
+        for (int i = 0; i < tableSlots.size(); i++) {
+            if (tableSlots.get(i).isDefended()) {
+                defended++;
+            }
+        }
+        h = h * 31L + defended;
+        h = h * 31L + deck.size();
+        h = h * 31L + cardsPlayedInRound;
+        h = h * 31L + passedPlayers.size();
+        h = h * 31L + (firstBitoHappened ? 1 : 0);
+        UUID drawer = getCurrentDrawerUuid();
+        h = h * 31L + (drawer != null ? drawer.hashCode() : 0);
+        int activeMask = 0;
+        int busyMask = 0;
+        int handTotal = 0;
+        for (int i = 0; i < matchPlayers.size(); i++) {
+            DurakPlayerSeatState ps = matchPlayers.get(i);
+            if (ps.isActive()) {
+                activeMask |= (1 << i);
+                handTotal += ps.getHand().size();
+                if (botMagnifierController.isBotBusy(ps.getUuid())) {
+                    busyMask |= (1 << i);
+                }
+            }
+        }
+        h = h * 31L + activeMask;
+        h = h * 31L + handTotal;
+        h = h * 31L + busyMask;
+        return h;
+    }
+
     public boolean hasPendingBotMove() {
-        if (firstTurnRevealTicks > 0) {
+        if (firstTurnRevealTicks > 0
+                || !phase.isInMatch()
+                || phase == DurakGamePhase.PAUSED
+                || phase == DurakGamePhase.FINAL_BLUFF_CHECK) {
+            cachedBotMoveValid = false;
+            cachedBotMove = null;
             return false;
         }
-        return DurakBotRegistry.findNextBotDecision(
+        long sig = computeBotStateSignature();
+        if (cachedBotMoveValid && cachedBotStateSig == sig) {
+            return cachedBotMove != null;
+        }
+        cachedBotMove = DurakBotRegistry.findNextBotDecision(
                 this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex,
-                getCurrentDrawerUuid(), botMagnifierController::isBotBusy) != null;
+                getCurrentDrawerUuid(), botMagnifierController::isBotBusy);
+        cachedBotStateSig = sig;
+        cachedBotMoveValid = true;
+        return cachedBotMove != null;
     }
 
     public boolean tickBotStep() {
         UUID prevLoser = session.getLastLoserUuid();
         DurakGamePhase prevPhase = phase;
-        DurakBotRegistry.BotMove next = DurakBotRegistry.findNextBotDecision(
-                this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex,
-                getCurrentDrawerUuid(), botMagnifierController::isBotBusy);
+        DurakBotRegistry.BotMove next;
+        long sig = computeBotStateSignature();
+        if (cachedBotMoveValid && cachedBotStateSig == sig) {
+            next = cachedBotMove;
+        } else {
+            next = DurakBotRegistry.findNextBotDecision(
+                    this, phase, matchPlayers, tableSlots, mainAttackerIndex, defenderIndex,
+                    getCurrentDrawerUuid(), botMagnifierController::isBotBusy);
+        }
+        cachedBotMoveValid = false;
+        cachedBotMove = null;
         if (next == null) return false;
         DurakBotAI.Decision d = next.decision();
         UUID botId = next.botUuid();

@@ -8,6 +8,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -15,10 +18,20 @@ import java.util.Optional;
  * and first-person / free-look player crosshair.
  */
 public final class TableRadioInteraction {
+    private static final long VISIBLE_TTL_NS = 250_000_000L;
+    private static final double MAX_CHECK_DIST_SQ = 49.0D; // 7 blocks
+    private static final Map<BlockPos, Long> VISIBLE_TABLES = new HashMap<>();
+
     @Nullable
     private static BlockPos hoveredRadioTablePos;
 
     private TableRadioInteraction() {
+    }
+
+    public static void recordVisibleTable(BlockPos tablePos) {
+        if (tablePos != null) {
+            VISIBLE_TABLES.put(tablePos.immutable(), System.nanoTime());
+        }
     }
 
     public static boolean isRadioHovered(BlockPos tablePos) {
@@ -32,6 +45,11 @@ public final class TableRadioInteraction {
 
     public static void clear() {
         hoveredRadioTablePos = null;
+    }
+
+    public static void clearAll() {
+        hoveredRadioTablePos = null;
+        VISIBLE_TABLES.clear();
     }
 
     public static void updateFromScreenMouse(BlockPos tablePos, double mouseX, double mouseY, boolean blocked) {
@@ -57,33 +75,42 @@ public final class TableRadioInteraction {
             }
             return;
         }
-        if (mc.player == null || mc.level == null) {
+        if (mc.player == null || mc.level == null || VISIBLE_TABLES.isEmpty()) {
             hoveredRadioTablePos = null;
             return;
         }
+
+        long nowNs = System.nanoTime();
         Vec3 eye = mc.player.getEyePosition();
         Vec3 end = eye.add(mc.player.getViewVector(1.0F).scale(5.5));
-        BlockPos origin = mc.player.blockPosition();
-        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
         BlockPos closestTable = null;
         double closestDistSq = Double.MAX_VALUE;
 
-        for (int dx = -6; dx <= 6; dx++) {
-            for (int dy = -2; dy <= 2; dy++) {
-                for (int dz = -6; dz <= 6; dz++) {
-                    cursor.set(origin.getX() + dx, origin.getY() + dy, origin.getZ() + dz);
-                    if (!mc.level.getBlockState(cursor).is(ModBlocks.CARD_TABLE.get())) {
-                        continue;
-                    }
-                    Optional<Vec3> hit = TableRadioRenderer.clipRay(cursor, eye, end);
-                    if (hit.isPresent()) {
-                        double distSq = hit.get().distanceToSqr(eye);
-                        if (distSq < closestDistSq) {
-                            closestDistSq = distSq;
-                            closestTable = cursor.immutable();
-                        }
-                    }
+        Iterator<Map.Entry<BlockPos, Long>> it = VISIBLE_TABLES.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<BlockPos, Long> entry = it.next();
+            if (nowNs - entry.getValue() > VISIBLE_TTL_NS) {
+                it.remove();
+                continue;
+            }
+            BlockPos pos = entry.getKey();
+            double dx = (pos.getX() + 0.5) - eye.x;
+            double dy = (pos.getY() + 1.0) - eye.y;
+            double dz = (pos.getZ() + 0.5) - eye.z;
+            if (dx * dx + dy * dy + dz * dz > MAX_CHECK_DIST_SQ) {
+                continue;
+            }
+            if (!mc.level.getBlockState(pos).is(ModBlocks.CARD_TABLE.get())) {
+                it.remove();
+                continue;
+            }
+            Optional<Vec3> hit = TableRadioRenderer.clipRay(pos, eye, end);
+            if (hit.isPresent()) {
+                double distSq = hit.get().distanceToSqr(eye);
+                if (distSq < closestDistSq) {
+                    closestDistSq = distSq;
+                    closestTable = pos;
                 }
             }
         }

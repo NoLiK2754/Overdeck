@@ -5,18 +5,31 @@ import java.util.Comparator;
 public record Card(Suit suit, Rank rank) {
     public static final int RANKS_PER_SUIT = Rank.values().length;
     public static final int TOTAL_CARDS = Suit.values().length * RANKS_PER_SUIT;
+    private static final Card[] CACHE = new Card[TOTAL_CARDS];
+
+    static {
+        Suit[] suits = Suit.values();
+        Rank[] ranks = Rank.values();
+        for (Suit s : suits) {
+            for (Rank r : ranks) {
+                CACHE[s.ordinal() * RANKS_PER_SUIT + r.ordinal()] = new Card(s, r);
+            }
+        }
+    }
 
     public int getId() {
         return suit.ordinal() * RANKS_PER_SUIT + rank.ordinal();
+    }
+
+    public static Card of(Suit suit, Rank rank) {
+        return CACHE[suit.ordinal() * RANKS_PER_SUIT + rank.ordinal()];
     }
 
     public static Card fromId(int id) {
         if (id < 0 || id >= TOTAL_CARDS) {
             throw new IllegalArgumentException("Invalid card id: " + id);
         }
-        Suit suit = Suit.fromId(id / RANKS_PER_SUIT);
-        Rank rank = Rank.fromOrdinal(id % RANKS_PER_SUIT);
-        return new Card(suit, rank);
+        return CACHE[id];
     }
 
     public boolean isSameColor(Card other) {

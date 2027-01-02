@@ -51,6 +51,7 @@ final class DurakCardFlightAnimator {
     private static final long PROOF_TOTAL_NS = PROOF_LIFT_NS + PROOF_HOLD_NS + PROOF_RETURN_NS;
     private static final float ARC_HEIGHT = 0.18F;
 
+    private static final int MAX_TRACKED_TABLES = 32;
     private static final Map<BlockPos, TableFlights> FLIGHTS = new HashMap<>();
 
     private static final class TableFlights {
@@ -59,6 +60,7 @@ final class DurakCardFlightAnimator {
         final List<FlyingCard> active = new ArrayList<>();
         @Nullable
         ProofReveal proofReveal;
+        long lastTouchedNs = System.nanoTime();
     }
 
     private static final class ProofReveal {
@@ -136,7 +138,25 @@ final class DurakCardFlightAnimator {
             return;
         }
 
-        TableFlights tf = FLIGHTS.computeIfAbsent(key, k -> new TableFlights());
+        TableFlights tf = FLIGHTS.get(key);
+        if (tf == null) {
+            if (FLIGHTS.size() >= MAX_TRACKED_TABLES) {
+                BlockPos oldest = null;
+                long oldestNs = Long.MAX_VALUE;
+                for (Map.Entry<BlockPos, TableFlights> e : FLIGHTS.entrySet()) {
+                    if (e.getValue().lastTouchedNs < oldestNs) {
+                        oldestNs = e.getValue().lastTouchedNs;
+                        oldest = e.getKey();
+                    }
+                }
+                if (oldest != null) {
+                    FLIGHTS.remove(oldest);
+                }
+            }
+            tf = new TableFlights();
+            FLIGHTS.put(key, tf);
+        }
+        tf.lastTouchedNs = nowNs;
         DurakWorldRenderState prev = tf.lastState;
         if (prev == state) {
             return;

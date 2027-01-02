@@ -22,8 +22,8 @@ import java.util.Optional;
  * glowing status LED, and crisp white wireframe AABB hover outline.
  */
 public final class TableRadioRenderer {
-    public static final float RADIO_X = 0.84F;
-    public static final float RADIO_Z = -0.80F;
+    public static final float RADIO_X = 0.92F;
+    public static final float RADIO_Z = -0.88F;
     public static final float RADIO_YAW_DEG = -42.0F;
 
     private static final float BODY_HALF_W = 0.18F;   // width 0.36F

@@ -4,6 +4,7 @@ import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
+import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.entity.SeatEntity;
@@ -13,15 +14,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Client-side tabletop orientation and coordinate transform utilities.
+ * Client-side 90-degree tabletop orientation and coordinate transform utilities.
  * Keeps the physical table, chairs, and players/bots stationary in world space while
  * rotating tabletop contents (radio, snow globe, cards, pot, local 3D hand) independently
- * per client: exact seat azimuth for seated players, 90-degree viewer snap for spectators
- * with the table open, and canonical {@link TableBlock#FACING} for bystanders.
+ * per client to {@code 0° / 90° / 180° / 270°}: chair-snapped for seated players,
+ * player-position-snapped for spectators with the table open, and canonical
+ * {@link TableBlock#FACING} for bystanders.
  */
 public final class TableClientTransform {
 
@@ -47,22 +50,30 @@ public final class TableClientTransform {
     }
 
     /**
-     * Returns the client-side tabletop rotation angle in degrees ({@code [0, 360)}) for the given table:
+     * Returns the client-side tabletop rotation angle in degrees ({@code 0, 90, 180, 270}) for the given table:
      * <ul>
-     *   <li>Seated on a valid chair of this table: exact seat azimuth so all 6 seats see an identical layout.</li>
+     *   <li>Seated on a valid chair of this table: 90-degree snap aligned to the player's side of the square table.</li>
      *   <li>Unseated with {@link TableScreen} open for this table: 90-degree snap from player position.</li>
      *   <li>Bystander / closed table: canonical 90-degree orientation from {@link TableBlock#FACING}.</li>
      * </ul>
      */
     public static float getClientAngleDegrees(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
         BlockPos chairPos = getValidSeatedChairPos(tablePos);
         if (chairPos != null) {
             double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
             double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
-            return TableTransformMath.exactSeatAngleDegrees(dx, dz);
+            Direction chairFacing = null;
+            if (level != null) {
+                BlockState chairState = level.getBlockState(chairPos);
+                if (chairState.getBlock() instanceof ChairBlock) {
+                    chairFacing = chairState.getValue(ChairBlock.FACING);
+                }
+            }
+            return snapAngleDegrees(dx, dz, chairFacing);
         }
 
-        Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player != null
                 && mc.screen instanceof TableScreen screen
@@ -74,7 +85,6 @@ public final class TableClientTransform {
             }
         }
 
-        Level level = mc.level;
         if (level != null && level.isLoaded(tablePos)) {
             Direction tableFacing = TableBlock.getFacing(level.getBlockState(tablePos));
             return TableTransformMath.facingToAngleDegrees(toCardinalFacing(tableFacing));

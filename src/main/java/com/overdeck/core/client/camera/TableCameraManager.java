@@ -361,8 +361,8 @@ public final class TableCameraManager {
         Minecraft mc = Minecraft.getInstance();
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
 
-        // Because clientAngle aligns local +Z strictly to the player's physical chair azimuth,
-        // every seat receives the exact same centered perspective over the tabletop.
+        // Keep Seated POV strictly centered along the 90-degree tabletop axis so all 6 seats
+        // see an identical, unskewed square table framing.
         double localCamX = 0.0;
         double localCamY = SEATED_POV_HEIGHT;
         double localCamZ = SEATED_POV_Z;

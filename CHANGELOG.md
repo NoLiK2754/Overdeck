@@ -3,6 +3,24 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [2.0.17] — 2027-01-02 (ветка `refactor/table-rotation`)
+
+### Изменено
+- **Симметричная и единообразная ориентация стола для всех 6 мест (`TableTransformMath`, `TableClientTransform`, `TableCameraManager`, `LocalHand3DController`):**
+  - В `TableCameraManager` убран боковой сдвиг камеры `SEATED_POV_SIDE_X_FACTOR` / `SEATED_POV_TARGET_X_FACTOR` — теперь и в Seated POV, и в Top-Down квадратный 3×3 стол строго выровнен по 90° и центрирован одинаково для всех 6 мест, без бокового перекоса на стульях 2, 3, 5, 6.
+- **Единый расчёт углов и 3D-рейкаста (`TableBlockEntityRenderer`, `TableGameWorldRenderer`, `TableChipsRenderer`, `TableChipsInteraction`, 5 игр):**
+  - `TableBlockEntityRenderer` вычисляет `clientAngle` и `viewerAngle` один раз за кадр и передаёт их в игровой рендер и рендер фишек.
+  - Все 5 игровых `*Table3DInteraction` переведены на единый `TableClientTransform.worldRayToLocal(...)`, а ручной `sin/cos` в `TableChipsInteraction` заменён на `TableClientTransform.rotateY(...)`.
+
+### Исправлено
+- **Привязка поворота к конкретному столу и ориентация для зрителей (`TableClientTransform`):**
+  - Проверка стула переведена на `TableChairSlots.isValidSlotForTable(...)` — сидение за одним столом больше не поворачивает соседние столы в комнате.
+  - Зрители, открывшие стол стоя (включая Top-Down), теперь видят стол и камеру повёрнутыми к себе (90°-снап от позиции игрока без обратной связи от камеры), а закрытые столы со стороны используют каноническую ориентацию `TableBlock.FACING`.
+- **Наложение личных фишек на общий банк и снежный шар при игре в 6 (`TableChipsRenderer`, `TableChipsInteraction`, `DurakWorldRenderer`):**
+  - Личные стопки фишек выровнены вплотную вдоль деревянного бортика прямо напротив таблички каждого игрока (`PERSONAL_RIM_OFFSET = 1.16F`), с общим якорем `computePersonalChipAnchor(...)` для рендера и 3D-тултипов.
+  - Общий банк (`-0.38, -0.86`) и снежный шар при включённом блефе (`0.42, -0.86`) разнесены симметрично в свободной зоне между золотым кольцом и личными стопками.
+- Добавлен юнит-тест `facingToAngleDegrees_matchesSeatFourCanonicalOrientation` в `CoreModulesTest`.
+
 ## [2.0.14] — 2027-01-02 (ветка `bets`)
 
 ### Добавлено

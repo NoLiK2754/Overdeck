@@ -5,6 +5,7 @@ import com.overdeck.core.client.audio.RadioBackendState;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
+import com.overdeck.core.client.camera.TableChipsInteraction;
 import com.overdeck.core.client.camera.TableRadioInteraction;
 import com.overdeck.core.client.radio.StandaloneRadioManager;
 import com.overdeck.core.client.render.CardRenderTypes;
@@ -209,7 +210,8 @@ public final class CoreClientSetup {
             TableCameraManager.onLoggingOut();
         }
         TableCameraRaycaster.reset();
-        TableRadioInteraction.clear();
+        TableRadioInteraction.clearAll();
+        TableChipsInteraction.clear();
         TableVisualSyncState.clearAll();
         TableDealAnimator.clearAll();
         TableParticipantRenderer.clearAll();

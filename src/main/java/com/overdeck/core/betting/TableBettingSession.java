@@ -142,6 +142,18 @@ public final class TableBettingSession {
         }
         if (!matchActive) {
             readyHumans.retainAll(seatedSet);
+            // Prune departed players who still sit at the default starting bank so the balance map
+            // cannot grow unboundedly over long server lifetimes (and hard-cap inactive overflow).
+            int defaultBank = config.startingBank();
+            balances.entrySet().removeIf(e -> !seatedSet.contains(e.getKey()) && e.getValue() == defaultBank);
+            if (balances.size() > 32) {
+                var it = balances.entrySet().iterator();
+                while (it.hasNext() && balances.size() > 32) {
+                    if (!seatedSet.contains(it.next().getKey())) {
+                        it.remove();
+                    }
+                }
+            }
         }
     }
 

@@ -27,6 +27,7 @@ public final class TableVisualSyncState {
     public static final long HAND_SHUFFLE_DURATION_NS = 750_000_000L;
     private static final long HOVER_THROTTLE_NS = 70_000_000L;
     private static final int MAX_ANIM_CARDS = 52;
+    private static final int MAX_TRACKED_TABLES = 32;
 
     private static final class PerTable {
         long deckShuffleStartNs = -1L;
@@ -34,7 +35,8 @@ public final class TableVisualSyncState {
         final int[] remoteHoveredIndex = new int[SeatRing.SEAT_COUNT];
         final float[][] smoothHoverLift = new float[SeatRing.SEAT_COUNT][MAX_ANIM_CARDS];
         final float[][] smoothHoverSpread = new float[SeatRing.SEAT_COUNT][MAX_ANIM_CARDS];
-        long lastAnimNs = 0L;
+        final long[] lastAnimNs = new long[SeatRing.SEAT_COUNT];
+        long lastTouchedNs = System.nanoTime();
 
         PerTable() {
             Arrays.fill(handShuffleStartNs, -1L);
@@ -54,6 +56,24 @@ public final class TableVisualSyncState {
     }
 
     private static PerTable getOrCreate(BlockPos tablePos) {
+        PerTable existing = STATES.get(tablePos);
+        if (existing != null) {
+            existing.lastTouchedNs = System.nanoTime();
+            return existing;
+        }
+        if (STATES.size() >= MAX_TRACKED_TABLES) {
+            BlockPos oldestKey = null;
+            long oldestNs = Long.MAX_VALUE;
+            for (Map.Entry<BlockPos, PerTable> entry : STATES.entrySet()) {
+                if (entry.getValue().lastTouchedNs < oldestNs) {
+                    oldestNs = entry.getValue().lastTouchedNs;
+                    oldestKey = entry.getKey();
+                }
+            }
+            if (oldestKey != null) {
+                STATES.remove(oldestKey);
+            }
+        }
         return STATES.computeIfAbsent(tablePos.immutable(), k -> new PerTable());
     }
 
@@ -153,11 +173,12 @@ public final class TableVisualSyncState {
     }
 
     private static void advanceSmooth(PerTable st, int seatIndex, int cardCount, long nowNs) {
-        if (st.lastAnimNs == nowNs) {
+        long prevNs = st.lastAnimNs[seatIndex];
+        if (prevNs == nowNs) {
             return;
         }
-        float dt = st.lastAnimNs == 0L ? 0.016F : Mth.clamp((nowNs - st.lastAnimNs) / 1_000_000_000.0F, 0.001F, 0.08F);
-        st.lastAnimNs = nowNs;
+        float dt = prevNs == 0L ? 0.016F : Mth.clamp((nowNs - prevNs) / 1_000_000_000.0F, 0.001F, 0.08F);
+        st.lastAnimNs[seatIndex] = nowNs;
         float alpha = Mth.clamp(dt * 14.0F, 0.06F, 0.6F);
         int hovered = st.remoteHoveredIndex[seatIndex];
         int limit = Math.min(MAX_ANIM_CARDS, Math.max(0, cardCount));

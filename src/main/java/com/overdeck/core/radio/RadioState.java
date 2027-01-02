@@ -29,6 +29,10 @@ public final class RadioState {
         return !paused && !url.isEmpty();
     }
 
+    public boolean isIdleEmpty() {
+        return paused && url.isEmpty() && trackId == 0 && controlRev == 0 && radiusRev == 0;
+    }
+
     public String getUrl() {
         return url;
     }

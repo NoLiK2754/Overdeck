@@ -20,6 +20,10 @@ public final class TableMusicState {
         return !paused;
     }
 
+    public boolean isIdleEmpty() {
+        return paused && url.isEmpty() && trackId == 0 && controlRev == 0;
+    }
+
     public long getSyncStamp() {
         return (((long) trackId) << 32) ^ (controlRev & 0xFFFFFFFFL);
     }

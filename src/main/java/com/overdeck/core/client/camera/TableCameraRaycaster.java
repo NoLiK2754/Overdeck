@@ -1,5 +1,6 @@
 package com.overdeck.core.client.camera;
 
+import com.overdeck.core.client.TableScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -16,6 +17,7 @@ public final class TableCameraRaycaster {
     }
 
     private static Vec3 lastCameraPos = Vec3.ZERO;
+    private static final Matrix4f scratchViewProj = new Matrix4f();
     private static final Matrix4f lastInvViewProj = new Matrix4f();
     private static boolean valid = false;
 
@@ -26,12 +28,16 @@ public final class TableCameraRaycaster {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
             return;
         }
-        Matrix4f viewProj = new Matrix4f(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
-        if (Math.abs(viewProj.determinant()) <= 1e-8f) {
+        if (!(Minecraft.getInstance().screen instanceof TableScreen)) {
             valid = false;
             return;
         }
-        viewProj.invert(lastInvViewProj);
+        scratchViewProj.set(event.getProjectionMatrix()).mul(event.getModelViewMatrix());
+        if (Math.abs(scratchViewProj.determinant()) <= 1e-8f) {
+            valid = false;
+            return;
+        }
+        scratchViewProj.invert(lastInvViewProj);
         lastCameraPos = event.getCamera().getPosition();
         valid = true;
     }

@@ -110,6 +110,10 @@ final class DurakMagnifierRenderer {
     private static long restoreGlintStartNs = 0L;
     private static long lastFrameNs = 0L;
 
+    private static final Map<BlockPos, Long> lastFrameNsByTable = new HashMap<>();
+    @Nullable
+    private static BlockPos lastActiveMagnifierTablePos;
+
     private DurakMagnifierRenderer() {
     }
 
@@ -120,6 +124,8 @@ final class DurakMagnifierRenderer {
         caughtFlashes.clear();
         shards.clear();
         floatingTexts.clear();
+        lastFrameNsByTable.clear();
+        lastActiveMagnifierTablePos = null;
         baseAlpha = 1.0F;
         holdHighlightAlpha = 0.0F;
         lockFadeAlpha = 0.0F;
@@ -129,6 +135,17 @@ final class DurakMagnifierRenderer {
         lockedBaseGlintStartNs = 0L;
         restoreGlintStartNs = 0L;
         lastFrameNs = 0L;
+    }
+
+    static void clear(@Nullable BlockPos tablePos) {
+        if (tablePos == null) {
+            clear();
+            return;
+        }
+        lastFrameNsByTable.remove(tablePos);
+        if (lastActiveMagnifierTablePos != null && lastActiveMagnifierTablePos.equals(tablePos)) {
+            clear();
+        }
     }
 
     static float getHoldHighlightAlpha() {
@@ -236,8 +253,17 @@ final class DurakMagnifierRenderer {
                           int packedLight,
                           long nowNs) {
         boolean showMagnifier = state.bluffEnabled() && DurakTable3DInteraction.isActiveBoutPhase(state.phase());
-        float dt = lastFrameNs == 0L ? 0.016F : Mth.clamp((nowNs - lastFrameNs) / 1_000_000_000.0F, 0.001F, 0.1F);
+        BlockPos key = tablePos.immutable();
+        Long prevNs = lastFrameNsByTable.put(key, nowNs);
+        if (lastFrameNsByTable.size() > 32) {
+            lastFrameNsByTable.clear();
+            lastFrameNsByTable.put(key, nowNs);
+        }
+        float dt = prevNs == null ? 0.016F : Mth.clamp((nowNs - prevNs) / 1_000_000_000.0F, 0.001F, 0.1F);
         lastFrameNs = nowNs;
+        if (showMagnifier || isActiveOpenTable) {
+            lastActiveMagnifierTablePos = key;
+        }
 
         Minecraft mc = Minecraft.getInstance();
         UUID localUuid = snap != null ? snap.viewerUuid() : (mc.player != null ? mc.player.getUUID() : null);

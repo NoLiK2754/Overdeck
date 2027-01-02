@@ -29,10 +29,34 @@ import java.util.UUID;
  * using each denomination's unique texture and striped rim.
  */
 public final class TableChipsRenderer {
-    // Placed on the outer felt ring (r ≈ 1.05 > 0.78 playfield circle), clear of all 5 games' cards & props
-    public static final float POT_LOCAL_X = -0.48F;
-    public static final float POT_LOCAL_Z = -0.94F;
-    public static final float PERSONAL_RADIUS = 1.02F;
+    // Placed on the outer felt ring between the playfield circle and rim-aligned personal chip trays
+    public static final float POT_LOCAL_X = -0.38F;
+    public static final float POT_LOCAL_Z = -0.86F;
+    public static final float PERSONAL_RIM_OFFSET = 1.16F;
+
+    public record PersonalChipAnchor(float x, float z, float yawRad) {
+    }
+
+    /**
+     * Computes the world-local tabletop position and rim-parallel yaw for a seat's personal chip rail,
+     * hugging the wooden rim directly in front of the player's nameplate so it stays clear of the
+     * shared pot tray and corner props even in 6-player matches.
+     */
+    public static PersonalChipAnchor computePersonalChipAnchor(TableChairSlots.Slot chairSlot) {
+        double maxAxis = Math.max(Math.abs(chairSlot.dx()), Math.abs(chairSlot.dz()));
+        if (maxAxis < 1e-4) {
+            return new PersonalChipAnchor(0.0F, 0.0F, 0.0F);
+        }
+        float px = (float) ((chairSlot.dx() / maxAxis) * PERSONAL_RIM_OFFSET);
+        float pz = (float) ((chairSlot.dz() / maxAxis) * PERSONAL_RIM_OFFSET);
+        float yawRad;
+        if (Math.abs(chairSlot.dz()) >= Math.abs(chairSlot.dx())) {
+            yawRad = chairSlot.dz() >= 0 ? (float) Math.PI : 0.0F;
+        } else {
+            yawRad = chairSlot.dx() >= 0 ? (float) (-Math.PI * 0.5) : (float) (Math.PI * 0.5);
+        }
+        return new PersonalChipAnchor(px, pz, yawRad);
+    }
 
     private static final ResourceLocation WHITE_TEX =
             ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");
@@ -112,21 +136,12 @@ public final class TableChipsRenderer {
             }
 
             TableChairSlots.Slot chairSlot = slots.get(slotIdx);
-            float len = (float) Math.hypot(chairSlot.dx(), chairSlot.dz());
-            if (len < 1e-4F) {
-                continue;
-            }
-            float ux = chairSlot.dx() / len;
-            float uz = chairSlot.dz() / len;
-            float px = ux * PERSONAL_RADIUS;
-            float pz = uz * PERSONAL_RADIUS;
-            // Face the cluster tangent to the rim, facing directly toward the chair
-            float yawToCenter = (float) Math.atan2(-ux, -uz);
+            PersonalChipAnchor anchor = computePersonalChipAnchor(chairSlot);
             boolean seatHovered = TableChipsInteraction.isSeatHovered(be.getBlockPos(), slotIdx);
 
             poseStack.pushPose();
-            poseStack.translate(px, 0.0012F, pz);
-            poseStack.mulPose(Axis.YP.rotation(yawToCenter));
+            poseStack.translate(anchor.x(), 0.0012F, anchor.z());
+            poseStack.mulPose(Axis.YP.rotation(anchor.yawRad()));
             renderPersonalCluster(poseStack, bufferSource, light, balance, slotIdx, seatHovered);
             poseStack.popPose();
         }

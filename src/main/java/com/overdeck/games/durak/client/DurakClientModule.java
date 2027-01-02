@@ -21,7 +21,8 @@ public final class DurakClientModule {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        ClientGameRegistry.register(DurakGameModule.GAME_ID, DurakTableView::new, new DurakWorldRenderer());
+        event.enqueueWork(() -> ClientGameRegistry.register(
+                DurakGameModule.GAME_ID, DurakTableView::new, new DurakWorldRenderer()));
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> clearAllClientState());
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel().isClientSide()) {

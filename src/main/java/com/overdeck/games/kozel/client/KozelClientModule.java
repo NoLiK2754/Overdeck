@@ -21,15 +21,20 @@ public final class KozelClientModule {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
+        KozelWorldRenderer worldRenderer = new KozelWorldRenderer();
         event.enqueueWork(() -> ClientGameRegistry.register(
                 KozelGameModule.GAME_ID,
                 KozelTableView::new,
-                new KozelWorldRenderer()
+                worldRenderer
         ));
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> KozelTable3DInteraction.clearState());
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> {
+            KozelTable3DInteraction.clearState();
+            worldRenderer.clearAll();
+        });
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (e.getLevel().isClientSide()) {
                 KozelTable3DInteraction.clearState();
+                worldRenderer.clearAll();
             }
         });
     }
