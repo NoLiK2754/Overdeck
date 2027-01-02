@@ -37,10 +37,15 @@ public class TableBlock extends BaseEntityBlock {
     public static final MapCodec<TableBlock> CODEC = simpleCodec(TableBlock::new);
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    private static final VoxelShape SHAPE = Shapes.or(
+    private static final VoxelShape SHAPE_NS = Shapes.or(
             Block.box(0, 11, 0, 16, 15, 16),  // Center tabletop
-            Block.box(4, 2, 4, 12, 11, 12),   // Central oak pedestal column
-            Block.box(1, 0, 1, 15, 2, 15)     // Pedestal base plinth
+            Block.box(0, 9, 6, 16, 11, 10),   // Upper apron beam along X
+            Block.box(0, 4, 6.5, 16, 6.5, 9.5) // Lower stretcher beam connecting twin pedestals
+    );
+    private static final VoxelShape SHAPE_EW = Shapes.or(
+            Block.box(0, 11, 0, 16, 15, 16),  // Center tabletop
+            Block.box(6, 9, 0, 10, 11, 16),   // Upper apron beam along Z
+            Block.box(6.5, 4, 0, 9.5, 6.5, 16) // Lower stretcher beam connecting twin pedestals
     );
 
     public TableBlock(Properties properties) {
@@ -69,7 +74,8 @@ public class TableBlock extends BaseEntityBlock {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return SHAPE;
+        Direction facing = getFacing(state);
+        return (facing == Direction.EAST || facing == Direction.WEST) ? SHAPE_EW : SHAPE_NS;
     }
 
     @Nullable
@@ -77,34 +83,39 @@ public class TableBlock extends BaseEntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         Level level = context.getLevel();
         BlockPos center = context.getClickedPos();
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) {
+        Direction facing = context.getHorizontalDirection().getOpposite();
+        for (int lx = -2; lx <= 2; lx++) {
+            for (int lz = -1; lz <= 1; lz++) {
+                if (lx == 0 && lz == 0) {
                     continue;
                 }
-                BlockPos partPos = center.offset(dx, 0, dz);
+                int[] w = TableChairSlots.localToWorld(lx, lz, facing);
+                BlockPos partPos = center.offset(w[0], 0, w[1]);
                 if (!level.isInWorldBounds(partPos) || !level.getBlockState(partPos).canBeReplaced(context)) {
                     return null;
                 }
             }
         }
-        return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
+        return this.defaultBlockState().setValue(FACING, facing);
     }
 
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide) {
-            BlockState partBase = ModBlocks.CARD_TABLE_PART.get().defaultBlockState();
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if (dx == 0 && dz == 0) {
+            Direction facing = getFacing(state);
+            BlockState partBase = ModBlocks.CARD_TABLE_PART.get().defaultBlockState()
+                    .setValue(TablePartBlock.FACING, facing);
+            for (int lx = -2; lx <= 2; lx++) {
+                for (int lz = -1; lz <= 1; lz++) {
+                    if (lx == 0 && lz == 0) {
                         continue;
                     }
-                    BlockPos partPos = pos.offset(dx, 0, dz);
+                    int[] w = TableChairSlots.localToWorld(lx, lz, facing);
+                    BlockPos partPos = pos.offset(w[0], 0, w[1]);
                     BlockState partState = partBase
-                            .setValue(TablePartBlock.OFFSET_X, dx + 1)
-                            .setValue(TablePartBlock.OFFSET_Z, dz + 1);
+                            .setValue(TablePartBlock.OFFSET_X, lx + 2)
+                            .setValue(TablePartBlock.OFFSET_Z, lz + 1);
                     level.setBlock(partPos, partState, Block.UPDATE_ALL);
                 }
             }
@@ -118,12 +129,17 @@ public class TableBlock extends BaseEntityBlock {
                 tableBe.clearBotGhostedChairs();
                 tableBe.stopMusicOnBreak();
             }
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if (dx == 0 && dz == 0) {
+            Direction facing = getFacing(state);
+            for (int lx = -2; lx <= 2; lx++) {
+                for (int lz = -1; lz <= 1; lz++) {
+                    if (lx == 0 && lz == 0) {
                         continue;
                     }
-                    BlockPos partPos = pos.offset(dx, 0, dz);
+                    int[] w = TableChairSlots.localToWorld(lx, lz, facing);
+                    BlockPos partPos = pos.offset(w[0], 0, w[1]);
+                    if (!level.isLoaded(partPos)) {
+                        continue;
+                    }
                     BlockState ps = level.getBlockState(partPos);
                     if (ps.is(ModBlocks.CARD_TABLE_PART.get())
                             && TablePartBlock.getCenterPos(partPos, ps).equals(pos)) {

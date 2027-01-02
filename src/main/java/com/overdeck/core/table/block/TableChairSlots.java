@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Defines the 6 fixed symmetric chair slots around a 3x3 game table, rotated into
+ * Defines the 6 fixed symmetric chair slots around a 5x3 oval game table, rotated into
  * world coordinates according to the table's {@link TableBlock#FACING}.
  */
 public final class TableChairSlots {
@@ -40,13 +40,20 @@ public final class TableChairSlots {
     private TableChairSlots() {
     }
 
-    private static SeatRing.TableFacing toTableFacing(Direction dir) {
+    public static SeatRing.TableFacing toTableFacing(Direction dir) {
+        if (dir == null) {
+            return SeatRing.TableFacing.NORTH;
+        }
         return switch (dir) {
             case EAST -> SeatRing.TableFacing.EAST;
             case SOUTH -> SeatRing.TableFacing.SOUTH;
             case WEST -> SeatRing.TableFacing.WEST;
             default -> SeatRing.TableFacing.NORTH;
         };
+    }
+
+    public static int[] localToWorld(int lx, int lz, Direction tableFacing) {
+        return SeatRing.localToWorld(lx, lz, toTableFacing(tableFacing));
     }
 
     private static Direction toDirection(SeatRing.TableFacing tf) {
@@ -112,7 +119,7 @@ public final class TableChairSlots {
     }
 
     private static final int[][] CHAIR_TO_TABLE_OFFSETS = {
-            {-2, 0}, {2, 0}, {0, -2}, {0, 2},
+            {-3, 0}, {3, 0}, {0, -3}, {0, 3},
             {-2, -1}, {-2, 1}, {2, -1}, {2, 1},
             {-1, -2}, {1, -2}, {-1, 2}, {1, 2}
     };
@@ -137,10 +144,13 @@ public final class TableChairSlots {
     public static BlockPos findNearestTableForChairPlacement(Level level, BlockPos targetPos) {
         BlockPos best = null;
         double bestDistSq = Double.MAX_VALUE;
-        for (int dx = -2; dx <= 2; dx++) {
+        for (int dx = -3; dx <= 3; dx++) {
             for (int dy = -1; dy <= 1; dy++) {
-                for (int dz = -2; dz <= 2; dz++) {
+                for (int dz = -3; dz <= 3; dz++) {
                     BlockPos candidate = targetPos.offset(dx, dy, dz);
+                    if (!level.isLoaded(candidate)) {
+                        continue;
+                    }
                     if (level.getBlockState(candidate).getBlock() instanceof TableBlock) {
                         double dSq = targetPos.distSqr(candidate);
                         if (dSq < bestDistSq) {

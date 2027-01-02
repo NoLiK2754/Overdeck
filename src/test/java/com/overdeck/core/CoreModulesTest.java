@@ -16,6 +16,7 @@ import com.overdeck.core.media.RadioSlotTracker;
 import com.overdeck.core.media.YoutubeUrlValidator;
 import com.overdeck.core.util.ApproximateCardCount;
 import com.overdeck.core.util.RimNameplateFormat;
+import com.overdeck.core.util.TableSeatLayout;
 import com.overdeck.core.util.TableTransformMath;
 import org.junit.jupiter.api.Test;
 
@@ -307,13 +308,13 @@ class CoreModulesTest {
 
     @Test
     void tableTransformMath_snapsAllChairSlotsAndDiagonalTieBreakers() {
-        // Verify all 6 fixed TableChairSlots offsets
-        assertEquals(0.0F, TableTransformMath.snapAngleDegrees(0, 2, TableTransformMath.CardinalFacing.NORTH));
-        assertEquals(270.0F, TableTransformMath.snapAngleDegrees(-2, 1, TableTransformMath.CardinalFacing.EAST));
-        assertEquals(270.0F, TableTransformMath.snapAngleDegrees(-2, -1, TableTransformMath.CardinalFacing.EAST));
-        assertEquals(180.0F, TableTransformMath.snapAngleDegrees(0, -2, TableTransformMath.CardinalFacing.SOUTH));
-        assertEquals(90.0F, TableTransformMath.snapAngleDegrees(2, -1, TableTransformMath.CardinalFacing.WEST));
-        assertEquals(90.0F, TableTransformMath.snapAngleDegrees(2, 1, TableTransformMath.CardinalFacing.WEST));
+        // Verify all 6 fixed 5x3 TableChairSlots offsets (canonical NORTH)
+        assertEquals(180.0F, TableTransformMath.snapAngleDegrees(-1, -2, TableTransformMath.CardinalFacing.SOUTH));
+        assertEquals(180.0F, TableTransformMath.snapAngleDegrees(1, -2, TableTransformMath.CardinalFacing.SOUTH));
+        assertEquals(90.0F, TableTransformMath.snapAngleDegrees(3, 0, TableTransformMath.CardinalFacing.WEST));
+        assertEquals(0.0F, TableTransformMath.snapAngleDegrees(1, 2, TableTransformMath.CardinalFacing.NORTH));
+        assertEquals(0.0F, TableTransformMath.snapAngleDegrees(-1, 2, TableTransformMath.CardinalFacing.NORTH));
+        assertEquals(270.0F, TableTransformMath.snapAngleDegrees(-3, 0, TableTransformMath.CardinalFacing.EAST));
 
         // Diagonal tie-breaker (|abs(dx) - abs(dz)| < 0.05) uses chairFacing
         assertEquals(0.0F, TableTransformMath.snapAngleDegrees(1.5, 1.5, TableTransformMath.CardinalFacing.NORTH));
@@ -394,24 +395,27 @@ class CoreModulesTest {
 
     @Test
     void compassAzimuth_sixChairsOrderedStrictlyClockwiseFromNorth() {
+        // Canonical 5x3 clockwise ring starting at NNW (-1, -2) -> NNE -> East -> SSE -> SSW -> West
         int[][] coords = {
-                {0, -2},  // Seat 1: North (12h)
-                {2, -1},  // Seat 2: ENE (2h)
-                {2, 1},   // Seat 3: ESE (4h)
-                {0, 2},   // Seat 4: South (6h)
-                {-2, 1},  // Seat 5: WSW (8h)
-                {-2, -1}  // Seat 6: WNW (10h)
+                {-1, -2}, // Seat 1: NNW (11h)
+                {1, -2},  // Seat 2: NNE (1h)
+                {3, 0},   // Seat 3: East end-cap (3h)
+                {1, 2},   // Seat 4: SSE (5h)
+                {-1, 2},  // Seat 5: SSW (7h)
+                {-3, 0}   // Seat 6: West end-cap (9h)
         };
-        double prevAz = -1.0;
+        double firstAz = SeatRing.compassAzimuth(coords[0][0], coords[0][1]);
+        double prevRel = -1.0;
         for (int[] c : coords) {
-            double az = (Math.atan2(c[0], -c[1]) + 2.0 * Math.PI) % (2.0 * Math.PI);
-            assertTrue(az > prevAz, "Slots must be strictly increasing clockwise azimuth from North");
-            prevAz = az;
+            double az = SeatRing.compassAzimuth(c[0], c[1]);
+            double rel = (az - firstAz + 2.0 * Math.PI) % (2.0 * Math.PI);
+            assertTrue(rel > prevRel, "Slots must be strictly increasing clockwise azimuth");
+            prevRel = rel;
         }
-        assertEquals(0.0, (Math.atan2(0, 1) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
-        assertEquals(Math.PI * 0.5, (Math.atan2(1, 0) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
-        assertEquals(Math.PI, (Math.atan2(0, -1) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
-        assertEquals(Math.PI * 1.5, (Math.atan2(-1, 0) + 2.0 * Math.PI) % (2.0 * Math.PI), 1e-9);
+        assertEquals(0.0, SeatRing.compassAzimuth(0, -1), 1e-9);
+        assertEquals(Math.PI * 0.5, SeatRing.compassAzimuth(1, 0), 1e-9);
+        assertEquals(Math.PI, SeatRing.compassAzimuth(0, 1), 1e-9);
+        assertEquals(Math.PI * 1.5, SeatRing.compassAzimuth(-1, 0), 1e-9);
     }
 
     @Test
@@ -1151,5 +1155,61 @@ class CoreModulesTest {
         assertEquals(2, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(3));
         assertEquals(3, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(4));
         assertEquals(3, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(5));
+    }
+
+    @Test
+    void tableSeatLayout_5x3AnchorsAlignWithChairsAndStayClearOfWorldProps() {
+        for (SeatRing.TableFacing facing : SeatRing.TableFacing.values()) {
+            List<SeatRing.LocalSeat> seats = SeatRing.orderedSeats(facing);
+            TableSeatLayout.PropPose radio = TableSeatLayout.radioWorldPose(facing);
+            TableSeatLayout.PropPose globe = TableSeatLayout.snowGlobeWorldPose(facing);
+            TableSeatLayout.PropPose pot = TableSeatLayout.potWorldPose(facing);
+
+            for (SeatRing.LocalSeat seat : seats) {
+                TableSeatLayout.SeatVisualAnchors a =
+                        TableSeatLayout.computeSeatAnchors(seat.worldDx(), seat.worldDz());
+
+                // Chair, hand fan, rim nameplate, and personal chips must share one axis perpendicular to the rim
+                if (Math.abs(seat.worldDz()) >= Math.abs(seat.worldDx())) {
+                    assertEquals(seat.worldDx(), a.rimX(), 1e-4F);
+                    assertEquals(seat.worldDx(), a.chipsX(), 1e-4F);
+                    assertEquals(seat.worldDx(), a.handFanX(), 1e-4F);
+                    // Hand fan sits strictly outside the rim behind the nameplate (never covering it)
+                    assertTrue(Math.abs(a.handFanZ()) > Math.abs(a.rimZ()) + 0.20F,
+                            "Hand fan must stay behind nameplate for facing=" + facing + " seat=" + seat.index());
+                    assertTrue(Math.abs(a.chipsZ()) < Math.abs(a.rimZ()) - 0.20F,
+                            "Chips must sit inward of nameplate for facing=" + facing + " seat=" + seat.index());
+                } else {
+                    assertEquals(seat.worldDz(), a.rimZ(), 1e-4F);
+                    assertEquals(seat.worldDz(), a.chipsZ(), 1e-4F);
+                    assertEquals(seat.worldDz(), a.handFanZ(), 1e-4F);
+                    assertTrue(Math.abs(a.handFanX()) > Math.abs(a.rimX()) + 0.20F);
+                    assertTrue(Math.abs(a.chipsX()) < Math.abs(a.rimX()) - 0.20F);
+                }
+
+                // World-fixed radio, snow globe, and pot must stay well clear of every seat's chips and nameplate
+                assertTrue(Math.hypot(radio.x() - a.chipsX(), radio.z() - a.chipsZ()) > 0.80,
+                        "Radio too close to chips for facing=" + facing + " seat=" + seat.index());
+                assertTrue(Math.hypot(radio.x() - a.rimX(), radio.z() - a.rimZ()) > 0.80,
+                        "Radio too close to nameplate for facing=" + facing + " seat=" + seat.index());
+                assertTrue(Math.hypot(globe.x() - a.chipsX(), globe.z() - a.chipsZ()) > 0.80,
+                        "Snow globe too close to chips for facing=" + facing + " seat=" + seat.index());
+                assertTrue(Math.hypot(pot.x() - a.chipsX(), pot.z() - a.chipsZ()) > 0.90,
+                        "Pot too close to chips for facing=" + facing + " seat=" + seat.index());
+                assertTrue(Math.hypot(pot.x() - a.rimX(), pot.z() - a.rimZ()) > 0.90,
+                        "Pot too close to nameplate for facing=" + facing + " seat=" + seat.index());
+            }
+
+            // Verify end-cap view detection and swapped local half-dimensions
+            float canonicalAngle = TableSeatLayout.tableFacingAngleDegrees(facing);
+            assertFalse(TableSeatLayout.isEndCapView(facing, canonicalAngle));
+            assertEquals(TableSeatLayout.HALF_LEN_LONG, TableSeatLayout.localOuterHalfWidth(facing, canonicalAngle), 1e-4F);
+            assertEquals(TableSeatLayout.HALF_LEN_SHORT, TableSeatLayout.localOuterHalfDepth(facing, canonicalAngle), 1e-4F);
+
+            float sideAngle = (canonicalAngle + 90.0F) % 360.0F;
+            assertTrue(TableSeatLayout.isEndCapView(facing, sideAngle));
+            assertEquals(TableSeatLayout.HALF_LEN_SHORT, TableSeatLayout.localOuterHalfWidth(facing, sideAngle), 1e-4F);
+            assertEquals(TableSeatLayout.HALF_LEN_LONG, TableSeatLayout.localOuterHalfDepth(facing, sideAngle), 1e-4F);
+        }
     }
 }

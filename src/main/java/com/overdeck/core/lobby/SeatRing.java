@@ -7,9 +7,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Pure Java geometry for the 6 symmetric seats around a 3x3 table, rotated into
+ * Pure Java geometry for the 6 symmetric seats around a 5x3 oval game table, rotated into
  * world coordinates according to the table block's horizontal facing.
- * Seat 1 (index 0) starts at the table's canonical north (-Z) edge and proceeds
+ * Canonical {@link TableFacing#NORTH} has long axis X ({@code [-2..+2]}) and short axis Z ({@code [-1..+1]}).
+ * Seat 1 (index 0) starts at the far-left north slot {@code (-1, -2)} and proceeds
  * strictly clockwise: 1 -> 2 -> 3 -> 4 -> 5 -> 6.
  */
 public final class SeatRing {
@@ -40,12 +41,12 @@ public final class SeatRing {
     }
 
     private static final List<BaseSeat> CANONICAL_NORTH = List.of(
-            new BaseSeat(0, 0, -2, TableFacing.SOUTH),  // Seat 1: North (12h)
-            new BaseSeat(1, 2, -1, TableFacing.WEST),   // Seat 2: ENE (2h)
-            new BaseSeat(2, 2, 1, TableFacing.WEST),    // Seat 3: ESE (4h)
-            new BaseSeat(3, 0, 2, TableFacing.NORTH),   // Seat 4: South (6h)
-            new BaseSeat(4, -2, 1, TableFacing.EAST),   // Seat 5: WSW (8h)
-            new BaseSeat(5, -2, -1, TableFacing.EAST)   // Seat 6: WNW (10h)
+            new BaseSeat(0, -1, -2, TableFacing.SOUTH), // Seat 1: NNW long side (11h)
+            new BaseSeat(1, 1, -2, TableFacing.SOUTH),  // Seat 2: NNE long side (1h)
+            new BaseSeat(2, 3, 0, TableFacing.WEST),    // Seat 3: East end-cap (3h)
+            new BaseSeat(3, 1, 2, TableFacing.NORTH),   // Seat 4: SSE long side (5h)
+            new BaseSeat(4, -1, 2, TableFacing.NORTH),  // Seat 5: SSW long side (7h)
+            new BaseSeat(5, -3, 0, TableFacing.EAST)    // Seat 6: West end-cap (9h)
     );
 
     private static final Map<TableFacing, List<LocalSeat>> ORDERED_BY_FACING = new EnumMap<>(TableFacing.class);
