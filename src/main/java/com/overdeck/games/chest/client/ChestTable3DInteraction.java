@@ -12,6 +12,7 @@ import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
+import com.overdeck.core.util.TableSeatLayout;
 import com.overdeck.games.chest.engine.ChestClientSnapshot;
 import com.overdeck.games.chest.engine.ChestPhase;
 import net.minecraft.client.Minecraft;
@@ -45,9 +46,6 @@ final class ChestTable3DInteraction {
 
     static final float CHEST_CARD_W = 0.145F;
     static final float CHEST_CARD_H = 0.205F;
-    static final float CHEST_RING_RADIUS = 0.72F;
-    static final float TARGET_PAD_RADIUS = 0.96F;
-    static final float FLIGHT_SEAT_RADIUS = 1.08F;
 
     private static final long TRANSFER_FLIGHT_NS = 440_000_000L;
     private static final long DRAW_FLIGHT_NS = 360_000_000L;
@@ -56,9 +54,17 @@ final class ChestTable3DInteraction {
     record HandCardPose(float x, float y, float z, float yawDeg, float tiltXDeg, float scale) {
     }
 
-    record SeatAnchor(float ux, float uz, float tx, float tz, float yawDeg) {
-        Vec3 pointAtRadius(float radius, float y) {
-            return new Vec3(ux * radius, y, uz * radius);
+    record SeatAnchor(float rimX, float rimZ, float inX, float inZ, float tx, float tz, float yawDeg, boolean endCap) {
+        Vec3 pointInward(float insetFromRim, float y) {
+            return new Vec3(rimX + inX * insetFromRim, y, rimZ + inZ * insetFromRim);
+        }
+
+        Vec3 targetPadPos(float y) {
+            return pointInward(endCap ? 0.48F : 0.42F, y);
+        }
+
+        Vec3 flightHandPos(float y) {
+            return pointInward(-0.22F, y);
         }
 
         Vec3 chestSlotPos(int index, int totalCount) {
@@ -68,9 +74,9 @@ final class ChestTable3DInteraction {
             int rowCount = Math.min(perRow, totalCount - row * perRow);
             float spacing = 0.172F;
             float offset = (col - (rowCount - 1) * 0.5F) * spacing;
-            float r = CHEST_RING_RADIUS - row * 0.155F;
-            float x = ux * r + tx * offset;
-            float z = uz * r + tz * offset;
+            float inset = (endCap ? 0.68F : 0.56F) + row * 0.175F;
+            float x = rimX + inX * inset + tx * offset;
+            float z = rimZ + inZ * inset + tz * offset;
             return new Vec3(x, 0.005F, z);
         }
     }
@@ -258,13 +264,13 @@ final class ChestTable3DInteraction {
     }
 
     static SeatAnchor computeSeatAnchor(TableChairSlots.Slot slot) {
-        float len = (float) Math.hypot(slot.dx(), slot.dz());
-        float ux = len > 1e-4F ? (slot.dx() / len) : 0.0F;
-        float uz = len > 1e-4F ? (slot.dz() / len) : 1.0F;
-        float tx = -uz;
-        float tz = ux;
-        float yawDeg = (float) Math.toDegrees(Math.atan2(ux, uz));
-        return new SeatAnchor(ux, uz, tx, tz, yawDeg);
+        TableSeatLayout.SeatVisualAnchors a = TableSeatLayout.computeSeatAnchors(slot.dx(), slot.dz());
+        float inX = a.inwardDirX();
+        float inZ = a.inwardDirZ();
+        float tx = -inZ;
+        float tz = inX;
+        float yawDeg = (float) Math.toDegrees(Math.atan2(-inX, -inZ));
+        return new SeatAnchor(a.rimX(), a.rimZ(), inX, inZ, tx, tz, yawDeg, a.endCap());
     }
 
     static void recordSeatAnchor(UUID playerUuid, SeatAnchor anchor) {
@@ -281,9 +287,9 @@ final class ChestTable3DInteraction {
         int clamped = Math.min(3, count);
         for (int i = 0; i < clamped; i++) {
             float jitter = (i - (clamped - 1) * 0.5F) * 0.08F;
-            Vec3 start = from.pointAtRadius(FLIGHT_SEAT_RADIUS, 0.16F)
+            Vec3 start = from.flightHandPos(0.16F)
                     .add(from.tx() * jitter, 0.0, from.tz() * jitter);
-            Vec3 end = to.pointAtRadius(FLIGHT_SEAT_RADIUS, 0.16F)
+            Vec3 end = to.flightHandPos(0.16F)
                     .add(to.tx() * jitter, 0.0, to.tz() * jitter);
             Card face = rank != null ? new Card(Suit.fromId(i % 4), rank) : null;
             activeFlights.add(new FlightCard(
@@ -299,7 +305,7 @@ final class ChestTable3DInteraction {
         if (to == null) return;
         long now = System.nanoTime();
         Vec3 start = new Vec3(DECK_X, 0.06F, DECK_Z);
-        Vec3 end = to.pointAtRadius(FLIGHT_SEAT_RADIUS, 0.16F);
+        Vec3 end = to.flightHandPos(0.16F);
         activeFlights.add(new FlightCard(
                 start, end, 0.22F,
                 0.0F, to.yawDeg(),
@@ -312,7 +318,7 @@ final class ChestTable3DInteraction {
         if (anchor == null) return;
         long now = System.nanoTime();
         int total = Math.max(1, newChestCount);
-        Vec3 start = anchor.pointAtRadius(FLIGHT_SEAT_RADIUS, 0.20F);
+        Vec3 start = anchor.flightHandPos(0.20F);
         Vec3 end = anchor.chestSlotPos(total - 1, total).add(0.0, 0.025, 0.0);
         // Always fly face-down so opponents cannot see the rank of a newly formed chest
         activeFlights.add(new FlightCard(

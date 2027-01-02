@@ -28,16 +28,40 @@ final class DurakTable3DInteraction {
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
 
-    static final float DECK_X = -0.92F;
-    static final float DECK_Z = -0.84F;
-    static final float DISCARD_X = 0.94F;
-    static final float DISCARD_Z = 0.76F;
+    static final float DECK_X = -1.32F;
+    static final float DECK_Z = -0.68F;
+    static final float DISCARD_X = 1.32F;
+    static final float DISCARD_Z = 0.62F;
     static final float DISCARD_ROT_DEG = -26.0F;
-    static final float MAGNIFIER_BASE_X = -0.94F;
-    static final float MAGNIFIER_BASE_Z = 0.74F;
+    static final float MAGNIFIER_BASE_X = -1.32F;
+    static final float MAGNIFIER_BASE_Z = 0.62F;
     static final float MAGNIFIER_HIT_HALF_W = 0.16F;
     static final float MAGNIFIER_HIT_HALF_H = 0.22F;
     static final float MAGNIFIER_BASE_YAW_DEG = 26.0F;
+
+    static float deckX(BlockPos tablePos, float clientAngleDeg) {
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -0.82F : DECK_X;
+    }
+
+    static float deckZ(BlockPos tablePos, float clientAngleDeg) {
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -1.28F : DECK_Z;
+    }
+
+    static float discardX(BlockPos tablePos, float clientAngleDeg) {
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 0.82F : DISCARD_X;
+    }
+
+    static float discardZ(BlockPos tablePos, float clientAngleDeg) {
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 1.20F : DISCARD_Z;
+    }
+
+    static float magnifierBaseX(BlockPos tablePos, float clientAngleDeg) {
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -0.82F : MAGNIFIER_BASE_X;
+    }
+
+    static float magnifierBaseZ(BlockPos tablePos, float clientAngleDeg) {
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 1.20F : MAGNIFIER_BASE_Z;
+    }
 
     static final float PLAYFIELD_Z_OFFSET = 0.0F;
     static final float SLOT_SPACING_X = 0.48F;
@@ -372,26 +396,27 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        TableCameraRaycaster.Ray localRay = TableClientTransform.worldRayToLocal(tablePos, ray);
-        updateCursorTableProjection(localRay.origin(), localRay.dir());
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        TableCameraRaycaster.Ray localRay = TableClientTransform.worldRayToLocal(tablePos, ray, clientAngle);
+        updateCursorTableProjection(tablePos, clientAngle, localRay.origin(), localRay.dir());
 
         boolean showMagBase = snap.bluffEnabled() && isActiveBoutPhase(snap.phase());
         boolean holdingMag = snap.holdingMagnifier() && showMagBase;
         boolean finalBluffCheck = snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK;
 
         if (holdingMag) {
-            updateHoverWhileHoldingMagnifier(localRay, snap, showMagBase, finalBluffCheck);
+            updateHoverWhileHoldingMagnifier(tablePos, clientAngle, localRay, snap, showMagBase, finalBluffCheck);
             return;
         }
 
         if (!finalBluffCheck && !snap.spectator() && hitTestHandAndSort(localRay, snap)) {
             return;
         }
-        if (showMagBase && hitTestMagnifierBase(localRay)) {
+        if (showMagBase && hitTestMagnifierBase(tablePos, clientAngle, localRay)) {
             hoveredMagnifierBase = true;
             return;
         }
-        if (hitTestDeckOrDiscard(localRay)) {
+        if (hitTestDeckOrDiscard(tablePos, clientAngle, localRay)) {
             return;
         }
         hitTestTableSlots(localRay, snap);
@@ -408,18 +433,23 @@ final class DurakTable3DInteraction {
         hasCursorOnTable = false;
     }
 
-    private static void updateCursorTableProjection(Vec3 localOrigin, Vec3 localDir) {
+    private static void updateCursorTableProjection(BlockPos tablePos, float clientAngleDeg,
+                                                    Vec3 localOrigin, Vec3 localDir) {
         if (Math.abs(localDir.y) > 1e-5) {
             double planeT = (0.02 - localOrigin.y) / localDir.y;
             if (planeT > 0.0) {
-                cursorTableX = Mth.clamp((float) (localOrigin.x + localDir.x * planeT), -CURSOR_TABLE_CLAMP, CURSOR_TABLE_CLAMP);
-                cursorTableZ = Mth.clamp((float) (localOrigin.z + localDir.z * planeT), -CURSOR_TABLE_CLAMP, CURSOR_TABLE_CLAMP);
+                float clampX = Math.max(CURSOR_TABLE_CLAMP, TableClientTransform.getLocalInnerHalfWidth(tablePos, clientAngleDeg));
+                float clampZ = Math.max(CURSOR_TABLE_CLAMP, TableClientTransform.getLocalInnerHalfDepth(tablePos, clientAngleDeg));
+                cursorTableX = Mth.clamp((float) (localOrigin.x + localDir.x * planeT), -clampX, clampX);
+                cursorTableZ = Mth.clamp((float) (localOrigin.z + localDir.z * planeT), -clampZ, clampZ);
                 hasCursorOnTable = true;
             }
         }
     }
 
-    private static void updateHoverWhileHoldingMagnifier(TableCameraRaycaster.Ray localRay,
+    private static void updateHoverWhileHoldingMagnifier(BlockPos tablePos,
+                                                         float clientAngleDeg,
+                                                         TableCameraRaycaster.Ray localRay,
                                                          DurakClientSnapshot snap,
                                                          boolean showMagBase,
                                                          boolean finalBluffCheck) {
@@ -427,7 +457,7 @@ final class DurakTable3DInteraction {
         if (hoveredSlotIndex >= 0) {
             return;
         }
-        if (showMagBase && hitTestMagnifierBase(localRay)) {
+        if (showMagBase && hitTestMagnifierBase(tablePos, clientAngleDeg, localRay)) {
             hoveredMagnifierBase = true;
             return;
         }
@@ -445,15 +475,19 @@ final class DurakTable3DInteraction {
         return hitTestHandCards(localRay, snap);
     }
 
-    private static boolean hitTestDeckOrDiscard(TableCameraRaycaster.Ray localRay) {
+    private static boolean hitTestDeckOrDiscard(BlockPos tablePos, float clientAngleDeg, TableCameraRaycaster.Ray localRay) {
+        float dx = deckX(tablePos, clientAngleDeg);
+        float dz = deckZ(tablePos, clientAngleDeg);
         if (TableCameraRaycaster.intersectCardQuad(
-                localRay, DECK_X + 0.05F, 0.018F, DECK_Z, 0.0F, 0.0F,
+                localRay, dx + 0.05F, 0.018F, dz, 0.0F, 0.0F,
                 PLAY_CARD_W * 0.85, PLAY_CARD_H * 0.65) > 0.0) {
             hoveredDeck = true;
             return true;
         }
+        float rx = discardX(tablePos, clientAngleDeg);
+        float rz = discardZ(tablePos, clientAngleDeg);
         if (TableCameraRaycaster.intersectCardQuad(
-                localRay, DISCARD_X, 0.018F, DISCARD_Z, DISCARD_ROT_DEG, 0.0F,
+                localRay, rx, 0.018F, rz, DISCARD_ROT_DEG, 0.0F,
                 PLAY_CARD_W * 0.68, PLAY_CARD_H * 0.68) > 0.0) {
             hoveredDiscard = true;
             return true;
@@ -470,9 +504,10 @@ final class DurakTable3DInteraction {
         return false;
     }
 
-    private static boolean hitTestMagnifierBase(TableCameraRaycaster.Ray localRay) {
+    private static boolean hitTestMagnifierBase(BlockPos tablePos, float clientAngleDeg, TableCameraRaycaster.Ray localRay) {
         return TableCameraRaycaster.intersectCardQuad(
-                localRay, MAGNIFIER_BASE_X, 0.018F, MAGNIFIER_BASE_Z, MAGNIFIER_BASE_YAW_DEG, 0.0F,
+                localRay, magnifierBaseX(tablePos, clientAngleDeg), 0.018F,
+                magnifierBaseZ(tablePos, clientAngleDeg), MAGNIFIER_BASE_YAW_DEG, 0.0F,
                 MAGNIFIER_HIT_HALF_W, MAGNIFIER_HIT_HALF_H) > 0.0;
     }
 

@@ -142,7 +142,7 @@ public final class TableDealAnimator {
         TableDealState st = STATES.computeIfAbsent(tablePos.immutable(), k -> new TableDealState());
 
         if (inDealingPhase && !st.wasDealing) {
-            spawnDealWave(st, deckX, deckZ, seats, clientAngleDeg, isActiveOpenTable,
+            spawnDealWave(tablePos, st, deckX, deckZ, seats, clientAngleDeg, isActiveOpenTable,
                     localHandX, localHandY, localHandZ, nowNs);
         }
         st.wasDealing = inDealingPhase;
@@ -253,7 +253,8 @@ public final class TableDealAnimator {
         return Mth.clamp(Math.round(totalHandSize * frac), 0, totalHandSize);
     }
 
-    private static void spawnDealWave(TableDealState st,
+    private static void spawnDealWave(BlockPos tablePos,
+                                      TableDealState st,
                                       float deckX,
                                       float deckZ,
                                       List<DealSeatTarget> seats,
@@ -291,6 +292,9 @@ public final class TableDealAnimator {
             return;
         }
 
+        float oppRadiusX = TableClientTransform.getLocalOuterHalfWidth(tablePos, clientAngleDeg) + 0.14F;
+        float oppRadiusZ = TableClientTransform.getLocalOuterHalfDepth(tablePos, clientAngleDeg) + 0.14F;
+
         long staggerNs = Math.min(BASE_STAGGER_NS, MAX_WAVE_SPAN_NS / Math.max(1, totalCards));
         int idx = 0;
         for (int r = 0; r < visualRounds; r++) {
@@ -318,9 +322,9 @@ public final class TableDealAnimator {
                     endTilt = 26.0F;
                     st.localTotalCards++;
                 } else {
-                    endX = ux * OPPONENT_HAND_RADIUS;
+                    endX = ux * oppRadiusX;
                     endY = OPPONENT_HAND_Y;
-                    endZ = uz * OPPONENT_HAND_RADIUS;
+                    endZ = uz * oppRadiusZ;
                     endYaw = (float) Math.toDegrees(Math.atan2(ux, uz));
                     endTilt = 12.0F;
                 }

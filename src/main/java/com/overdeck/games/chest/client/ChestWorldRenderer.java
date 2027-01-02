@@ -241,7 +241,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
             boolean isSelectedTarget = (seatListIdx == selectedTargetIdx);
             boolean isAnsweringTarget = seat.queryTarget();
             if ((isHoveredTarget || isSelectedTarget || isAnsweringTarget) && !isLocal) {
-                Vec3 pad = anchor.pointAtRadius(ChestTable3DInteraction.TARGET_PAD_RADIUS, 0.003F);
+                Vec3 pad = anchor.targetPadPos(0.003F);
                 poseStack.pushPose();
                 poseStack.translate(pad.x, pad.y, pad.z);
                 poseStack.mulPose(Axis.YP.rotationDegrees(anchor.yawDeg()));

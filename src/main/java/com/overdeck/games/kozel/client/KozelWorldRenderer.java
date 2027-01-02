@@ -238,7 +238,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
             float renderY = pose.y();
             float renderZ = pose.z();
             if (t < 1.0F) {
-                float[] startXZ = KozelTable3DInteraction.computeTrickThrowStart(tc.seatAngleRad(), clientAngleDeg);
+                float[] startXZ = KozelTable3DInteraction.computeTrickThrowStart(tablePos, tc.seatAngleRad(), clientAngleDeg);
                 renderX = Mth.lerp(ease, startXZ[0], pose.x());
                 renderZ = Mth.lerp(ease, startXZ[1], pose.z());
                 renderY = pose.y() + (float) Math.sin(t * Math.PI) * 0.085F;

@@ -19,23 +19,26 @@ import org.jetbrains.annotations.Nullable;
  * so the camera can never get stuck above a table.
  */
 public final class TableCameraManager {
-    public static final double TOP_DOWN_HEIGHT = 1.65;
-    public static final double MIN_TOP_DOWN_HEIGHT = 1.08;
+    public static final double TOP_DOWN_HEIGHT = 1.95;
+    public static final double MIN_TOP_DOWN_HEIGHT = 1.15;
     public static final double BASE_TOP_DOWN_FOV = 110.0;
     public static final double ZOOMED_TOP_DOWN_FOV = 72.0;
-    public static final double SEATED_POV_HEIGHT = 1.42;
-    public static final double SEATED_POV_Z = 1.62;
-    public static final double SEATED_POV_TARGET_Z = -0.02;
+    public static final double SEATED_POV_HEIGHT = 1.46;
+    public static final double SEATED_POV_ENDCAP_HEIGHT = 1.68;
+    public static final double SEATED_POV_Z = 1.70;
+    public static final double SEATED_POV_ENDCAP_Z = 2.66;
+    public static final double SEATED_POV_TARGET_Z = -0.04;
+    public static final double SEATED_POV_ENDCAP_TARGET_Z = 0.12;
     public static final double SEATED_POV_FOV = 76.0;
     public static final double MIN_ZOOM = 0.0;
     public static final double MAX_ZOOM = 1.0;
     private static final double ZOOM_STEP = 0.14;
-    private static final double MAX_PAN_RADIUS = 0.85;
+    private static final double MAX_PAN_RADIUS = 1.35;
     private static final double EDGE_ZONE_FRACTION = 0.10;
     private static final double EDGE_PAN_SPEED = 1.35;
     public static final float TOP_DOWN_PITCH = 85.0F;
     public static final double TOP_DOWN_BACK_OFFSET = 0.16;
-    public static final double MAX_TABLE_DISTANCE = 6.0;
+    public static final double MAX_TABLE_DISTANCE = 7.5;
     private static final double MAX_TABLE_DISTANCE_SQ = MAX_TABLE_DISTANCE * MAX_TABLE_DISTANCE;
 
     private enum CameraMode {
@@ -360,14 +363,19 @@ public final class TableCameraManager {
         }
         Minecraft mc = Minecraft.getInstance();
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        boolean endCap = TableClientTransform.isEndCapView(tablePos, clientAngle);
+        Vec3 chairLocal = TableClientTransform.getSeatedChairLocalOffset(tablePos, clientAngle);
 
-        // Keep Seated POV strictly centered along the 90-degree tabletop axis so all 6 seats
-        // see an identical, unskewed square table framing.
-        double localCamX = 0.0;
-        double localCamY = SEATED_POV_HEIGHT;
-        double localCamZ = SEATED_POV_Z;
-        double localTargetX = 0.0;
-        double localTargetZ = SEATED_POV_TARGET_Z;
+        // On long sides, shift camera gently toward the player's physical seat (+/-0.55) so their
+        // 3D hand stays cleanly on their side away from their long-side neighbor while keeping the
+        // central playfield framed. On end-caps, pull back and lift slightly for the 5-block depth.
+        double localCamX = (!endCap && chairLocal != null)
+                ? Mth.clamp(chairLocal.x * 0.55, -0.60, 0.60)
+                : 0.0;
+        double localCamY = endCap ? SEATED_POV_ENDCAP_HEIGHT : SEATED_POV_HEIGHT;
+        double localCamZ = endCap ? SEATED_POV_ENDCAP_Z : SEATED_POV_Z;
+        double localTargetX = localCamX * 0.25;
+        double localTargetZ = endCap ? SEATED_POV_ENDCAP_TARGET_Z : SEATED_POV_TARGET_Z;
 
         Vec3 worldCam = TableClientTransform.localToWorld(tablePos, new Vec3(localCamX, localCamY, localCamZ), clientAngle);
         if (mc.level != null) {

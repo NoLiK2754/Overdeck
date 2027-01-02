@@ -247,7 +247,10 @@ final class DurakCardFlightAnimator {
         StartPose takerPose = taker != null
                 ? computeSeatHandStartPose(tablePos, taker, clientAngleDeg, partialTick, localSnap)
                 : null;
-        Vec3 discardLocal = new Vec3(DurakTable3DInteraction.DISCARD_X, 0.015F, DurakTable3DInteraction.DISCARD_Z);
+        Vec3 discardLocal = new Vec3(
+                DurakTable3DInteraction.discardX(tablePos, clientAngleDeg),
+                0.015F,
+                DurakTable3DInteraction.discardZ(tablePos, clientAngleDeg));
         int prevCount = prevSlots.size();
         long idx = 0L;
         for (int i = 0; i < prevCount; i++) {
@@ -343,7 +346,8 @@ final class DurakCardFlightAnimator {
             return;
         }
         Vec3 deckWorldRel = TableClientTransform.rotateY(
-                new Vec3(DurakTable3DInteraction.DECK_X, 0.03F, DurakTable3DInteraction.DECK_Z),
+                new Vec3(DurakTable3DInteraction.deckX(tablePos, clientAngleDeg), 0.03F,
+                        DurakTable3DInteraction.deckZ(tablePos, clientAngleDeg)),
                 clientAngleDeg);
         long delayIndex = 0L;
         for (int round = 0; round < maxCards; round++) {
@@ -374,7 +378,8 @@ final class DurakCardFlightAnimator {
             prevCounts.put(seat.playerUuid(), seat.cardCount());
         }
         Vec3 deckWorldRel = TableClientTransform.rotateY(
-                new Vec3(DurakTable3DInteraction.DECK_X, 0.03F, DurakTable3DInteraction.DECK_Z),
+                new Vec3(DurakTable3DInteraction.deckX(tablePos, clientAngleDeg), 0.03F,
+                        DurakTable3DInteraction.deckZ(tablePos, clientAngleDeg)),
                 clientAngleDeg);
         long idx = 0L;
         for (DurakWorldRenderState.SeatVisual seat : cur.seats()) {

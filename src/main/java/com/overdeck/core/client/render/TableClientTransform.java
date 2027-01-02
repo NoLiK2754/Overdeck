@@ -4,10 +4,12 @@ import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
+import com.overdeck.core.lobby.SeatRing;
 import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.entity.SeatEntity;
+import com.overdeck.core.util.TableSeatLayout;
 import com.overdeck.core.util.TableTransformMath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -210,6 +212,42 @@ public final class TableClientTransform {
      */
     public static Vec3 worldDirToLocal(Vec3 worldDir, float clientAngleDeg) {
         return rotateY(worldDir, -clientAngleDeg);
+    }
+
+    /**
+     * Returns the canonical {@link SeatRing.TableFacing} of {@code tablePos} if loaded, or {@link SeatRing.TableFacing#NORTH}.
+     */
+    public static SeatRing.TableFacing getTableFacing(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        Level level = mc.level;
+        if (level != null && tablePos != null && level.isLoaded(tablePos)) {
+            return TableChairSlots.toTableFacing(TableBlock.getFacing(level.getBlockState(tablePos)));
+        }
+        return SeatRing.TableFacing.NORTH;
+    }
+
+    /**
+     * Returns {@code true} when a client rotated by {@code clientAngleDeg} is viewing from an end-cap
+     * of the 5x3 oval table (3 wide x 5 deep), or {@code false} from a long side (5 wide x 3 deep).
+     */
+    public static boolean isEndCapView(BlockPos tablePos, float clientAngleDeg) {
+        return TableSeatLayout.isEndCapView(getTableFacing(tablePos), clientAngleDeg);
+    }
+
+    public static float getLocalOuterHalfWidth(BlockPos tablePos, float clientAngleDeg) {
+        return TableSeatLayout.localOuterHalfWidth(getTableFacing(tablePos), clientAngleDeg);
+    }
+
+    public static float getLocalOuterHalfDepth(BlockPos tablePos, float clientAngleDeg) {
+        return TableSeatLayout.localOuterHalfDepth(getTableFacing(tablePos), clientAngleDeg);
+    }
+
+    public static float getLocalInnerHalfWidth(BlockPos tablePos, float clientAngleDeg) {
+        return TableSeatLayout.localInnerHalfWidth(getTableFacing(tablePos), clientAngleDeg);
+    }
+
+    public static float getLocalInnerHalfDepth(BlockPos tablePos, float clientAngleDeg) {
+        return TableSeatLayout.localInnerHalfDepth(getTableFacing(tablePos), clientAngleDeg);
     }
 
     /**

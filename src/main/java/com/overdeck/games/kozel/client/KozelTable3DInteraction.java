@@ -238,9 +238,11 @@ final class KozelTable3DInteraction {
      * Computes the starting point at the thrower's edge of the table in client-rotated local space
      * so thrown cards visibly fly in from the exact player who played them.
      */
-    static float[] computeTrickThrowStart(float seatAngleRad, float clientAngleDeg) {
+    static float[] computeTrickThrowStart(BlockPos tablePos, float seatAngleRad, float clientAngleDeg) {
         TableTransformMath.Vec3d dir = TableTransformMath.seatAzimuthToLocalDir(seatAngleRad, clientAngleDeg);
-        return new float[]{(float) dir.x() * TRICK_THROW_START_RADIUS, (float) dir.z() * TRICK_THROW_START_RADIUS};
+        float rx = TableClientTransform.getLocalOuterHalfWidth(tablePos, clientAngleDeg) - 0.16F;
+        float rz = TableClientTransform.getLocalOuterHalfDepth(tablePos, clientAngleDeg) - 0.16F;
+        return new float[]{(float) dir.x() * rx, (float) dir.z() * rz};
     }
 
     static float resolveTrickSeatAngleRad(BlockPos tablePos,

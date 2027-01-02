@@ -44,19 +44,6 @@ import java.util.UUID;
 public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWorldRenderState> {
 
     @Override
-    public SnowGlobePlacement getSnowGlobePlacement(DurakWorldRenderState state) {
-        if (state == null || state.phase() == DurakGamePhase.LOBBY) {
-            return null;
-        }
-        // In Durak the top-left corner holds the deck/trump; place snow globe in the free
-        // bottom-left corner when bluff is off, or neatly tucked along the far top edge when on.
-        if (!state.bluffEnabled()) {
-            return new SnowGlobePlacement(-0.94F, 0.76F, 0.94F);
-        }
-        return new SnowGlobePlacement(0.42F, -0.86F, 0.74F);
-    }
-
-    @Override
     public void onGameEvent(BlockPos tablePos, TableGameEvent event) {
         if (event instanceof com.overdeck.games.durak.engine.DurakEvent.MagnifierCursor cursor) {
             DurakMagnifierRenderer.onRemoteCursorMove(tablePos, cursor.holderUuid(), cursor.tableX(), cursor.tableZ());
@@ -112,7 +99,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
-        renderDeckAndDiscard(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
+        renderDeckAndDiscard(tablePos, clientAngle, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         renderPlayfieldSlots(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         DurakMagnifierRenderer.renderAll(tablePos, state, snap, isActiveOpenTable, clientAngle, poseStack, bufferSource, packedLight, nowNs);
         if (hideOwnFan && DurakTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
@@ -320,6 +307,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     }
 
     private void renderDeckAndDiscard(BlockPos tablePos,
+                                      float clientAngle,
                                       DurakWorldRenderState state,
                                       DurakClientSnapshot snap,
                                       boolean isActiveOpenTable,
@@ -327,14 +315,16 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                       MultiBufferSource bufferSource,
                                       int packedLight,
                                       long nowNs) {
-        float deckX = DurakTable3DInteraction.DECK_X;
-        float deckZ = DurakTable3DInteraction.DECK_Z;
+        float deckX = DurakTable3DInteraction.deckX(tablePos, clientAngle);
+        float deckZ = DurakTable3DInteraction.deckZ(tablePos, clientAngle);
+        float discardX = DurakTable3DInteraction.discardX(tablePos, clientAngle);
+        float discardZ = DurakTable3DInteraction.discardZ(tablePos, clientAngle);
         // Peripheral deck tray (open +X lip for peeking bottom trump) and framed discard mat
         TablePropsRenderer.renderDeckTray(poseStack, bufferSource, packedLight,
                 deckX, deckZ, DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                 0.0F, true);
         TablePropsRenderer.renderDiscardZoneMat(poseStack, bufferSource, packedLight,
-                DurakTable3DInteraction.DISCARD_X, DurakTable3DInteraction.DISCARD_Z,
+                discardX, discardZ,
                 DurakTable3DInteraction.PLAY_CARD_W + 0.08F, DurakTable3DInteraction.PLAY_CARD_H + 0.08F,
                 DurakTable3DInteraction.DISCARD_ROT_DEG);
 
@@ -380,7 +370,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         if (state.discardCount() > 0) {
             int discLayers = Math.min(9, Math.max(1, state.discardCount() / 3 + 1));
             TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight,
-                    DurakTable3DInteraction.DISCARD_X, 0.0032F, DurakTable3DInteraction.DISCARD_Z,
+                    discardX, 0.0032F, discardZ,
                     DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                     discLayers, 0.004F, DurakTable3DInteraction.DISCARD_ROT_DEG, 0.0F, null);
         }

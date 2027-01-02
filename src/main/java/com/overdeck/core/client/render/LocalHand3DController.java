@@ -5,6 +5,7 @@ import com.overdeck.core.card.HandOrderState;
 import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
+import com.overdeck.core.util.TableSeatLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -23,7 +24,7 @@ public final class LocalHand3DController {
     public static final float HAND_CARD_W = 0.25F;
     public static final float HAND_CARD_H = 0.36F;
 
-    public static final float HAND_TOPDOWN_Y = 0.88F;
+    public static final float HAND_TOPDOWN_Y = 1.18F;
     public static final float HAND_TOPDOWN_Z = 0.74F;
     public static final float HAND_TOPDOWN_TWOROW_Z = 0.85F;
     public static final float HAND_TOPDOWN_TILT_DEG = 12.0F;
@@ -318,18 +319,14 @@ public final class LocalHand3DController {
                 float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
                 Vec3 chairLocal = TableClientTransform.getSeatedChairLocalOffset(activeTablePos, clientAngle);
                 if (chairLocal != null) {
-                    double dist = Math.hypot(chairLocal.x, chairLocal.z);
-                    if (dist > 0.75) {
-                        double desiredR = (seatedOffsetMode == SeatedOffsetMode.RIM_OFFSET)
-                                ? Math.max(0.0, dist - (2.0 - HAND_SEATED_Z))
-                                : Math.min(1.36, dist * 0.62);
-                        // Place hand along the chair-to-center ray so raw 1P hand tracks the physical seat.
-                        targetX = (float) (chairLocal.x / dist * desiredR);
-                        targetZ = (float) (chairLocal.z / dist * desiredR);
-                        targetYaw = Math.abs(chairLocal.x) < 1e-3
-                                ? 0.0F
-                                : (float) Math.toDegrees(Math.atan2(chairLocal.x, chairLocal.z));
-                    }
+                    boolean endCap = TableClientTransform.isEndCapView(activeTablePos, clientAngle);
+                    double rimDepth = endCap ? TableSeatLayout.HALF_LEN_LONG : TableSeatLayout.HALF_LEN_SHORT;
+                    double inset = (seatedOffsetMode == SeatedOffsetMode.RIM_OFFSET) ? 0.18 : 0.24;
+                    double desiredZ = Math.max(0.40, rimDepth - inset);
+                    // Keep raw 1P hand cleanly aligned directly in front of the player's physical chair rim
+                    targetX = endCap ? 0.0F : (float) chairLocal.x;
+                    targetZ = (float) (chairLocal.z >= 0.0 ? desiredZ : -desiredZ);
+                    targetYaw = 0.0F;
                 }
             }
             targetTilt = HAND_SEATED_TILT_DEG + currentHandTuck * HAND_TUCK_SEATED_TILT_DELTA;

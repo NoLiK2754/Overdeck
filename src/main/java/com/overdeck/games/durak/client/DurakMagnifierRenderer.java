@@ -296,7 +296,9 @@ final class DurakMagnifierRenderer {
                 : Math.max(0.0F, holdHighlightAlpha - hlStep);
 
         // Sync active holder animations with world state (and play pickup sound for remote players)
-        syncHolders(state, localUuid, localHolding, showMagnifier, nowNs, dt);
+        float baseX = DurakTable3DInteraction.magnifierBaseX(tablePos, clientAngle);
+        float baseZ = DurakTable3DInteraction.magnifierBaseZ(tablePos, clientAngle);
+        syncHolders(state, localUuid, localHolding, showMagnifier, baseX, baseZ, nowNs, dt);
 
         // Determine local hover target status for focus / lock icon
         int hoveredSlot = (localHolding && isActiveOpenTable) ? DurakTable3DInteraction.getHoveredSlotIndex() : -1;
@@ -312,7 +314,8 @@ final class DurakMagnifierRenderer {
 
         // 1. Base magnifier dispenser on side of table
         if (showMagnifier) {
-            renderBaseMagnifier(localDamageStage, localLocked, isActiveOpenTable && DurakTable3DInteraction.isHoveredMagnifierBase(),
+            renderBaseMagnifier(baseX, baseZ, localDamageStage, localLocked,
+                    isActiveOpenTable && DurakTable3DInteraction.isHoveredMagnifierBase(),
                     poseStack, bufferSource, packedLight, nowNs);
         }
 
@@ -336,6 +339,8 @@ final class DurakMagnifierRenderer {
                                     @Nullable UUID localUuid,
                                     boolean localHolding,
                                     boolean showMagnifier,
+                                    float baseX,
+                                    float baseZ,
                                     long nowNs,
                                     float dt) {
         Set<UUID> seen = seenHoldersScratch;
@@ -358,8 +363,8 @@ final class DurakMagnifierRenderer {
                     ha.name = hv.displayName();
                     ha.seatIndex = Math.max(0, hv.seatIndex());
                     ha.isBot = hv.isBot();
-                    ha.x = DurakTable3DInteraction.MAGNIFIER_BASE_X;
-                    ha.z = DurakTable3DInteraction.MAGNIFIER_BASE_Z;
+                    ha.x = baseX;
+                    ha.z = baseZ;
                     ha.targetX = tx;
                     ha.targetZ = tz;
                     ha.pickupStartNs = nowNs;
@@ -393,8 +398,8 @@ final class DurakMagnifierRenderer {
                 if (!ha.dropping) {
                     ha.dropping = true;
                     ha.dropStartNs = nowNs;
-                    ha.targetX = DurakTable3DInteraction.MAGNIFIER_BASE_X;
-                    ha.targetZ = DurakTable3DInteraction.MAGNIFIER_BASE_Z;
+                    ha.targetX = baseX;
+                    ha.targetZ = baseZ;
                 }
                 float dropP = (nowNs - ha.dropStartNs) / 150_000_000.0F;
                 if (dropP >= 1.0F) {
@@ -411,15 +416,15 @@ final class DurakMagnifierRenderer {
         }
     }
 
-    private static void renderBaseMagnifier(int damageStage,
+    private static void renderBaseMagnifier(float bx,
+                                            float bz,
+                                            int damageStage,
                                             boolean locked,
                                             boolean hovered,
                                             PoseStack poseStack,
                                             MultiBufferSource bufferSource,
                                             int packedLight,
                                             long nowNs) {
-        float bx = DurakTable3DInteraction.MAGNIFIER_BASE_X;
-        float bz = DurakTable3DInteraction.MAGNIFIER_BASE_Z;
         float lift = (!locked && hovered) ? 0.008F : 0.0F;
 
         // Stitched leather resting pad in the bottom-left peripheral corner
