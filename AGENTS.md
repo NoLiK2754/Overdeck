@@ -4,7 +4,7 @@
 - **Mod:** `overdeck` ("Overdeck", `com.overdeck`, MIT; version in `gradle.properties`)
 - **Minecraft:** 1.21.1 | **NeoForge:** 21.1.268 | **ModDevGradle:** `net.neoforged.moddev` 2.0.151
 - **Java:** 21 (UTF-8, `-Xlint:deprecation`)
-- **Optional compat:** JEI 19.76.1.484 (`compileOnly`), WATERMeDIA 3.0.4 (`compileOnly` from Modrinth Maven for optional synced YouTube music)
+- **Optional compat:** JEI 19.76.1.484 (`compileOnly`), WATERMeDIA 3.0.4 (`compileOnly` from Modrinth Maven for optional synced YouTube music), client addon `addons/overdeck-lavaplayer` (`Dist.CLIENT`, Jar-in-Jar LavaPlayer + youtube-source)
 - **Tests:** JUnit 5 (`src/test/java/com/overdeck/core/CoreModulesTest.java` and per-game tests under `src/test/java/com/overdeck/games/<game>/engine/`)
 
 ## Verification Commands (Windows PowerShell)
@@ -17,11 +17,11 @@
 - **Hard boundaries (never violate):**
   - `core.*` MUST NOT import anything from `games.*`.
   - `common` / server logic MUST NOT import `client.*` or rendering classes.
-  - Pure Java packages (`core/card`, `core/lobby`, `core/game`, `core/media`, `core/util`, `games/<game>/engine`) MUST NOT import `net.minecraft.*` or `net.neoforged.*`.
-  - Never duplicate shared table, chair, lobby, music, emote, card, network, or base UI infrastructure inside game modules.
+  - Pure Java packages (`core/card`, `core/betting`, `core/team`, `core/lobby`, `core/game`, `core/media`, `core/util`, `games/<game>/engine`) MUST NOT import `net.minecraft.*` or `net.neoforged.*`.
+  - Never duplicate shared table, chair, lobby, betting, team, pause-voting (`TablePauseVotes`), binary codec (`TableCodecUtils`), music, emote, card, network, or base UI infrastructure inside game modules.
 - **Package map (full class list lives in `ARCHITECTURE.md`):**
   - `com.overdeck.OverdeckMod` — entrypoint: registers core registries, networking, and game modules.
-  - `com.overdeck.core` — game-agnostic reusable engine (`card`, `lobby`, `game`, `media`, `util` in pure Java; `table`, `network`, `registry` in common MC; `client` under `Dist.CLIENT`).
+  - `com.overdeck.core` — game-agnostic reusable engine (`card`, `betting`, `team`, `lobby`, `game`, `media`, `util` in pure Java; `catalog`, `radio`, `table`, `network`, `registry` in common MC; `client` under `Dist.CLIENT`).
   - `com.overdeck.games.<game>` — isolated game modules knowing only `core.*` (`*GameModule`, `engine` in pure Java, `common` for definition/codecs, `client` under `Dist.CLIENT`). Use `games.durak` as the reference implementation when adding new games.
   - `com.overdeck.compat` — isolated optional integrations (`jei`, `watermedia`).
   - `src/main/templates/META-INF/neoforge.mods.toml` — metadata template expanded from `gradle.properties`.
@@ -32,7 +32,15 @@
 - When adding a new game or modifying game rules/AI, add or update unit tests in `games/<game>/engine/*Test.java` (or `CoreModulesTest.java` for core changes).
 - Keep `src/main/resources/assets/overdeck/lang/en_us.json` and `ru_ru.json` in sync for any new or changed translation keys.
 - Update `ARCHITECTURE.md` ONLY when adding/removing/renaming classes, packages, network payloads, or game modules — do NOT modify it on minor UI or logic bugfixes. Keep `AGENTS.md` concise (no class lists).
-- Asset generators: `tools/TextureGenerator.java` (pixel-art PNGs into `assets/overdeck/textures`) and `tools/SoundEffectsGenerator.java` (WAVs; mod uses `.ogg` under `assets/overdeck/sounds/sfx/`).
+- Asset generators: `tools/TextureGenerator.java` (pixel-art PNGs into `assets/overdeck/textures`), `tools/CardAtlasPacker.java` (packs 8×7 deck card atlases into `assets/overdeck/textures/gui/atlases/` — never commit 54+ loose per-card PNGs per style), and `tools/SoundEffectsGenerator.java` (WAVs; mod uses `.ogg` under `assets/overdeck/sounds/sfx/`).
+
+## Performance, Networking & Safety Guardrails
+- **Server ticks & chunk safety:** Always check `level.isLoaded(pos)` before reading neighbor `BlockState`/`BlockEntity` (e.g. chairs around a table) so ticks never force-load chunks. Short-circuit idle server ticks (`isIdleEmpty()`), and call `BlockEntity.setChanged()` ONLY when persisted data changes (never on runtime-only match/cursor/countdown ticks).
+- **Network efficiency & validation:** Send high-frequency visual updates (cursor/magnifier moves) via lightweight `TableGameEvent` (`drainPendingVisualEvents`) and viewer-only countdowns via `broadcastViewerSnapshotsOnly()` — never `sendBlockUpdated()` / chunk NBT broadcasts. Enforce symmetric size caps on BOTH encode and decode, rate-limit spammy C2S packets, and require OP level 2 or singleplayer host for global server toggles (e.g. radio backend).
+- **Shared game rules & codecs:** Use `TablePauseVotes.requiredMajorityVotes(...)` (`> 50%`) for `voteReplaceBot` across all games, and `TableCodecUtils` for optional UUID/Card/Rank serialization.
+- **Client rendering & GPU batching:** NEVER call global `bufferSource.endBatch()` inside `BlockEntityRenderer` or `*WorldRenderer` — use `FlatCardBatch`, `renderCardStack`, and `renderBillboardNametagsBatch`. Keep frustum culling enabled (`shouldRenderOffScreen() == false`) and view distance/LOD intact; never scan large `BlockPos` volumes per frame. Avoid `synchronized` locks and per-frame allocations on hot render/tick paths (use `Card.fromId`/`Card.of` flyweights, reuse scratch matrices).
+- **Client lifecycle & caches:** Wrap client registrations in `FMLClientSetupEvent` inside `event.enqueueWork(...)`. Cap and clear all static/per-table client caches (animators, hover/3D interaction, visual sync) on screen close, table unload, and `ClientPlayerNetworkEvent.LoggingOut`.
+- **Audio & threading:** Stream built-in `.ogg` music via Minecraft OpenAL (`AbstractTickableSoundInstance` / `"stream": true`) instead of decoding full PCM tracks into heap. Keep external radio streams lazy/unloaded out of range, respect `OverdeckClientConfig.ALLOW_LOCAL_NETWORK_RADIO_STREAMS` for private/loopback URLs, and guarantee OpenAL/thread/child-process (`yt-dlp`) cleanup on every stop/error/logout path.
 
 ## NeoForge 1.21.1 APIs & Docs (Context7)
 - Strictly use NeoForge 1.21.1 APIs (`CustomPacketPayload`, `DeferredRegister`, `DataComponents`). NEVER use legacy Forge 1.20.1 APIs (`SimpleChannel`, legacy `ForgeRegistries`, item NBT tags).

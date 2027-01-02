@@ -95,7 +95,8 @@ addons/overdeck-lavaplayer/              # Опциональный клиент
 1. **Pure Java движок** (`com.overdeck.games.<name>.engine`, 0 импортов Minecraft):
    - Реализуйте `TableGameEngine` (правила, боты, `handleAction`, `drainPendingEvents`, `consumePersistenceDirty`, `buildSnapshotFor`).
    - Реализуйте контракты: `<Name>ClientSnapshot` (`TableGameSnapshot`), `<Name>Action` (`TableGameAction`), `<Name>Event` (`TableGameEvent`, если нужны разовые FX-события), `<Name>WorldRenderState` (`TableWorldState`).
-   - Переиспользуйте `core.card.{Suit, Rank, Card, Deck, HandOrderState, HandShuffler}`, `core.lobby.{SeatPlayerInfo, SeatRing, BotIdentityRegistry}`, `core.game.TableAutoContinueController` и `core.util.TableTransformMath`.
+   - Переиспользуйте `core.card.{Suit, Rank, Card, Deck, HandOrderState, HandShuffler}`, `core.lobby.{SeatPlayerInfo, SeatRing, BotIdentityRegistry}`, `core.game.{TableAutoContinueController, TablePauseVotes}` и `core.util.TableTransformMath`.
+   - Для `voteReplaceBot` используйте строгое большинство `TablePauseVotes.requiredMajorityVotes(...)`; высокочастотные визуальные обновления (курсор/лупа) отправляйте через `drainPendingVisualEvents()`, а не через полную пересинхронизацию чанка.
 2. **Common MC-адаптер** (`com.overdeck.games.<name>.common`):
    - Создайте `<Name>Codecs` (бинарный encode/decode для action/snapshot/event, `writeWorldState`/`readWorldState`, переиспользуя `TableCodecUtils`).
    - Реализуйте `TableGameDefinition` в `<Name>GameDefinition`. В `writeWorldState(...)` индексы слотов стульев **обязательно** вычисляйте через `TableChairSlots.getSlotsForFacing(tableFacing)` (а не через NORTH-слоты по умолчанию), чтобы повёрнутые столы рендерились корректно.
@@ -104,8 +105,9 @@ addons/overdeck-lavaplayer/              # Опциональный клиент
    - Вызовите `<Name>GameModule.register();` в конструкторе `OverdeckMod` **до** регистрации блоков/сетевых обработчиков.
 4. **Клиентский модуль** (`com.overdeck.games.<name>.client`, `Dist.CLIENT`):
    - Реализуйте `TableGameView<<Name>ClientSnapshot>` (игровые кнопки, HUD, клики; музыка, эмоции, громкость, фон стола, док и снег уже встроены в `TableScreen`).
-   - Реализуйте `TableGameWorldRenderer<<Name>WorldRenderState>` (переиспользуйте `TableBlockEntityRenderer.renderFlatQuad` / `renderCardStack`, `TableParticipantRenderer`, `TableClientTransform` и `TableVisualSyncState`) и при необходимости 3D-взаимодействие (`<Name>Table3DInteraction` + `LocalHand3DController` + `TableCameraRaycaster`).
-   - Зарегистрируйте их через `ClientGameRegistry.register(GAME_ID, <Name>TableView::new, new <Name>WorldRenderer())` в `@EventBusSubscriber(modid = OverdeckMod.MOD_ID, value = Dist.CLIENT)` на `FMLClientSetupEvent`.
+   - Реализуйте `TableGameWorldRenderer<<Name>WorldRenderState>` (переиспользуйте `TableBlockEntityRenderer.FlatCardBatch` / `renderFlatQuad` / `renderCardStack`, `TableParticipantRenderer.renderBillboardNametagsBatch`, `TableClientTransform` и `TableVisualSyncState`; **не** вызывайте глобальный `bufferSource.endBatch()`) и при необходимости 3D-взаимодействие (`<Name>Table3DInteraction` + `LocalHand3DController` + `TableCameraRaycaster`).
+   - Зарегистрируйте их через `event.enqueueWork(() -> ClientGameRegistry.register(GAME_ID, <Name>TableView::new, new <Name>WorldRenderer()))` в `@EventBusSubscriber(modid = OverdeckMod.MOD_ID, value = Dist.CLIENT)` на `FMLClientSetupEvent`, и очищайте статические клиентские кэши при закрытии экрана/выходе из мира.
+   - Новые стили колод упаковывайте в 8×7 атласы через `tools/CardAtlasPacker.java` (`textures/gui/atlases/`), не добавляя отдельные PNG на каждую карту.
 5. **Локализация и тесты**:
    - Синхронно добавьте ключи в `src/main/resources/assets/overdeck/lang/en_us.json` и `ru_ru.json`.
    - Добавьте чистые JUnit 5 тесты в `src/test/java/com/overdeck/games/<name>/engine/`.
