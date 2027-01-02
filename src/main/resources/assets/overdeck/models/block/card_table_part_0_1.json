@@ -1,0 +1,42 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "top": "overdeck:block/card_table_oval_top",
+    "side": "overdeck:block/card_table_side",
+    "leg": "overdeck:block/card_table_leg",
+    "particle": "overdeck:block/card_table_side"
+  },
+  "elements": [
+    {
+      "name": "table_slab",
+      "from": [0, 11, 0],
+      "to": [16, 15, 16],
+      "faces": {
+        "up": { "uv": [0, 5.3333, 3.2, 10.6667], "texture": "#top" },
+        "down": { "uv": [0, 0, 16, 16], "texture": "#side" },
+        "west": { "uv": [0, 0, 16, 4], "texture": "#side" }
+      }
+    },
+    {
+      "name": "rail_west",
+      "from": [0, 15, 0],
+      "to": [2.5, 16, 16],
+      "faces": {
+        "up": { "uv": [0, 5.3333, 0.5, 10.6667], "texture": "#top" },
+        "west": { "uv": [0, 0, 16, 1.5], "texture": "#side" },
+        "east": { "uv": [0, 2, 16, 3.5], "texture": "#side" }
+      }
+    },
+    {
+      "name": "brace_end_west",
+      "from": [8, 9, 6],
+      "to": [16, 11, 10],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 2], "texture": "#leg" },
+        "south": { "uv": [0, 0, 8, 2], "texture": "#leg" },
+        "west": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "down": { "uv": [0, 0, 8, 4], "texture": "#leg" }
+      }
+    }
+  ]
+}

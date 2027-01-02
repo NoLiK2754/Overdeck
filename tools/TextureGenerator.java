@@ -334,6 +334,11 @@ public class TextureGenerator {
                 System.out.println("Regenerated card_table_round_top.png successfully!");
                 return;
             }
+            if ("--oval-table-top".equals(arg)) {
+                savePng(generateOvalTableTop(), BASE_TEX_DIR + "/block/card_table_oval_top.png");
+                System.out.println("Generated card_table_oval_top.png (240x144) successfully!");
+                return;
+            }
             if ("--suit-tints".equals(arg)) {
                 for (String suit : new String[]{"hearts", "diamonds", "clubs", "spades"}) {
                     savePng(generateTintableSuitIcon(suit), BASE_TEX_DIR + "/gui/suits/" + suit + "_tint.png");
@@ -371,6 +376,7 @@ public class TextureGenerator {
         savePng(generateCardBack(), BASE_TEX_DIR + "/gui/card_back.png");
         savePng(generateTableTop(), BASE_TEX_DIR + "/block/card_table_top.png");
         savePng(generateRoundTableTop(), BASE_TEX_DIR + "/block/card_table_round_top.png");
+        savePng(generateOvalTableTop(), BASE_TEX_DIR + "/block/card_table_oval_top.png");
         savePng(generateTableSide(), BASE_TEX_DIR + "/block/card_table_side.png");
         savePng(generateTableLeg(), BASE_TEX_DIR + "/block/card_table_leg.png");
         savePng(generateChairWood(), BASE_TEX_DIR + "/block/card_chair_wood.png");
@@ -775,6 +781,149 @@ public class TextureGenerator {
                     } else if (manhattan < 2.2) {
                         col = blendRgb(col, antiqueBrassHi, 0.26f);
                     }
+                    img.setRGB(x, y, col);
+                }
+            }
+        }
+        return img;
+    }
+
+    /**
+     * Generates the seamless 240x144 (5:3 ratio, 48 px/block, mipmap-safe /16) top surface texture
+     * for the 5x3 oval/stadium salon card table: raised walnut rail, antique brass corner & cardinal
+     * accents, recessed brass inner fillet, soft rail AO shadow, warm overhead lamp vignette,
+     * double-hairline stadium betting ring, and subtle center salon filigree.
+     */
+    private static BufferedImage generateOvalTableTop() {
+        int width = 240;  // 5 blocks * 48 px
+        int height = 144; // 3 blocks * 48 px
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Random rng = new Random(709);
+        double cx = (width - 1) / 2.0;
+        double cy = (height - 1) / 2.0;
+
+        // Corner radius R = 12 model units = 36 px -> straight X in [-84..+84], straight Z in [-36..+36]
+        double cornerR = 36.0;
+        double halfBoxX = (width / 2.0) - cornerR;   // 84.0 px
+        double halfBoxY = (height / 2.0) - cornerR;  // 36.0 px
+
+        // Stadium inner zoning ring: straight segment half-len = 46 px, end radius = 40 px
+        // Outer ring spans X in [-86..+86] (+/-1.79 blocks) and Z in [-40..+40] (+/-0.83 blocks)
+        double ringHalfLen = 46.0;
+        double ringRadius = 40.0;
+
+        int[] woodRing = {0xFF6B4322, 0xFF5D391B, 0xFF794D28, 0xFF4F2F16};
+        int[] feltPalette = {0xFF1C6235, 0xFF1A5C31, 0xFF1E6738, 0xFF18572E};
+        int antiqueBrass = 0xFFB89042;
+        int antiqueBrassHi = 0xFFD9B462;
+        int antiqueBrassDk = 0xFF765720;
+
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                double dx = x - cx;
+                double dy = y - cy;
+
+                double qx = Math.abs(dx) - halfBoxX;
+                double qy = Math.abs(dy) - halfBoxY;
+                double sdf = Math.hypot(Math.max(qx, 0.0), Math.max(qy, 0.0))
+                        + Math.min(Math.max(qx, qy), 0.0) - cornerR;
+                double d = -sdf; // inward distance in px from outer rim (7.5 px = 2.5 model units)
+
+                // Stadium SDF for the central antique-brass zoning oval
+                double clampedDx = Math.max(-ringHalfLen, Math.min(ringHalfLen, dx));
+                double ringDistFromSpine = Math.hypot(dx - clampedDx, dy);
+
+                if (d < 7.5) {
+                    // Raised 3D walnut rail (2.5 model units = 7.5 px)
+                    double angle = Math.atan2(dy, dx);
+                    int grainIdx = (int) (Math.abs(Math.floor((dx * 0.22) + (dy * 0.22)) + Math.floor(d * 0.85))
+                            + rng.nextInt(2)) % woodRing.length;
+                    int col = woodRing[grainIdx];
+                    if (((int) (x * 0.40 + y * 0.28) & 7) == 0) {
+                        col = darken(col, 0.91f);
+                    }
+                    if (d < 1.8) {
+                        col = darken(col, 0.72f); // Outer rail bevel shadow
+                    } else if (d >= 6.0) {
+                        col = lighten(col, 1.14f); // Inner rail lip highlight
+                    }
+
+                    // Antique-brass corner inlays at the 4 rounded corners (qx > 0 && qy > 0 near 45 deg)
+                    boolean isCornerArc = qx > 0.0 && qy > 0.0;
+                    if (isCornerArc && d >= 2.0 && d <= 5.4) {
+                        double cAng = Math.toDegrees(Math.atan2(qy, qx));
+                        if (Math.abs(cAng - 45.0) < 6.5) {
+                            col = (d < 2.9 || d > 4.6) ? antiqueBrassDk : antiqueBrassHi;
+                        }
+                    } else if (d >= 2.6 && d <= 4.6) {
+                        // Subtle brass divider pips at cardinal midpoints (between long-side seats & at end caps)
+                        boolean cardinalTopBottom = Math.abs(dx) < 2.2 && Math.abs(dy) > (height * 0.5 - 8.0);
+                        boolean cardinalLeftRight = Math.abs(dy) < 2.2 && Math.abs(dx) > (width * 0.5 - 8.0);
+                        if (cardinalTopBottom || cardinalLeftRight) {
+                            col = antiqueBrass;
+                        }
+                    }
+                    img.setRGB(x, y, col);
+                } else if (d < 9.2) {
+                    // Recessed antique-brass inner trim fillet where the wooden rail meets the felt
+                    int col = (d < 8.3) ? antiqueBrassDk : antiqueBrass;
+                    if (((x + y) & 3) == 0) {
+                        col = antiqueBrassHi;
+                    }
+                    img.setRGB(x, y, col);
+                } else {
+                    int base = feltPalette[(x + y * 3 + rng.nextInt(2)) % feltPalette.length];
+                    // Smooth elliptical overhead-lamp vignette
+                    double ex = dx / (width * 0.5);
+                    double ey = dy / (height * 0.5);
+                    double normR = Math.min(1.0, Math.hypot(ex, ey));
+                    float lampFactor = 1.13f - (float) (normR * normR) * 0.29f;
+                    int col = darken(base, lampFactor);
+
+                    // Fine woven felt micro-texture
+                    if (((x ^ y) & 3) == 0) {
+                        col = darken(col, 0.97f);
+                    }
+                    // Soft ambient-occlusion shadow cast by the raised 3D wooden rail onto the felt
+                    if (d < 14.4) {
+                        float ao = 0.74f + 0.26f * (float) ((d - 9.2) / 5.2);
+                        col = darken(col, ao);
+                    }
+
+                    // Double-hairline antique-brass stadium zoning ring framing the playfield
+                    double outerRingDist = Math.abs(ringDistFromSpine - (ringRadius + 1.2));
+                    double innerRingDist = Math.abs(ringDistFromSpine - (ringRadius - 1.0));
+                    if (outerRingDist < 0.65) {
+                        col = blendRgb(col, antiqueBrassHi, 0.54f);
+                    } else if (innerRingDist < 0.55) {
+                        col = blendRgb(col, antiqueBrass, 0.38f);
+                    } else if (ringDistFromSpine > ringRadius - 0.5 && ringDistFromSpine < ringRadius + 0.7) {
+                        col = darken(col, 0.90f); // Subtle inlaid groove between hairlines
+                    }
+
+                    // Subtle accent pips on the stadium ring (top/bottom center, left/right end caps, 4 diagonal shoulder points)
+                    if (ringDistFromSpine >= ringRadius - 1.6 && ringDistFromSpine <= ringRadius + 1.8) {
+                        boolean topBottomPip = Math.abs(dx) < 1.5;
+                        boolean leftRightPip = Math.abs(dy) < 1.5 && Math.abs(dx) > ringHalfLen;
+                        boolean shoulderPip = Math.abs(Math.abs(dx) - ringHalfLen) < 1.4;
+                        if (topBottomPip || leftRightPip || shoulderPip) {
+                            col = blendRgb(col, antiqueBrassHi, 0.45f);
+                        }
+                    }
+
+                    // Subtle seat-bay divider hairlines on the outer felt ring between the two long-side seats
+                    if (Math.abs(dx) < 0.75 && ringDistFromSpine > ringRadius + 4.0 && d > 12.5) {
+                        col = blendRgb(col, antiqueBrass, 0.14f);
+                    }
+
+                    // Understated salon center medallion filigree
+                    double manhattan = Math.abs(dx) + Math.abs(dy);
+                    if (Math.abs(manhattan - 13.0) < 0.85 || Math.abs(manhattan - 8.5) < 0.65) {
+                        col = blendRgb(col, antiqueBrass, 0.20f);
+                    } else if (manhattan < 2.6) {
+                        col = blendRgb(col, antiqueBrassHi, 0.26f);
+                    }
+
                     img.setRGB(x, y, col);
                 }
             }

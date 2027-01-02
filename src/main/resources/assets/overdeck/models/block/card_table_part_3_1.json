@@ -1,0 +1,99 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "top": "overdeck:block/card_table_oval_top",
+    "side": "overdeck:block/card_table_side",
+    "leg": "overdeck:block/card_table_leg",
+    "particle": "overdeck:block/card_table_side"
+  },
+  "elements": [
+    {
+      "name": "table_slab",
+      "from": [0, 11, 0],
+      "to": [16, 15, 16],
+      "faces": {
+        "up": { "uv": [9.6, 5.3333, 12.8, 10.6667], "texture": "#top" },
+        "down": { "uv": [0, 0, 16, 16], "texture": "#side" }
+      }
+    },
+    {
+      "name": "pedestal_plinth",
+      "from": [1, 0, 1],
+      "to": [15, 2, 15],
+      "faces": {
+        "north": { "uv": [0, 0, 14, 2], "texture": "#leg" },
+        "south": { "uv": [0, 0, 14, 2], "texture": "#leg" },
+        "west": { "uv": [0, 0, 14, 2], "texture": "#leg" },
+        "east": { "uv": [0, 0, 14, 2], "texture": "#leg" },
+        "up": { "uv": [0, 0, 14, 14], "texture": "#leg" },
+        "down": { "uv": [0, 0, 14, 14], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "pedestal_column",
+      "from": [4, 2, 4],
+      "to": [12, 11, 12],
+      "faces": {
+        "north": { "uv": [0, 0, 8, 9], "texture": "#leg" },
+        "south": { "uv": [0, 0, 8, 9], "texture": "#leg" },
+        "west": { "uv": [0, 0, 8, 9], "texture": "#leg" },
+        "east": { "uv": [0, 0, 8, 9], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "brace_x_left",
+      "from": [0, 9, 6],
+      "to": [4, 11, 10],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "south": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "west": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "down": { "uv": [0, 0, 4, 4], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "brace_x_right",
+      "from": [12, 9, 6],
+      "to": [16, 11, 10],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "south": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "east": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "down": { "uv": [0, 0, 4, 4], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "brace_z_north",
+      "from": [6, 9, 0],
+      "to": [10, 11, 4],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "west": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "east": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "down": { "uv": [0, 0, 4, 4], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "brace_z_south",
+      "from": [6, 9, 12],
+      "to": [10, 11, 16],
+      "faces": {
+        "south": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "west": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "east": { "uv": [0, 0, 4, 2], "texture": "#leg" },
+        "down": { "uv": [0, 0, 4, 4], "texture": "#leg" }
+      }
+    },
+    {
+      "name": "stretcher_stub",
+      "from": [0, 4, 6.5],
+      "to": [4, 6.5, 9.5],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 2.5], "texture": "#leg" },
+        "south": { "uv": [0, 0, 4, 2.5], "texture": "#leg" },
+        "up": { "uv": [0, 0, 4, 3], "texture": "#leg" },
+        "down": { "uv": [0, 0, 4, 3], "texture": "#leg" }
+      }
+    }
+  ]
+}

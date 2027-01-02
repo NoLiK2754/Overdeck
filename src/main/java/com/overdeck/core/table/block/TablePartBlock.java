@@ -128,8 +128,7 @@ public class TablePartBlock extends Block {
 
     @Override
     protected RenderShape getRenderShape(BlockState state) {
-        // Switched to RenderShape.MODEL in Stage 2 once modular 5x3 sub-models are generated.
-        return RenderShape.INVISIBLE;
+        return RenderShape.MODEL;
     }
 
     @Override
