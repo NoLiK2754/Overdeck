@@ -6,9 +6,13 @@ import com.overdeck.core.card.Rank;
 import com.overdeck.core.card.Suit;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.lobby.SeatPlayerInfo;
+import com.overdeck.core.team.TableTeamSession;
+import com.overdeck.core.team.TeamRuleProfile;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
@@ -362,6 +366,54 @@ class KozelGameEngineTest {
         int matchAlice = engine.getMatchPlayersView().stream().filter(p -> p.getUuid().equals(h1)).findFirst().orElseThrow().getTeamIndex();
         int matchBob = engine.getMatchPlayersView().stream().filter(p -> p.getUuid().equals(h2)).findFirst().orElseThrow().getTeamIndex();
         assertEquals(matchAlice, matchBob);
+    }
+
+    @Test
+    void applyLobbyTeams_rearrangesBotTeammateStrictlyOppositeHuman() {
+        UUID h1 = UUID.randomUUID();
+        KozelGameEngine engine = new KozelGameEngine(new Random(99));
+        // Human sits at slot 4 (SSW)
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(h1, "Host", 4)));
+
+        UUID botSteve = BotIdentityRegistry.getBotInfo(0, 0).uuid();
+        UUID botAlex = BotIdentityRegistry.getBotInfo(1, 1).uuid();
+        UUID botVillager = BotIdentityRegistry.getBotInfo(2, 2).uuid();
+
+        // Put Bot Steve on Host's team (Team 0); Alex & Villager on Team 1
+        TableTeamSession session = new TableTeamSession();
+        List<UUID> participants = List.of(h1, botSteve, botAlex, botVillager);
+        session.syncParticipants(participants, TeamRuleProfile.TWO_VS_TWO);
+        session.movePlayerToTeam(h1, 0, TeamRuleProfile.TWO_VS_TWO);
+        session.movePlayerToTeam(botSteve, 0, TeamRuleProfile.TWO_VS_TWO);
+        session.movePlayerToTeam(botAlex, 1, TeamRuleProfile.TWO_VS_TWO);
+        session.movePlayerToTeam(botVillager, 1, TeamRuleProfile.TWO_VS_TWO);
+
+        engine.applyLobbyTeams(session.buildSnapshot(participants, TeamRuleProfile.TWO_VS_TWO));
+        Map<UUID, Integer> slots1 = new HashMap<>();
+        for (SeatPlayerInfo p : engine.getCurrentlySeatedView()) {
+            slots1.put(p.uuid(), p.chairSlotIndex());
+        }
+        assertEquals(4, slots1.get(h1), "Human must stay on chair 4");
+        assertEquals(1, slots1.get(botSteve), "Bot teammate Steve must sit strictly opposite slot 4 -> slot 1");
+
+        // Now swap teammate to Bot Villager -> Bot Villager moves to slot 1 automatically!
+        session.movePlayerToTeam(botSteve, 1, TeamRuleProfile.TWO_VS_TWO);
+        session.movePlayerToTeam(botVillager, 0, TeamRuleProfile.TWO_VS_TWO);
+        engine.applyLobbyTeams(session.buildSnapshot(participants, TeamRuleProfile.TWO_VS_TWO));
+
+        Map<UUID, Integer> slots2 = new HashMap<>();
+        for (SeatPlayerInfo p : engine.getCurrentlySeatedView()) {
+            slots2.put(p.uuid(), p.chairSlotIndex());
+        }
+        assertEquals(4, slots2.get(h1));
+        assertEquals(1, slots2.get(botVillager), "New bot teammate Villager must move strictly opposite slot 4 -> slot 1");
+        assertTrue(engine.startGame(h1));
+        // Confirm match players alternate strictly clockwise: Team 1, Team 0, Team 1, Team 0
+        List<KozelPlayerSeatState> mp = engine.getMatchPlayersView();
+        assertEquals(4, mp.size());
+        assertEquals(mp.get(0).getTeamIndex(), mp.get(2).getTeamIndex());
+        assertEquals(mp.get(1).getTeamIndex(), mp.get(3).getTeamIndex());
+        assertNotEquals(mp.get(0).getTeamIndex(), mp.get(1).getTeamIndex());
     }
 
     @Test

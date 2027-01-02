@@ -115,7 +115,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
-        renderTeamTrickPiles(state, isActiveOpen, poseStack, bufferSource, packedLight);
+        renderTeamTrickPiles(tablePos, clientAngle, state, isActiveOpen, poseStack, bufferSource, packedLight);
         renderCenterTrick(tablePos, state, snap, isActiveOpen, clientAngle, poseStack, bufferSource, packedLight, nowNs);
 
         boolean inDealing = state.phase() == KozelPhase.DEALING;
@@ -142,7 +142,9 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         poseStack.popPose();
     }
 
-    private void renderTeamTrickPiles(KozelWorldRenderState state,
+    private void renderTeamTrickPiles(BlockPos tablePos,
+                                      float clientAngle,
+                                      KozelWorldRenderState state,
                                       boolean isActiveOpen,
                                       PoseStack poseStack,
                                       MultiBufferSource bufferSource,
@@ -150,7 +152,8 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         int hoveredPileTeam = isActiveOpen ? KozelTable3DInteraction.getHoveredTrickPileTeam() : -1;
         if (state.team0RoundTricks() > 0) {
             renderSingleTeamTrickPile(
-                    KozelTable3DInteraction.TEAM0_PILE_X, KozelTable3DInteraction.TEAM_PILE_Z,
+                    KozelTable3DInteraction.teamPileX(0, tablePos, clientAngle),
+                    KozelTable3DInteraction.teamPileZ(0, tablePos, clientAngle),
                     KozelTable3DInteraction.TEAM0_PILE_ROT_DEG,
                     state.team0RoundTricks(), hoveredPileTeam == 0,
                     119, 230, 160,
@@ -158,7 +161,8 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         }
         if (state.team1RoundTricks() > 0) {
             renderSingleTeamTrickPile(
-                    KozelTable3DInteraction.TEAM1_PILE_X, KozelTable3DInteraction.TEAM_PILE_Z,
+                    KozelTable3DInteraction.teamPileX(1, tablePos, clientAngle),
+                    KozelTable3DInteraction.teamPileZ(1, tablePos, clientAngle),
                     KozelTable3DInteraction.TEAM1_PILE_ROT_DEG,
                     state.team1RoundTricks(), hoveredPileTeam == 1,
                     136, 200, 255,
@@ -172,21 +176,24 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                                                   PoseStack poseStack,
                                                   MultiBufferSource bufferSource,
                                                   int packedLight) {
+        float cw = KozelTable3DInteraction.TRICK_CARD_W;
+        float ch = KozelTable3DInteraction.TRICK_CARD_H;
         TablePropsRenderer.renderDiscardZoneMat(poseStack, bufferSource, packedLight,
-                px, pz, 0.30F, 0.40F, rotDeg);
+                px, pz, cw + 0.08F, ch + 0.08F, rotDeg);
 
         poseStack.pushPose();
         poseStack.translate(px, 0.0022F, pz);
         poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg));
         TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                hovered ? 0.32F : 0.28F, hovered ? 0.42F : 0.38F,
+                hovered ? (cw + 0.10F) : (cw + 0.05F),
+                hovered ? (ch + 0.10F) : (ch + 0.05F),
                 LightTexture.FULL_BRIGHT, r, g, b, hovered ? 165 : 70);
         poseStack.popPose();
 
         int stackCards = Math.min(18, tricksCount * 3);
         TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource,
                 hovered ? LightTexture.FULL_BRIGHT : packedLight,
-                px, 0.003F, pz, stackCards, rotDeg);
+                px, 0.003F, pz, cw, ch, stackCards, 0.005F, rotDeg, 0.0F, null);
     }
 
     private void renderCenterTrick(BlockPos tablePos,
@@ -210,7 +217,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
             poseStack.pushPose();
             poseStack.translate(0.0F, 0.0025F, 0.0F);
             TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                    hovered ? 0.72F : 0.64F, hovered ? 0.72F : 0.64F,
+                    hovered ? 0.96F : 0.86F, hovered ? 0.96F : 0.86F,
                     LightTexture.FULL_BRIGHT,
                     hovered ? 255 : 112, hovered ? 226 : 238, hovered ? 120 : 148, alpha);
             poseStack.popPose();
@@ -228,7 +235,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         for (int i = 0; i < trick.size(); i++) {
             KozelWorldRenderState.TrickCardVisual tc = trick.get(i);
             KozelTable3DInteraction.TrickPose pose =
-                    KozelTable3DInteraction.computeTrickCardPose(i, tc.seatAngleRad(), clientAngleDeg);
+                    KozelTable3DInteraction.computeTrickCardPose(tablePos, i, tc.seatAngleRad(), clientAngleDeg);
 
             int cardId = tc.card().getId();
             long startNs = throwTimes.computeIfAbsent(cardId, k -> nowNs);

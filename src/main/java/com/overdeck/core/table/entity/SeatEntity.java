@@ -34,6 +34,7 @@ public class SeatEntity extends Entity {
     private UUID lastPassengerUuid;
     private int idleTicks = 0;
     private boolean loadedFromDisk = false;
+    private boolean suppressDismountNotify = false;
 
     public SeatEntity(EntityType<? extends SeatEntity> entityType, Level level) {
         super(entityType, level);
@@ -75,6 +76,11 @@ public class SeatEntity extends Entity {
     public boolean isBoundToTable(BlockPos tablePos) {
         BlockPos bound = getTablePos();
         return bound != null && bound.equals(tablePos);
+    }
+
+    /** Suppresses table leave notifications and dismount teleports during an atomic server chair swap. */
+    public void setSuppressDismountNotify(boolean suppress) {
+        this.suppressDismountNotify = suppress;
     }
 
     @Override
@@ -178,8 +184,10 @@ public class SeatEntity extends Entity {
     protected void removePassenger(Entity passenger) {
         super.removePassenger(passenger);
         if (!level().isClientSide) {
-            BlockPos pos = getChairPos();
-            TableBlockEntity.notifyNearbyTables(level(), pos, passenger.getUUID());
+            if (!suppressDismountNotify) {
+                BlockPos pos = getChairPos();
+                TableBlockEntity.notifyNearbyTables(level(), pos, passenger.getUUID());
+            }
             lastPassengerUuid = null;
         }
     }
@@ -191,6 +199,9 @@ public class SeatEntity extends Entity {
 
     @Override
     public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
+        if (suppressDismountNotify) {
+            return passenger.position();
+        }
         BlockPos pos = getChairPos();
         BlockState state = level().getBlockState(pos);
         Direction facing = state.getBlock() instanceof ChairBlock

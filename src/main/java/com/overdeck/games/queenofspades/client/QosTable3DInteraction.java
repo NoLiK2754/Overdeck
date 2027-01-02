@@ -22,17 +22,17 @@ import java.util.Objects;
  * Supports picking both the local player's face-up hand and the donor's interactive face-down fan.
  */
 final class QosTable3DInteraction {
-    static final float PLAY_CARD_W = 0.28F;
-    static final float PLAY_CARD_H = 0.40F;
+    static final float PLAY_CARD_W = 0.34F;
+    static final float PLAY_CARD_H = 0.48F;
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
-    static final float DONOR_CARD_W = 0.26F;
-    static final float DONOR_CARD_H = 0.38F;
+    static final float DONOR_CARD_W = 0.31F;
+    static final float DONOR_CARD_H = 0.44F;
 
     static final float DISCARD_X = 0.0F;
-    static final float DISCARD_Z = -0.35F;
-    static final float DONOR_FAN_Z = 0.14F;
-    static final float DONOR_FAN_Y = 0.12F;
+    static final float DISCARD_Z = -0.42F;
+    static final float DONOR_FAN_Z = 0.16F;
+    static final float DONOR_FAN_Y = 0.15F;
     static final float DONOR_FAN_TILT_DEG = 24.0F;
 
     private static final long SHUFFLE_ANIM_DURATION_NS = 650_000_000L;
@@ -230,9 +230,12 @@ final class QosTable3DInteraction {
 
     private static CardPose computeDonorPoseWithLift(int index, int count, long nowNs, float lift) {
         float norm = count <= 1 ? 0.0F : ((float) index / (count - 1)) - 0.5F;
-        float maxSpan = Math.min(1.38F, 0.17F * Math.max(1, count - 1));
+        boolean endCap = activeTablePos != null
+                && TableClientTransform.isEndCapView(activeTablePos, TableClientTransform.getClientAngleDegrees(activeTablePos));
+        float spanLimit = endCap ? 1.56F : 2.15F;
+        float maxSpan = Math.min(spanLimit, 0.22F * Math.max(1, count - 1));
         float x = norm * maxSpan + getShuffleJiggle(index, nowNs);
-        float z = DONOR_FAN_Z + norm * norm * 0.16F + index * 0.004F;
+        float z = DONOR_FAN_Z + norm * norm * 0.18F + index * 0.004F;
         float y = DONOR_FAN_Y + index * 0.006F + lift;
         float yaw = -norm * Math.min(28.0F, Math.max(0.0F, (count - 1) * 3.5F));
         return new CardPose(x, y, z, yaw, DONOR_FAN_TILT_DEG, 1.0F);

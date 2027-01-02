@@ -498,16 +498,54 @@ public final class TableSeatRegistry {
     }
 
     /**
-     * Rebuilds lobby bots so that exactly {@code targetBotCount} bots (if room allows) occupy the
-     * lowest free slots in ascending order with identities {@code 0..k-1}. This mirrors
-     * {@link BotIdentityRegistry#buildEffectiveSeats} so engine and registry always agree.
+     * Rebuilds lobby bots symmetrically via {@link SmartSeatPlanner#chooseBotSlots} so that
+     * {@code targetBotCount} bots (if room allows) occupy the same balanced slots as
+     * {@link BotIdentityRegistry#buildEffectiveSeats}.
      */
     public void syncBotsFromCount(int targetBotCount, IntPredicate isChairPhysicallyEmpty) {
         int clamped = Math.max(0, Math.min(BotIdentityRegistry.MAX_LOBBY_BOTS, targetBotCount));
+        IntPredicate physicalCheck = isChairPhysicallyEmpty != null ? isChairPhysicallyEmpty : idx -> true;
         clearBots();
-        while (getBotCount() < clamped) {
-            if (addBot(isChairPhysicallyEmpty) < 0) {
-                break;
+        if (clamped <= 0) {
+            assertInvariants();
+            return;
+        }
+        Set<Integer> humanSlots = new HashSet<>();
+        for (int i = 0; i < SEAT_COUNT; i++) {
+            if (slots[i].hasPlayer()) {
+                humanSlots.add(i);
+            }
+        }
+        List<Integer> chosen = SmartSeatPlanner.chooseBotSlots(
+                humanSlots, clamped, idx -> !slots[idx].hasPlayer() && physicalCheck.test(idx));
+        for (int k = 0; k < chosen.size(); k++) {
+            int slotIdx = chosen.get(k);
+            slots[slotIdx].setBot(BotIdentityRegistry.getBotInfo(k, slotIdx));
+        }
+        assertInvariants();
+    }
+
+    /**
+     * Synchronizes lobby bots directly to explicit engine-planned participant slots (used by
+     * team-enabled games where bots arrange themselves opposite their human teammates).
+     */
+    public void syncBotsFromParticipants(List<SeatPlayerInfo> participants, IntPredicate isChairPhysicallyEmpty) {
+        IntPredicate physicalCheck = isChairPhysicallyEmpty != null ? isChairPhysicallyEmpty : idx -> true;
+        clearBots();
+        if (participants != null) {
+            Set<UUID> placedBotIds = new HashSet<>();
+            for (SeatPlayerInfo p : participants) {
+                if (p == null || p.uuid() == null || !BotIdentityRegistry.isBotUuid(p.uuid())) {
+                    continue;
+                }
+                int slotIdx = p.chairSlotIndex();
+                if (isValidIndex(slotIdx)
+                        && !slots[slotIdx].hasPlayer()
+                        && !slots[slotIdx].hasBot()
+                        && physicalCheck.test(slotIdx)
+                        && placedBotIds.add(p.uuid())) {
+                    slots[slotIdx].setBot(new SeatPlayerInfo(p.uuid(), p.name(), slotIdx));
+                }
             }
         }
         assertInvariants();

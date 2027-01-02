@@ -13,10 +13,10 @@ com.overdeck
 │   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler, HandOrderState
 │   ├── betting/                         # Чистая Java: ChipDenomination, TableBettingConfig, BettingRuleProfile, TableMatchOutcome, TableBettingSettlement, TableBettingSnapshot, TableBettingSession
 │   ├── team/                            # Чистая Java: TeamColorPalette, TeamRuleProfile, TeamDefinition, TableTeamSnapshot, TableTeamSession
-│   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, BotIdentityRegistry, TableHandHoverTracker, TableSeatRegistry
+│   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, SmartSeatPlanner, BotIdentityRegistry, TableHandHoverTracker, TableSeatRegistry
 │   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState, TableAutoContinueController, TablePauseVotes
 │   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier, RadioSlotTracker, RadioAudioBackend
-│   ├── util/                            # Чистая Java: ApproximateCardCount, FestiveSeason, RimNameplateFormat, TableTransformMath
+│   ├── util/                            # Чистая Java: ApproximateCardCount, FestiveSeason, RimNameplateFormat, TableSeatLayout, TableTransformMath
 │   ├── catalog/                         # Common MC: CardGameDescriptor, GameCatalogRegistry (витрина игр и правила в лобби)
 │   ├── radio/                           # Common MC: ActiveRadioManager, RadioBackendSavedData, RadioSource, RadioState, RadioBlock, RadioBlockEntity
 │   ├── table/                           # Common MC: TableGameDefinition, TableGameRegistry, TableMusicState

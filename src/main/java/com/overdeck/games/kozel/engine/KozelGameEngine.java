@@ -11,6 +11,7 @@ import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.lobby.SeatPlayerInfo;
 import com.overdeck.core.lobby.SeatRing;
+import com.overdeck.core.lobby.SmartSeatPlanner;
 import com.overdeck.core.team.TableTeamSnapshot;
 import com.overdeck.core.team.TeamRuleProfile;
 
@@ -155,6 +156,14 @@ public final class KozelGameEngine implements TableGameEngine {
         this.team1ColorIndex = teamSnapshot.teamDef(1).colorIndex();
         this.lobbyAssignedTeams.clear();
         this.lobbyAssignedTeams.putAll(teamSnapshot.teamByPlayer());
+        if (phase == KozelPhase.LOBBY) {
+            rebuildEffectiveSeated();
+        }
+    }
+
+    @Override
+    public List<SeatPlayerInfo> getLobbyParticipants() {
+        return getCurrentlySeatedView();
     }
     public int getSelectedCatalogIndex() { return selectedCatalogIndex; }
     public void setSelectedCatalogIndex(int idx) { this.selectedCatalogIndex = Math.max(0, idx); }
@@ -385,9 +394,16 @@ public final class KozelGameEngine implements TableGameEngine {
 
     /**
      * Builds 4 clockwise seats around the 6-chair ring: preserves each human's actual chair slot
-     * and places bots symmetrically in remaining slots so opposite humans stay on the same team (0+2 vs 1+3).
+     * and arranges bots symmetrically via {@link SmartSeatPlanner} (putting bot teammates strictly
+     * opposite their human partners whenever lobby team assignments are active).
      */
     private void rebuildEffectiveSeated() {
+        Map<UUID, Integer> prevBotSlots = new HashMap<>();
+        for (SeatPlayerInfo prev : currentlySeated) {
+            if (prev != null && BotIdentityRegistry.isBotUuid(prev.uuid()) && prev.chairSlotIndex() >= 0) {
+                prevBotSlots.put(prev.uuid(), prev.chairSlotIndex());
+            }
+        }
         currentlySeated.clear();
         if (humanSeated.isEmpty()) {
             botCount = 0;
@@ -412,12 +428,14 @@ public final class KozelGameEngine implements TableGameEngine {
         }
 
         SeatPlayerInfo[] ring = new SeatPlayerInfo[SeatRing.SEAT_COUNT];
-        List<Integer> humanSlots = new ArrayList<>();
+        Set<Integer> humanSlotSet = new HashSet<>();
+        List<SeatPlayerInfo> normalizedHumans = new ArrayList<>(humanSeated.size());
         for (SeatPlayerInfo h : humanSeated) {
             int slot = h.chairSlotIndex();
             if (slot >= 0 && slot < SeatRing.SEAT_COUNT && ring[slot] == null) {
                 ring[slot] = h;
-                humanSlots.add(slot);
+                humanSlotSet.add(slot);
+                normalizedHumans.add(h);
             }
         }
         // Fallback for humans without a valid slot
@@ -432,16 +450,37 @@ public final class KozelGameEngine implements TableGameEngine {
             if (!placed) {
                 for (int s = 0; s < SeatRing.SEAT_COUNT; s++) {
                     if (ring[s] == null) {
-                        ring[s] = new SeatPlayerInfo(h.uuid(), h.name(), s);
-                        humanSlots.add(s);
+                        SeatPlayerInfo fixed = new SeatPlayerInfo(h.uuid(), h.name(), s);
+                        ring[s] = fixed;
+                        humanSlotSet.add(s);
+                        normalizedHumans.add(fixed);
                         break;
                     }
                 }
             }
         }
 
-        // Choose symmetric bot slots around the 6-slot table
-        List<Integer> preferredBotSlots = chooseBotSlots(ring, humanSlots, neededBots);
+        if (!lobbyAssignedTeams.isEmpty()) {
+            List<SeatPlayerInfo> allParticipants = new ArrayList<>(PLAYER_COUNT);
+            allParticipants.addAll(normalizedHumans);
+            for (int i = 0; i < neededBots; i++) {
+                SeatPlayerInfo baseBot = BotIdentityRegistry.getBotInfo(i, -1);
+                int prevSlot = prevBotSlots.getOrDefault(baseBot.uuid(), -1);
+                allParticipants.add(BotIdentityRegistry.getBotInfo(i, prevSlot));
+            }
+            SmartSeatPlanner.TeamSeatingPlan plan = SmartSeatPlanner.planTeamSeating(
+                    allParticipants,
+                    lobbyAssignedTeams,
+                    TeamRuleProfile.TWO_VS_TWO,
+                    s -> true,
+                    false
+            );
+            currentlySeated.addAll(plan.orderedParticipants());
+            return;
+        }
+
+        List<Integer> preferredBotSlots = SmartSeatPlanner.chooseBotSlots(
+                humanSlotSet, neededBots, s -> ring[s] == null);
         for (int i = 0; i < preferredBotSlots.size(); i++) {
             int slot = preferredBotSlots.get(i);
             ring[slot] = BotIdentityRegistry.getBotInfo(i, slot);
@@ -452,24 +491,6 @@ public final class KozelGameEngine implements TableGameEngine {
                 currentlySeated.add(ring[s]);
             }
         }
-    }
-
-    private static List<Integer> chooseBotSlots(SeatPlayerInfo[] ring, List<Integer> humanSlots, int neededBots) {
-        List<Integer> chosen = new ArrayList<>(neededBots);
-        if (neededBots <= 0) {
-            return chosen;
-        }
-        int base = humanSlots.isEmpty() ? 0 : humanSlots.get(0);
-        // Preferred symmetric offsets for 4 seats on a 6-seat ring: 0, 1, 3, 4 relative to base
-        int[] preferredOffsets = {1, 3, 4, 2, 5, 0};
-        for (int off : preferredOffsets) {
-            if (chosen.size() >= neededBots) break;
-            int candidate = Math.floorMod(base + off, SeatRing.SEAT_COUNT);
-            if (ring[candidate] == null && !chosen.contains(candidate)) {
-                chosen.add(candidate);
-            }
-        }
-        return chosen;
     }
 
     // ---- Seating & Pause Management ----

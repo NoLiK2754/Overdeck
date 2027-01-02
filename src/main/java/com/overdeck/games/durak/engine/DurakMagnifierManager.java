@@ -13,14 +13,14 @@ import java.util.UUID;
  * seat-indexed miss/reputation counters, canonical tabletop coordinates, and transient event queue.
  */
 final class DurakMagnifierManager {
-    static final float BASE_X = -0.92F;
-    static final float BASE_Z = 0.32F;
-    private static final float COORD_LIMIT = 1.55F;
+    static final float BASE_X = -1.42F;
+    static final float BASE_Z = 0.58F;
+    private static final float COORD_LIMIT = 2.35F;
 
-    private static final float SLOT_SPACING_X = 0.48F;
-    private static final float SLOT_SPACING_Z = 0.56F;
-    private static final float DEFENSE_OFFSET_X = 0.065F;
-    private static final float DEFENSE_OFFSET_Z = 0.070F;
+    private static final float SLOT_SPACING_X = 0.56F;
+    private static final float SLOT_SPACING_Z = 0.62F;
+    private static final float DEFENSE_OFFSET_X = 0.075F;
+    private static final float DEFENSE_OFFSET_Z = 0.080F;
 
     record HeldPosition(float tableX, float tableZ) {
     }

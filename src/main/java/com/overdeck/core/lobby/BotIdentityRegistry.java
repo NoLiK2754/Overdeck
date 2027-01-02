@@ -229,13 +229,17 @@ public final class BotIdentityRegistry {
         }
 
         if (effectiveBots > 0) {
-            for (int k = 0; k < effectiveBots; k++) {
-                for (int s = 0; s < maxPlayers; s++) {
-                    if (ring[s] == null) {
-                        ring[s] = getBotInfo(k, s);
-                        break;
-                    }
+            Set<Integer> occupiedHumans = new HashSet<>();
+            for (int s = 0; s < maxPlayers; s++) {
+                if (ring[s] != null) {
+                    occupiedHumans.add(s);
                 }
+            }
+            List<Integer> botSlots = SmartSeatPlanner.chooseBotSlots(
+                    occupiedHumans, effectiveBots, s -> s < maxPlayers && ring[s] == null);
+            for (int k = 0; k < botSlots.size(); k++) {
+                int s = botSlots.get(k);
+                ring[s] = getBotInfo(k, s);
             }
         }
 

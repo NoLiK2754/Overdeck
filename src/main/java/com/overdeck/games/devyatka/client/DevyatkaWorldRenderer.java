@@ -99,7 +99,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
-        renderBoardTracks(state, snap, isActiveOpen, poseStack, bufferSource, packedLight, nowNs);
+        renderBoardTracks(tablePos, clientAngle, state, snap, isActiveOpen, poseStack, bufferSource, packedLight, nowNs);
 
         boolean inDealing = state.phase() == DevyatkaPhase.DEALING;
         if (TableDealAnimator.needsTick(tablePos, inDealing)) {
@@ -128,7 +128,9 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
     private final TableBlockEntityRenderer.FlatCardBatch boardCardBatch =
             new TableBlockEntityRenderer.FlatCardBatch();
 
-    private void renderBoardTracks(DevyatkaWorldRenderState state,
+    private void renderBoardTracks(BlockPos tablePos,
+                                   float clientAngle,
+                                   DevyatkaWorldRenderState state,
                                    DevyatkaClientSnapshot snap,
                                    boolean isActiveOpen,
                                    PoseStack poseStack,
@@ -143,7 +145,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
             Suit suit = tv.suit();
             int suitRgb = CardRenderer.getActiveSuitTextColorRgb(suit);
             DevyatkaTable3DInteraction.BoardSlotPose centerPose =
-                    DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.NINE, state.deckSize());
+                    DevyatkaTable3DInteraction.computeBoardSlotPose(suit, Rank.NINE, state.deckSize(), tablePos, clientAngle);
 
             if (!tv.opened()) {
                 // Semi-transparent center anchor marker for unopened 9 slot tinted by active deck's suit color
@@ -170,12 +172,12 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                         isOpeningNineD ? LightTexture.FULL_BRIGHT : packedLight);
             } else if (tv.low() != null && tv.high() != null) {
                 // Render outward from 9: first 9, then lower branch 8->low, then upper branch 10->high
-                queueTrackCard(boardCardBatch, suit, Rank.NINE, state, poseStack, bufferSource, packedLight);
+                queueTrackCard(tablePos, clientAngle, boardCardBatch, suit, Rank.NINE, state, poseStack, bufferSource, packedLight);
                 for (int ord = Rank.NINE.ordinal() - 1; ord >= tv.low().ordinal(); ord--) {
-                    queueTrackCard(boardCardBatch, suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
+                    queueTrackCard(tablePos, clientAngle, boardCardBatch, suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
                 }
                 for (int ord = Rank.NINE.ordinal() + 1; ord <= tv.high().ordinal(); ord++) {
-                    queueTrackCard(boardCardBatch, suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
+                    queueTrackCard(tablePos, clientAngle, boardCardBatch, suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
                 }
             }
         }
@@ -195,7 +197,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                 }
                 Card c = Card.fromId(legalId);
                 DevyatkaTable3DInteraction.BoardSlotPose slotPose =
-                        DevyatkaTable3DInteraction.computeBoardSlotPose(c.suit(), c.rank(), snap.deckSize());
+                        DevyatkaTable3DInteraction.computeBoardSlotPose(c.suit(), c.rank(), snap.deckSize(), tablePos, clientAngle);
                 boolean focused = (legalId == hoveredTargetId) || (hasSelected && legalId == selectedId);
                 int alpha = focused ? Math.round(145 + 75 * pulse) : Math.round(72 + 46 * pulse);
                 int suitRgb = CardRenderer.getActiveSuitTextColorRgb(c.suit());
@@ -223,12 +225,13 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
         }
     }
 
-    private static void queueTrackCard(TableBlockEntityRenderer.FlatCardBatch batch,
+    private static void queueTrackCard(BlockPos tablePos, float clientAngle,
+                                       TableBlockEntityRenderer.FlatCardBatch batch,
                                        Suit suit, Rank rank, DevyatkaWorldRenderState state,
                                        PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         Card card = Card.of(suit, rank);
         DevyatkaTable3DInteraction.BoardSlotPose pose =
-                DevyatkaTable3DInteraction.computeBoardSlotPose(suit, rank, state.deckSize());
+                DevyatkaTable3DInteraction.computeBoardSlotPose(suit, rank, state.deckSize(), tablePos, clientAngle);
         boolean isLastPlayed = card.equals(state.lastPlayedCard());
         if (isLastPlayed) {
             poseStack.pushPose();

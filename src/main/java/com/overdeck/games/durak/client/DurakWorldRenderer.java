@@ -100,7 +100,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
         renderDeckAndDiscard(tablePos, clientAngle, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
-        renderPlayfieldSlots(tablePos, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
+        renderPlayfieldSlots(tablePos, clientAngle, state, snap, isActiveOpenTable, poseStack, bufferSource, packedLight, nowNs);
         DurakMagnifierRenderer.renderAll(tablePos, state, snap, isActiveOpenTable, clientAngle, poseStack, bufferSource, packedLight, nowNs);
         if (hideOwnFan && DurakTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(snap, poseStack, bufferSource, packedLight);
@@ -377,6 +377,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     }
 
     private void renderPlayfieldSlots(BlockPos tablePos,
+                                      float clientAngle,
                                       DurakWorldRenderState state,
                                       DurakClientSnapshot snap,
                                       boolean isActiveOpenTable,
@@ -405,7 +406,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         for (int i = 0; i < count; i++) {
             DurakTable3DInteraction.SlotPose sp = epoletFormation
                     ? computeEpoletSlotPose(i, count)
-                    : DurakTable3DInteraction.computeSlotPose(i, count);
+                    : DurakTable3DInteraction.computeSlotPose(i, count, tablePos, clientAngle);
             DurakClientSnapshot.TableSlotView slot = slots.get(i);
             boolean slotAccessible = magHighlight > 0.01F
                     && DurakTable3DInteraction.isSlotAccessibleForMagnifier(snap, i);
@@ -529,21 +530,21 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         }
         if (count == 2) {
             return index == 0
-                    ? new DurakTable3DInteraction.SlotPose(-0.34F, 0.005F, 0.0F, -8.0F)
-                    : new DurakTable3DInteraction.SlotPose(0.34F, 0.005F, 0.0F, 8.0F);
+                    ? new DurakTable3DInteraction.SlotPose(-0.42F, 0.005F, 0.0F, -8.0F)
+                    : new DurakTable3DInteraction.SlotPose(0.42F, 0.005F, 0.0F, 8.0F);
         }
         if (count == 3) {
             return switch (index) {
-                case 0 -> new DurakTable3DInteraction.SlotPose(-0.40F, 0.005F, 0.02F, -13.0F);
-                case 1 -> new DurakTable3DInteraction.SlotPose(-0.26F, 0.011F, -0.02F, -4.0F);
-                default -> new DurakTable3DInteraction.SlotPose(0.34F, 0.005F, 0.0F, 8.0F);
+                case 0 -> new DurakTable3DInteraction.SlotPose(-0.48F, 0.005F, 0.02F, -13.0F);
+                case 1 -> new DurakTable3DInteraction.SlotPose(-0.31F, 0.011F, -0.02F, -4.0F);
+                default -> new DurakTable3DInteraction.SlotPose(0.42F, 0.005F, 0.0F, 8.0F);
             };
         }
         return switch (index) {
-            case 0 -> new DurakTable3DInteraction.SlotPose(-0.42F, 0.005F, 0.02F, -13.0F);
-            case 1 -> new DurakTable3DInteraction.SlotPose(-0.26F, 0.011F, -0.02F, -4.0F);
-            case 2 -> new DurakTable3DInteraction.SlotPose(0.26F, 0.005F, -0.02F, 4.0F);
-            default -> new DurakTable3DInteraction.SlotPose(0.42F, 0.011F, 0.02F, 13.0F);
+            case 0 -> new DurakTable3DInteraction.SlotPose(-0.50F, 0.005F, 0.02F, -13.0F);
+            case 1 -> new DurakTable3DInteraction.SlotPose(-0.31F, 0.011F, -0.02F, -4.0F);
+            case 2 -> new DurakTable3DInteraction.SlotPose(0.31F, 0.005F, -0.02F, 4.0F);
+            default -> new DurakTable3DInteraction.SlotPose(0.50F, 0.011F, 0.02F, 13.0F);
         };
     }
 

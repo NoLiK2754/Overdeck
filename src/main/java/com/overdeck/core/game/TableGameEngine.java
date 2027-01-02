@@ -174,4 +174,12 @@ public interface TableGameEngine {
 
     default void applyLobbyTeams(TableTeamSnapshot teamSnapshot) {
     }
+
+    /**
+     * Returns the current lobby participant roster (humans + bots) with their planned chair slots,
+     * used by the table to keep registry bot seats and team-start reseating in sync.
+     */
+    default List<SeatPlayerInfo> getLobbyParticipants() {
+        return List.of();
+    }
 }

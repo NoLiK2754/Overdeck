@@ -7,6 +7,7 @@ import com.overdeck.core.card.HandShuffler;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.lobby.SeatPlayerInfo;
 import com.overdeck.core.lobby.SeatRing;
+import com.overdeck.core.lobby.SmartSeatPlanner;
 import com.overdeck.core.lobby.TableHandHoverTracker;
 import com.overdeck.core.lobby.TableSeatRegistry;
 import com.overdeck.core.media.AudioErrorClassifier;
@@ -14,6 +15,7 @@ import com.overdeck.core.media.DirectStreamResolver;
 import com.overdeck.core.media.RadioAudioBackend;
 import com.overdeck.core.media.RadioSlotTracker;
 import com.overdeck.core.media.YoutubeUrlValidator;
+import com.overdeck.core.team.TeamRuleProfile;
 import com.overdeck.core.util.ApproximateCardCount;
 import com.overdeck.core.util.RimNameplateFormat;
 import com.overdeck.core.util.TableSeatLayout;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -478,24 +481,31 @@ class CoreModulesTest {
     }
 
     @Test
-    void botIdentityRegistry_fillsSeatsSequentially1To6_andRemovesHighest() {
+    void botIdentityRegistry_placesBotsSymmetricallyAroundOvalTable() {
         UUID h1 = UUID.fromString("00000000-0000-0000-0000-000000000021");
-        List<SeatPlayerInfo> humans = List.of(new SeatPlayerInfo(h1, "Host", 2)); // occupies Seat 3 (index 2)
+        List<SeatPlayerInfo> humans = List.of(new SeatPlayerInfo(h1, "Host", 2)); // occupies East end-cap (slot 2)
 
-        List<SeatPlayerInfo> withTwoBots = BotIdentityRegistry.buildEffectiveSeats(humans, 2, 6);
-        assertEquals(3, withTwoBots.size());
-        assertEquals(0, withTwoBots.get(0).chairSlotIndex()); // Bot 1 -> Seat 1
-        assertEquals(1, withTwoBots.get(1).chairSlotIndex()); // Bot 2 -> Seat 2
-        assertEquals(2, withTwoBots.get(2).chairSlotIndex()); // Human -> Seat 3
-        assertEquals(h1, withTwoBots.get(2).uuid());
+        // 1v1 duel: bot sits directly across at West end-cap (slot 5)
+        List<SeatPlayerInfo> duel = BotIdentityRegistry.buildEffectiveSeats(humans, 1, 6);
+        assertEquals(2, duel.size());
+        assertEquals(2, duel.get(0).chairSlotIndex());
+        assertEquals(h1, duel.get(0).uuid());
+        assertEquals(5, duel.get(1).chairSlotIndex());
 
-        List<SeatPlayerInfo> withThreeBots = BotIdentityRegistry.buildEffectiveSeats(humans, 3, 6);
-        assertEquals(4, withThreeBots.size());
-        assertEquals(3, withThreeBots.get(3).chairSlotIndex()); // Bot 3 -> Seat 4 (skips occupied Seat 3)
+        // 3 players: equilateral triangle {0, 2, 4}
+        List<SeatPlayerInfo> triangle = BotIdentityRegistry.buildEffectiveSeats(humans, 2, 6);
+        assertEquals(3, triangle.size());
+        assertEquals(List.of(0, 2, 4), triangle.stream().map(SeatPlayerInfo::chairSlotIndex).toList());
+        assertEquals(h1, triangle.get(1).uuid());
 
-        List<SeatPlayerInfo> removedOne = BotIdentityRegistry.buildEffectiveSeats(humans, 2, 6);
-        assertEquals(3, removedOne.size());
-        assertTrue(removedOne.stream().noneMatch(s -> s.chairSlotIndex() == 3));
+        // 4 players: symmetric end-cap quad {0, 2, 3, 5}
+        List<SeatPlayerInfo> quad = BotIdentityRegistry.buildEffectiveSeats(humans, 3, 6);
+        assertEquals(4, quad.size());
+        assertEquals(List.of(0, 2, 3, 5), quad.stream().map(SeatPlayerInfo::chairSlotIndex).toList());
+
+        // Removing a bot returns cleanly to the 3-player triangle
+        List<SeatPlayerInfo> backToThree = BotIdentityRegistry.buildEffectiveSeats(humans, 2, 6);
+        assertEquals(List.of(0, 2, 4), backToThree.stream().map(SeatPlayerInfo::chairSlotIndex).toList());
     }
 
     @Test
@@ -1211,5 +1221,155 @@ class CoreModulesTest {
             assertEquals(TableSeatLayout.HALF_LEN_SHORT, TableSeatLayout.localOuterHalfWidth(facing, sideAngle), 1e-4F);
             assertEquals(TableSeatLayout.HALF_LEN_LONG, TableSeatLayout.localOuterHalfDepth(facing, sideAngle), 1e-4F);
         }
+    }
+
+    @Test
+    void smartSeatPlanner_chooseBotSlotsSymmetricForAllPlayerCountsAndStartingSeats() {
+        for (int h = 0; h < SeatRing.SEAT_COUNT; h++) {
+            Set<Integer> human = Set.of(h);
+
+            // N=2: 1 bot sits strictly across the table (0<->4, 1<->3, 2<->5)
+            List<Integer> duel = SmartSeatPlanner.chooseBotSlots(human, 1, s -> true);
+            assertEquals(List.of(SmartSeatPlanner.acrossSlot(h)), duel, "Duel across mismatch for h=" + h);
+
+            // N=3: equilateral triangle matching human parity ({0,2,4} or {1,3,5})
+            List<Integer> tri = SmartSeatPlanner.chooseBotSlots(human, 2, s -> true);
+            assertEquals(2, tri.size());
+            for (int b : tri) {
+                assertEquals(h % 2, b % 2, "Triangle bot must share parity with human h=" + h);
+            }
+
+            // N=4: symmetric opposite-pair quad (long-side {0,1,3,4} for long-side human; end-cap quad for 2/5)
+            List<Integer> quad = SmartSeatPlanner.chooseBotSlots(human, 3, s -> true);
+            assertEquals(3, quad.size());
+            Set<Integer> all4 = new HashSet<>(quad);
+            all4.add(h);
+            assertTrue(all4.contains(SmartSeatPlanner.oppositeSlot(h)),
+                    "4-player quad must contain exact opposite slot of h=" + h);
+            if (!SmartSeatPlanner.isEndCapSlot(h)) {
+                assertEquals(Set.of(0, 1, 3, 4), all4, "Long-side human must get {0,1,3,4} quad");
+            }
+
+            // N=5: 4 bots leave 1 slot empty (preferring an unoccupied end-cap)
+            List<Integer> five = SmartSeatPlanner.chooseBotSlots(human, 4, s -> true);
+            assertEquals(4, five.size());
+            assertFalse(five.contains(h));
+
+            // N=6: all remaining 5 slots filled
+            List<Integer> six = SmartSeatPlanner.chooseBotSlots(human, 5, s -> true);
+            assertEquals(5, six.size());
+            assertFalse(six.contains(h));
+        }
+    }
+
+    @Test
+    void smartSeatPlanner_team2v2_soloAndMultiplayerMinimalSwapsAndPhysicalChairGuard() {
+        UUID h1 = UUID.fromString("00000000-0000-0000-0000-000000000101");
+        UUID h2 = UUID.fromString("00000000-0000-0000-0000-000000000102");
+        UUID h3 = UUID.fromString("00000000-0000-0000-0000-000000000103");
+        UUID h4 = UUID.fromString("00000000-0000-0000-0000-000000000104");
+        SeatPlayerInfo b0 = BotIdentityRegistry.getBotInfo(0, 0);
+        SeatPlayerInfo b1 = BotIdentityRegistry.getBotInfo(1, 1);
+        SeatPlayerInfo b2 = BotIdentityRegistry.getBotInfo(2, 3);
+
+        // 1) Solo (1 human at every chair 0..5 + 3 bots): 0 human moves, bot partner sits at (h+3)%6
+        for (int hSlot = 0; hSlot < SeatRing.SEAT_COUNT; hSlot++) {
+            List<SeatPlayerInfo> roster = List.of(
+                    new SeatPlayerInfo(h1, "Host", hSlot), b0, b1, b2);
+            Map<UUID, Integer> teams = Map.of(
+                    h1, 0, b1.uuid(), 0,
+                    b0.uuid(), 1, b2.uuid(), 1);
+            SmartSeatPlanner.TeamSeatingPlan plan = SmartSeatPlanner.planTeamSeating(
+                    roster, teams, TeamRuleProfile.TWO_VS_TWO, s -> true, false);
+            assertTrue(plan.strictAlternating());
+            assertEquals(0, plan.humansMoved());
+            assertEquals(hSlot, plan.seatByParticipant().get(h1));
+            assertEquals(SmartSeatPlanner.oppositeSlot(hSlot), plan.seatByParticipant().get(b1.uuid()));
+        }
+
+        // 2) Multiplayer 2 adjacent humans on SAME team:
+        //    - In lobby (allowMoveHumans=false): humans stay put
+        //    - On start (allowMoveHumans=true): ONLY 1 human moves (host stays!), teammates sit strictly opposite
+        List<SeatPlayerInfo> twoHumansSame = List.of(
+                new SeatPlayerInfo(h1, "Alice", 0),
+                new SeatPlayerInfo(h2, "Bob", 1),
+                b0, b1);
+        Map<UUID, Integer> sameTeam = Map.of(h1, 0, h2, 0, b0.uuid(), 1, b1.uuid(), 1);
+
+        SmartSeatPlanner.TeamSeatingPlan lobbyPlan = SmartSeatPlanner.planTeamSeating(
+                twoHumansSame, sameTeam, TeamRuleProfile.TWO_VS_TWO, s -> true, false);
+        assertEquals(0, lobbyPlan.humansMoved());
+        assertEquals(0, lobbyPlan.seatByParticipant().get(h1));
+        assertEquals(1, lobbyPlan.seatByParticipant().get(h2));
+
+        SmartSeatPlanner.TeamSeatingPlan startPlan = SmartSeatPlanner.planTeamSeating(
+                twoHumansSame, sameTeam, TeamRuleProfile.TWO_VS_TWO, s -> true, true);
+        assertTrue(startPlan.strictAlternating());
+        assertEquals(1, startPlan.humansMoved());
+        assertEquals(0, startPlan.seatByParticipant().get(h1), "Host should remain stationary");
+        assertEquals(3, startPlan.seatByParticipant().get(h2), "Teammate must move strictly opposite host");
+
+        // 3) Missing physical chair guard: if only slots 0 and 1 have physical chairs, never move humans to missing chair
+        SmartSeatPlanner.TeamSeatingPlan guarded = SmartSeatPlanner.planTeamSeating(
+                twoHumansSame, sameTeam, TeamRuleProfile.TWO_VS_TWO, s -> s == 0 || s == 1, true);
+        assertFalse(guarded.strictAlternating());
+        assertEquals(0, guarded.humansMoved());
+        assertEquals(0, guarded.seatByParticipant().get(h1));
+        assertEquals(1, guarded.seatByParticipant().get(h2));
+
+        // 4) 4 humans scrambled (0,1 = T0; 3,4 = T1): minimum 2 swaps to make opposite teams
+        List<SeatPlayerInfo> fourHumans = List.of(
+                new SeatPlayerInfo(h1, "P1", 0),
+                new SeatPlayerInfo(h2, "P2", 1),
+                new SeatPlayerInfo(h3, "P3", 3),
+                new SeatPlayerInfo(h4, "P4", 4));
+        Map<UUID, Integer> scrambled = Map.of(h1, 0, h2, 0, h3, 1, h4, 1);
+        SmartSeatPlanner.TeamSeatingPlan fourPlan = SmartSeatPlanner.planTeamSeating(
+                fourHumans, scrambled, TeamRuleProfile.TWO_VS_TWO, s -> true, true);
+        assertTrue(fourPlan.strictAlternating());
+        assertEquals(2, fourPlan.humansMoved());
+        assertEquals(SmartSeatPlanner.oppositeSlot(fourPlan.seatByParticipant().get(h1)),
+                fourPlan.seatByParticipant().get(h2));
+        assertEquals(SmartSeatPlanner.oppositeSlot(fourPlan.seatByParticipant().get(h3)),
+                fourPlan.seatByParticipant().get(h4));
+    }
+
+    @Test
+    void smartSeatPlanner_supports3v3And2v2v2StrictAlternatingTeams() {
+        List<SeatPlayerInfo> six = new ArrayList<>();
+        UUID[] ids = new UUID[6];
+        for (int i = 0; i < 6; i++) {
+            ids[i] = new UUID(0L, 200L + i);
+            six.add(new SeatPlayerInfo(ids[i], "P" + i, i));
+        }
+
+        // 3v3: scrambled {0,1,2}=T0, {3,4,5}=T1 -> alternates {0,2,4} vs {1,3,5} with minimal moves (2 moves)
+        Map<UUID, Integer> teams3v3 = Map.of(
+                ids[0], 0, ids[1], 0, ids[2], 0,
+                ids[3], 1, ids[4], 1, ids[5], 1);
+        SmartSeatPlanner.TeamSeatingPlan plan3v3 = SmartSeatPlanner.planTeamSeating(
+                six, teams3v3, TeamRuleProfile.THREE_VS_THREE, s -> true, true);
+        assertTrue(plan3v3.strictAlternating());
+        assertEquals(2, plan3v3.humansMoved());
+        for (int i = 0; i < 6; i++) {
+            int curTeam = teams3v3.get(plan3v3.orderedParticipants().get(i).uuid());
+            int nextTeam = teams3v3.get(plan3v3.orderedParticipants().get((i + 1) % 6).uuid());
+            assertNotEquals(curTeam, nextTeam, "3v3 must strictly alternate clockwise");
+        }
+
+        // 2v2v2: teammates strictly opposite (slot+3)%6
+        Map<UUID, Integer> teams2v2v2 = Map.of(
+                ids[0], 0, ids[1], 0,
+                ids[2], 1, ids[3], 1,
+                ids[4], 2, ids[5], 2);
+        SmartSeatPlanner.TeamSeatingPlan plan2v2v2 = SmartSeatPlanner.planTeamSeating(
+                six, teams2v2v2, TeamRuleProfile.TWO_VS_TWO_VS_TWO, s -> true, true);
+        assertTrue(plan2v2v2.strictAlternating());
+        assertEquals(SmartSeatPlanner.oppositeSlot(plan2v2v2.seatByParticipant().get(ids[0])),
+                plan2v2v2.seatByParticipant().get(ids[1]));
+        assertEquals(SmartSeatPlanner.oppositeSlot(plan2v2v2.seatByParticipant().get(ids[2])),
+                plan2v2v2.seatByParticipant().get(ids[3]));
+        assertEquals(SmartSeatPlanner.oppositeSlot(plan2v2v2.seatByParticipant().get(ids[4])),
+                plan2v2v2.seatByParticipant().get(ids[5]));
     }
 }

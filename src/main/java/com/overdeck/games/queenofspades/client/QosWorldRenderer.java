@@ -279,11 +279,11 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         if (pair.size() == 2) {
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
                     pair.get(0),
-                    QosTable3DInteraction.DISCARD_X - 0.14F, topY + 0.005F, QosTable3DInteraction.DISCARD_Z,
+                    QosTable3DInteraction.DISCARD_X - 0.17F, topY + 0.005F, QosTable3DInteraction.DISCARD_Z,
                     QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, -12.0F, packedLight);
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
                     pair.get(1),
-                    QosTable3DInteraction.DISCARD_X + 0.14F, topY + 0.011F, QosTable3DInteraction.DISCARD_Z + 0.02F,
+                    QosTable3DInteraction.DISCARD_X + 0.17F, topY + 0.011F, QosTable3DInteraction.DISCARD_Z + 0.02F,
                     QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, 10.0F, packedLight);
         }
     }

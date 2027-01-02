@@ -705,8 +705,8 @@ class DurakMagnifierTest {
         assertEquals(1, holders.size());
         assertTrue(Float.isFinite(holders.get(0).tableX()));
         assertTrue(Float.isFinite(holders.get(0).tableZ()));
-        assertTrue(Math.abs(holders.get(0).tableX()) <= 1.55F + 1e-4F);
-        assertTrue(Math.abs(holders.get(0).tableZ()) <= 1.55F + 1e-4F);
+        assertTrue(Math.abs(holders.get(0).tableX()) <= 2.35F + 1e-4F);
+        assertTrue(Math.abs(holders.get(0).tableZ()) <= 2.35F + 1e-4F);
     }
 
     @Test

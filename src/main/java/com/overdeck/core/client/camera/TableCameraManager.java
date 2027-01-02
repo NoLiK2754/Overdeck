@@ -2,6 +2,7 @@ package com.overdeck.core.client.camera;
 
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.TableScreen;
+import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.registry.ModBlocks;
 import com.overdeck.core.table.block.TableChairSlots;
@@ -19,10 +20,11 @@ import org.jetbrains.annotations.Nullable;
  * so the camera can never get stuck above a table.
  */
 public final class TableCameraManager {
-    public static final double TOP_DOWN_HEIGHT = 1.95;
-    public static final double MIN_TOP_DOWN_HEIGHT = 1.15;
-    public static final double BASE_TOP_DOWN_FOV = 110.0;
-    public static final double ZOOMED_TOP_DOWN_FOV = 72.0;
+    public static final double TOP_DOWN_HEIGHT = 1.68;
+    public static final double TOP_DOWN_ENDCAP_HEIGHT = 1.90;
+    public static final double MIN_TOP_DOWN_HEIGHT = 1.10;
+    public static final double BASE_TOP_DOWN_FOV = 98.0;
+    public static final double ZOOMED_TOP_DOWN_FOV = 68.0;
     public static final double SEATED_POV_HEIGHT = 1.46;
     public static final double SEATED_POV_ENDCAP_HEIGHT = 1.68;
     public static final double SEATED_POV_Z = 1.70;
@@ -33,9 +35,15 @@ public final class TableCameraManager {
     public static final double MIN_ZOOM = 0.0;
     public static final double MAX_ZOOM = 1.0;
     private static final double ZOOM_STEP = 0.14;
-    private static final double MAX_PAN_RADIUS = 1.35;
+    private static final double MAX_PAN_RADIUS = 1.15;
     private static final double EDGE_ZONE_FRACTION = 0.10;
     private static final double EDGE_PAN_SPEED = 1.35;
+    private static final double SEATED_LOOK_EDGE_FRACTION = 0.14;
+    private static final double SEATED_LOOK_YAW_SPEED_DEG = 95.0;
+    private static final double SEATED_LOOK_PITCH_SPEED_DEG = 68.0;
+    private static final double SEATED_LOOK_MAX_YAW_DEG = 72.0;
+    private static final double SEATED_LOOK_MIN_PITCH_OFFSET_DEG = -48.0;
+    private static final double SEATED_LOOK_MAX_PITCH_OFFSET_DEG = 24.0;
     public static final float TOP_DOWN_PITCH = 85.0F;
     public static final double TOP_DOWN_BACK_OFFSET = 0.16;
     public static final double MAX_TABLE_DISTANCE = 7.5;
@@ -67,6 +75,10 @@ public final class TableCameraManager {
     private static double seatedLocalCamZ = SEATED_POV_Z;
     private static double seatedLocalTargetX = 0.0;
     private static double seatedLocalTargetZ = SEATED_POV_TARGET_Z;
+    private static double targetSeatedYawOffset = 0.0;
+    private static double currentSeatedYawOffset = 0.0;
+    private static double targetSeatedPitchOffset = 0.0;
+    private static double currentSeatedPitchOffset = 0.0;
     @Nullable
     private static BlockPos freeLookTablePos;
     @Nullable
@@ -255,10 +267,16 @@ public final class TableCameraManager {
         currentPanX = 0.0;
         targetPanZ = 0.0;
         currentPanZ = 0.0;
+        targetSeatedYawOffset = 0.0;
+        currentSeatedYawOffset = 0.0;
+        targetSeatedPitchOffset = 0.0;
+        currentSeatedPitchOffset = 0.0;
         allowEdgePan = false;
         lastFrameTimeNs = 0L;
         if (isTopDownActive() && activeTablePos != null) {
             applyTopDownTransform(activeTablePos);
+        } else if (isSeatedPovActive() && activeTablePos != null) {
+            applySeatedPovTransform(activeTablePos);
         }
     }
 
@@ -280,6 +298,16 @@ public final class TableCameraManager {
         allowEdgePan = canEdgePan;
     }
 
+    public static double getTopDownBaseHeight(@Nullable BlockPos tablePos) {
+        if (tablePos == null) {
+            return TOP_DOWN_HEIGHT;
+        }
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        return TableClientTransform.isEndCapView(tablePos, clientAngle)
+                ? TOP_DOWN_ENDCAP_HEIGHT
+                : TOP_DOWN_HEIGHT;
+    }
+
     public static double getTopDownFov() {
         return Mth.lerp(currentZoom, BASE_TOP_DOWN_FOV, ZOOMED_TOP_DOWN_FOV);
     }
@@ -289,14 +317,15 @@ public final class TableCameraManager {
             lastFrameTimeNs = 0L;
             return;
         }
-        if (activeMode == CameraMode.SEATED_POV) {
-            lastFrameTimeNs = 0L;
-            applySeatedPovTransform(activeTablePos);
-            return;
-        }
         long now = System.nanoTime();
         double dt = lastFrameTimeNs == 0L ? 0.016 : Mth.clamp((now - lastFrameTimeNs) / 1_000_000_000.0, 0.001, 0.05);
         lastFrameTimeNs = now;
+
+        if (activeMode == CameraMode.SEATED_POV) {
+            updateSeatedHeadLook(dt);
+            applySeatedPovTransform(activeTablePos);
+            return;
+        }
 
         if (allowEdgePan && currentZoom > 0.02 && lastScreenW > 0 && lastScreenH > 0) {
             double edgeW = lastScreenW * EDGE_ZONE_FRACTION;
@@ -340,6 +369,56 @@ public final class TableCameraManager {
         applyTopDownTransform(activeTablePos);
     }
 
+    private static void updateSeatedHeadLook(double dt) {
+        if (!LocalHand3DController.isManualHandTucked()) {
+            targetSeatedYawOffset = 0.0;
+            targetSeatedPitchOffset = 0.0;
+        } else if (allowEdgePan && lastScreenW > 0 && lastScreenH > 0) {
+            double edgeW = lastScreenW * SEATED_LOOK_EDGE_FRACTION;
+            double edgeH = lastScreenH * SEATED_LOOK_EDGE_FRACTION;
+            double yawDir = 0.0;
+            double pitchDir = 0.0;
+            if (edgeW > 1e-4) {
+                if (lastCursorX >= 0.0 && lastCursorX < edgeW) {
+                    double t = Mth.clamp((edgeW - lastCursorX) / edgeW, 0.0, 1.0);
+                    yawDir = -t * (0.4 + 0.6 * t);
+                } else if (lastCursorX <= lastScreenW && lastCursorX > lastScreenW - edgeW) {
+                    double t = Mth.clamp((lastCursorX - (lastScreenW - edgeW)) / edgeW, 0.0, 1.0);
+                    yawDir = t * (0.4 + 0.6 * t);
+                }
+            }
+            if (edgeH > 1e-4) {
+                if (lastCursorY >= 0.0 && lastCursorY < edgeH) {
+                    double t = Mth.clamp((edgeH - lastCursorY) / edgeH, 0.0, 1.0);
+                    pitchDir = -t * (0.4 + 0.6 * t);
+                } else if (lastCursorY <= lastScreenH && lastCursorY > lastScreenH - edgeH) {
+                    double t = Mth.clamp((lastCursorY - (lastScreenH - edgeH)) / edgeH, 0.0, 1.0);
+                    pitchDir = t * (0.4 + 0.6 * t);
+                }
+            }
+            if (yawDir != 0.0) {
+                targetSeatedYawOffset = Mth.clamp(
+                        targetSeatedYawOffset + yawDir * SEATED_LOOK_YAW_SPEED_DEG * dt,
+                        -SEATED_LOOK_MAX_YAW_DEG, SEATED_LOOK_MAX_YAW_DEG);
+            }
+            if (pitchDir != 0.0) {
+                targetSeatedPitchOffset = Mth.clamp(
+                        targetSeatedPitchOffset + pitchDir * SEATED_LOOK_PITCH_SPEED_DEG * dt,
+                        SEATED_LOOK_MIN_PITCH_OFFSET_DEG, SEATED_LOOK_MAX_PITCH_OFFSET_DEG);
+            }
+        }
+
+        double alpha = Mth.clamp(dt * 12.0, 0.05, 0.55);
+        currentSeatedYawOffset = Mth.lerp(alpha, currentSeatedYawOffset, targetSeatedYawOffset);
+        currentSeatedPitchOffset = Mth.lerp(alpha, currentSeatedPitchOffset, targetSeatedPitchOffset);
+        if (Math.abs(currentSeatedYawOffset) < 0.02 && targetSeatedYawOffset == 0.0) {
+            currentSeatedYawOffset = 0.0;
+        }
+        if (Math.abs(currentSeatedPitchOffset) < 0.02 && targetSeatedPitchOffset == 0.0) {
+            currentSeatedPitchOffset = 0.0;
+        }
+    }
+
     private static void applyTopDownTransform(BlockPos tablePos) {
         if (cameraEntity == null) {
             return;
@@ -352,7 +431,10 @@ public final class TableCameraManager {
         float yaw = TableClientTransform.topDownCameraYaw(clientAngle);
         Vec3 localOffset = new Vec3(currentPanX, 0.0, TOP_DOWN_BACK_OFFSET + currentPanZ);
         Vec3 worldOffset = TableClientTransform.rotateY(localOffset, clientAngle);
-        double camY = tabletopY + Mth.lerp(currentZoom, TOP_DOWN_HEIGHT, MIN_TOP_DOWN_HEIGHT);
+        double baseHeight = TableClientTransform.isEndCapView(tablePos, clientAngle)
+                ? TOP_DOWN_ENDCAP_HEIGHT
+                : TOP_DOWN_HEIGHT;
+        double camY = tabletopY + Mth.lerp(currentZoom, baseHeight, MIN_TOP_DOWN_HEIGHT);
 
         cameraEntity.snapToView(centerX + worldOffset.x, camY, centerZ + worldOffset.z, yaw, TOP_DOWN_PITCH);
     }
@@ -399,14 +481,16 @@ public final class TableCameraManager {
         double dy = worldTarget.y - worldCam.y;
         double dz = worldTarget.z - worldCam.z;
         double horiz = Math.hypot(dx, dz);
-        float yaw = horiz > 1e-4
+        float baseYaw = horiz > 1e-4
                 ? (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0)
                 : TableClientTransform.topDownCameraYaw(clientAngle);
-        float pitch = horiz > 1e-4
+        float basePitch = horiz > 1e-4
                 ? (float) (-Math.toDegrees(Math.atan2(dy, horiz)))
                 : 41.0F;
 
-        cameraEntity.snapToView(worldCam.x, worldCam.y, worldCam.z, yaw, pitch);
+        float finalYaw = baseYaw + (float) currentSeatedYawOffset;
+        float finalPitch = Mth.clamp(basePitch + (float) currentSeatedPitchOffset, -35.0F, 82.0F);
+        cameraEntity.snapToView(worldCam.x, worldCam.y, worldCam.z, finalYaw, finalPitch);
     }
 
     public static boolean toggleCamera(BlockPos tablePos) {

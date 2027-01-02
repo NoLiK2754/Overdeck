@@ -173,7 +173,7 @@ final class DurakCardFlightAnimator {
 
         List<DurakClientSnapshot.TableSlotView> curSlots = state.tableSlots();
         List<DurakClientSnapshot.TableSlotView> prevSlots = prev.tableSlots();
-        pruneAndAlignActiveFlights(tf.active, curSlots.size(), nowNs);
+        pruneAndAlignActiveFlights(tablePos, clientAngleDeg, tf.active, curSlots.size(), nowNs);
 
         if (!prevSlots.isEmpty() && curSlots.isEmpty()) {
             spawnBoutEndSweepFlights(tablePos, prev, state, prevSlots, clientAngleDeg, partialTick, localSnap, nowNs, tf.active);
@@ -207,7 +207,8 @@ final class DurakCardFlightAnimator {
         }
     }
 
-    private static void pruneAndAlignActiveFlights(List<FlyingCard> active, int curCount, long nowNs) {
+    private static void pruneAndAlignActiveFlights(BlockPos tablePos, float clientAngleDeg,
+                                                   List<FlyingCard> active, int curCount, long nowNs) {
         Iterator<FlyingCard> it = active.iterator();
         while (it.hasNext()) {
             FlyingCard fc = it.next();
@@ -217,7 +218,8 @@ final class DurakCardFlightAnimator {
                 if (fc.slotIndex >= curCount) {
                     it.remove();
                 } else {
-                    DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(fc.slotIndex, curCount);
+                    DurakTable3DInteraction.SlotPose sp =
+                            DurakTable3DInteraction.computeSlotPose(fc.slotIndex, curCount, tablePos, clientAngleDeg);
                     if (fc.isDefense) {
                         fc.endPos = new Vec3(
                                 sp.x() + DurakTable3DInteraction.DEFENSE_OFFSET_X,
@@ -255,7 +257,7 @@ final class DurakCardFlightAnimator {
         long idx = 0L;
         for (int i = 0; i < prevCount; i++) {
             DurakClientSnapshot.TableSlotView ps = prevSlots.get(i);
-            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, prevCount);
+            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, prevCount, tablePos, clientAngleDeg);
             Vec3 end = discarded ? discardLocal : takerPose.pos();
             float endYaw = discarded ? DurakTable3DInteraction.DISCARD_ROT_DEG : takerPose.yawDeg();
             if (ps.attackCard() != null) {
@@ -299,7 +301,7 @@ final class DurakCardFlightAnimator {
         for (int i = 0; i < curCount; i++) {
             DurakClientSnapshot.TableSlotView curSlot = curSlots.get(i);
             DurakClientSnapshot.TableSlotView prevSlot = i < prevCount ? prevSlots.get(i) : null;
-            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, curCount);
+            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, curCount, tablePos, clientAngleDeg);
 
             if (curSlot.attackCard() != null
                     && (prevSlot == null || !Objects.equals(prevSlot.attackCard(), curSlot.attackCard()))) {
@@ -441,7 +443,7 @@ final class DurakCardFlightAnimator {
         long idx = 0L;
         for (int i = 0; i < prevCount; i++) {
             DurakClientSnapshot.TableSlotView ps = prevSlots.get(i);
-            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, prevCount);
+            DurakTable3DInteraction.SlotPose sp = DurakTable3DInteraction.computeSlotPose(i, prevCount, tablePos, clientAngleDeg);
             if (ps.attackCard() != null && !curAttackCards.remove(ps.attackCard())) {
                 DurakWorldRenderState.SeatVisual target = attackBluffer != null ? attackBluffer : defenderSeat;
                 if (target != null) {

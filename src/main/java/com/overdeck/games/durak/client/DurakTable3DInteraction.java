@@ -23,51 +23,51 @@ import java.util.Objects;
  * 3D raycast picking directly against the oriented card quads used for rendering.
  */
 final class DurakTable3DInteraction {
-    static final float PLAY_CARD_W = 0.27F;
-    static final float PLAY_CARD_H = 0.39F;
+    static final float PLAY_CARD_W = 0.30F;
+    static final float PLAY_CARD_H = 0.43F;
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
 
-    static final float DECK_X = -1.32F;
-    static final float DECK_Z = -0.68F;
-    static final float DISCARD_X = 1.32F;
-    static final float DISCARD_Z = 0.62F;
+    static final float DECK_X = -1.42F;
+    static final float DECK_Z = -0.62F;
+    static final float DISCARD_X = 1.42F;
+    static final float DISCARD_Z = 0.58F;
     static final float DISCARD_ROT_DEG = -26.0F;
-    static final float MAGNIFIER_BASE_X = -1.32F;
-    static final float MAGNIFIER_BASE_Z = 0.62F;
+    static final float MAGNIFIER_BASE_X = -1.42F;
+    static final float MAGNIFIER_BASE_Z = 0.58F;
     static final float MAGNIFIER_HIT_HALF_W = 0.16F;
     static final float MAGNIFIER_HIT_HALF_H = 0.22F;
     static final float MAGNIFIER_BASE_YAW_DEG = 26.0F;
 
     static float deckX(BlockPos tablePos, float clientAngleDeg) {
-        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -0.82F : DECK_X;
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -0.84F : DECK_X;
     }
 
     static float deckZ(BlockPos tablePos, float clientAngleDeg) {
-        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -1.28F : DECK_Z;
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -1.42F : DECK_Z;
     }
 
     static float discardX(BlockPos tablePos, float clientAngleDeg) {
-        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 0.82F : DISCARD_X;
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 0.84F : DISCARD_X;
     }
 
     static float discardZ(BlockPos tablePos, float clientAngleDeg) {
-        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 1.20F : DISCARD_Z;
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 1.34F : DISCARD_Z;
     }
 
     static float magnifierBaseX(BlockPos tablePos, float clientAngleDeg) {
-        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -0.82F : MAGNIFIER_BASE_X;
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? -0.84F : MAGNIFIER_BASE_X;
     }
 
     static float magnifierBaseZ(BlockPos tablePos, float clientAngleDeg) {
-        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 1.20F : MAGNIFIER_BASE_Z;
+        return TableClientTransform.isEndCapView(tablePos, clientAngleDeg) ? 1.34F : MAGNIFIER_BASE_Z;
     }
 
     static final float PLAYFIELD_Z_OFFSET = 0.0F;
-    static final float SLOT_SPACING_X = 0.48F;
-    static final float SLOT_SPACING_Z = 0.56F;
-    static final float DEFENSE_OFFSET_X = 0.065F;
-    static final float DEFENSE_OFFSET_Z = 0.070F;
+    static final float SLOT_SPACING_X = 0.56F;
+    static final float SLOT_SPACING_Z = 0.62F;
+    static final float DEFENSE_OFFSET_X = 0.075F;
+    static final float DEFENSE_OFFSET_Z = 0.080F;
     static final float DEFENSE_ROT_DEG = 12.0F;
     private static final float DECK_HOVER_LIFT_TARGET = 0.032F;
     private static final float CURSOR_TABLE_CLAMP = 1.50F;
@@ -353,6 +353,8 @@ final class DurakTable3DInteraction {
     }
 
     static SlotPose computeSlotPose(int index, int count) {
+        // Unified 3x2 playfield layout matching DurakMagnifierManager across all 6 seats
+        // (both long sides and end-caps) so bot and remote-player magnifiers track exact cards.
         int cols = count <= 3 ? count : (count == 4 ? 2 : 3);
         int rows = (count + cols - 1) / cols;
         int row = index / cols;
@@ -363,6 +365,10 @@ final class DurakTable3DInteraction {
         float sz = PLAYFIELD_Z_OFFSET + (row - (rows - 1) * 0.5F) * SLOT_SPACING_Z;
         float organicTilt = (index % 2 == 0) ? -3.5F : 3.5F;
         return new SlotPose(sx, 0.004F + index * 0.0005F, sz, organicTilt);
+    }
+
+    static SlotPose computeSlotPose(int index, int count, BlockPos tablePos, float clientAngleDeg) {
+        return computeSlotPose(index, count);
     }
 
     static HandCardPose computeHandCardPose(int index, int count, int cardId) {
@@ -419,7 +425,7 @@ final class DurakTable3DInteraction {
         if (hitTestDeckOrDiscard(tablePos, clientAngle, localRay)) {
             return;
         }
-        hitTestTableSlots(localRay, snap);
+        hitTestTableSlots(tablePos, clientAngle, localRay, snap);
     }
 
     private static void resetHoverFlags() {
@@ -453,7 +459,7 @@ final class DurakTable3DInteraction {
                                                          DurakClientSnapshot snap,
                                                          boolean showMagBase,
                                                          boolean finalBluffCheck) {
-        hitTestTableSlots(localRay, snap);
+        hitTestTableSlots(tablePos, clientAngleDeg, localRay, snap);
         if (hoveredSlotIndex >= 0) {
             return;
         }
@@ -511,14 +517,15 @@ final class DurakTable3DInteraction {
                 MAGNIFIER_HIT_HALF_W, MAGNIFIER_HIT_HALF_H) > 0.0;
     }
 
-    private static void hitTestTableSlots(TableCameraRaycaster.Ray localRay, DurakClientSnapshot snap) {
+    private static void hitTestTableSlots(BlockPos tablePos, float clientAngleDeg,
+                                          TableCameraRaycaster.Ray localRay, DurakClientSnapshot snap) {
         List<DurakClientSnapshot.TableSlotView> slots = snap.tableSlots();
         double bestSlotT = Double.MAX_VALUE;
         int bestSlotIdx = -1;
         boolean bestSlotDefense = false;
         for (int i = 0; i < slots.size(); i++) {
             DurakClientSnapshot.TableSlotView slot = slots.get(i);
-            SlotPose pose = computeSlotPose(i, slots.size());
+            SlotPose pose = computeSlotPose(i, slots.size(), tablePos, clientAngleDeg);
             double t = TableCameraRaycaster.intersectCardQuad(
                     localRay, pose.x, pose.y, pose.z, pose.rotYDeg, 0.0F,
                     PLAY_CARD_W * 0.52, PLAY_CARD_H * 0.52);

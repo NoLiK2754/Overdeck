@@ -170,7 +170,9 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
             poseStack.popPose();
         }
         TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight,
-                ChestTable3DInteraction.DECK_X, 0.0F, ChestTable3DInteraction.DECK_Z, layers, 0.0F);
+                ChestTable3DInteraction.DECK_X, 0.0F, ChestTable3DInteraction.DECK_Z,
+                ChestTable3DInteraction.DECK_W, ChestTable3DInteraction.DECK_H,
+                layers, 0.005F, 0.0F, 0.0F, null);
     }
 
     private void renderParticipantsAndChests(BlockPos tablePos,
@@ -250,7 +252,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
                 int b = isAnsweringTarget ? 255 : (isSelectedTarget ? 96 : 156);
                 int a = Math.round((isSelectedTarget || isAnsweringTarget ? 120 : 85) + 65 * pulse);
                 TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                        0.58F, 0.22F, LightTexture.FULL_BRIGHT, r, g, b, a);
+                        0.72F, 0.26F, LightTexture.FULL_BRIGHT, r, g, b, a);
                 poseStack.popPose();
             }
 
@@ -373,7 +375,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
             poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
             TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
                     f.faceCard(),
-                    0.22F, 0.31F, f.faceCard() != null ? LightTexture.FULL_BRIGHT : packedLight,
+                    0.27F, 0.38F, f.faceCard() != null ? LightTexture.FULL_BRIGHT : packedLight,
                     255, 255, 255, 255);
             poseStack.popPose();
         }

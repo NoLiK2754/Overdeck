@@ -13,6 +13,7 @@ import com.overdeck.core.game.TableGameSnapshot;
 import com.overdeck.core.game.TableWorldState;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.lobby.SeatPlayerInfo;
+import com.overdeck.core.lobby.SmartSeatPlanner;
 import com.overdeck.core.lobby.TableSeatRegistry;
 import com.overdeck.core.lobby.TableHandHoverTracker;
 import com.overdeck.core.media.YoutubeUrlValidator;
@@ -612,7 +613,12 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return false;
         }
         boolean changed = false;
-        seatRegistry.syncBotsFromCount(engine.getLobbyBotCount(), this::isChairPhysicallyEmpty);
+        List<SeatPlayerInfo> engineLobby = engine.getLobbyParticipants();
+        if (engineLobby != null && !engineLobby.isEmpty()) {
+            seatRegistry.syncBotsFromParticipants(engineLobby, this::isChairPhysicallyEmpty);
+        } else {
+            seatRegistry.syncBotsFromCount(engine.getLobbyBotCount(), this::isChairPhysicallyEmpty);
+        }
         if (seatRegistry.getBotCount() != engine.getLobbyBotCount()) {
             engine.setLobbyBotCount(seatRegistry.getBotCount());
             engine.syncSeatedPlayers(humans);
@@ -812,11 +818,11 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
 
         boolean changed = engine.syncSeatedPlayers(clockwise);
+        syncTeamParticipants();
         if (syncLobbyBotsWithEngine(clockwise)) {
             changed = true;
         }
         syncBettingParticipants();
-        syncTeamParticipants();
         syncMatchHumanSeatAngles();
         engine.consumePersistenceDirty();
         return changed;
@@ -1040,6 +1046,9 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
                     syncToPlayer(player);
                     return;
                 }
+                TableTeamSnapshot teamSnap = teamSession.buildSnapshot(participants, teamProfile);
+                arrangeTeamSeatsForMatchStart(teamSnap, teamProfile);
+                participants = bettingParticipants();
                 engine.applyLobbyTeams(teamSession.buildSnapshot(participants, teamProfile));
             }
             if (bettingSession.isEnabled()
@@ -1179,10 +1188,150 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         };
         if (changed) {
             engine.applyLobbyTeams(teamSession.buildSnapshot(participants, profile));
+            syncLobbyBotsWithEngine(new ArrayList<>(physicallySeated));
             broadcastStateToViewers();
         } else {
             syncToPlayer(player);
         }
+    }
+
+    private boolean isSlotUsableForTeamHumanReseat(int seatIndex, Set<UUID> matchHumans) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+        List<TableChairSlots.Slot> slots = tableSlots();
+        if (seatIndex < 0 || seatIndex >= slots.size()) {
+            return false;
+        }
+        BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slots.get(seatIndex));
+        if (!level.isLoaded(chairPos) || !(level.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
+            return false;
+        }
+        for (SeatEntity seat : ChairBlock.getSeatsAt(level, chairPos)) {
+            var rider = seat.getFirstPassenger();
+            if (ChairBlock.isActivePassenger(rider) && !matchHumans.contains(rider.getUUID())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Ensures teammates sit strictly opposite each other (and turn order strictly alternates by team)
+     * before a team match starts. Moves the mathematical minimum number of human players onto
+     * physical chairs; never teleports onto missing chairs or evicts non-participating bystanders.
+     */
+    private void arrangeTeamSeatsForMatchStart(TableTeamSnapshot teamSnap, TeamRuleProfile profile) {
+        if (!(level instanceof ServerLevel serverLevel) || serverLevel.getServer() == null) {
+            return;
+        }
+        List<SeatPlayerInfo> roster = engine.getLobbyParticipants();
+        if (roster == null || roster.isEmpty()) {
+            roster = seatRegistry.toOrderedParticipants();
+        }
+        if (roster.isEmpty()) {
+            return;
+        }
+        Set<UUID> matchHumans = new HashSet<>();
+        for (SeatPlayerInfo p : roster) {
+            if (p != null && p.uuid() != null && !BotIdentityRegistry.isBotUuid(p.uuid())) {
+                matchHumans.add(p.uuid());
+            }
+        }
+        SmartSeatPlanner.TeamSeatingPlan plan = SmartSeatPlanner.planTeamSeating(
+                roster,
+                teamSnap.teamByPlayer(),
+                profile,
+                slotIdx -> isSlotUsableForTeamHumanReseat(slotIdx, matchHumans),
+                true
+        );
+        if (!plan.strictAlternating() || plan.humansMoved() <= 0) {
+            return;
+        }
+
+        Map<UUID, Integer> moves = new LinkedHashMap<>();
+        for (SeatPlayerInfo p : roster) {
+            if (p == null || p.uuid() == null || BotIdentityRegistry.isBotUuid(p.uuid())) {
+                continue;
+            }
+            Integer targetSlot = plan.seatByParticipant().get(p.uuid());
+            int currentSlot = seatRegistry.findPlayerSeatIndex(p.uuid());
+            if (targetSlot != null && targetSlot >= 0 && targetSlot != currentSlot) {
+                moves.put(p.uuid(), targetSlot);
+            }
+        }
+        if (moves.isEmpty()) {
+            return;
+        }
+
+        List<TableChairSlots.Slot> slots = tableSlots();
+        var playerList = serverLevel.getServer().getPlayerList();
+        Map<UUID, ServerPlayer> movingPlayers = new LinkedHashMap<>(moves.size());
+        for (Map.Entry<UUID, Integer> entry : moves.entrySet()) {
+            ServerPlayer sp = playerList.getPlayer(entry.getKey());
+            int targetSlot = entry.getValue();
+            if (sp == null || !sp.isAlive() || sp.hasDisconnected() || sp.level() != serverLevel) {
+                return;
+            }
+            if (targetSlot < 0 || targetSlot >= slots.size()) {
+                return;
+            }
+            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slots.get(targetSlot));
+            if (!serverLevel.isLoaded(chairPos) || !(serverLevel.getBlockState(chairPos).getBlock() instanceof ChairBlock)) {
+                return;
+            }
+            for (SeatEntity seat : ChairBlock.getSeatsAt(serverLevel, chairPos)) {
+                var rider = seat.getFirstPassenger();
+                if (ChairBlock.isActivePassenger(rider) && !moves.containsKey(rider.getUUID())) {
+                    return;
+                }
+            }
+            movingPlayers.put(entry.getKey(), sp);
+        }
+
+        // Phase 1: silently dismount all moving players so swaps/cycles never collide or trigger leave events
+        for (ServerPlayer sp : movingPlayers.values()) {
+            if (sp.getVehicle() instanceof SeatEntity oldSeat) {
+                oldSeat.setSuppressDismountNotify(true);
+                sp.stopRiding();
+                oldSeat.discard();
+            } else if (sp.isPassenger()) {
+                sp.stopRiding();
+            }
+        }
+
+        // Phase 2: mount each moving player onto their target physical chair facing the table center
+        for (Map.Entry<UUID, Integer> entry : moves.entrySet()) {
+            ServerPlayer sp = movingPlayers.get(entry.getKey());
+            int targetSlot = entry.getValue();
+            BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slots.get(targetSlot));
+            BlockState chairState = serverLevel.getBlockState(chairPos);
+            for (SeatEntity stale : ChairBlock.getSeatsAt(serverLevel, chairPos)) {
+                if (!stale.isVehicle()) {
+                    stale.discard();
+                }
+            }
+            if (chairState.getValue(ChairBlock.GHOST_OCCUPIED)) {
+                serverLevel.setBlock(chairPos, chairState.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_ALL);
+            }
+            double dx = (worldPosition.getX() + 0.5) - (chairPos.getX() + 0.5);
+            double dz = (worldPosition.getZ() + 0.5) - (chairPos.getZ() + 0.5);
+            float yRot = (dx * dx + dz * dz > 1e-4)
+                    ? (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0)
+                    : chairState.getValue(ChairBlock.FACING).toYRot();
+            SeatEntity newSeat = SeatEntity.create(serverLevel, chairPos, yRot, worldPosition, targetSlot);
+            serverLevel.addFreshEntity(newSeat);
+            if (!sp.startRiding(newSeat, true)) {
+                newSeat.discard();
+            }
+        }
+
+        // Phase 3: reconcile seats and update engine & registry atomically
+        reconcileSeatedPlayers();
+        List<SeatPlayerInfo> updatedHumans = new ArrayList<>(physicallySeated);
+        engine.syncSeatedPlayers(updatedHumans);
+        engine.applyLobbyTeams(teamSession.buildSnapshot(bettingParticipants(), profile));
+        syncLobbyBotsWithEngine(updatedHumans);
     }
 
     private void syncTeamParticipants() {

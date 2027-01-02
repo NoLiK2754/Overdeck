@@ -1882,10 +1882,10 @@ class DurakGameEngineTest {
         assertEquals(0, lobby.get(0).getChairSlotIndex());
         assertTrue(DurakGameEngine.isBotUuid(lobby.get(1).getUuid()));
         assertEquals(1, lobby.get(1).getChairSlotIndex());
-        assertTrue(DurakGameEngine.isBotUuid(lobby.get(2).getUuid()));
-        assertEquals(2, lobby.get(2).getChairSlotIndex());
-        assertEquals(P2, lobby.get(3).getUuid());
-        assertEquals(3, lobby.get(3).getChairSlotIndex());
+        assertEquals(P2, lobby.get(2).getUuid());
+        assertEquals(3, lobby.get(2).getChairSlotIndex());
+        assertTrue(DurakGameEngine.isBotUuid(lobby.get(3).getUuid()));
+        assertEquals(4, lobby.get(3).getChairSlotIndex());
 
         // Start match and confirm defender is always the immediate clockwise seat after main attacker
         assertTrue(engine.startGame(P1));

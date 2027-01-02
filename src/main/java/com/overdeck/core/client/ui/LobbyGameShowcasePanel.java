@@ -3,6 +3,7 @@ package com.overdeck.core.client.ui;
 import com.overdeck.core.catalog.CardGameDescriptor;
 import com.overdeck.core.catalog.GameCatalogRegistry;
 import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -11,6 +12,8 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -324,12 +327,13 @@ public final class LobbyGameShowcasePanel {
         Component seatsHeader = Component.translatable("gui.overdeck.lobby.seats_header", occupiedCount, 6);
         graphics.drawCenteredString(font, seatsHeader, seatsX + seatsW / 2, colsY + 2, 0xFFFFEC9E);
 
+        List<SeatDisplayEntry> packedSeats = packSeatsVisually(seats);
         for (int i = 0; i < 6; i++) {
             int col = i % 2;
             int row = i / 2;
             int sx = seatsX + col * (slotW + slotGap);
             int sy = seatsGridY + row * (slotH + slotGap);
-            SeatDisplayEntry entry = i < seats.size() ? seats.get(i) : new SeatDisplayEntry(i + 1, null, "", false, false);
+            SeatDisplayEntry entry = packedSeats.get(i);
 
             graphics.fill(sx, sy, sx + slotW, sy + slotH, BG_SLOT);
             drawThinBorder(graphics, sx, sy, slotW, slotH, entry.isViewer() ? 0xFF66E088 : (entry.uuid() != null ? 0x88CFA24A : 0x446A8573));
@@ -367,6 +371,46 @@ public final class LobbyGameShowcasePanel {
         boolean hoverStart = !blockHover && canStartGame && isIn(mouseX, mouseY, startX, startY, startW, startH);
         drawEmeraldButton(graphics, font, startX, startY, startW, startH,
                 Component.translatable("gui.overdeck.button.start_game"), canStartGame, hoverStart);
+    }
+
+    /**
+     * Purely visual compaction for the 2x3 lobby seat grid: packs occupied seats sequentially
+     * into slots 1..6 (humans first, then bots in stable identity order) without affecting
+     * real 3D chair assignments around the table.
+     */
+    private static List<SeatDisplayEntry> packSeatsVisually(List<SeatDisplayEntry> seats) {
+        List<SeatDisplayEntry> humans = new ArrayList<>(6);
+        List<SeatDisplayEntry> bots = new ArrayList<>(6);
+        if (seats != null) {
+            for (SeatDisplayEntry e : seats) {
+                if (e == null || e.uuid() == null) {
+                    continue;
+                }
+                if (e.bot()) {
+                    bots.add(e);
+                } else {
+                    humans.add(e);
+                }
+            }
+        }
+        bots.sort(Comparator.comparingInt(e -> {
+            int idx = BotIdentityRegistry.getLobbyBotIndex(e.uuid());
+            return idx >= 0 ? idx : Integer.MAX_VALUE;
+        }));
+        List<SeatDisplayEntry> packed = new ArrayList<>(6);
+        int slotNum = 1;
+        for (SeatDisplayEntry h : humans) {
+            if (slotNum > 6) break;
+            packed.add(new SeatDisplayEntry(slotNum++, h.uuid(), h.name(), false, h.isViewer()));
+        }
+        for (SeatDisplayEntry b : bots) {
+            if (slotNum > 6) break;
+            packed.add(new SeatDisplayEntry(slotNum++, b.uuid(), b.name(), true, b.isViewer()));
+        }
+        while (packed.size() < 6) {
+            packed.add(new SeatDisplayEntry(slotNum++, null, "", false, false));
+        }
+        return packed;
     }
 
     public void renderTooltips(GuiGraphics graphics, Font font, TableGeometry geo, int mouseX, int mouseY) {

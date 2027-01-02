@@ -27,21 +27,32 @@ final class DevyatkaTable3DInteraction {
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
 
-    // Alternating black/red suit row order from far (-Z) to near (+Z), shifted upward so the
-    // near diamonds row stays well above two-row hands in top-down view
+    // Alternating black/red suit row order from far (-Z) to near (+Z), scaled to fill the 5x3 oval
     static final Suit[] ROW_SUITS = {Suit.SPADES, Suit.HEARTS, Suit.CLUBS, Suit.DIAMONDS};
     static final float ROW_BASE_Z = -0.54F;
-    static final float ROW_STEP_Z = 0.295F;
+    static final float ROW_STEP_Z = 0.355F;
+    static final float ENDCAP_ROW_BASE_Z = -0.78F;
+    static final float ENDCAP_ROW_STEP_Z = 0.48F;
 
-    static final float CARD_W_36 = 0.20F;
-    static final float CARD_H_36 = 0.28F;
-    static final float STEP_X_36 = 0.145F;
-    static final float CENTER_X_36 = -0.145F;
+    static final float CARD_W_36 = 0.26F;
+    static final float CARD_H_36 = 0.36F;
+    static final float STEP_X_36 = 0.235F;
+    static final float CENTER_X_36 = -0.235F;
 
-    static final float CARD_W_52 = 0.185F;
-    static final float CARD_H_52 = 0.26F;
-    static final float STEP_X_52 = 0.122F;
-    static final float CENTER_X_52 = 0.122F;
+    static final float CARD_W_52 = 0.24F;
+    static final float CARD_H_52 = 0.34F;
+    static final float STEP_X_52 = 0.195F;
+    static final float CENTER_X_52 = 0.195F;
+
+    static final float ENDCAP_CARD_W_36 = 0.22F;
+    static final float ENDCAP_CARD_H_36 = 0.32F;
+    static final float ENDCAP_STEP_X_36 = 0.185F;
+    static final float ENDCAP_CENTER_X_36 = -0.185F;
+
+    static final float ENDCAP_CARD_W_52 = 0.20F;
+    static final float ENDCAP_CARD_H_52 = 0.29F;
+    static final float ENDCAP_STEP_X_52 = 0.155F;
+    static final float ENDCAP_CENTER_X_52 = 0.155F;
 
     record HandCardPose(float x, float y, float z, float yawDeg, float tiltXDeg, float scale) {
     }
@@ -233,16 +244,29 @@ final class DevyatkaTable3DInteraction {
     }
 
     static BoardSlotPose computeBoardSlotPose(Suit suit, Rank rank, DevyatkaDeckSize deckSize) {
+        boolean endCap = activeTablePos != null
+                && TableClientTransform.isEndCapView(activeTablePos, TableClientTransform.getClientAngleDegrees(activeTablePos));
+        return computeBoardSlotPose(suit, rank, deckSize, endCap);
+    }
+
+    static BoardSlotPose computeBoardSlotPose(Suit suit, Rank rank, DevyatkaDeckSize deckSize,
+                                              BlockPos tablePos, float clientAngleDeg) {
+        return computeBoardSlotPose(suit, rank, deckSize, TableClientTransform.isEndCapView(tablePos, clientAngleDeg));
+    }
+
+    private static BoardSlotPose computeBoardSlotPose(Suit suit, Rank rank, DevyatkaDeckSize deckSize, boolean endCap) {
         boolean deck52 = deckSize == DevyatkaDeckSize.DECK_52;
-        float w = deck52 ? CARD_W_52 : CARD_W_36;
-        float h = deck52 ? CARD_H_52 : CARD_H_36;
-        float stepX = deck52 ? STEP_X_52 : STEP_X_36;
-        float centerX = deck52 ? CENTER_X_52 : CENTER_X_36;
+        float w = endCap ? (deck52 ? ENDCAP_CARD_W_52 : ENDCAP_CARD_W_36) : (deck52 ? CARD_W_52 : CARD_W_36);
+        float h = endCap ? (deck52 ? ENDCAP_CARD_H_52 : ENDCAP_CARD_H_36) : (deck52 ? CARD_H_52 : CARD_H_36);
+        float stepX = endCap ? (deck52 ? ENDCAP_STEP_X_52 : ENDCAP_STEP_X_36) : (deck52 ? STEP_X_52 : STEP_X_36);
+        float centerX = endCap ? (deck52 ? ENDCAP_CENTER_X_52 : ENDCAP_CENTER_X_36) : (deck52 ? CENTER_X_52 : CENTER_X_36);
+        float rowBaseZ = endCap ? ENDCAP_ROW_BASE_Z : ROW_BASE_Z;
+        float rowStepZ = endCap ? ENDCAP_ROW_STEP_Z : ROW_STEP_Z;
 
         int row = suitRowIndex(suit);
         int offsetFromNine = rank.getValue() - Rank.NINE.getValue();
         float x = centerX + offsetFromNine * stepX;
-        float z = ROW_BASE_Z + row * ROW_STEP_Z;
+        float z = rowBaseZ + row * rowStepZ;
         // Cards grow outward from 9; outer cards sit slightly higher so their full face & corner index stay visible
         float y = 0.004F + Math.abs(offsetFromNine) * 0.0024F + (offsetFromNine > 0 ? 0.0008F : 0.0F);
         return new BoardSlotPose(x, y, z, w, h);

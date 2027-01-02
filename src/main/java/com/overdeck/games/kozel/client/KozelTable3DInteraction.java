@@ -27,17 +27,31 @@ final class KozelTable3DInteraction {
     static final float HAND_CARD_W = LocalHand3DController.HAND_CARD_W;
     static final float HAND_CARD_H = LocalHand3DController.HAND_CARD_H;
 
-    static final float TRICK_CARD_W = 0.24F;
-    static final float TRICK_CARD_H = 0.34F;
-    static final float TRICK_RADIUS = 0.31F;
-    static final float TRICK_THROW_START_RADIUS = 1.12F;
-    static final float TRICK_ZONE_HALF = 0.46F;
+    static final float TRICK_CARD_W = 0.31F;
+    static final float TRICK_CARD_H = 0.44F;
+    static final float TRICK_RADIUS_LONG = 0.48F;
+    static final float TRICK_RADIUS_SHORT = 0.38F;
+    static final float TRICK_ZONE_HALF = 0.62F;
 
-    static final float TEAM0_PILE_X = -0.70F;
-    static final float TEAM1_PILE_X = 0.70F;
-    static final float TEAM_PILE_Z = -0.10F;
+    static final float TEAM0_PILE_X = -1.34F;
+    static final float TEAM1_PILE_X = 1.34F;
+    static final float TEAM_PILE_Z = -0.06F;
     static final float TEAM0_PILE_ROT_DEG = -14.0F;
     static final float TEAM1_PILE_ROT_DEG = 14.0F;
+
+    static float teamPileX(int teamIndex, BlockPos tablePos, float clientAngleDeg) {
+        if (TableClientTransform.isEndCapView(tablePos, clientAngleDeg)) {
+            return teamIndex == 0 ? -0.82F : 0.82F;
+        }
+        return teamIndex == 0 ? TEAM0_PILE_X : TEAM1_PILE_X;
+    }
+
+    static float teamPileZ(int teamIndex, BlockPos tablePos, float clientAngleDeg) {
+        if (TableClientTransform.isEndCapView(tablePos, clientAngleDeg)) {
+            return -1.16F;
+        }
+        return TEAM_PILE_Z;
+    }
 
     record HandCardPose(float x, float y, float z, float yawDeg, float tiltXDeg, float scale) {
     }
@@ -223,12 +237,15 @@ final class KozelTable3DInteraction {
      * {@code orderIndex}-th card of the current trick, placed strictly on the side of the
      * player who threw it across all table facings and viewer seat orientations.
      */
-    static TrickPose computeTrickCardPose(int orderIndex, float seatAngleRad, float clientAngleDeg) {
+    static TrickPose computeTrickCardPose(BlockPos tablePos, int orderIndex, float seatAngleRad, float clientAngleDeg) {
         TableTransformMath.Vec3d dir = TableTransformMath.seatAzimuthToLocalDir(seatAngleRad, clientAngleDeg);
         float ux = (float) dir.x();
         float uz = (float) dir.z();
-        float x = ux * TRICK_RADIUS;
-        float z = uz * TRICK_RADIUS;
+        boolean endCap = TableClientTransform.isEndCapView(tablePos, clientAngleDeg);
+        float rx = endCap ? TRICK_RADIUS_SHORT : TRICK_RADIUS_LONG;
+        float rz = endCap ? TRICK_RADIUS_LONG : TRICK_RADIUS_SHORT;
+        float x = ux * rx;
+        float z = uz * rz;
         float y = 0.005F + orderIndex * 0.004F;
         float rotDeg = Mth.clamp(-ux * 16.0F, -18.0F, 18.0F) + ((orderIndex % 2 == 0) ? -3.0F : 3.0F);
         return new TrickPose(x, y, z, rotDeg, TRICK_CARD_W, TRICK_CARD_H);
@@ -312,7 +329,7 @@ final class KozelTable3DInteraction {
         List<KozelClientSnapshot.TrickCardView> trick = snap.currentTrick();
         for (int i = trick.size() - 1; i >= 0; i--) {
             float seatAngleRad = resolveTrickSeatAngleRad(activeTablePos, snap, trick.get(i));
-            TrickPose pose = computeTrickCardPose(i, seatAngleRad, clientAngle);
+            TrickPose pose = computeTrickCardPose(activeTablePos, i, seatAngleRad, clientAngle);
             if (TableCameraRaycaster.intersectCardQuad(
                     localRay, pose.x(), pose.y(), pose.z(), pose.rotDeg(), 0.0F,
                     pose.w() * 0.52, pose.h() * 0.52) > 0.0) {
@@ -322,12 +339,16 @@ final class KozelTable3DInteraction {
         }
 
         if (hoveredTrickIndex < 0) {
+            float p0x = teamPileX(0, activeTablePos, clientAngle);
+            float p0z = teamPileZ(0, activeTablePos, clientAngle);
+            float p1x = teamPileX(1, activeTablePos, clientAngle);
+            float p1z = teamPileZ(1, activeTablePos, clientAngle);
             if (snap.team0RoundTricks() > 0 && TableCameraRaycaster.intersectCardQuad(
-                    localRay, TEAM0_PILE_X, 0.025F, TEAM_PILE_Z, TEAM0_PILE_ROT_DEG, 0.0F,
+                    localRay, p0x, 0.025F, p0z, TEAM0_PILE_ROT_DEG, 0.0F,
                     TRICK_CARD_W * 0.68, TRICK_CARD_H * 0.68) > 0.0) {
                 hoveredTrickPileTeam = 0;
             } else if (snap.team1RoundTricks() > 0 && TableCameraRaycaster.intersectCardQuad(
-                    localRay, TEAM1_PILE_X, 0.025F, TEAM_PILE_Z, TEAM1_PILE_ROT_DEG, 0.0F,
+                    localRay, p1x, 0.025F, p1z, TEAM1_PILE_ROT_DEG, 0.0F,
                     TRICK_CARD_W * 0.68, TRICK_CARD_H * 0.68) > 0.0) {
                 hoveredTrickPileTeam = 1;
             }

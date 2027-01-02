@@ -298,7 +298,9 @@ final class DurakMagnifierRenderer {
         // Sync active holder animations with world state (and play pickup sound for remote players)
         float baseX = DurakTable3DInteraction.magnifierBaseX(tablePos, clientAngle);
         float baseZ = DurakTable3DInteraction.magnifierBaseZ(tablePos, clientAngle);
-        syncHolders(state, localUuid, localHolding, showMagnifier, baseX, baseZ, nowNs, dt);
+        float maxRemoteX = TableClientTransform.getLocalInnerHalfWidth(tablePos, clientAngle) - 0.12F;
+        float maxRemoteZ = TableClientTransform.getLocalInnerHalfDepth(tablePos, clientAngle) - 0.12F;
+        syncHolders(state, localUuid, localHolding, showMagnifier, baseX, baseZ, maxRemoteX, maxRemoteZ, nowNs, dt);
 
         // Determine local hover target status for focus / lock icon
         int hoveredSlot = (localHolding && isActiveOpenTable) ? DurakTable3DInteraction.getHoveredSlotIndex() : -1;
@@ -341,6 +343,8 @@ final class DurakMagnifierRenderer {
                                     boolean showMagnifier,
                                     float baseX,
                                     float baseZ,
+                                    float maxRemoteX,
+                                    float maxRemoteZ,
                                     long nowNs,
                                     float dt) {
         Set<UUID> seen = seenHoldersScratch;
@@ -351,12 +355,17 @@ final class DurakMagnifierRenderer {
                 HolderAnim ha = holderAnims.get(hv.playerUuid());
                 boolean isLocal = Objects.equals(hv.playerUuid(), localUuid);
                 float[] liveCursor = !isLocal ? liveCursorTargets.get(hv.playerUuid()) : null;
-                float tx = (isLocal && localHolding && DurakTable3DInteraction.hasCursorOnTable())
-                        ? DurakTable3DInteraction.getCursorTableX()
-                        : (liveCursor != null ? liveCursor[0] : hv.tableX());
-                float tz = (isLocal && localHolding && DurakTable3DInteraction.hasCursorOnTable())
-                        ? DurakTable3DInteraction.getCursorTableZ()
-                        : (liveCursor != null ? liveCursor[1] : hv.tableZ());
+                float tx;
+                float tz;
+                if (isLocal && localHolding && DurakTable3DInteraction.hasCursorOnTable()) {
+                    tx = DurakTable3DInteraction.getCursorTableX();
+                    tz = DurakTable3DInteraction.getCursorTableZ();
+                } else {
+                    float rawX = liveCursor != null ? liveCursor[0] : hv.tableX();
+                    float rawZ = liveCursor != null ? liveCursor[1] : hv.tableZ();
+                    tx = Mth.clamp(rawX, -maxRemoteX, maxRemoteX);
+                    tz = Mth.clamp(rawZ, -maxRemoteZ, maxRemoteZ);
+                }
                 if (ha == null || ha.dropping) {
                     ha = new HolderAnim();
                     ha.uuid = hv.playerUuid();

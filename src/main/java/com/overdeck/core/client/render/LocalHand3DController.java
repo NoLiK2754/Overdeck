@@ -24,21 +24,21 @@ public final class LocalHand3DController {
     public static final float HAND_CARD_W = 0.25F;
     public static final float HAND_CARD_H = 0.36F;
 
-    public static final float HAND_TOPDOWN_Y = 1.18F;
-    public static final float HAND_TOPDOWN_Z = 0.74F;
-    public static final float HAND_TOPDOWN_TWOROW_Z = 0.85F;
+    public static final float HAND_TOPDOWN_CAM_DIST = 0.78F;
+    public static final float HAND_TOPDOWN_Z = 0.56F;
+    public static final float HAND_TOPDOWN_TWOROW_Z = 0.62F;
     public static final float HAND_TOPDOWN_TILT_DEG = 12.0F;
-    public static final float HAND_TOPDOWN_SCALE = 1.12F;
-    public static final float HAND_TOPDOWN_TWOROW_SCALE = 0.96F;
+    public static final float HAND_TOPDOWN_SCALE = 1.00F;
+    public static final float HAND_TOPDOWN_TWOROW_SCALE = 0.88F;
 
     public static final float HAND_SEATED_Y = 0.14F;
     public static final float HAND_SEATED_Z = 1.32F;
     public static final float HAND_SEATED_TILT_DEG = 48.0F;
     public static final float HAND_SEATED_SCALE = 0.80F;
-    public static final float HAND_SEATED_POV_Y = 0.34F;
-    public static final float HAND_SEATED_POV_DIST = 0.44F;
-    public static final float HAND_SEATED_POV_TWOROW_DIST = 0.38F;
-    public static final float HAND_SEATED_POV_TILT_DEG = 26.0F;
+    public static final float HAND_SEATED_POV_DIST = 1.02F;
+    public static final float HAND_SEATED_POV_TWOROW_DIST = 1.06F;
+    public static final float HAND_SEATED_POV_DOWN_OFFSET = 0.39F;
+    public static final float HAND_SEATED_POV_TWOROW_DOWN_OFFSET = 0.36F;
     public static final float HAND_SEATED_POV_SCALE = 0.78F;
     public static final float HAND_SEATED_POV_TWOROW_SCALE = 0.68F;
     public static final float HAND_HIDE_OFFSET_Y = -0.58F;
@@ -48,8 +48,7 @@ public final class LocalHand3DController {
     private static final float HAND_TUCK_TOPDOWN_Y = -0.04F;
     private static final float HAND_TUCK_SEATED_Y = -0.24F;
     private static final float HAND_TUCK_SEATED_TILT_DELTA = 14.0F;
-    private static final float HAND_TUCK_SEATED_POV_Y = -0.26F;
-    private static final float HAND_TUCK_SEATED_POV_PULL = 0.22F;
+    private static final float HAND_TUCK_SEATED_POV_DOWN_DELTA = 0.56F;
 
     private static boolean manualHandTucked = false;
 
@@ -290,7 +289,8 @@ public final class LocalHand3DController {
         float targetScale;
 
         if (topDown) {
-            targetY = HAND_TOPDOWN_Y + currentHandTuck * HAND_TUCK_TOPDOWN_Y;
+            float topDownBaseY = (float) (TableCameraManager.getTopDownBaseHeight(activeTablePos) - HAND_TOPDOWN_CAM_DIST);
+            targetY = topDownBaseY + currentHandTuck * HAND_TUCK_TOPDOWN_Y;
             targetZ = (twoRows ? HAND_TOPDOWN_TWOROW_Z : HAND_TOPDOWN_Z)
                     + currentHandTuck * (twoRows ? HAND_TUCK_TOPDOWN_TWOROW_Z : HAND_TUCK_TOPDOWN_Z);
             targetTilt = HAND_TOPDOWN_TILT_DEG;
@@ -298,19 +298,36 @@ public final class LocalHand3DController {
         } else if (seatedPov) {
             Vec3 camLocal = TableCameraManager.getSeatedPovLocalCameraPos();
             Vec3 tgtLocal = TableCameraManager.getSeatedPovLocalTargetPos();
-            double dx = camLocal.x - tgtLocal.x;
-            double dz = camLocal.z - tgtLocal.z;
-            double len = Math.hypot(dx, dz);
-            double ux = len > 1e-4 ? dx / len : 0.0;
-            double uz = len > 1e-4 ? dz / len : 1.0;
+            double dx = tgtLocal.x - camLocal.x;
+            double dy = tgtLocal.y - camLocal.y;
+            double dz = tgtLocal.z - camLocal.z;
+            double horiz = Math.hypot(dx, dz);
+            double fx = horiz > 1e-4 ? dx / horiz : 0.0;
+            double fz = horiz > 1e-4 ? dz / horiz : -1.0;
+            double pitchRad = horiz > 1e-4 ? Math.atan2(-dy, horiz) : Math.toRadians(38.0);
+            double cosP = Math.cos(pitchRad);
+            double sinP = Math.sin(pitchRad);
 
-            double forwardDist = (twoRows ? HAND_SEATED_POV_TWOROW_DIST : HAND_SEATED_POV_DIST)
-                    - currentHandTuck * HAND_TUCK_SEATED_POV_PULL;
-            targetX = (float) (camLocal.x - ux * forwardDist);
-            targetZ = (float) (camLocal.z - uz * forwardDist);
-            targetY = HAND_SEATED_POV_Y + currentHandTuck * HAND_TUCK_SEATED_POV_Y;
-            targetYaw = (float) Math.toDegrees(Math.atan2(ux, uz));
-            targetTilt = HAND_SEATED_POV_TILT_DEG + currentHandTuck * HAND_TUCK_SEATED_TILT_DELTA;
+            // Camera-frustum forward (F) and downward (D) unit vectors keep the entire hand
+            // identically framed above the bottom music bar on both long sides and short end-caps.
+            double fwdX = fx * cosP;
+            double fwdY = -sinP;
+            double fwdZ = fz * cosP;
+            double downX = -fx * sinP;
+            double downY = -cosP;
+            double downZ = -fz * sinP;
+
+            double camDist = twoRows ? HAND_SEATED_POV_TWOROW_DIST : HAND_SEATED_POV_DIST;
+            double downOffset = (twoRows ? HAND_SEATED_POV_TWOROW_DOWN_OFFSET : HAND_SEATED_POV_DOWN_OFFSET)
+                    + currentHandTuck * HAND_TUCK_SEATED_POV_DOWN_DELTA;
+
+            targetX = (float) (camLocal.x + fwdX * camDist + downX * downOffset);
+            targetY = (float) (camLocal.y + fwdY * camDist + downY * downOffset);
+            targetZ = (float) (camLocal.z + fwdZ * camDist + downZ * downOffset);
+            targetYaw = (float) Math.toDegrees(Math.atan2(-fx, -fz));
+            float pitchDeg = (float) Math.toDegrees(pitchRad);
+            float baseTilt = Mth.clamp(90.0F - pitchDeg - 16.0F, 30.0F, 48.0F);
+            targetTilt = baseTilt + currentHandTuck * HAND_TUCK_SEATED_TILT_DELTA;
             targetScale = twoRows ? HAND_SEATED_POV_TWOROW_SCALE : HAND_SEATED_POV_SCALE;
         } else {
             targetY = HAND_SEATED_Y + currentHandTuck * HAND_TUCK_SEATED_Y;

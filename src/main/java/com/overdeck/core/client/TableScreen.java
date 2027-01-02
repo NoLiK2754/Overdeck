@@ -548,7 +548,8 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
         updateChromeAndViewStates(snap);
 
-        boolean allowEdgePan = TableCameraManager.isTopDownActive()
+        boolean allowEdgePan = (TableCameraManager.isTopDownActive()
+                || (TableCameraManager.isSeatedPovActive() && LocalHand3DController.isManualHandTucked()))
                 && !musicOverlay.isModalOpen()
                 && !deckStyleOverlay.isOpen()
                 && !bettingOverlay.isPanelOpen()

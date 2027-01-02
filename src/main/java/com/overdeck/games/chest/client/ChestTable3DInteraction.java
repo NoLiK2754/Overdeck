@@ -41,11 +41,11 @@ final class ChestTable3DInteraction {
 
     static final float DECK_X = 0.0F;
     static final float DECK_Z = 0.0F;
-    static final float DECK_W = 0.28F;
-    static final float DECK_H = 0.40F;
+    static final float DECK_W = 0.34F;
+    static final float DECK_H = 0.48F;
 
-    static final float CHEST_CARD_W = 0.145F;
-    static final float CHEST_CARD_H = 0.205F;
+    static final float CHEST_CARD_W = 0.195F;
+    static final float CHEST_CARD_H = 0.275F;
 
     private static final long TRANSFER_FLIGHT_NS = 440_000_000L;
     private static final long DRAW_FLIGHT_NS = 360_000_000L;
@@ -72,9 +72,9 @@ final class ChestTable3DInteraction {
             int row = index / perRow;
             int col = index % perRow;
             int rowCount = Math.min(perRow, totalCount - row * perRow);
-            float spacing = 0.172F;
+            float spacing = 0.225F;
             float offset = (col - (rowCount - 1) * 0.5F) * spacing;
-            float inset = (endCap ? 0.68F : 0.56F) + row * 0.175F;
+            float inset = (endCap ? 0.72F : 0.60F) + row * 0.23F;
             float x = rimX + inX * inset + tx * offset;
             float z = rimZ + inZ * inset + tz * offset;
             return new Vec3(x, 0.005F, z);

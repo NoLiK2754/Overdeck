@@ -30,6 +30,7 @@ public final class ModBlocks {
                     .instrument(NoteBlockInstrument.BASS)
                     .strength(2.5F, 3.0F)
                     .sound(SoundType.WOOD)
+                    .lightLevel(state -> 6)
                     .noOcclusion()));
 
     public static final DeferredBlock<ChairBlock> CARD_CHAIR = BLOCKS.register("card_chair",
