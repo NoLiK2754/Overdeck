@@ -220,7 +220,70 @@ public final class TableChipsRenderer {
         if (queuedColumnCount == 0) {
             return;
         }
+        flushQueuedColumns(bufferSource, light);
+    }
 
+    public record ChipPile(float x, float y, float z, float yawRad, int amount, boolean personalRail, int seed) {
+    }
+
+    /**
+     * Reusable game-agnostic 3D chip batch renderer for games that manage their own in-match chip
+     * stacks, street bets, and central pots (e.g. Texas Hold'em Poker).
+     */
+    public static void renderCustomChipPiles(PoseStack poseStack,
+                                             MultiBufferSource bufferSource,
+                                             int packedLight,
+                                             List<ChipPile> piles) {
+        if (piles == null || piles.isEmpty()) {
+            return;
+        }
+        int light = TableBlockEntityRenderer.boostCardLight(packedLight);
+        queuedColumnCount = 0;
+
+        for (ChipPile pile : piles) {
+            if (pile == null || pile.amount() <= 0) {
+                continue;
+            }
+            poseStack.pushPose();
+            poseStack.translate(pile.x(), pile.y(), pile.z());
+            poseStack.mulPose(Axis.YP.rotation(pile.yawRad()));
+            if (pile.personalRail()) {
+                collectPersonalCluster(poseStack, bufferSource, light, pile.amount(), pile.seed(), false);
+            } else {
+                collectGreedyPile(poseStack, pile.amount(), pile.seed());
+            }
+            poseStack.popPose();
+        }
+
+        if (queuedColumnCount == 0) {
+            return;
+        }
+        flushQueuedColumns(bufferSource, light);
+    }
+
+    private static void collectGreedyPile(PoseStack poseStack, int amount, int seed) {
+        Map<ChipDenomination, Integer> greedy = cachedGreedyStack(amount);
+        int totalStacks = greedy.size();
+        int idx = 0;
+        for (Map.Entry<ChipDenomination, Integer> entry : greedy.entrySet()) {
+            int count = Math.min(MAX_CHIPS_PER_COLUMN, entry.getValue());
+            float ox;
+            float oz;
+            if (totalStacks == 1) {
+                ox = 0.0F;
+                oz = 0.0F;
+            } else {
+                double a = (Math.PI * 2.0 * idx) / totalStacks + 0.35;
+                float spread = totalStacks <= 3 ? 0.044F : 0.056F;
+                ox = (float) Math.cos(a) * spread;
+                oz = (float) Math.sin(a) * spread;
+            }
+            enqueueColumn(poseStack, entry.getKey(), count, ox, 0.0020F, oz, seed + idx * 17);
+            idx++;
+        }
+    }
+
+    private static void flushQueuedColumns(MultiBufferSource bufferSource, int light) {
         // Pass 1b: All chip cylinder walls (single extruded striped cylinder per column, same WHITE_TEX cutout)
         VertexConsumer wallVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
         for (int i = 0; i < queuedColumnCount; i++) {
