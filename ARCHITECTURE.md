@@ -8,7 +8,7 @@
 
 ```text
 com.overdeck
-├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule, QueenOfSpadesGameModule, DevyatkaGameModule, ChestGameModule, KozelGameModule) и core-реестры
+├── OverdeckMod.java                        # Entrypoint: регистрирует игры (DurakGameModule, QueenOfSpadesGameModule, DevyatkaGameModule, ChestGameModule, KozelGameModule, PokerGameModule) и core-реестры
 ├── core/                                # Переиспользуемое ядро (НЕ знает о games.*)
 │   ├── card/                            # Чистая Java: Suit, Rank, Card, Deck, HandShuffler, HandOrderState
 │   ├── betting/                         # Чистая Java: ChipDenomination, TableBettingConfig, BettingRuleProfile, TableMatchOutcome, TableBettingSettlement, TableBettingSnapshot, TableBettingSession
@@ -57,11 +57,16 @@ com.overdeck
 │   │   ├── engine/                      # Чистая Java: ChestGameEngine, ChestBotMemory, ChestBotAI, ChestQueryState, ChestQuestionRecord, enums, snapshot/action/event/world state
 │   │   ├── common/                      # Common MC: ChestGameDefinition, ChestCodecs
 │   │   └── client/                      # Dist.CLIENT: ChestClientModule, ChestTableView, ChestWorldRenderer, ChestTable3DInteraction
-│   └── kozel/                           # «Козёл» (24 карты без 7/8/9, 2×2 напротив, постоянные трефы + Д + В с главной 6♣, 60:60 «яйца», тихая автопересдача, лимит 12/8)
-│       ├── KozelGameModule.java         # Common-регистрация игры (overdeck:kozel)
-│       ├── engine/                      # Чистая Java: KozelGameEngine, KozelRules, KozelBotAI, KozelRoundRecord, enums, snapshot/action/event/world state
-│       ├── common/                      # Common MC: KozelGameDefinition, KozelCodecs
-│       └── client/                      # Dist.CLIENT: KozelClientModule, KozelTableView, KozelNotepadModal, KozelLastTrickModal, KozelWorldRenderer, KozelTable3DInteraction
+│   ├── kozel/                           # «Козёл» (24 карты без 7/8/9, 2×2 напротив, постоянные трефы + Д + В с главной 6♣, 60:60 «яйца», тихая автопересдача, лимит 12/8)
+│   │   ├── KozelGameModule.java         # Common-регистрация игры (overdeck:kozel)
+│   │   ├── engine/                      # Чистая Java: KozelGameEngine, KozelRules, KozelBotAI, KozelRoundRecord, enums, snapshot/action/event/world state
+│   │   ├── common/                      # Common MC: KozelGameDefinition, KozelCodecs
+│   │   └── client/                      # Dist.CLIENT: KozelClientModule, KozelTableView, KozelNotepadModal, KozelLastTrickModal, KozelWorldRenderer, KozelTable3DInteraction
+│   └── poker/                           # «Техасский Холдем» (No-Limit Texas Hold'em, 2–6 игроков, Кеш-игра / Турнир, сайд-поты, All-in runout, Live Hand Helper, шпаргалка комбинаций)
+│       ├── PokerGameModule.java         # Common-регистрация игры (overdeck:poker)
+│       ├── engine/                      # Чистая Java: PokerGameEngine, PokerHandEvaluator, PokerPotManager, PokerBotAI, PokerBotPersonality, enums, snapshot/action/event/world state
+│       ├── common/                      # Common MC: PokerGameDefinition, PokerCodecs
+│       └── client/                      # Dist.CLIENT: PokerClientModule, PokerTableView, PokerCheatSheetModal, PokerWorldRenderer, PokerTable3DInteraction
 └── compat/                              # Опциональные интеграции (compileOnly)
     ├── jei/                             # TableJeiPlugin (защищает TableScreen для всех игр)
     └── watermedia/                      # WaterMediaBridge, OverdeckAudioPlatform (единственный пакет с org.watermedia.*)
