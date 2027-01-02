@@ -100,7 +100,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     private final TableTeamSession teamSession = new TableTeamSession();
     private final TableHandHoverTracker hoverTracker = new TableHandHoverTracker();
     private final TableAutoContinueController autoContinue = new TableAutoContinueController();
+    private static final long HOVER_SERVER_RATE_LIMIT_MS = 45L;
+    private static final int REQUEST_SYNC_DEDUP_TICKS = 10;
+
     private final Map<UUID, Long> syncedMusicStampByPlayer = new HashMap<>();
+    private final Map<UUID, TableBettingSnapshot> lastSentBettingByPlayer = new HashMap<>();
+    private final Map<UUID, TableTeamSnapshot> lastSentTeamByPlayer = new HashMap<>();
+    private final Map<UUID, Integer> lastFullSyncTickByPlayer = new HashMap<>();
+    private final Map<UUID, Long> lastHoverTimeMsByPlayer = new HashMap<>();
     private final Map<UUID, Float> humanSeatAngles = new HashMap<>();
     private final Map<UUID, Float> matchHumanSeatAngles = new HashMap<>();
     private final Map<Integer, UUID> reservedSlotToParticipant = new HashMap<>();
@@ -172,6 +179,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         this.physicallySeated.clear();
         this.hoverTracker.clearAll();
         this.syncedMusicStampByPlayer.clear();
+        this.lastSentBettingByPlayer.clear();
+        this.lastSentTeamByPlayer.clear();
+        this.lastFullSyncTickByPlayer.clear();
+        this.lastHoverTimeMsByPlayer.clear();
         this.botActionCooldown = 0;
         this.emptyTableMusicTicks = 0;
     }
@@ -502,6 +513,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     public boolean isSlotBlockedForSitting(int seatIndex, UUID playerUuid) {
         ensurePostLoadCleanup();
         reconcileSeatedPlayers();
+        return isSlotBlockedForSittingAfterReconcile(seatIndex, playerUuid);
+    }
+
+    public boolean isSlotBlockedForSittingAfterReconcile(int seatIndex, UUID playerUuid) {
         if (!isMatchActiveForSeats()) {
             reservedSlotToParticipant.clear();
             participantToReservedSlot.clear();
@@ -671,10 +686,18 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             be.emptyTableMusicTicks = 0;
         }
 
-        if (be.engine.isInMatch() && be.engine.tickEngine()) {
-            be.flushBettingUpdates();
-            be.flushEventsAndDirty();
-            be.broadcastStateToViewers();
+        if (be.engine.isInMatch()) {
+            if (be.engine.tickEngine()) {
+                be.flushBettingUpdates();
+                be.flushEventsAndDirty();
+                be.flushVisualEvents();
+                be.broadcastStateToViewers();
+            } else {
+                be.flushVisualEvents();
+                if (be.engine.consumeViewerOnlySyncNeeded()) {
+                    be.broadcastViewerSnapshotsOnly();
+                }
+            }
         }
 
         if (be.engine.isInMatch() && be.engine.hasPendingBotMove()) {
@@ -708,8 +731,9 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             be.flushEventsAndDirty();
             be.flushVisualTriggers();
             be.broadcastStateToViewers();
+        } else if (acOutcome == TableAutoContinueController.TickOutcome.TICK_SYNC) {
+            be.broadcastViewerSnapshotsOnly();
         } else if (acOutcome == TableAutoContinueController.TickOutcome.STARTED
-                || acOutcome == TableAutoContinueController.TickOutcome.TICK_SYNC
                 || acOutcome == TableAutoContinueController.TickOutcome.CANCELLED) {
             be.broadcastStateToViewers();
         }
@@ -987,6 +1011,14 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
 
+        if (payload.action().isSilentCursorUpdate()) {
+            if (isValidSeatedPlayer(player)) {
+                engine.handleAction(player.getUUID(), payload.action());
+                flushVisualEvents();
+            }
+            return;
+        }
+
         refreshSeatedPlayers();
         if (!isValidSeatedPlayer(player)) {
             return;
@@ -1044,6 +1076,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
             return;
         }
         flushEventsAndDirty();
+        flushVisualEvents();
         flushVisualTriggers();
 
         if (changed) {
@@ -1193,6 +1226,16 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level == null || level.isClientSide || !isPlayerInInteractRange(player) || !engine.isInMatch()) {
             return;
         }
+        if (cardIndex >= 0) {
+            long nowMs = System.currentTimeMillis();
+            Long prevMs = lastHoverTimeMsByPlayer.get(player.getUUID());
+            if (prevMs != null && (nowMs - prevMs) < HOVER_SERVER_RATE_LIMIT_MS) {
+                return;
+            }
+            lastHoverTimeMsByPlayer.put(player.getUUID(), nowMs);
+        } else {
+            lastHoverTimeMsByPlayer.remove(player.getUUID());
+        }
         if (!isValidSeatedPlayer(player)) {
             return;
         }
@@ -1245,6 +1288,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         this.participantToReservedSlot.clear();
         this.seatRegistry.clearAll();
         this.hoverTracker.clearAll();
+        this.lastSentBettingByPlayer.clear();
+        this.lastSentTeamByPlayer.clear();
+        this.lastFullSyncTickByPlayer.clear();
+        this.lastHoverTimeMsByPlayer.clear();
         this.botActionCooldown = 0;
         clearBotGhostedChairs();
         refreshSeatedPlayers();
@@ -1258,8 +1305,12 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (level == null || level.isClientSide || !isPlayerInInteractRange(player)) {
             return;
         }
+        Integer lastTick = lastFullSyncTickByPlayer.get(player.getUUID());
+        if (lastTick != null && (tickCounter - lastTick) >= 0 && (tickCounter - lastTick) <= REQUEST_SYNC_DEDUP_TICKS) {
+            return;
+        }
         refreshSeatedPlayers();
-        syncToPlayer(player);
+        syncToPlayerFull(player);
         sendMusicSyncToPlayer(player);
     }
 
@@ -1397,20 +1448,67 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
     }
 
     public void onViewerClosed(ServerPlayer player) {
-        // Music continues playing independently of screen open/close state.
+        UUID uuid = player.getUUID();
+        lastSentBettingByPlayer.remove(uuid);
+        lastSentTeamByPlayer.remove(uuid);
+        lastFullSyncTickByPlayer.remove(uuid);
+        lastHoverTimeMsByPlayer.remove(uuid);
+    }
+
+    public void syncToPlayerFull(ServerPlayer player) {
+        syncToPlayerInternal(player, true);
     }
 
     public void syncToPlayer(ServerPlayer player) {
-        TableGameSnapshot snapshot = engine.buildSnapshotFor(player.getUUID());
+        syncToPlayerInternal(player, false);
+    }
+
+    private void syncToPlayerInternal(ServerPlayer player, boolean forceAux) {
+        UUID uuid = player.getUUID();
+        TableGameSnapshot snapshot = engine.buildSnapshotFor(uuid);
         PacketDistributor.sendToPlayer(player, new TableStateSyncPayload(worldPosition, gameId, snapshot));
+
         List<UUID> participants = bettingParticipants();
         TableBettingSnapshot bettingSnap = bettingSession.buildSnapshot(participants, currentBettingProfile());
-        PacketDistributor.sendToPlayer(player, new TableBettingSyncS2CPayload(worldPosition, bettingSnap));
+        if (forceAux || !bettingSnap.equals(lastSentBettingByPlayer.get(uuid))) {
+            PacketDistributor.sendToPlayer(player, new TableBettingSyncS2CPayload(worldPosition, bettingSnap));
+            lastSentBettingByPlayer.put(uuid, bettingSnap);
+        }
+
         TeamRuleProfile teamProfile = engine.getTeamRuleProfile();
         TableTeamSnapshot teamSnap = (teamProfile != null && teamProfile.enabled())
                 ? teamSession.buildSnapshot(participants, teamProfile)
                 : TableTeamSnapshot.EMPTY;
-        PacketDistributor.sendToPlayer(player, new TableTeamSyncS2CPayload(worldPosition, teamSnap));
+        if (forceAux || !teamSnap.equals(lastSentTeamByPlayer.get(uuid))) {
+            PacketDistributor.sendToPlayer(player, new TableTeamSyncS2CPayload(worldPosition, teamSnap));
+            lastSentTeamByPlayer.put(uuid, teamSnap);
+        }
+
+        if (forceAux) {
+            lastFullSyncTickByPlayer.put(uuid, tickCounter);
+        }
+    }
+
+    private void broadcastViewerSnapshotsOnly() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (ServerPlayer sp : serverLevel.players()) {
+            if (sp.containerMenu instanceof TableMenu menu && menu.getTablePos().equals(worldPosition)) {
+                TableGameSnapshot snapshot = engine.buildSnapshotFor(sp.getUUID());
+                PacketDistributor.sendToPlayer(sp, new TableStateSyncPayload(worldPosition, gameId, snapshot));
+            }
+        }
+    }
+
+    private void flushVisualEvents() {
+        List<TableGameEvent> visualEvents = engine.drainPendingVisualEvents();
+        if (visualEvents.isEmpty()) {
+            return;
+        }
+        for (TableGameEvent ev : visualEvents) {
+            broadcastToNearbyPlayers(new TableEventPayload(worldPosition, gameId, ev));
+        }
     }
 
     public void sendMusicSyncToPlayer(ServerPlayer player) {

@@ -26,6 +26,7 @@ final class DurakMagnifierManager {
     }
 
     private final Map<UUID, HeldPosition> activeHolders = new LinkedHashMap<>();
+    private final Map<UUID, HeldPosition> pendingCursorMoves = new LinkedHashMap<>();
     private final Map<Integer, Integer> missesBySeat = new HashMap<>();
     private final Map<Integer, Integer> caughtBluffsBySeat = new HashMap<>();
     private final List<DurakEvent> pendingEvents = new ArrayList<>();
@@ -177,6 +178,7 @@ final class DurakMagnifierManager {
         }
         boolean removed = activeHolders.remove(playerUuid) != null;
         if (removed) {
+            pendingCursorMoves.remove(playerUuid);
             positionDirty = true;
         }
         return removed;
@@ -195,9 +197,22 @@ final class DurakMagnifierManager {
         if (prev != null && Math.abs(prev.tableX() - cx) < 1e-4F && Math.abs(prev.tableZ() - cz) < 1e-4F) {
             return false;
         }
-        activeHolders.put(playerUuid, new HeldPosition(cx, cz));
-        positionDirty = true;
+        HeldPosition updated = new HeldPosition(cx, cz);
+        activeHolders.put(playerUuid, updated);
+        pendingCursorMoves.put(playerUuid, updated);
         return true;
+    }
+
+    List<DurakEvent> drainCursorEvents() {
+        if (pendingCursorMoves.isEmpty()) {
+            return List.of();
+        }
+        List<DurakEvent> out = new ArrayList<>(pendingCursorMoves.size());
+        for (Map.Entry<UUID, HeldPosition> e : pendingCursorMoves.entrySet()) {
+            out.add(new DurakEvent.MagnifierCursor(e.getKey(), e.getValue().tableX(), e.getValue().tableZ()));
+        }
+        pendingCursorMoves.clear();
+        return out;
     }
 
     boolean consumePositionDirty() {
@@ -209,6 +224,7 @@ final class DurakMagnifierManager {
     void clearHolders() {
         if (!activeHolders.isEmpty()) {
             activeHolders.clear();
+            pendingCursorMoves.clear();
             positionDirty = true;
         }
     }
@@ -230,6 +246,7 @@ final class DurakMagnifierManager {
 
     void clearRoundState() {
         activeHolders.clear();
+        pendingCursorMoves.clear();
         missesBySeat.clear();
         caughtBluffsBySeat.clear();
         pendingEvents.clear();

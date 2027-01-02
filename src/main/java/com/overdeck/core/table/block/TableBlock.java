@@ -171,14 +171,16 @@ public class TableBlock extends BaseEntityBlock {
         // Standing players remain strict spectators (never auto-seated/teleported onto a chair
         // when right-clicking the table); already-seated players are never moved either.
         tableBe.ensurePostLoadCleanup();
-        tableBe.reconcileSeatedPlayers();
-        tableBe.refreshSeatedPlayers();
+        boolean seatStateChanged = tableBe.refreshSeatedPlayers();
         serverPlayer.openMenu(tableBe, buf -> {
             buf.writeBlockPos(centerPos);
             buf.writeResourceLocation(tableBe.getGameId());
         });
-        tableBe.syncToPlayer(serverPlayer);
-        tableBe.broadcastStateToViewers();
+        tableBe.syncToPlayerFull(serverPlayer);
+        tableBe.sendMusicSyncToPlayer(serverPlayer);
+        if (seatStateChanged) {
+            tableBe.broadcastStateToViewers();
+        }
         return InteractionResult.CONSUME;
     }
 

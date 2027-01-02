@@ -88,6 +88,11 @@ public final class DurakCodecs {
             buf.writeByte(miss.missesNow());
             buf.writeByte(miss.maxMisses());
             buf.writeBoolean(miss.locked());
+        } else if (event instanceof DurakEvent.MagnifierCursor cursor) {
+            buf.writeByte(2);
+            buf.writeUUID(cursor.holderUuid());
+            buf.writeFloat(cursor.tableX());
+            buf.writeFloat(cursor.tableZ());
         }
     }
 
@@ -101,6 +106,13 @@ public final class DurakCodecs {
                     buf.readUnsignedByte(),
                     buf.readUnsignedByte(),
                     buf.readBoolean()
+            );
+        }
+        if (kind == 2) {
+            return new DurakEvent.MagnifierCursor(
+                    buf.readUUID(),
+                    buf.readFloat(),
+                    buf.readFloat()
             );
         }
         return new DurakEvent.BluffCaught(

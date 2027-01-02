@@ -47,6 +47,10 @@ public final class ClientPacketHandler implements ClientPacketRouter.Handler {
 
     @Override
     public void onGameEvent(TableEventPayload payload) {
+        TableGameWorldRenderer<?> worldRenderer = ClientGameRegistry.getWorldRenderer(payload.gameId());
+        if (worldRenderer != null) {
+            worldRenderer.onGameEvent(payload.tablePos(), payload.event());
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof TableScreen screen
                 && screen.getMenu().getTablePos().equals(payload.tablePos())) {

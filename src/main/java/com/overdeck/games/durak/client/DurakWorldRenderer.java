@@ -11,6 +11,7 @@ import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
+import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableChairSlots;
@@ -53,6 +54,13 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             return new SnowGlobePlacement(-0.94F, 0.76F, 0.94F);
         }
         return new SnowGlobePlacement(0.42F, -0.86F, 0.74F);
+    }
+
+    @Override
+    public void onGameEvent(BlockPos tablePos, TableGameEvent event) {
+        if (event instanceof com.overdeck.games.durak.engine.DurakEvent.MagnifierCursor cursor) {
+            DurakMagnifierRenderer.onRemoteCursorMove(tablePos, cursor.holderUuid(), cursor.tableX(), cursor.tableZ());
+        }
     }
 
     @Override

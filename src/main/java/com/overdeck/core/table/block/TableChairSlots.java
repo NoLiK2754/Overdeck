@@ -111,18 +111,23 @@ public final class TableChairSlots {
         return findSlotForTable(level, tablePos, chairPos) != null;
     }
 
+    private static final int[][] CHAIR_TO_TABLE_OFFSETS = {
+            {-2, 0}, {2, 0}, {0, -2}, {0, 2},
+            {-2, -1}, {-2, 1}, {2, -1}, {2, 1},
+            {-1, -2}, {1, -2}, {-1, 2}, {1, 2}
+    };
+
     @Nullable
     public static BlockPos findTablePosForChair(Level level, BlockPos chairPos) {
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                if (dx == 0 && dz == 0) {
-                    continue;
-                }
-                BlockPos candidate = chairPos.offset(dx, 0, dz);
-                if (level.getBlockState(candidate).getBlock() instanceof TableBlock
-                        && findSlotForTable(level, candidate, chairPos) != null) {
-                    return candidate.immutable();
-                }
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int[] off : CHAIR_TO_TABLE_OFFSETS) {
+            cursor.set(chairPos.getX() + off[0], chairPos.getY(), chairPos.getZ() + off[1]);
+            if (!level.isLoaded(cursor)) {
+                continue;
+            }
+            if (level.getBlockState(cursor).getBlock() instanceof TableBlock
+                    && findSlotForTable(level, cursor, chairPos) != null) {
+                return cursor.immutable();
             }
         }
         return null;

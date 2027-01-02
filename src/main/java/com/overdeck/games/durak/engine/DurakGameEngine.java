@@ -118,6 +118,7 @@ public final class DurakGameEngine implements TableGameEngine {
     private int finalBluffCheckBaseTicksRemaining = 0;
     private int finalBluffCheckHardCapTicksRemaining = 0;
     private boolean finalBluffCheckLastPaused = false;
+    private boolean viewerOnlySyncNeeded = false;
     private boolean cachedBotMoveValid = false;
     private long cachedBotStateSig = 0L;
     private DurakBotRegistry.BotMove cachedBotMove = null;
@@ -377,10 +378,11 @@ public final class DurakGameEngine implements TableGameEngine {
                     completeDeferredFinalBout();
                     changed = true;
                 } else {
-                    if (paused != finalBluffCheckLastPaused
-                            || finalBluffCheckBaseTicksRemaining % 2 == 0
-                            || finalBluffCheckHardCapTicksRemaining % 20 == 0) {
+                    if (paused != finalBluffCheckLastPaused) {
                         changed = true;
+                    } else if (finalBluffCheckBaseTicksRemaining % 5 == 0
+                            || finalBluffCheckHardCapTicksRemaining % 20 == 0) {
+                        viewerOnlySyncNeeded = true;
                     }
                     finalBluffCheckLastPaused = paused;
                 }
@@ -390,6 +392,22 @@ public final class DurakGameEngine implements TableGameEngine {
             changed = true;
         }
         return changed;
+    }
+
+    @Override
+    public boolean consumeViewerOnlySyncNeeded() {
+        boolean needed = viewerOnlySyncNeeded;
+        viewerOnlySyncNeeded = false;
+        return needed;
+    }
+
+    @Override
+    public List<TableGameEvent> drainPendingVisualEvents() {
+        List<DurakEvent> cursorEvents = magnifierManager.drainCursorEvents();
+        if (cursorEvents.isEmpty()) {
+            return List.of();
+        }
+        return new ArrayList<>(cursorEvents);
     }
 
     @Override

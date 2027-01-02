@@ -7,7 +7,7 @@ import java.util.UUID;
  * Transient server-to-client gameplay events for Durak.
  */
 public sealed interface DurakEvent extends TableGameEvent
-        permits DurakEvent.BluffCaught, DurakEvent.MagnifierMiss {
+        permits DurakEvent.BluffCaught, DurakEvent.MagnifierMiss, DurakEvent.MagnifierCursor {
 
     /**
      * Public event emitted when a bluff is caught (by magnifier or bot).
@@ -31,6 +31,17 @@ public sealed interface DurakEvent extends TableGameEvent
             int missesNow,
             int maxMisses,
             boolean locked
+    ) implements DurakEvent {
+    }
+
+    /**
+     * Lightweight 3D cursor update emitted while a player or bot glides the magnifier over the table.
+     * Avoids full chunk NBT block-entity broadcasts at 10 Hz.
+     */
+    record MagnifierCursor(
+            UUID holderUuid,
+            float tableX,
+            float tableZ
     ) implements DurakEvent {
     }
 }

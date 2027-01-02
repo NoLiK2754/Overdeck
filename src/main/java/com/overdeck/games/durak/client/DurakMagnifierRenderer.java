@@ -93,6 +93,7 @@ final class DurakMagnifierRenderer {
     }
 
     private static final Map<UUID, HolderAnim> holderAnims = new HashMap<>();
+    private static final Map<UUID, float[]> liveCursorTargets = new HashMap<>();
     private static final Set<UUID> seenHoldersScratch = new HashSet<>();
     private static final List<RingEffect> ringEffects = new ArrayList<>();
     private static final List<CaughtFlashEffect> caughtFlashes = new ArrayList<>();
@@ -119,6 +120,7 @@ final class DurakMagnifierRenderer {
 
     static void clear() {
         holderAnims.clear();
+        liveCursorTargets.clear();
         seenHoldersScratch.clear();
         ringEffects.clear();
         caughtFlashes.clear();
@@ -146,6 +148,15 @@ final class DurakMagnifierRenderer {
         if (lastActiveMagnifierTablePos != null && lastActiveMagnifierTablePos.equals(tablePos)) {
             clear();
         }
+    }
+
+    static void onRemoteCursorMove(@Nullable BlockPos tablePos, @Nullable UUID holderUuid, float tableX, float tableZ) {
+        if (holderUuid == null) {
+            return;
+        }
+        float[] pos = liveCursorTargets.computeIfAbsent(holderUuid, k -> new float[2]);
+        pos[0] = tableX;
+        pos[1] = tableZ;
     }
 
     static float getHoldHighlightAlpha() {
@@ -334,12 +345,13 @@ final class DurakMagnifierRenderer {
                 seen.add(hv.playerUuid());
                 HolderAnim ha = holderAnims.get(hv.playerUuid());
                 boolean isLocal = Objects.equals(hv.playerUuid(), localUuid);
+                float[] liveCursor = !isLocal ? liveCursorTargets.get(hv.playerUuid()) : null;
                 float tx = (isLocal && localHolding && DurakTable3DInteraction.hasCursorOnTable())
                         ? DurakTable3DInteraction.getCursorTableX()
-                        : hv.tableX();
+                        : (liveCursor != null ? liveCursor[0] : hv.tableX());
                 float tz = (isLocal && localHolding && DurakTable3DInteraction.hasCursorOnTable())
                         ? DurakTable3DInteraction.getCursorTableZ()
-                        : hv.tableZ();
+                        : (liveCursor != null ? liveCursor[1] : hv.tableZ());
                 if (ha == null || ha.dropping) {
                     ha = new HolderAnim();
                     ha.uuid = hv.playerUuid();
@@ -377,6 +389,7 @@ final class DurakMagnifierRenderer {
         while (it.hasNext()) {
             HolderAnim ha = it.next().getValue();
             if (!seen.contains(ha.uuid)) {
+                liveCursorTargets.remove(ha.uuid);
                 if (!ha.dropping) {
                     ha.dropping = true;
                     ha.dropStartNs = nowNs;

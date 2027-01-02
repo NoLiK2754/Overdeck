@@ -1,5 +1,6 @@
 package com.overdeck.core.client;
 
+import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.game.TableWorldState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -20,6 +21,9 @@ public interface TableGameWorldRenderer<W extends TableWorldState> {
     @Nullable
     default SnowGlobePlacement getSnowGlobePlacement(@Nullable W state) {
         return null;
+    }
+
+    default void onGameEvent(BlockPos tablePos, TableGameEvent event) {
     }
 
     void render(BlockPos tablePos, W state, float clientAngle, float viewerAngle, float partialTick,

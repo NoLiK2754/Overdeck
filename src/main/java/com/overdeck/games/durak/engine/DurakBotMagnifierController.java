@@ -730,8 +730,9 @@ final class DurakBotMagnifierController {
         float ease = t * t * (3.0F - 2.0F * t);
         float curX = task.startX + (decoyCoords.tableX() - task.startX) * ease;
         float curZ = task.startZ + (decoyCoords.tableZ() - task.startZ) * ease;
-        boolean changed = (task.phaseTicks % 2 == 0 || task.phaseTicks >= task.phaseDuration)
-                && engine.moveMagnifier(task.botUuid, curX, curZ);
+        if (task.phaseTicks % 2 == 0 || task.phaseTicks >= task.phaseDuration) {
+            engine.moveMagnifier(task.botUuid, curX, curZ);
+        }
         if (task.phaseTicks >= task.phaseDuration) {
             task.startX = curX;
             task.startZ = curZ;
@@ -739,7 +740,7 @@ final class DurakBotMagnifierController {
             task.phaseTicks = 0;
             task.phaseDuration = FLIGHT_MIN_TICKS;
         }
-        return changed;
+        return false;
     }
 
     private boolean advanceMovingPhase(DurakGameEngine engine,
@@ -754,14 +755,15 @@ final class DurakBotMagnifierController {
         float ease = t * t * (3.0F - 2.0F * t);
         float curX = task.startX + (goalX - task.startX) * ease;
         float curZ = task.startZ + (goalZ - task.startZ) * ease;
-        boolean changed = (task.phaseTicks % 2 == 0 || task.phaseTicks >= task.phaseDuration)
-                && engine.moveMagnifier(task.botUuid, curX, curZ);
+        if (task.phaseTicks % 2 == 0 || task.phaseTicks >= task.phaseDuration) {
+            engine.moveMagnifier(task.botUuid, curX, curZ);
+        }
         if (task.phaseTicks >= task.phaseDuration) {
             task.phase = Phase.THINKING;
             task.phaseTicks = 0;
             task.phaseDuration = task.thinkDuration;
         }
-        return changed;
+        return false;
     }
 
     private boolean advanceThinkingPhase(DurakGameEngine engine,
@@ -773,11 +775,12 @@ final class DurakBotMagnifierController {
                 DurakMagnifierManager.computeSlotCardCoords(targetSlotIdx, slots.size(), task.isDefenseCard);
         float oscX = (float) Math.sin(task.phaseTicks * 0.45) * 0.01F;
         float oscZ = (float) Math.cos(task.phaseTicks * 0.37) * 0.01F;
-        boolean changed = (task.phaseTicks % 2 == 0)
-                && engine.moveMagnifier(task.botUuid, dest.tableX() + task.offsetX + oscX,
-                        dest.tableZ() + task.offsetZ + oscZ);
+        if (task.phaseTicks % 2 == 0) {
+            engine.moveMagnifier(task.botUuid, dest.tableX() + task.offsetX + oscX,
+                    dest.tableZ() + task.offsetZ + oscZ);
+        }
         if (task.phaseTicks < task.phaseDuration) {
-            return changed;
+            return false;
         }
         if (task.action == DurakBotBluffEvaluator.EvaluationAction.FAKE_HOVER) {
             engine.toggleMagnifier(task.botUuid, false);

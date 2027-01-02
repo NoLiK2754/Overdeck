@@ -171,7 +171,6 @@ public class SeatEntity extends Entity {
         super.addPassenger(passenger);
         if (!level().isClientSide) {
             lastPassengerUuid = passenger.getUUID();
-            TableBlockEntity.refreshNearbyTables(level(), getChairPos());
         }
     }
 

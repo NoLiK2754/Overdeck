@@ -61,6 +61,22 @@ public interface TableGameEngine {
         return false;
     }
 
+    /**
+     * Returns {@code true} when only open 2D HUD viewers need a snapshot refresh (e.g. countdown tick)
+     * without triggering a chunk-wide 3D {@code sendBlockUpdated} NBT broadcast.
+     */
+    default boolean consumeViewerOnlySyncNeeded() {
+        return false;
+    }
+
+    /**
+     * Drains high-frequency transient 3D visual events (such as remote cursor positions) to be
+     * broadcast to nearby players without triggering full block-entity NBT syncs.
+     */
+    default List<TableGameEvent> drainPendingVisualEvents() {
+        return List.of();
+    }
+
     int getBotActionDelayTicks();
 
     boolean handleAction(UUID actorUuid, TableGameAction action);

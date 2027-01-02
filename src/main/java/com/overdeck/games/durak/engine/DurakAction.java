@@ -18,6 +18,11 @@ public record DurakAction(
         this(type, cardId, targetSlotIndex, 0.0F, 0.0F, false);
     }
 
+    @Override
+    public boolean isSilentCursorUpdate() {
+        return type == ActionType.MOVE_MAGNIFIER;
+    }
+
     public enum ActionType {
         START_GAME,
         TOGGLE_MODE,

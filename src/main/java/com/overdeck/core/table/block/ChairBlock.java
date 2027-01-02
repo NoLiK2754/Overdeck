@@ -178,7 +178,7 @@ public class ChairBlock extends HorizontalDirectionalBlock {
             }
             seatIndex = slot.index();
             // Never sit on a slot owned by another player or an active match bot.
-            if (tableBe != null && tableBe.isSlotBlockedForSitting(seatIndex, player.getUUID())) {
+            if (tableBe != null && tableBe.isSlotBlockedForSittingAfterReconcile(seatIndex, player.getUUID())) {
                 return false;
             }
         }
@@ -226,10 +226,13 @@ public class ChairBlock extends HorizontalDirectionalBlock {
             seat.discard();
             return false;
         }
-        if (tableBe != null && seatIndex >= 0) {
-            tableBe.registerSeatedPlayer(seatIndex, player);
+        if (tableBe != null) {
+            if (seatIndex >= 0) {
+                tableBe.registerSeatedPlayer(seatIndex, player);
+            }
+            tableBe.refreshSeatedPlayers();
+            tableBe.broadcastStateToViewers();
         }
-        TableBlockEntity.refreshNearbyTables(level, targetPos);
         return true;
     }
 

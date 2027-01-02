@@ -845,4 +845,31 @@ class DurakMagnifierTest {
         assertEquals(0, engine.getMagnifierMissesForSeat(0));
         assertEquals(5, engine.getTableSlotsView().get(0).getAttackerSeatIndex());
     }
+
+    @Test
+    void moveMagnifier_emitsCoalescedVisualEventsWithoutTriggeringFullChunkSync() {
+        DurakGameEngine engine = createThreePlayerMatch();
+        for (int i = 0; i < DurakGameEngine.FIRST_TURN_REVEAL_TICKS + 1; i++) {
+            engine.tickEngine();
+        }
+        assertTrue(engine.playAttackCard(P1, new Card(Suit.CLUBS, Rank.SIX)));
+        assertTrue(engine.toggleMagnifier(P2, true));
+        // Pickup marks holder dirty once
+        assertTrue(engine.tickEngine());
+
+        // Rapid cursor movements coalesce and do NOT trigger full tickEngine() chunk broadcast
+        assertFalse(engine.handleAction(P2, DurakAction.moveMagnifier(0.15F, -0.20F)));
+        assertFalse(engine.handleAction(P2, DurakAction.moveMagnifier(0.45F, 0.10F)));
+        assertTrue(DurakAction.moveMagnifier(0.45F, 0.10F).isSilentCursorUpdate());
+        assertFalse(engine.tickEngine(), "Pure magnifier cursor motion must not trigger full world broadcast");
+        assertTrue(engine.drainPendingEvents().isEmpty(), "Cursor events must not pollute gameplay event queue");
+
+        List<TableGameEvent> visualEvents = engine.drainPendingVisualEvents();
+        assertEquals(1, visualEvents.size(), "Multiple moves for same holder should coalesce to latest position");
+        DurakEvent.MagnifierCursor cursor = assertInstanceOf(DurakEvent.MagnifierCursor.class, visualEvents.get(0));
+        assertEquals(P2, cursor.holderUuid());
+        assertEquals(0.45F, cursor.tableX(), 1e-4F);
+        assertEquals(0.10F, cursor.tableZ(), 1e-4F);
+        assertTrue(engine.drainPendingVisualEvents().isEmpty());
+    }
 }
