@@ -878,4 +878,31 @@ class KozelGameEngineTest {
         assertTrue(highRemembered > lowRemembered,
                 "Bots should remember Aces/10s/Queens more reliably than 6s/Ks/Js");
     }
+
+    @Test
+    void getSeatIndexForPlayerReturnsChairSlotIndexAndPausedLeaverIsDetected() {
+        KozelGameEngine engine = new KozelGameEngine();
+        UUID human = UUID.randomUUID();
+        // Place human explicitly on physical chair slot 4 (not 0) with 3 bots
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(human, "Alice", 4)));
+        engine.setLobbyBotCount(3);
+        assertTrue(engine.handleAction(human, KozelAction.simple(KozelAction.ActionType.START_GAME)));
+
+        // Must return physical chair slot 4, not list index 0 (otherwise hover animates bot at slot 0)
+        assertEquals(4, engine.getSeatIndexForPlayer(human));
+
+        // When human stands up, match pauses and snapshot marks them as pausedLeaverViewer with slot 4
+        engine.syncSeatedPlayers(List.of());
+        KozelClientSnapshot snap = engine.buildSnapshotFor(human);
+        assertTrue(snap.isPaused());
+        assertTrue(snap.isPausedLeaverViewer());
+        assertEquals(4, snap.pausedLeaverSeatIndex());
+
+        // An unrelated outsider is a true spectator, not a paused leaver
+        UUID outsider = UUID.randomUUID();
+        KozelClientSnapshot outsiderSnap = engine.buildSnapshotFor(outsider);
+        assertTrue(outsiderSnap.spectator());
+        assertFalse(outsiderSnap.isPausedLeaverViewer());
+        assertEquals(-1, outsiderSnap.pausedLeaverSeatIndex());
+    }
 }

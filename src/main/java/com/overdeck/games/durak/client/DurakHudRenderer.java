@@ -35,9 +35,6 @@ final class DurakHudRenderer {
 
     static void drawTopHeaderAndTurnBar(GuiGraphics graphics, Font font, DurakTableLayout layout,
                                         DurakClientSnapshot snap, long nowNs) {
-        TableGeometry geo = layout.geo;
-        drawSpectatorBadge(graphics, font, snap);
-
         int barY = 6;
         if (snap.finalBluffCheckActive() || snap.phase() == DurakGamePhase.FINAL_BLUFF_CHECK) {
             drawFinalBluffCheckBanner(graphics, font, layout, snap, barY, nowNs);
@@ -48,19 +45,6 @@ final class DurakHudRenderer {
         } else {
             drawGenericStatusBar(graphics, font, layout, snap, barY);
         }
-    }
-
-    private static void drawSpectatorBadge(GuiGraphics graphics, Font font, DurakClientSnapshot snap) {
-        if (!snap.spectator()) {
-            return;
-        }
-        Component specText = Component.translatable("gui.overdeck.spectator");
-        int sw = font.width(specText) + 10;
-        int sx = 8;
-        int sy = 6;
-        graphics.fill(sx, sy, sx + sw, sy + 16, 0xCC4A3518);
-        CardRenderer.drawBorder(graphics, sx, sy, sw, 16, 1, TableGeometry.GOLD_TRIM);
-        graphics.drawString(font, specText, sx + 5, sy + 4, 0xFFFFD875, false);
     }
 
     private static String modePrefix(DurakClientSnapshot snap) {

@@ -21,6 +21,7 @@ import com.overdeck.core.network.payload.TableMusicControlPayload;
 import com.overdeck.core.network.payload.TableMusicSyncPayload;
 import com.overdeck.core.network.payload.TableReopenPayload;
 import com.overdeck.core.network.payload.TableRequestSyncPayload;
+import com.overdeck.core.network.payload.TableReturnToSeatPayload;
 import com.overdeck.core.network.payload.TableSelectGamePayload;
 import com.overdeck.core.network.payload.TableSendEmotePayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
@@ -113,6 +114,11 @@ public final class CoreNetworking {
                 TableTakeBotSeatPayload.TYPE,
                 TableTakeBotSeatPayload.STREAM_CODEC,
                 CoreNetworking::handleTakeBotSeatOnServer
+        );
+        registrar.playToServer(
+                TableReturnToSeatPayload.TYPE,
+                TableReturnToSeatPayload.STREAM_CODEC,
+                CoreNetworking::handleReturnToSeatOnServer
         );
         registrar.playToServer(
                 TableBettingActionC2SPayload.TYPE,
@@ -382,6 +388,17 @@ public final class CoreNetworking {
                 TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
                 if (tableBe != null) {
                     tableBe.handleTakeBotSeat(sp, payload.seatIndex());
+                }
+            }
+        });
+    }
+
+    private static void handleReturnToSeatOnServer(TableReturnToSeatPayload payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (context.player() instanceof ServerPlayer sp) {
+                TableBlockEntity tableBe = getLoadedTable(sp, payload.tablePos());
+                if (tableBe != null) {
+                    tableBe.handleReturnToSeat(sp);
                 }
             }
         });

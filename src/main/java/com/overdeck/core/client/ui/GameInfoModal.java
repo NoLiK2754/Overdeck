@@ -1,6 +1,7 @@
 package com.overdeck.core.client.ui;
 
 import com.overdeck.core.catalog.CardGameDescriptor;
+import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.TableGeometry;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -200,7 +201,7 @@ public final class GameInfoModal {
         graphics.fill(bodyX, bodyY, bodyX + bodyW, bodyY + bodyH, 0x6606150C);
         LobbyGameShowcasePanel.drawThinBorder(graphics, bodyX, bodyY, bodyW, bodyH, 0x55CFA24A);
 
-        graphics.enableScissor(bodyX + 2, bodyY + 2, bodyX + bodyW - 2, bodyY + bodyH - 2);
+        TableScreen.enableScaledScissor(graphics, bodyX + 2, bodyY + 2, bodyX + bodyW - 2, bodyY + bodyH - 2);
         int curY = bodyY + 5 - scrollY;
         int secX = bodyX + 4;
         int secW = bodyW - 14;

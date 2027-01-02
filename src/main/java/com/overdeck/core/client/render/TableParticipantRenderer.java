@@ -622,7 +622,7 @@ public final class TableParticipantRenderer {
      * Renders a sleek, personally oriented salon nameplate seated flush on the wooden table rim
      * opposite the participant's chair: dark-walnut &amp; muted-brass bezel (bloom-safe under shaders),
      * compact glowing status pip, clean name, and a short 1-word status indicator.
-     * Hidden for the local player in top-down mode where the 3D hand occupies the near edge.
+     * Rendered for all participants, including the local player, for clear turn/status readability.
      */
     public static void renderRimNameplate(PoseStack poseStack,
                                           MultiBufferSource bufferSource,
@@ -649,9 +649,6 @@ public final class TableParticipantRenderer {
                                           TableChairSlots.Slot slot,
                                           float viewerAngleDeg,
                                           int packedLight) {
-        if (isLocal && TableCameraManager.isTableCameraActive()) {
-            return;
-        }
         String pureName = RimNameplateFormat.stripBotPrefixOrSuffix(BotNameLocalizer.localize(rawName));
         if (pureName.isEmpty() || slot == null) {
             return;

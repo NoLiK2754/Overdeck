@@ -1364,11 +1364,8 @@ public final class KozelGameEngine implements TableGameEngine {
 
     @Override
     public int getSeatIndexForPlayer(UUID playerUuid) {
-        if (playerUuid == null) return -1;
-        for (int i = 0; i < matchPlayers.size(); i++) {
-            if (matchPlayers.get(i).getUuid().equals(playerUuid)) return i;
-        }
-        return -1;
+        KozelPlayerSeatState ps = findPlayer(playerUuid);
+        return ps != null ? ps.getChairSlotIndex() : -1;
     }
 
     @Override

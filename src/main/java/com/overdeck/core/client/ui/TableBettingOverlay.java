@@ -100,12 +100,28 @@ public final class TableBettingOverlay {
         return false;
     }
 
+    public boolean isInMatchHudVisible(@Nullable TableGameSnapshot gameSnap, TableBettingSnapshot betSnap, boolean hideInMatchHud) {
+        return gameSnap != null && !gameSnap.isLobby() && !hideInMatchHud && betSnap != null && betSnap.config().enabled();
+    }
+
+    public int computeInMatchPillY(ResourceLocation activeGameId, int extraTopOffset) {
+        // In Kozel, top-left (y=10..82) is occupied by Score Notepad (10..56), [?] hint (10..30), and Last Trick (60..82)
+        int baseY = KOZEL_GAME_ID.equals(activeGameId) ? 88 : 8;
+        return baseY + Math.max(0, extraTopOffset);
+    }
+
+    public int getPillHeight() {
+        return pillH;
+    }
+
     public void renderHudAndTrigger(GuiGraphics graphics,
                                     Font font,
                                     @Nullable TableGameSnapshot gameSnap,
                                     TableBettingSnapshot betSnap,
                                     ResourceLocation activeGameId,
                                     boolean focusMode,
+                                    int inMatchExtraTopOffset,
+                                    boolean hideInMatchHud,
                                     int mouseX,
                                     int mouseY) {
         quickReadyVisible = false;
@@ -116,7 +132,7 @@ public final class TableBettingOverlay {
         if (!gameSnap.isLobby()) {
             panelOpen = false;
         }
-        if (focusMode && !gameSnap.isLobby()) {
+        if ((focusMode || hideInMatchHud) && !gameSnap.isLobby()) {
             return;
         }
 
@@ -124,11 +140,12 @@ public final class TableBettingOverlay {
         TableBettingConfig cfg = betSnap.config();
 
         if (gameSnap.isLobby()) {
+            pillX = 10;
             pillY = 8;
             renderLobbyTrigger(graphics, font, betSnap, localUuid, mouseX, mouseY);
         } else if (cfg.enabled()) {
-            // In Kozel, top-left (y=10..82) is occupied by Score Notepad (10..56), [?] hint (10..30), and Last Trick (60..82)
-            pillY = KOZEL_GAME_ID.equals(activeGameId) ? 88 : 8;
+            pillX = 8;
+            pillY = computeInMatchPillY(activeGameId, inMatchExtraTopOffset);
             renderInMatchHud(graphics, font, gameSnap, betSnap, localUuid);
         }
     }

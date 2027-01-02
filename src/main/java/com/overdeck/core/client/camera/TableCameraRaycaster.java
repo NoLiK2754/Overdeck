@@ -48,8 +48,15 @@ public final class TableCameraRaycaster {
             return null;
         }
         Minecraft mc = Minecraft.getInstance();
-        int guiW = mc.getWindow().getGuiScaledWidth();
-        int guiH = mc.getWindow().getGuiScaledHeight();
+        int guiW;
+        int guiH;
+        if (mc.screen instanceof TableScreen ts && ts.getVirtualWidth() > 0 && ts.getVirtualHeight() > 0) {
+            guiW = ts.getVirtualWidth();
+            guiH = ts.getVirtualHeight();
+        } else {
+            guiW = mc.getWindow().getGuiScaledWidth();
+            guiH = mc.getWindow().getGuiScaledHeight();
+        }
         if (guiW <= 0 || guiH <= 0) {
             return null;
         }

@@ -1,6 +1,7 @@
 package com.overdeck.core.client.ui;
 
 import com.overdeck.core.catalog.CardGameDescriptor;
+import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.catalog.GameCatalogRegistry;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.lobby.BotIdentityRegistry;
@@ -300,7 +301,7 @@ public final class LobbyGameShowcasePanel {
         settingsScrollY = Mth.clamp(settingsScrollY, 0, settingsMaxScrollY);
 
         int btnW = settingsMaxScrollY > 0 ? settingsW - 5 : settingsW;
-        graphics.enableScissor(settingsX, settingsListY, settingsX + settingsW, settingsListY + settingsListH);
+        TableScreen.enableScaledScissor(graphics, settingsX, settingsListY, settingsX + settingsW, settingsListY + settingsListH);
         int ry = settingsListY - settingsScrollY;
         for (SettingDisplayItem item : settings) {
             boolean hovered = !blockHover && item.active()

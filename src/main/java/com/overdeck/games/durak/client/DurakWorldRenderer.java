@@ -204,7 +204,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                         level, tablePos, slot, seat.playerUuid(), viewerUuid, seat.cardCount(),
                         seat.leftTable(), isLocal, hideOwnFan, isActiveOpenTable, chairYawRad, partialTick, nowNs,
                         poseStack, bufferSource, packedLight);
-                if (!(isLocal && !TableCameraManager.isTopDownActive())) {
+                if (!isLocal) {
                     nametagScratch.add(new QueuedNametag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                             anchor.x(), anchor.headY(), anchor.z(), holdingMag, slot.index(), false));
                 }

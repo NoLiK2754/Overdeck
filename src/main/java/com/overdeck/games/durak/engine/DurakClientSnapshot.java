@@ -84,6 +84,24 @@ public record DurakClientSnapshot(
     }
 
     @Override
+    public boolean isPausedLeaverViewer() {
+        return pausedLeaverSeatIndex() >= 0;
+    }
+
+    @Override
+    public int pausedLeaverSeatIndex() {
+        if (!phase.isInMatch() || phase == DurakGamePhase.FINISHED || viewerUuid == null) {
+            return -1;
+        }
+        for (PlayerPublicInfo p : players) {
+            if (viewerUuid.equals(p.uuid()) && p.leftTable() && p.chairSlotIndex() >= 0) {
+                return p.chairSlotIndex();
+            }
+        }
+        return -1;
+    }
+
+    @Override
     public List<BotSeatOption> availableBotSeats() {
         if (!phase.isInMatch() || phase == DurakGamePhase.FINISHED) {
             return List.of();

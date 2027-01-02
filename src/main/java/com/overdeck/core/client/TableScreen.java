@@ -8,8 +8,10 @@ import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.camera.TableChipsInteraction;
 import com.overdeck.core.client.camera.TableRadioInteraction;
+import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableGeometry;
+import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.client.ui.TableBettingOverlay;
 import com.overdeck.core.client.ui.TableButton;
 import com.overdeck.core.client.ui.TableDeckStyleOverlay;
@@ -25,6 +27,7 @@ import com.overdeck.core.network.payload.TableActionPayload;
 import com.overdeck.core.network.payload.TableBettingActionC2SPayload;
 import com.overdeck.core.network.payload.TableMusicControlPayload;
 import com.overdeck.core.network.payload.TableRequestSyncPayload;
+import com.overdeck.core.network.payload.TableReturnToSeatPayload;
 import com.overdeck.core.network.payload.TableSelectGamePayload;
 import com.overdeck.core.network.payload.TableSendEmotePayload;
 import com.overdeck.core.network.payload.TableSetMusicPayload;
@@ -66,6 +69,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private net.minecraft.resources.ResourceLocation activeViewGameId;
 
     private TableIconButton emoteButton;
+    private TableButton returnToSeatButton;
     private final TableButton[] takeBotButtons = new TableButton[5];
     private final int[] takeBotSeatIndices = new int[]{-1, -1, -1, -1, -1};
     private boolean wasFinished = false;
@@ -73,6 +77,13 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     private long focusToastUntilNs = 0L;
     @Nullable
     private Component focusToastMessage;
+
+    private static float activeScissorScaleRatio = 1.0F;
+    private int effectiveTableScale = 2;
+    private double mcGuiScale = 2.0;
+    private int virtualWidth = 0;
+    private int virtualHeight = 0;
+    private boolean reinitializingForScale = false;
 
     public TableScreen(TableMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -137,6 +148,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             }
 
             @Override
+            public void onUiScaleChanged() {
+                reinitializingForScale = true;
+                try {
+                    rebuildWidgets();
+                } finally {
+                    reinitializingForScale = false;
+                }
+            }
+
+            @Override
             public void onStateChanged() {
                 updateChromeAndViewStates(menu.getLatestSnapshotFor(activeViewGameId));
             }
@@ -193,30 +214,86 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         return TableBettingSnapshot.EMPTY;
     }
 
+    private void recomputeTableScale() {
+        Minecraft mc = Minecraft.getInstance();
+        int fbW = Math.max(1, mc.getWindow().getWidth());
+        int fbH = Math.max(1, mc.getWindow().getHeight());
+        this.mcGuiScale = Math.max(1.0, mc.getWindow().getGuiScale());
+        this.effectiveTableScale = OverdeckClientConfig.computeEffectiveTableScale(fbW, fbH);
+        this.virtualWidth = Math.max(1, (int) Math.ceil(fbW / (double) this.effectiveTableScale));
+        this.virtualHeight = Math.max(1, (int) Math.ceil(fbH / (double) this.effectiveTableScale));
+    }
+
+    private double toVirtualCoord(double mcCoord) {
+        return mcCoord * (this.mcGuiScale / this.effectiveTableScale);
+    }
+
+    private float renderScaleRatio() {
+        return (float) (this.effectiveTableScale / this.mcGuiScale);
+    }
+
+    public int getVirtualWidth() {
+        return this.virtualWidth > 0 ? this.virtualWidth : this.width;
+    }
+
+    public int getVirtualHeight() {
+        return this.virtualHeight > 0 ? this.virtualHeight : this.height;
+    }
+
+    public static void enableScaledScissor(GuiGraphics graphics, int x1, int y1, int x2, int y2) {
+        float r = activeScissorScaleRatio;
+        graphics.enableScissor(
+                (int) Math.floor(x1 * r),
+                (int) Math.floor(y1 * r),
+                (int) Math.ceil(x2 * r),
+                (int) Math.ceil(y2 * r));
+    }
+
     public List<Rect2i> getDeckStyleExtraAreas() {
-        return deckStyleOverlay.getExtraAreas();
+        List<Rect2i> raw = deckStyleOverlay.getExtraAreas();
+        if (raw.isEmpty()) {
+            return raw;
+        }
+        float r = renderScaleRatio();
+        List<Rect2i> scaled = new java.util.ArrayList<>(raw.size());
+        for (Rect2i area : raw) {
+            scaled.add(new Rect2i(
+                    (int) Math.floor(area.getX() * r),
+                    (int) Math.floor(area.getY() * r),
+                    (int) Math.ceil(area.getWidth() * r),
+                    (int) Math.ceil(area.getHeight() * r)));
+        }
+        return scaled;
     }
 
     @Override
     protected void init() {
         super.init();
-        this.imageWidth = this.width;
-        this.imageHeight = this.height;
+        recomputeTableScale();
+        this.width = this.virtualWidth;
+        this.height = this.virtualHeight;
+        this.imageWidth = this.virtualWidth;
+        this.imageHeight = this.virtualHeight;
         this.leftPos = 0;
         this.topPos = 0;
 
-        geometry.recompute(this.width, this.height);
+        geometry.recompute(this.virtualWidth, this.virtualHeight);
         initChromeWidgets();
         initTakeBotButtons();
+        initReturnToSeatButton();
         this.teamModal.init(this.font);
         this.musicOverlay.init(geometry, this.font, this::addRenderableWidget, this::addWidget);
         initGameView();
 
         TableGameSnapshot initialSnap = menu.getLatestSnapshotFor(this.activeViewGameId);
-        TableCameraManager.onTableScreenOpened(menu.getTablePos(), initialSnap != null && !initialSnap.isLobby());
+        if (!reinitializingForScale) {
+            TableCameraManager.onTableScreenOpened(menu.getTablePos(), initialSnap != null && !initialSnap.isLobby());
+        }
         updateChromeAndViewStates(initialSnap);
-        PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
-        TableMusicManager.ensurePlaying();
+        if (!reinitializingForScale) {
+            PacketDistributor.sendToServer(new TableRequestSyncPayload(menu.getTablePos()));
+            TableMusicManager.ensurePlaying();
+        }
     }
 
     private void initChromeWidgets() {
@@ -256,6 +333,19 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             takeBotButtons[i].active = false;
             this.addRenderableWidget(takeBotButtons[i]);
         }
+    }
+
+    private void initReturnToSeatButton() {
+        int btnW = 164;
+        int btnH = 22;
+        this.returnToSeatButton = new TableButton(
+                geometry.centerX - btnW / 2, geometry.centerY + 4, btnW, btnH,
+                Component.translatable("gui.overdeck.button.return_to_seat"),
+                b -> PacketDistributor.sendToServer(new TableReturnToSeatPayload(menu.getTablePos())),
+                TableButton.Style.EMERALD);
+        this.returnToSeatButton.visible = false;
+        this.returnToSeatButton.active = false;
+        this.addWidget(this.returnToSeatButton);
     }
 
     private void initGameView() {
@@ -385,6 +475,22 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         return TableBlockEntity.isClientValidSeatedPlayer(mc.level, menu.getTablePos(), mc.player);
     }
 
+    private boolean isStoodUpParticipant(@Nullable TableGameSnapshot snap, boolean seatedParticipant) {
+        return snap != null
+                && !snap.isLobby()
+                && !snap.isFinished()
+                && snap.isPausedLeaverViewer()
+                && !seatedParticipant;
+    }
+
+    private boolean isTrueSpectatorInMatch(@Nullable TableGameSnapshot snap, boolean seatedParticipant) {
+        return snap != null
+                && !snap.isLobby()
+                && snap.spectator()
+                && !seatedParticipant
+                && !snap.isPausedLeaverViewer();
+    }
+
     @SuppressWarnings("unchecked")
     private void updateChromeAndViewStates(@Nullable TableGameSnapshot snap) {
         boolean musicModalOpen = musicOverlay.isModalOpen();
@@ -440,6 +546,7 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             emoteController.closePicker();
         }
         updateTakeBotButtons(snap, modalOpen, seatedParticipant);
+        updateReturnToSeatButton(snap, modalOpen, seatedParticipant);
         if (gameView != null) {
             gameView.updateButtonStates(snap, modalOpen);
         }
@@ -482,17 +589,27 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
     }
 
     private void updateTakeBotButtons(@Nullable TableGameSnapshot snap, boolean modalOpen, boolean seatedParticipant) {
+        boolean trueSpec = isTrueSpectatorInMatch(snap, seatedParticipant);
         boolean showBots = snap != null
                 && !modalOpen
-                && snap.spectator()
-                && !seatedParticipant
-                && !snap.isLobby()
+                && trueSpec
                 && !snap.isFinished();
         List<TableGameSnapshot.BotSeatOption> options = showBots ? snap.availableBotSeats() : List.of();
         Minecraft mc = Minecraft.getInstance();
         List<TableChairSlots.Slot> slots = (showBots && mc.level != null)
                 ? TableChairSlots.getSlotsForTable(mc.level, menu.getTablePos())
                 : List.of();
+
+        boolean showSpecBadge = !focusMode && trueSpec;
+        int specExtraOffset = showSpecBadge ? 22 : 0;
+        TableBettingSnapshot betSnap = currentBettingSnapshot();
+        boolean betVisible = bettingOverlay.isInMatchHudVisible(snap, betSnap, focusMode);
+        int botBtnYStart = betVisible
+                ? (bettingOverlay.computeInMatchPillY(this.activeViewGameId, specExtraOffset)
+                        + bettingOverlay.getPillHeight() + 4)
+                : (bettingOverlay.computeInMatchPillY(this.activeViewGameId, 0) + specExtraOffset);
+        int botBtnH = 18;
+
         for (int i = 0; i < takeBotButtons.length; i++) {
             TableButton btn = takeBotButtons[i];
             if (btn == null) continue;
@@ -503,15 +620,42 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                         && opt.seatIndex() >= 0 && opt.seatIndex() < slots.size()
                         && mc.level.getBlockState(TableChairSlots.slotPos(menu.getTablePos(), slots.get(opt.seatIndex())))
                                 .getBlock() instanceof ChairBlock;
+                btn.setPosition(8, botBtnYStart + i * (botBtnH + 3));
                 btn.visible = true;
                 btn.active = hasChair;
-                btn.setMessage(Component.translatable("gui.overdeck.button.take_bot_seat", opt.botName()));
+                btn.setMessage(Component.translatable("gui.overdeck.button.take_bot_seat",
+                        BotNameLocalizer.localize(opt.botName())));
             } else {
                 takeBotSeatIndices[i] = -1;
                 btn.visible = false;
                 btn.active = false;
             }
         }
+    }
+
+    private void updateReturnToSeatButton(@Nullable TableGameSnapshot snap, boolean modalOpen, boolean seatedParticipant) {
+        if (returnToSeatButton == null) {
+            return;
+        }
+        boolean show = !modalOpen && isStoodUpParticipant(snap, seatedParticipant);
+        if (!show) {
+            returnToSeatButton.visible = false;
+            returnToSeatButton.active = false;
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        int seatIdx = snap.pausedLeaverSeatIndex();
+        boolean hasChair = false;
+        if (mc.level != null && seatIdx >= 0) {
+            List<TableChairSlots.Slot> slots = TableChairSlots.getSlotsForTable(mc.level, menu.getTablePos());
+            if (seatIdx < slots.size()) {
+                hasChair = mc.level.getBlockState(TableChairSlots.slotPos(menu.getTablePos(), slots.get(seatIdx)))
+                        .getBlock() instanceof ChairBlock;
+            }
+        }
+        returnToSeatButton.setPosition(geometry.centerX - returnToSeatButton.getWidth() / 2, geometry.centerY + 4);
+        returnToSeatButton.visible = true;
+        returnToSeatButton.active = hasChair;
     }
 
     @Override
@@ -569,15 +713,31 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 musicOverlay.renderBottomBar(graphics, this.font, geometry, snap.allowMusicControls(), mouseX, mouseY);
             }
         }
+        boolean seatedNow = isLocalSeatedParticipant();
+        boolean stoodUp = isStoodUpParticipant(snap, seatedNow);
+        boolean showSpecBadge = !focusMode && isTrueSpectatorInMatch(snap, seatedNow);
+        if (showSpecBadge) {
+            renderSpectatorBadge(graphics, bettingOverlay.computeInMatchPillY(this.activeViewGameId, 0));
+        }
         boolean allowDeckBtnHover = !musicOverlay.isModalOpen()
                 && !emoteController.isPickerOpen()
                 && !bettingOverlay.isPanelOpen()
                 && (gameView == null || !gameView.blocksChromeTooltips(snap));
         deckStyleOverlay.renderButton(graphics, mouseX, mouseY, allowDeckBtnHover);
         bettingOverlay.renderHudAndTrigger(graphics, this.font, snap, currentBettingSnapshot(),
-                this.activeViewGameId, focusMode, mouseX, mouseY);
+                this.activeViewGameId, focusMode, showSpecBadge ? 22 : 0, stoodUp, mouseX, mouseY);
         teamModal.renderLobbyTrigger(graphics, this.font, snap, currentTeamSnapshot(), mouseX, mouseY);
         renderFocusToast(graphics, now);
+    }
+
+    private void renderSpectatorBadge(GuiGraphics graphics, int sy) {
+        Component specText = Component.translatable("gui.overdeck.spectator");
+        int sw = this.font.width(specText) + 12;
+        int sx = 8;
+        int sh = 18;
+        graphics.fill(sx, sy, sx + sw, sy + sh, 0xCC4A3518);
+        CardRenderer.drawBorder(graphics, sx, sy, sw, sh, 1, TableGeometry.GOLD_TRIM);
+        graphics.drawString(this.font, specText, sx + 6, sy + 5, 0xFFFFD875, false);
     }
 
     private void renderFocusToast(GuiGraphics graphics, long nowNs) {
@@ -625,23 +785,55 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        topDock.syncVolume();
-        super.render(graphics, mouseX, mouseY, partialTick);
-        TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
-        graphics.flush();
+        Minecraft mc = Minecraft.getInstance();
+        int fbW = Math.max(1, mc.getWindow().getWidth());
+        int fbH = Math.max(1, mc.getWindow().getHeight());
+        double curMcScale = Math.max(1.0, mc.getWindow().getGuiScale());
+        int desiredScale = OverdeckClientConfig.computeEffectiveTableScale(fbW, fbH);
+        int desiredW = Math.max(1, (int) Math.ceil(fbW / (double) desiredScale));
+        int desiredH = Math.max(1, (int) Math.ceil(fbH / (double) desiredScale));
+        if (curMcScale != this.mcGuiScale || desiredScale != this.effectiveTableScale
+                || desiredW != this.virtualWidth || desiredH != this.virtualHeight) {
+            reinitializingForScale = true;
+            try {
+                this.rebuildWidgets();
+            } finally {
+                reinitializingForScale = false;
+            }
+        }
 
-        renderLayeredOverlays(graphics, snap, mouseX, mouseY, partialTick);
-        renderTooltipsIfAllowed(graphics, snap, mouseX, mouseY);
+        int vMouseX = (int) Math.round(toVirtualCoord(mouseX));
+        int vMouseY = (int) Math.round(toVirtualCoord(mouseY));
+        float ratio = renderScaleRatio();
+        activeScissorScaleRatio = ratio;
+        graphics.pose().pushPose();
+        graphics.pose().scale(ratio, ratio, 1.0F);
+        try {
+            topDock.syncVolume();
+            super.render(graphics, vMouseX, vMouseY, partialTick);
+            TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
+            graphics.flush();
+
+            renderLayeredOverlays(graphics, snap, vMouseX, vMouseY, partialTick);
+            renderTooltipsIfAllowed(graphics, snap, vMouseX, vMouseY);
+        } finally {
+            graphics.flush();
+            graphics.pose().popPose();
+            activeScissorScaleRatio = 1.0F;
+        }
     }
 
     @SuppressWarnings("unchecked")
     private void renderLayeredOverlays(GuiGraphics graphics, @Nullable TableGameSnapshot snap,
                                        int mouseX, int mouseY, float partialTick) {
         boolean musicOpen = musicOverlay.isModalOpen();
+        boolean stoodUp = isStoodUpParticipant(snap, isLocalSeatedParticipant());
         if (emoteController.isPickerOpen() && !musicOpen && snap != null && !snap.isLobby()) {
             renderAtZ(graphics, 220.0F, () -> emoteController.drawPicker(graphics, geometry, mouseX, mouseY));
         }
-        if (gameView != null && !musicOpen) {
+        if (stoodUp && !musicOpen) {
+            renderAtZ(graphics, 320.0F, () -> renderStoodUpPausedOverlay(graphics, mouseX, mouseY, partialTick));
+        } else if (gameView != null && !musicOpen) {
             renderAtZ(graphics, 320.0F, () -> gameView.renderTopOverlays(graphics, this.font, snap, mouseX, mouseY, partialTick));
         }
         if (!musicOpen) {
@@ -671,6 +863,23 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         graphics.pose().popPose();
     }
 
+    private void renderStoodUpPausedOverlay(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        int panelW = 216;
+        int panelH = 74;
+        int px = geometry.centerX - panelW / 2;
+        int py = geometry.centerY - 34;
+        graphics.fill(px + 2, py + 3, px + panelW + 2, py + panelH + 3, 0x66000000);
+        graphics.fillGradient(px, py, px + panelW, py + panelH, 0xEE102E1C, 0xF4081A10);
+        graphics.renderOutline(px, py, panelW, panelH, TableGeometry.GOLD_TRIM);
+        graphics.renderOutline(px + 1, py + 1, panelW - 2, panelH - 2, 0xFF6B5322);
+        graphics.drawCenteredString(this.font,
+                Component.translatable("gui.overdeck.pause.title"),
+                geometry.centerX, py + 14, 0xFFFFE599);
+        if (returnToSeatButton != null && returnToSeatButton.visible) {
+            returnToSeatButton.render(graphics, mouseX, mouseY, partialTick);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private void renderTooltipsIfAllowed(GuiGraphics graphics, @Nullable TableGameSnapshot snap, int mouseX, int mouseY) {
         boolean blockTooltips = musicOverlay.isModalOpen()
@@ -680,6 +889,12 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
                 || emoteController.isPickerOpen()
                 || (gameView != null && gameView.blocksChromeTooltips(snap));
         if (blockTooltips) {
+            return;
+        }
+        if (returnToSeatButton != null && returnToSeatButton.visible && !returnToSeatButton.active
+                && returnToSeatButton.isMouseOver(mouseX, mouseY)) {
+            graphics.renderTooltip(this.font,
+                    Component.translatable("gui.overdeck.tooltip.need_chair_for_own_seat"), mouseX, mouseY);
             return;
         }
         for (TableButton btn : takeBotButtons) {
@@ -729,7 +944,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @SuppressWarnings("unchecked")
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(double rawMouseX, double rawMouseY, int button) {
+        double mouseX = toVirtualCoord(rawMouseX);
+        double mouseY = toVirtualCoord(rawMouseY);
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         if (musicOverlay.mouseClickedModal(geometry, mouseX, mouseY, button, this::setFocused)) {
             return true;
@@ -746,6 +963,15 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             return true;
         }
         if (handleTopMenuClick(snap, mouseX, mouseY, button)) {
+            return true;
+        }
+        boolean stoodUp = isStoodUpParticipant(snap, isLocalSeatedParticipant());
+        if (stoodUp) {
+            if (returnToSeatButton != null && returnToSeatButton.visible
+                    && returnToSeatButton.mouseClicked(mouseX, mouseY, button)) {
+                this.setFocused(returnToSeatButton);
+                return true;
+            }
             return true;
         }
         if (gameView != null && ((TableGameView<TableGameSnapshot>) gameView).mouseClickedModal(snap, mouseX, mouseY, button, this::setFocused)) {
@@ -840,7 +1066,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @SuppressWarnings("unchecked")
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(double rawMouseX, double rawMouseY, int button, double rawDragX, double rawDragY) {
+        double mouseX = toVirtualCoord(rawMouseX);
+        double mouseY = toVirtualCoord(rawMouseY);
+        double dragX = toVirtualCoord(rawDragX);
+        double dragY = toVirtualCoord(rawDragY);
         if (teamModal.mouseDragged(mouseX, mouseY, button)) {
             return true;
         }
@@ -864,7 +1094,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @SuppressWarnings("unchecked")
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(double rawMouseX, double rawMouseY, int button) {
+        double mouseX = toVirtualCoord(rawMouseX);
+        double mouseY = toVirtualCoord(rawMouseY);
         this.setDragging(false);
         if (teamModal.mouseReleased(mouseX, mouseY, button)) {
             return true;
@@ -886,7 +1118,9 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
 
     @SuppressWarnings("unchecked")
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    public boolean mouseScrolled(double rawMouseX, double rawMouseY, double scrollX, double scrollY) {
+        double mouseX = toVirtualCoord(rawMouseX);
+        double mouseY = toVirtualCoord(rawMouseY);
         TableGameSnapshot snap = menu.getLatestSnapshotFor(this.activeViewGameId);
         if (musicOverlay.isModalOpen()) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);

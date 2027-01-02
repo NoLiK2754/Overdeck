@@ -2,6 +2,7 @@ package com.overdeck.compat.jei;
 
 import com.overdeck.OverdeckMod;
 import com.overdeck.core.client.TableScreen;
+import net.minecraft.client.Minecraft;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
@@ -32,7 +33,10 @@ public final class TableJeiPlugin implements IModPlugin {
             @Override
             public List<Rect2i> getGuiExtraAreas(TableScreen screen) {
                 List<Rect2i> areas = new ArrayList<>();
-                areas.add(new Rect2i(0, 0, screen.width, screen.height));
+                Minecraft mc = Minecraft.getInstance();
+                int fullW = mc.getWindow().getGuiScaledWidth();
+                int fullH = mc.getWindow().getGuiScaledHeight();
+                areas.add(new Rect2i(0, 0, fullW, fullH));
                 areas.addAll(screen.getDeckStyleExtraAreas());
                 return areas;
             }

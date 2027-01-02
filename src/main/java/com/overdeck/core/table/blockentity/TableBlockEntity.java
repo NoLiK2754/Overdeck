@@ -377,6 +377,75 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
     }
 
+    public boolean tryReturnToOwnSeat(ServerPlayer player) {
+        if (level == null || level.isClientSide || player == null || !player.isAlive() || player.hasDisconnected()) {
+            return false;
+        }
+        ensurePostLoadCleanup();
+        if (!isPlayerInInteractRange(player) || !isMatchActiveForSeats()) {
+            return false;
+        }
+        reconcileSeatedPlayers();
+        UUID playerUuid = player.getUUID();
+        Integer reservedSlot = participantToReservedSlot.get(playerUuid);
+        int seatIndex = reservedSlot != null ? reservedSlot : engine.getSeatIndexForPlayer(playerUuid);
+        List<TableChairSlots.Slot> slots = tableSlots();
+        if (seatIndex < 0 || seatIndex >= slots.size()) {
+            return false;
+        }
+        BlockPos chairPos = TableChairSlots.slotPos(worldPosition, slots.get(seatIndex));
+        if (!level.isLoaded(chairPos)) {
+            return false;
+        }
+        BlockState chairState = level.getBlockState(chairPos);
+        if (!(chairState.getBlock() instanceof ChairBlock)) {
+            return false;
+        }
+        if (player.getVehicle() instanceof SeatEntity currentSeat && chairPos.equals(currentSeat.getChairPos())) {
+            refreshSeatedPlayers();
+            broadcastStateToViewers();
+            return true;
+        }
+        if (ChairBlock.isChairOccupied(level, chairPos)) {
+            return false;
+        }
+        for (SeatEntity stale : ChairBlock.getSeatsAt(level, chairPos)) {
+            if (!stale.isVehicle()) {
+                stale.discard();
+            }
+        }
+        if (player.isPassenger()) {
+            player.stopRiding();
+        }
+        double dx = (worldPosition.getX() + 0.5) - (chairPos.getX() + 0.5);
+        double dz = (worldPosition.getZ() + 0.5) - (chairPos.getZ() + 0.5);
+        float yRot = (dx * dx + dz * dz > 1e-4)
+                ? (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0)
+                : chairState.getValue(ChairBlock.FACING).toYRot();
+        SeatEntity seat = SeatEntity.create(level, chairPos, yRot, worldPosition, seatIndex);
+        level.addFreshEntity(seat);
+        if (!player.startRiding(seat, true)) {
+            seat.discard();
+            return false;
+        }
+        if (chairState.getValue(ChairBlock.GHOST_OCCUPIED)) {
+            level.setBlock(chairPos, chairState.setValue(ChairBlock.GHOST_OCCUPIED, false), Block.UPDATE_ALL);
+        }
+        refreshSeatedPlayers();
+        syncMatchHumanSeatAngles();
+        broadcastStateToViewers();
+        return true;
+    }
+
+    public void handleReturnToSeat(ServerPlayer player) {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        if (!tryReturnToOwnSeat(player)) {
+            syncToPlayer(player);
+        }
+    }
+
     private List<TableChairSlots.Slot> tableSlots() {
         return TableChairSlots.getSlotsForTable(level, worldPosition);
     }
@@ -1388,13 +1457,20 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         if (!isValidSeatedPlayer(player)) {
             return;
         }
-        int seatIdx = engine.getSeatIndexForPlayer(player.getUUID());
-        if (seatIdx < 0) {
+        int engineSeatIdx = engine.getSeatIndexForPlayer(player.getUUID());
+        if (engineSeatIdx < 0) {
             return;
         }
+        int physicalSlotIdx = engineSeatIdx;
+        if (player.getVehicle() instanceof SeatEntity seat) {
+            TableChairSlots.Slot physicalSlot = TableChairSlots.findSlotForTable(level, worldPosition, seat.getChairPos());
+            if (physicalSlot != null) {
+                physicalSlotIdx = physicalSlot.index();
+            }
+        }
         int handSize = engine.getHandSizeForPlayer(player.getUUID());
-        if (hoverTracker.setHoveredIndex(seatIdx, cardIndex, handSize)) {
-            broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, seatIdx, hoverTracker.getHoveredIndex(seatIdx)));
+        if (hoverTracker.setHoveredIndex(physicalSlotIdx, cardIndex, handSize)) {
+            broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, physicalSlotIdx, hoverTracker.getHoveredIndex(physicalSlotIdx)));
         }
     }
 
@@ -1406,6 +1482,7 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         if (engine.consumeDeckShuffleTrigger()) {
             hoverTracker.clearAll();
+            broadcastToNearbyPlayers(new TableHandHoverS2CPayload(worldPosition, -1, -1));
             broadcastToNearbyPlayers(new TableDeckShuffleS2CPayload(worldPosition));
         }
     }

@@ -273,7 +273,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
                         level, tablePos, slot, seat.playerUuid(), viewerUuid, seat.cardCount(),
                         seat.leftTable(), isLocal, hideOwnFan, isActiveOpen, chairYawRad, partialTick, nowNs,
                         poseStack, bufferSource, packedLight);
-                if (!(isLocal && !TableCameraManager.isTopDownActive())) {
+                if (!isLocal) {
                     nametagScratch.add(new QueuedNametag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                             pAnchor.x(), pAnchor.headY(), pAnchor.z()));
                 }

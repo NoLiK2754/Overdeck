@@ -219,7 +219,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                         level, tablePos, slot, seat.playerUuid(), viewerUuid, seat.cardCount(),
                         seat.leftTable(), isLocal, hideOwnFan, isActiveOpen, yawRad, partialTick, nowNs,
                         poseStack, bufferSource, packedLight);
-                if (!(isLocal && !TableCameraManager.isTopDownActive())) {
+                if (!isLocal) {
                     tagScratch.add(new QueuedTag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                             anchor.x(), anchor.headY(), anchor.z()));
                 }

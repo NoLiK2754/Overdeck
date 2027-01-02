@@ -25,7 +25,7 @@ com.overdeck
 │   │   ├── entity/                      # SeatEntity (сиденье стула)
 │   │   └── menu/                        # TableMenu (tablePos + gameId + TableGameSnapshot)
 │   ├── network/                         # Common MC: CoreNetworking, ClientPacketRouter, TableCodecUtils (БЕЗ client.*)
-│   │   └── payload/                     # Общие пакеты C2S/S2C (table: action, state, event, sync, reopen, select_game, emote, music, take_bot_seat, hand_hover, hand_shuffle, deck_shuffle, betting_action, betting_sync, team_action, team_sync; radio: control, sync, open, music, limit, backend)
+│   │   └── payload/                     # Общие пакеты C2S/S2C (table: action, state, event, sync, reopen, select_game, emote, music, take_bot_seat, return_to_seat, hand_hover, hand_shuffle, deck_shuffle, betting_action, betting_sync, team_action, team_sync; radio: control, sync, open, music, limit, backend)
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModBlockEntities, ModEntities, ModMenus, ModSounds, ModCreativeTabs)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig

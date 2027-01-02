@@ -35,6 +35,8 @@ public final class TableTopDock {
 
         void onNewGame();
 
+        void onUiScaleChanged();
+
         void onStateChanged();
     }
 
@@ -45,6 +47,7 @@ public final class TableTopDock {
     private TableIconButton deckDockButton;
     private TableIconButton menuButton;
     private TableVolumeSlider volumeSlider;
+    private TableButton menuUiScaleButton;
     private TableButton menuNametagsButton;
     private TableButton menuMusicBarButton;
     private TableButton menuToLobbyButton;
@@ -124,6 +127,16 @@ public final class TableTopDock {
 
         this.volumeSlider = new TableVolumeSlider(tablePos, smX, smY, smW, geo.sliderH);
         overlayWidgetAdder.accept(this.volumeSlider);
+
+        this.menuUiScaleButton = new TableButton(
+                smX, smY, smW, smH,
+                getUiScaleLabel(),
+                b -> {
+                    OverdeckClientConfig.cycleTableUiScale();
+                    callbacks.onUiScaleChanged();
+                },
+                TableButton.Style.WOOD_GOLD);
+        overlayWidgetAdder.accept(this.menuUiScaleButton);
 
         this.menuNametagsButton = new TableButton(
                 smX, smY, smW, smH,
@@ -242,6 +255,15 @@ public final class TableTopDock {
                 curY += volumeSlider.getHeight() + gap;
             }
         }
+        if (menuUiScaleButton != null) {
+            menuUiScaleButton.visible = open;
+            menuUiScaleButton.active = open;
+            if (open) {
+                menuUiScaleButton.setMessage(getUiScaleLabel());
+                menuUiScaleButton.setPosition(itemX, curY);
+                curY += menuUiScaleButton.getHeight() + gap;
+            }
+        }
         if (menuNametagsButton != null) {
             menuNametagsButton.visible = open;
             menuNametagsButton.active = open;
@@ -312,7 +334,7 @@ public final class TableTopDock {
             graphics.renderOutline(px + 1, py + 1, pw - 2, ph - 2, 0xFF6B5322);
 
             AbstractWidget[] widgets = {
-                    volumeSlider, menuNametagsButton, menuMusicBarButton,
+                    volumeSlider, menuUiScaleButton, menuNametagsButton, menuMusicBarButton,
                     menuToLobbyButton, menuNewGameButton
             };
             for (AbstractWidget w : widgets) {
@@ -346,7 +368,7 @@ public final class TableTopDock {
         }
         if (menuOpen) {
             AbstractWidget[] widgets = {
-                    volumeSlider, menuNametagsButton, menuMusicBarButton,
+                    volumeSlider, menuUiScaleButton, menuNametagsButton, menuMusicBarButton,
                     menuToLobbyButton, menuNewGameButton
             };
             for (AbstractWidget w : widgets) {
@@ -365,6 +387,14 @@ public final class TableTopDock {
             callbacks.onStateChanged();
         }
         return false;
+    }
+
+    private static Component getUiScaleLabel() {
+        int scale = OverdeckClientConfig.getTableUiScale();
+        Component val = scale <= OverdeckClientConfig.UI_SCALE_AUTO
+                ? Component.translatable("gui.overdeck.ui_scale.auto")
+                : Component.literal(scale + "x");
+        return Component.translatable("gui.overdeck.menu.ui_scale", val);
     }
 
     private static Component getOverheadTagsLabel() {

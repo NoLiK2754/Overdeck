@@ -511,7 +511,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
                         level, tablePos, slot, seat.playerUuid(), viewerUuid, seat.cardCount(),
                         seat.leftTable(), isLocal, hideOwnFan, isActiveOpen, chairYawRad, partialTick, nowNs,
                         poseStack, bufferSource, packedLight);
-                if (!(isLocal && !TableCameraManager.isTopDownActive())) {
+                if (!isLocal) {
                     nametagScratch.add(new QueuedNametag(name, style.topColor(), style.bottomLine(), style.bottomColor(),
                             anchor.x(), anchor.headY(), anchor.z()));
                 }

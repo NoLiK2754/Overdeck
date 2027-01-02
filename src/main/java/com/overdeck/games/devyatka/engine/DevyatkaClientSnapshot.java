@@ -83,6 +83,24 @@ public record DevyatkaClientSnapshot(
     }
 
     @Override
+    public boolean isPausedLeaverViewer() {
+        return pausedLeaverSeatIndex() >= 0;
+    }
+
+    @Override
+    public int pausedLeaverSeatIndex() {
+        if (!phase.isInMatch() || phase == DevyatkaPhase.ROUND_END || viewerUuid == null) {
+            return -1;
+        }
+        for (PlayerView pv : players) {
+            if (viewerUuid.equals(pv.uuid()) && pv.leftTable() && pv.chairSlotIndex() >= 0) {
+                return pv.chairSlotIndex();
+            }
+        }
+        return -1;
+    }
+
+    @Override
     public List<BotSeatOption> availableBotSeats() {
         if (!phase.isInMatch() || phase == DevyatkaPhase.ROUND_END) {
             return List.of();

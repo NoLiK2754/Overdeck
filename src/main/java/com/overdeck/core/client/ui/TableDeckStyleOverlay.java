@@ -1,5 +1,6 @@
 package com.overdeck.core.client.ui;
 
+import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.DeckStyle;
 import com.overdeck.core.client.render.DeckStyleRegistry;
@@ -227,7 +228,7 @@ public final class TableDeckStyleOverlay {
         int totalRowW = cols * cellW + gap * (cols - 1);
         int startX = gridBounds.x() + Math.max(0, (usableW - totalRowW) / 2);
 
-        graphics.enableScissor(gridBounds.x(), gridBounds.y(),
+        TableScreen.enableScaledScissor(graphics, gridBounds.x(), gridBounds.y(),
                 gridBounds.x() + gridBounds.w(), gridBounds.y() + gridBounds.h());
 
         for (int i = 0; i < styles.size(); i++) {

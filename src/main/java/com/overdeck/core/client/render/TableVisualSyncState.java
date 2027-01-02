@@ -86,7 +86,17 @@ public final class TableVisualSyncState {
     }
 
     public static void onRemoteHover(BlockPos tablePos, int seatIndex, int cardIndex) {
-        if (tablePos == null || seatIndex < 0 || seatIndex >= SeatRing.SEAT_COUNT) {
+        if (tablePos == null) {
+            return;
+        }
+        if (seatIndex < 0) {
+            PerTable st = STATES.get(tablePos);
+            if (st != null) {
+                Arrays.fill(st.remoteHoveredIndex, -1);
+            }
+            return;
+        }
+        if (seatIndex >= SeatRing.SEAT_COUNT) {
             return;
         }
         getOrCreate(tablePos).remoteHoveredIndex[seatIndex] = cardIndex;
