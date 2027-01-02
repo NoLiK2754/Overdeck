@@ -11,21 +11,52 @@ import java.util.Objects;
 
 /**
  * Immutable visual deck style descriptor for local client-side card rendering.
- * Supports arbitrary HD resolutions (2:3 aspect ratio) and optional {@code *_emissive.png} masks.
+ * Uses a single packed 8x7 (1024x1344) sprite atlas per deck style (plus optional *_emissive atlas)
+ * so all 2D and 3D cards of the active deck share one OpenGL texture bind.
  */
 public final class DeckStyle {
-    private static final Card DEFAULT_PREVIEW_CARD = new Card(Suit.HEARTS, Rank.ACE);
+    public static final int ATLAS_COLS = 8;
+    public static final int ATLAS_ROWS = 7;
+    public static final int CELL_W = 128;
+    public static final int CELL_H = 192;
+    public static final int ATLAS_W = ATLAS_COLS * CELL_W; // 1024
+    public static final int ATLAS_H = ATLAS_ROWS * CELL_H; // 1344
+    public static final int CARD_BACK_INDEX = 52;
+    public static final int ATLAS_SLOTS = ATLAS_COLS * ATLAS_ROWS;
+
+    private static final float[] U0 = new float[ATLAS_SLOTS];
+    private static final float[] V0 = new float[ATLAS_SLOTS];
+    private static final float[] U1 = new float[ATLAS_SLOTS];
+    private static final float[] V1 = new float[ATLAS_SLOTS];
+    private static final int[] PIXEL_U = new int[ATLAS_SLOTS];
+    private static final int[] PIXEL_V = new int[ATLAS_SLOTS];
+
+    static {
+        // Half-texel inset prevents linear filtering / mipmap bleed across adjacent atlas cells.
+        float insetU = 0.5F / ATLAS_W;
+        float insetV = 0.5F / ATLAS_H;
+        for (int i = 0; i < ATLAS_SLOTS; i++) {
+            int col = i % ATLAS_COLS;
+            int row = i / ATLAS_COLS;
+            int px = col * CELL_W;
+            int py = row * CELL_H;
+            PIXEL_U[i] = px;
+            PIXEL_V[i] = py;
+            U0[i] = (px / (float) ATLAS_W) + insetU;
+            V0[i] = (py / (float) ATLAS_H) + insetV;
+            U1[i] = ((px + CELL_W) / (float) ATLAS_W) - insetU;
+            V1[i] = ((py + CELL_H) / (float) ATLAS_H) - insetV;
+        }
+    }
+
+    private static final Card DEFAULT_PREVIEW_CARD = Card.of(Suit.HEARTS, Rank.ACE);
 
     private final String id;
     private final String translationKey;
-    private final ResourceLocation cardBackTexture;
+    private final ResourceLocation atlasTexture;
     @Nullable
-    private final ResourceLocation cardBackEmissiveTexture;
-    private final ResourceLocation[] cardTextures;
-    private final @Nullable ResourceLocation[] cardEmissiveTextures;
-    private final ResourceLocation previewFaceTexture;
-    @Nullable
-    private final ResourceLocation previewFaceEmissiveTexture;
+    private final ResourceLocation atlasEmissiveTexture;
+    private final int previewSpriteIndex;
     private final boolean hasEmissive;
     private final int tintR;
     private final int tintG;
@@ -50,28 +81,9 @@ public final class DeckStyle {
 
     public DeckStyle(String id,
                      String translationKey,
-                     ResourceLocation cardBackTexture,
-                     @Nullable ResourceLocation cardBackEmissiveTexture,
-                     ResourceLocation[] cardTextures,
-                     @Nullable ResourceLocation @Nullable [] cardEmissiveTextures,
-                     ResourceLocation previewFaceTexture,
-                     @Nullable ResourceLocation previewFaceEmissiveTexture,
-                     int tintR,
-                     int tintG,
-                     int tintB) {
-        this(id, translationKey, cardBackTexture, cardBackEmissiveTexture, cardTextures, cardEmissiveTextures,
-                previewFaceTexture, previewFaceEmissiveTexture, tintR, tintG, tintB,
-                false, CLASSIC_SUIT_ICON_RGB, CLASSIC_SUIT_TEXT_RGB);
-    }
-
-    public DeckStyle(String id,
-                     String translationKey,
-                     ResourceLocation cardBackTexture,
-                     @Nullable ResourceLocation cardBackEmissiveTexture,
-                     ResourceLocation[] cardTextures,
-                     @Nullable ResourceLocation @Nullable [] cardEmissiveTextures,
-                     ResourceLocation previewFaceTexture,
-                     @Nullable ResourceLocation previewFaceEmissiveTexture,
+                     ResourceLocation atlasTexture,
+                     @Nullable ResourceLocation atlasEmissiveTexture,
+                     int previewSpriteIndex,
                      int tintR,
                      int tintG,
                      int tintB,
@@ -80,26 +92,10 @@ public final class DeckStyle {
                      int[] suitTextColorsRgb) {
         this.id = Objects.requireNonNull(id, "id");
         this.translationKey = Objects.requireNonNull(translationKey, "translationKey");
-        this.cardBackTexture = Objects.requireNonNull(cardBackTexture, "cardBackTexture");
-        this.cardBackEmissiveTexture = cardBackEmissiveTexture;
-        if (cardTextures == null || cardTextures.length != Card.TOTAL_CARDS) {
-            throw new IllegalArgumentException("cardTextures must contain exactly " + Card.TOTAL_CARDS + " entries");
-        }
-        this.cardTextures = cardTextures.clone();
-        this.cardEmissiveTextures = new ResourceLocation[Card.TOTAL_CARDS];
-        boolean anyEmissive = cardBackEmissiveTexture != null || previewFaceEmissiveTexture != null;
-        if (cardEmissiveTextures != null) {
-            int len = Math.min(cardEmissiveTextures.length, Card.TOTAL_CARDS);
-            for (int i = 0; i < len; i++) {
-                this.cardEmissiveTextures[i] = cardEmissiveTextures[i];
-                if (cardEmissiveTextures[i] != null) {
-                    anyEmissive = true;
-                }
-            }
-        }
-        this.previewFaceTexture = Objects.requireNonNull(previewFaceTexture, "previewFaceTexture");
-        this.previewFaceEmissiveTexture = previewFaceEmissiveTexture;
-        this.hasEmissive = anyEmissive;
+        this.atlasTexture = Objects.requireNonNull(atlasTexture, "atlasTexture");
+        this.atlasEmissiveTexture = atlasEmissiveTexture;
+        this.previewSpriteIndex = Math.max(0, Math.min(ATLAS_SLOTS - 1, previewSpriteIndex));
+        this.hasEmissive = atlasEmissiveTexture != null;
         this.tintR = Math.max(0, Math.min(255, tintR));
         this.tintG = Math.max(0, Math.min(255, tintG));
         this.tintB = Math.max(0, Math.min(255, tintB));
@@ -116,11 +112,34 @@ public final class DeckStyle {
         return out;
     }
 
-    /**
-     * Creates a standard deck style pointing to {@code textures/gui/decks/<id>/}.
-     * Expects {@code card_back.png} and all 52 {@code <suit>_<rank>.png} files, plus
-     * {@code card_back_emissive.png} and {@code <suit>_<rank>_emissive.png} when {@code hasEmissive} is true.
-     */
+    public static int spriteIndex(@Nullable Card card) {
+        return card == null ? CARD_BACK_INDEX : card.getId();
+    }
+
+    public static float atlasU0(int spriteIndex) {
+        return U0[spriteIndex];
+    }
+
+    public static float atlasV0(int spriteIndex) {
+        return V0[spriteIndex];
+    }
+
+    public static float atlasU1(int spriteIndex) {
+        return U1[spriteIndex];
+    }
+
+    public static float atlasV1(int spriteIndex) {
+        return V1[spriteIndex];
+    }
+
+    public static int atlasPixelU(int spriteIndex) {
+        return PIXEL_U[spriteIndex];
+    }
+
+    public static int atlasPixelV(int spriteIndex) {
+        return PIXEL_V[spriteIndex];
+    }
+
     public static DeckStyle standard(String id, boolean hasEmissive) {
         return standard(id, "gui.overdeck.deck." + id, hasEmissive, DEFAULT_PREVIEW_CARD, 255, 255, 255,
                 false, CLASSIC_SUIT_ICON_RGB, CLASSIC_SUIT_TEXT_RGB);
@@ -137,9 +156,7 @@ public final class DeckStyle {
     }
 
     public static DeckStyle classicDefault(String id, int tintR, int tintG, int tintB) {
-        return create(id, "gui.overdeck.deck." + id,
-                "textures/gui/cards/", "textures/gui/card_back.png",
-                false, DEFAULT_PREVIEW_CARD, tintR, tintG, tintB,
+        return standard(id, "gui.overdeck.deck." + id, false, DEFAULT_PREVIEW_CARD, tintR, tintG, tintB,
                 false, CLASSIC_SUIT_ICON_RGB, CLASSIC_SUIT_TEXT_RGB);
     }
 
@@ -153,55 +170,19 @@ public final class DeckStyle {
                                      boolean tintedSuitIcons,
                                      int[] suitIconColorsRgb,
                                      int[] suitTextColorsRgb) {
-        String basePath = "textures/gui/decks/" + id + "/";
-        return create(id, translationKey, basePath, basePath + "card_back.png",
-                hasEmissive, previewCard, tintR, tintG, tintB,
-                tintedSuitIcons, suitIconColorsRgb, suitTextColorsRgb);
-    }
-
-    private static DeckStyle create(String id,
-                                    String translationKey,
-                                    String cardsBasePath,
-                                    String cardBackPath,
-                                    boolean hasEmissive,
-                                    Card previewCard,
-                                    int tintR,
-                                    int tintG,
-                                    int tintB,
-                                    boolean tintedSuitIcons,
-                                    int[] suitIconColorsRgb,
-                                    int[] suitTextColorsRgb) {
-        ResourceLocation back = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, cardBackPath);
-        ResourceLocation backEmissive = hasEmissive
-                ? ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID,
-                cardBackPath.replace(".png", "_emissive.png"))
+        ResourceLocation atlas = ResourceLocation.fromNamespaceAndPath(
+                OverdeckMod.MOD_ID, "textures/gui/atlases/" + id + ".png");
+        ResourceLocation atlasEmissive = hasEmissive
+                ? ResourceLocation.fromNamespaceAndPath(
+                OverdeckMod.MOD_ID, "textures/gui/atlases/" + id + "_emissive.png")
                 : null;
-
-        ResourceLocation[] faces = new ResourceLocation[Card.TOTAL_CARDS];
-        ResourceLocation[] faceEmissives = hasEmissive ? new ResourceLocation[Card.TOTAL_CARDS] : null;
-        for (int i = 0; i < Card.TOTAL_CARDS; i++) {
-            Card c = Card.fromId(i);
-            String name = c.getTextureName();
-            faces[i] = ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, cardsBasePath + name + ".png");
-            if (faceEmissives != null) {
-                faceEmissives[i] = ResourceLocation.fromNamespaceAndPath(
-                        OverdeckMod.MOD_ID, cardsBasePath + name + "_emissive.png");
-            }
-        }
-
         int previewIdx = previewCard != null ? previewCard.getId() : DEFAULT_PREVIEW_CARD.getId();
-        ResourceLocation previewFace = faces[previewIdx];
-        ResourceLocation previewEmissive = faceEmissives != null ? faceEmissives[previewIdx] : null;
-
         return new DeckStyle(
                 id,
                 translationKey,
-                back,
-                backEmissive,
-                faces,
-                faceEmissives,
-                previewFace,
-                previewEmissive,
+                atlas,
+                atlasEmissive,
+                previewIdx,
                 tintR,
                 tintG,
                 tintB,
@@ -219,31 +200,17 @@ public final class DeckStyle {
         return translationKey;
     }
 
-    public ResourceLocation cardBackTexture() {
-        return cardBackTexture;
+    public ResourceLocation atlasTexture() {
+        return atlasTexture;
     }
 
     @Nullable
-    public ResourceLocation cardBackEmissiveTexture() {
-        return cardBackEmissiveTexture;
+    public ResourceLocation atlasEmissiveTexture() {
+        return atlasEmissiveTexture;
     }
 
-    public ResourceLocation getCardTexture(Card card) {
-        return cardTextures[card.getId()];
-    }
-
-    @Nullable
-    public ResourceLocation getCardEmissiveTexture(Card card) {
-        return cardEmissiveTextures[card.getId()];
-    }
-
-    public ResourceLocation previewFaceTexture() {
-        return previewFaceTexture;
-    }
-
-    @Nullable
-    public ResourceLocation previewFaceEmissiveTexture() {
-        return previewFaceEmissiveTexture;
+    public int previewSpriteIndex() {
+        return previewSpriteIndex;
     }
 
     public boolean hasEmissive() {

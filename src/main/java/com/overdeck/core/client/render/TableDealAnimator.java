@@ -10,8 +10,8 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -101,6 +101,17 @@ public final class TableDealAnimator {
      * Observes phase transitions and renders the active dealing choreography inside the
      * client-rotated local tabletop {@code poseStack}.
      */
+    public static boolean needsTick(@Nullable BlockPos tablePos, boolean inDealingPhase) {
+        if (inDealingPhase) {
+            return true;
+        }
+        if (tablePos == null) {
+            return false;
+        }
+        TableDealState st = STATES.get(tablePos);
+        return st != null && (st.wasDealing || !st.flights.isEmpty());
+    }
+
     public static void observeAndRender(BlockPos tablePos,
                                         boolean inMatch,
                                         boolean inDealingPhase,
@@ -167,8 +178,6 @@ public final class TableDealAnimator {
             return;
         }
 
-        ResourceLocation backTex = CardRenderer.getCardBackTexture();
-        ResourceLocation backEmissive = CardRenderer.getCardBackEmissiveTexture();
         Minecraft mc = Minecraft.getInstance();
         boolean nearTable = mc.player != null && mc.player.distanceToSqr(
                 tablePos.getX() + 0.5, tablePos.getY() + 0.5, tablePos.getZ() + 0.5) <= 256.0;
@@ -212,7 +221,7 @@ public final class TableDealAnimator {
                 poseStack.mulPose(Axis.XP.rotationDegrees(tiltX));
             }
             TableBlockEntityRenderer.renderCardQuad3D(
-                    poseStack, bufferSource, backTex, backEmissive,
+                    poseStack, bufferSource, null,
                     TableBlockEntityRenderer.CARD_W, TableBlockEntityRenderer.CARD_H,
                     LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
             poseStack.popPose();

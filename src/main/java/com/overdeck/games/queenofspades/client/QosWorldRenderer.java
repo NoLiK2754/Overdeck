@@ -106,19 +106,22 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
             renderRevealedQueen(state.revealedQueenCard(), poseStack, bufferSource, nowNs);
         }
 
-        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
-        for (QosWorldRenderState.SeatVisual sv : state.seats()) {
-            dealTargets.add(new TableDealAnimator.DealSeatTarget(
-                    sv.angleRad(), sv.cardCount(),
-                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        boolean inDealing = state.phase() == QosPhase.DEALING;
+        if (TableDealAnimator.needsTick(tablePos, inDealing)) {
+            List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+            for (QosWorldRenderState.SeatVisual sv : state.seats()) {
+                dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                        sv.angleRad(), sv.cardCount(),
+                        viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+            }
+            TableDealAnimator.observeAndRender(
+                    tablePos, state.isMatchActive(), inDealing,
+                    0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
+                    QosTable3DInteraction.getCurrentHandBaseX(),
+                    QosTable3DInteraction.getCurrentHandBaseY(),
+                    QosTable3DInteraction.getCurrentHandBaseZ(),
+                    nowNs, poseStack, bufferSource, packedLight);
         }
-        TableDealAnimator.observeAndRender(
-                tablePos, state.isMatchActive(), state.phase() == QosPhase.DEALING,
-                0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
-                QosTable3DInteraction.getCurrentHandBaseX(),
-                QosTable3DInteraction.getCurrentHandBaseY(),
-                QosTable3DInteraction.getCurrentHandBaseZ(),
-                nowNs, poseStack, bufferSource, packedLight);
 
         if (hideOwnFan) {
             renderLocalHand(tablePos, snap, poseStack, bufferSource, packedLight, nowNs);
@@ -225,13 +228,12 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
 
         boolean showOverheadTags = !isActiveOpen || OverdeckClientConfig.isShowOverheadNametags();
         if (showOverheadTags && !tagScratch.isEmpty()) {
-            if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
-                bs.endBatch();
-            }
+            List<TableParticipantRenderer.BillboardNametag> batch = new ArrayList<>(tagScratch.size());
             for (QueuedTag t : tagScratch) {
-                TableParticipantRenderer.renderTwoLineBillboardNametag(poseStack, bufferSource,
-                        t.top(), t.topColor(), t.bottom(), t.bottomColor(), t.x(), t.y(), t.z());
+                batch.add(new TableParticipantRenderer.BillboardNametag(
+                        t.top(), t.topColor(), t.bottom(), t.bottomColor(), t.x(), t.y(), t.z()));
             }
+            TableParticipantRenderer.renderBillboardNametagsBatch(poseStack, bufferSource, batch);
         }
         tagScratch.clear();
     }
@@ -268,23 +270,19 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 0.0F);
         if (state.discardPileCount() <= 0) return;
         int layers = Math.min(8, Math.max(1, state.discardPileCount() / 4));
-        float topY = 0.004F;
-        for (int i = 0; i < layers; i++) {
-            float rot = -10.0F + ((i % 3) - 1) * 3.5F;
-            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                    QosTable3DInteraction.DISCARD_X, topY, QosTable3DInteraction.DISCARD_Z,
-                    QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, rot, packedLight);
-            topY += 0.005F;
-        }
+        TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight,
+                QosTable3DInteraction.DISCARD_X, 0.004F, QosTable3DInteraction.DISCARD_Z,
+                QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H,
+                layers, 0.005F, -10.0F, 0.0F, null);
+        float topY = 0.004F + layers * 0.005F;
         List<Card> pair = state.lastDiscardedPair();
         if (pair.size() == 2) {
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(pair.get(0)), CardRenderer.getCardEmissiveTexture(pair.get(0)),
+                    pair.get(0),
                     QosTable3DInteraction.DISCARD_X - 0.14F, topY + 0.005F, QosTable3DInteraction.DISCARD_Z,
                     QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, -12.0F, packedLight);
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(pair.get(1)), CardRenderer.getCardEmissiveTexture(pair.get(1)),
+                    pair.get(1),
                     QosTable3DInteraction.DISCARD_X + 0.14F, topY + 0.011F, QosTable3DInteraction.DISCARD_Z + 0.02F,
                     QosTable3DInteraction.PLAY_CARD_W, QosTable3DInteraction.PLAY_CARD_H, 10.0F, packedLight);
         }
@@ -319,7 +317,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
                 poseStack.translate(0.0F, 0.002F, 0.0F);
             }
             TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
+                    null,
                     QosTable3DInteraction.DONOR_CARD_W, QosTable3DInteraction.DONOR_CARD_H, packedLight, 255, 255, 255, 255);
             poseStack.popPose();
         }
@@ -343,7 +341,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         poseStack.translate(0.0F, 0.004F, 0.0F);
         renderQueenOfSpadesBackFrame(poseStack, bufferSource, qw, qh, pulse, accentRgb);
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(queen), CardRenderer.getCardEmissiveTexture(queen),
+                queen,
                 qw, qh, LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
         TableBlockEntityRenderer.renderEnchantmentGlint3D(poseStack, bufferSource, qw, qh);
         renderQueenOfSpadesCornerFlourishes(poseStack, bufferSource, qw, qh, pulse, accentRgb);
@@ -437,7 +435,7 @@ public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRe
         }
 
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(c), CardRenderer.getCardEmissiveTexture(c),
+                c,
                 w, h, light, 255, 255, 255, 255);
 
         if (isQueenOfSpades) {

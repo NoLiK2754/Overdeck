@@ -154,13 +154,10 @@ public final class TableDeckStyleOverlay {
         int cy = y + (h - cardH) / 2 - (hovered ? 1 : 0);
 
         // Underlying stack layers
-        CardRenderer.drawFullTexture(graphics, active.cardBackTexture(), active.cardBackEmissiveTexture(),
-                cx + 2, cy + 3, cardW, cardH, 0.58F);
-        CardRenderer.drawFullTexture(graphics, active.cardBackTexture(), active.cardBackEmissiveTexture(),
-                cx + 1, cy + 1, cardW, cardH, 0.78F);
+        CardRenderer.drawDeckStyleBackLayer(graphics, active, cx + 2, cy + 3, cardW, cardH, 0.58F);
+        CardRenderer.drawDeckStyleBackLayer(graphics, active, cx + 1, cy + 1, cardW, cardH, 0.78F);
         // Top card
-        CardRenderer.drawFullTexture(graphics, active.cardBackTexture(), active.cardBackEmissiveTexture(),
-                cx - 1, cy - 1, cardW, cardH, hovered ? 1.0F : 0.94F);
+        CardRenderer.drawDeckStyleBackLayer(graphics, active, cx - 1, cy - 1, cardW, cardH, hovered ? 1.0F : 0.94F);
     }
 
     public void renderButtonTooltip(GuiGraphics graphics, Font font, int mouseX, int mouseY) {

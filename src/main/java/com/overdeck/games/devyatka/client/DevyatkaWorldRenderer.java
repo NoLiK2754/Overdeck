@@ -101,19 +101,22 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
 
         renderBoardTracks(state, snap, isActiveOpen, poseStack, bufferSource, packedLight, nowNs);
 
-        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
-        for (DevyatkaWorldRenderState.SeatVisual sv : state.seats()) {
-            dealTargets.add(new TableDealAnimator.DealSeatTarget(
-                    sv.angleRad(), sv.cardCount(),
-                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        boolean inDealing = state.phase() == DevyatkaPhase.DEALING;
+        if (TableDealAnimator.needsTick(tablePos, inDealing)) {
+            List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+            for (DevyatkaWorldRenderState.SeatVisual sv : state.seats()) {
+                dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                        sv.angleRad(), sv.cardCount(),
+                        viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+            }
+            TableDealAnimator.observeAndRender(
+                    tablePos, state.isMatchActive(), inDealing,
+                    0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
+                    DevyatkaTable3DInteraction.getCurrentHandBaseX(),
+                    DevyatkaTable3DInteraction.getCurrentHandBaseY(),
+                    DevyatkaTable3DInteraction.getCurrentHandBaseZ(),
+                    nowNs, poseStack, bufferSource, packedLight);
         }
-        TableDealAnimator.observeAndRender(
-                tablePos, state.isMatchActive(), state.phase() == DevyatkaPhase.DEALING,
-                0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
-                DevyatkaTable3DInteraction.getCurrentHandBaseX(),
-                DevyatkaTable3DInteraction.getCurrentHandBaseY(),
-                DevyatkaTable3DInteraction.getCurrentHandBaseZ(),
-                nowNs, poseStack, bufferSource, packedLight);
 
         if (hideOwnFan && DevyatkaTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(tablePos, snap, nowNs, poseStack, bufferSource, packedLight);
@@ -121,6 +124,9 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
 
         poseStack.popPose();
     }
+
+    private final TableBlockEntityRenderer.FlatCardBatch boardCardBatch =
+            new TableBlockEntityRenderer.FlatCardBatch();
 
     private void renderBoardTracks(DevyatkaWorldRenderState state,
                                    DevyatkaClientSnapshot snap,
@@ -131,6 +137,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                                    long nowNs) {
         float pulse = 0.55F + 0.45F * (float) Math.sin(nowNs / 210_000_000.0);
         boolean themedDeck = DeckStyleRegistry.getActive().usesTintedSuitIcons();
+        boardCardBatch.clear();
 
         for (DevyatkaWorldRenderState.TrackVisual tv : state.tracks()) {
             Suit suit = tv.suit();
@@ -163,15 +170,16 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                         isOpeningNineD ? LightTexture.FULL_BRIGHT : packedLight);
             } else if (tv.low() != null && tv.high() != null) {
                 // Render outward from 9: first 9, then lower branch 8->low, then upper branch 10->high
-                renderTrackCard(suit, Rank.NINE, state, poseStack, bufferSource, packedLight);
+                queueTrackCard(boardCardBatch, suit, Rank.NINE, state, poseStack, bufferSource, packedLight);
                 for (int ord = Rank.NINE.ordinal() - 1; ord >= tv.low().ordinal(); ord--) {
-                    renderTrackCard(suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
+                    queueTrackCard(boardCardBatch, suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
                 }
                 for (int ord = Rank.NINE.ordinal() + 1; ord <= tv.high().ordinal(); ord++) {
-                    renderTrackCard(suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
+                    queueTrackCard(boardCardBatch, suit, Rank.fromOrdinal(ord), state, poseStack, bufferSource, packedLight);
                 }
             }
         }
+        boardCardBatch.flush(poseStack, bufferSource);
 
         // Render interactive glowing drop slots when it's the local player's turn
         if (isActiveOpen && snap != null && snap.canPlayCard()
@@ -215,9 +223,10 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
         }
     }
 
-    private static void renderTrackCard(Suit suit, Rank rank, DevyatkaWorldRenderState state,
-                                        PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
-        Card card = new Card(suit, rank);
+    private static void queueTrackCard(TableBlockEntityRenderer.FlatCardBatch batch,
+                                       Suit suit, Rank rank, DevyatkaWorldRenderState state,
+                                       PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        Card card = Card.of(suit, rank);
         DevyatkaTable3DInteraction.BoardSlotPose pose =
                 DevyatkaTable3DInteraction.computeBoardSlotPose(suit, rank, state.deckSize());
         boolean isLastPlayed = card.equals(state.lastPlayedCard());
@@ -229,11 +238,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
                     LightTexture.FULL_BRIGHT, 245, 206, 98, 175);
             poseStack.popPose();
         }
-        TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                CardRenderer.getCardTexture(card),
-                CardRenderer.getCardEmissiveTexture(card),
-                pose.x(), pose.y(), pose.z(),
-                pose.w(), pose.h(), 0.0F,
+        batch.add(card, pose.x(), pose.y(), pose.z(), pose.w(), pose.h(), 0.0F,
                 isLastPlayed ? LightTexture.FULL_BRIGHT : packedLight);
     }
 
@@ -342,7 +347,7 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
         }
 
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(card), CardRenderer.getCardEmissiveTexture(card),
+                card,
                 w, h, light, tint, tint, tint, 255);
         poseStack.popPose();
     }
@@ -443,16 +448,14 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
 
         boolean showOverheadTags = !isActiveOpen || OverdeckClientConfig.isShowOverheadNametags();
         if (showOverheadTags && !nametagScratch.isEmpty()) {
-            if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
-                bs.endBatch();
-            }
+            List<TableParticipantRenderer.BillboardNametag> batch = new ArrayList<>(nametagScratch.size());
             for (QueuedNametag tag : nametagScratch) {
-                TableParticipantRenderer.renderTwoLineBillboardNametag(
-                        poseStack, bufferSource,
+                batch.add(new TableParticipantRenderer.BillboardNametag(
                         tag.topLine(), tag.topColor(),
                         tag.bottomLine(), tag.bottomColor(),
-                        tag.x(), tag.y(), tag.z());
+                        tag.x(), tag.y(), tag.z()));
             }
+            TableParticipantRenderer.renderBillboardNametagsBatch(poseStack, bufferSource, batch);
         }
         nametagScratch.clear();
     }

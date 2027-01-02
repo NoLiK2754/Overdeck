@@ -528,23 +528,18 @@ final class DurakCardFlightAnimator {
             float targetYaw = fc.endIsWorldRel ? fc.endYawDeg : (clientAngleDeg + fc.endYawDeg);
             float yaw = fc.startYawDeg + Mth.wrapDegrees(targetYaw - fc.startYawDeg) * ease;
 
-            ResourceLocation tex;
-            ResourceLocation emissiveTex;
+            Card renderCard;
             float flipRollDeg = 0.0F;
             if (fc.faceDown || fc.card == null) {
-                tex = CardRenderer.getCardBackTexture();
-                emissiveTex = CardRenderer.getCardBackEmissiveTexture();
+                renderCard = null;
             } else if (fc.slotIndex >= 0 && ease < 0.45F) {
-                tex = CardRenderer.getCardBackTexture();
-                emissiveTex = CardRenderer.getCardBackEmissiveTexture();
+                renderCard = null;
                 flipRollDeg = (ease / 0.45F) * 90.0F;
             } else if (fc.slotIndex >= 0) {
-                tex = CardRenderer.getCardTexture(fc.card);
-                emissiveTex = CardRenderer.getCardEmissiveTexture(fc.card);
+                renderCard = fc.card;
                 flipRollDeg = (1.0F - (ease - 0.45F) / 0.55F) * -90.0F;
             } else {
-                tex = CardRenderer.getCardTexture(fc.card);
-                emissiveTex = CardRenderer.getCardEmissiveTexture(fc.card);
+                renderCard = fc.card;
             }
 
             if (Math.abs(flipRollDeg) > 0.5F) {
@@ -553,13 +548,13 @@ final class DurakCardFlightAnimator {
                 poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
                 poseStack.mulPose(Axis.ZP.rotationDegrees(flipRollDeg));
                 TableBlockEntityRenderer.renderCardQuad3D(
-                        poseStack, bufferSource, tex, emissiveTex,
+                        poseStack, bufferSource, renderCard,
                         DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                         packedLight, 255, 255, 255, 255);
                 poseStack.popPose();
             } else {
                 TableBlockEntityRenderer.renderFlatCard(
-                        poseStack, bufferSource, tex, emissiveTex,
+                        poseStack, bufferSource, renderCard,
                         x, y, z, DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                         yaw, packedLight);
             }
@@ -632,7 +627,7 @@ final class DurakCardFlightAnimator {
                 w + 0.04F, h + 0.04F, LightTexture.FULL_BRIGHT, 255, 215, 90, 200);
         poseStack.popPose();
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(pr.card), CardRenderer.getCardEmissiveTexture(pr.card),
+                pr.card,
                 w, h, LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
         poseStack.popPose();
     }

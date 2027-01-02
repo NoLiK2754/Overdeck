@@ -298,17 +298,17 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         if (nametags.isEmpty()) {
             return;
         }
-        if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
-            bs.endBatch();
-        }
-        for (QueuedNametag tag : nametags) {
-            if (showOverheadTags) {
-                TableParticipantRenderer.renderTwoLineBillboardNametag(
-                        poseStack, bufferSource,
+        if (showOverheadTags) {
+            List<TableParticipantRenderer.BillboardNametag> batch = new ArrayList<>(nametags.size());
+            for (QueuedNametag tag : nametags) {
+                batch.add(new TableParticipantRenderer.BillboardNametag(
                         tag.topLine(), tag.topColor(),
                         tag.bottomLine(), tag.bottomColor(),
-                        tag.x(), tag.y(), tag.z());
+                        tag.x(), tag.y(), tag.z()));
             }
+            TableParticipantRenderer.renderBillboardNametagsBatch(poseStack, bufferSource, batch);
+        }
+        for (QueuedNametag tag : nametags) {
             if (tag.holdingMagnifier()) {
                 int[] seatRgb = DurakMagnifierRenderer.getSeatColor(tag.seatIndex());
                 float magY = showOverheadTags ? (tag.y() + 0.34F) : (tag.y() + 0.14F);
@@ -362,23 +362,15 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         if (state.deckCount() > 0 && state.bottomTrumpCard() != null) {
             float trumpLift = (state.deckCount() == 1) ? deckLift : 0.0F;
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(state.bottomTrumpCard()),
-                    CardRenderer.getCardEmissiveTexture(state.bottomTrumpCard()),
+                    state.bottomTrumpCard(),
                     deckX + 0.14F, 0.0052F + trumpLift, deckZ,
                     DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H, -90.0F, packedLight);
             if (state.deckCount() > 1) {
                 int layers = Math.min(10, Math.max(1, (state.deckCount() - 1) / 3 + 1));
-                for (int i = 0; i < layers; i++) {
-                    float topBoost = (i == layers - 1) ? deckLift : 0.0F;
-                    float jitterRot = ((i % 3) - 1) * 1.8F;
-                    float jx = deckX + ((i % 2 == 0) ? -0.004F : 0.004F);
-                    float jz = deckZ + ((i % 3 == 0) ? 0.003F : -0.003F);
-                    TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                            CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                            jx, 0.0092F + i * 0.004F + topBoost, jz,
-                            DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
-                            jitterRot, packedLight);
-                }
+                TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight,
+                        deckX, 0.0092F, deckZ,
+                        DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                        layers, 0.004F, 0.0F, deckLift, null);
             }
         } else if (state.trumpSuit() != null) {
             TableBlockEntityRenderer.renderActiveSuitEmblem(poseStack, bufferSource,
@@ -388,16 +380,10 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
 
         if (state.discardCount() > 0) {
             int discLayers = Math.min(9, Math.max(1, state.discardCount() / 3 + 1));
-            for (int i = 0; i < discLayers; i++) {
-                float jitterRot = DurakTable3DInteraction.DISCARD_ROT_DEG + ((i % 3) - 1) * 2.4F;
-                float jx = DurakTable3DInteraction.DISCARD_X + ((i % 2 == 0) ? -0.004F : 0.004F);
-                float jz = DurakTable3DInteraction.DISCARD_Z + ((i % 3 == 0) ? 0.003F : -0.003F);
-                TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                        CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                        jx, 0.0032F + i * 0.004F, jz,
-                        DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
-                        jitterRot, packedLight);
-            }
+            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight,
+                    DurakTable3DInteraction.DISCARD_X, 0.0032F, DurakTable3DInteraction.DISCARD_Z,
+                    DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
+                    discLayers, 0.004F, DurakTable3DInteraction.DISCARD_ROT_DEG, 0.0F, null);
         }
     }
 
@@ -518,8 +504,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
                                              int packedLight, int tint) {
         if (tint == 255) {
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(card),
-                    CardRenderer.getCardEmissiveTexture(card),
+                    card,
                     x, y, z, DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                     rotYDeg, packedLight);
             return;
@@ -528,8 +513,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         poseStack.translate(x, y, z);
         poseStack.mulPose(Axis.YP.rotationDegrees(rotYDeg));
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(card),
-                CardRenderer.getCardEmissiveTexture(card),
+                card,
                 DurakTable3DInteraction.PLAY_CARD_W, DurakTable3DInteraction.PLAY_CARD_H,
                 packedLight, tint, tint, tint, 255);
         poseStack.popPose();
@@ -661,7 +645,7 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
         }
 
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(card), CardRenderer.getCardEmissiveTexture(card),
+                card,
                 w, h, light, 255, 255, 255, 255);
         if (isTrump) {
             TableBlockEntityRenderer.renderEnchantmentGlint3D(poseStack, bufferSource, w, h);

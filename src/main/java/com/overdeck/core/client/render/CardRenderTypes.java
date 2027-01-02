@@ -48,7 +48,7 @@ public final class CardRenderTypes extends RenderType {
                     VertexFormat.Mode.QUADS,
                     1536,
                     true,
-                    true,
+                    false,
                     CompositeState.builder()
                             .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_SHADER)
                             .setTextureState(new TextureStateShard(tex, true, true))

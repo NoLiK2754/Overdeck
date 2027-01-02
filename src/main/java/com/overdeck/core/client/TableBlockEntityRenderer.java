@@ -1,6 +1,7 @@
 package com.overdeck.core.client;
 
 import com.overdeck.OverdeckMod;
+import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Suit;
 import com.overdeck.core.client.audio.TableMusicManager;
 import com.overdeck.core.client.camera.TableRadioInteraction;
@@ -119,26 +120,197 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
     public static void renderCardStack(PoseStack poseStack, MultiBufferSource bufferSource, int light,
                                        float x, float baseY, float z, int layers, float baseRotDeg) {
-        ResourceLocation backTex = CardRenderer.getCardBackTexture();
-        ResourceLocation backEmissive = CardRenderer.getCardBackEmissiveTexture();
-        for (int i = 0; i < layers; i++) {
-            float jitterRot = baseRotDeg + ((i % 3) - 1) * 2.2F;
-            float jx = x + ((i % 2 == 0) ? -0.004F : 0.004F);
-            float jz = z + ((i % 3 == 0) ? 0.003F : -0.003F);
-            renderFlatCard(poseStack, bufferSource, backTex, backEmissive,
-                    jx, baseY + i * 0.005F, jz, CARD_W, CARD_H, jitterRot, light);
+        renderCardStack(poseStack, bufferSource, light, x, baseY, z, CARD_W, CARD_H, layers, 0.005F, baseRotDeg, 0.0F, null);
+    }
+
+    /**
+     * Renders a stacked pile of cards as a single extruded card-edge volume + one top card quad
+     * (+ optional emissive quad), collapsing up to 18-card piles from 30-54 draw calls down to 3-4.
+     */
+    public static void renderCardStack(PoseStack poseStack, MultiBufferSource bufferSource, int light,
+                                       float x, float baseY, float z,
+                                       float w, float h, int layers, float stepY,
+                                       float baseRotDeg, float topLift, @Nullable Card topFaceCard) {
+        if (layers <= 0) {
+            return;
+        }
+        int cardLight = boostCardLight(light);
+        float stackHeight = Math.max(0.003F, (layers - 1) * stepY);
+
+        // 1. Single contact shadow beneath the whole pile
+        poseStack.pushPose();
+        poseStack.translate(x + 0.008F, Math.max(0.0006F, baseY - 0.0006F), z + 0.010F);
+        if (baseRotDeg != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(baseRotDeg));
+        }
+        renderColoredQuad3D(poseStack, bufferSource, w * 1.04F, h * 1.04F, light, 5, 12, 8, 82);
+        poseStack.popPose();
+
+        // 2. Solid extruded stack edges (paper/deck rim) when layers > 1
+        if (layers > 1) {
+            DeckStyle style = DeckStyleRegistry.getActive();
+            int edgeR = Math.max(40, (style.tintR() * 195) / 255);
+            int edgeG = Math.max(40, (style.tintG() * 190) / 255);
+            int edgeB = Math.max(40, (style.tintB() * 182) / 255);
+            poseStack.pushPose();
+            poseStack.translate(x, baseY, z);
+            if (baseRotDeg != 0.0F) {
+                poseStack.mulPose(Axis.YP.rotationDegrees(baseRotDeg));
+            }
+            Matrix4f m = poseStack.last().pose();
+            VertexConsumer sideVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+            float hw = w * 0.495F;
+            float hh = h * 0.495F;
+            int sr = (edgeR * 215) / 255;
+            int sg = (edgeG * 215) / 255;
+            int sb = (edgeB * 215) / 255;
+            // Front (+Z)
+            sideVc.addVertex(m, -hw, 0.0F, hh).setColor(edgeR, edgeG, edgeB, 255).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, 1);
+            sideVc.addVertex(m, hw, 0.0F, hh).setColor(edgeR, edgeG, edgeB, 255).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, 1);
+            sideVc.addVertex(m, hw, stackHeight, hh).setColor(edgeR, edgeG, edgeB, 255).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, 1);
+            sideVc.addVertex(m, -hw, stackHeight, hh).setColor(edgeR, edgeG, edgeB, 255).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, 1);
+            // Back (-Z)
+            sideVc.addVertex(m, hw, 0.0F, -hh).setColor(edgeR, edgeG, edgeB, 255).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, -1);
+            sideVc.addVertex(m, -hw, 0.0F, -hh).setColor(edgeR, edgeG, edgeB, 255).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, -1);
+            sideVc.addVertex(m, -hw, stackHeight, -hh).setColor(edgeR, edgeG, edgeB, 255).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, -1);
+            sideVc.addVertex(m, hw, stackHeight, -hh).setColor(edgeR, edgeG, edgeB, 255).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0, 0, -1);
+            // Left (-X)
+            sideVc.addVertex(m, -hw, 0.0F, -hh).setColor(sr, sg, sb, 255).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(-1, 0, 0);
+            sideVc.addVertex(m, -hw, 0.0F, hh).setColor(sr, sg, sb, 255).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(-1, 0, 0);
+            sideVc.addVertex(m, -hw, stackHeight, hh).setColor(sr, sg, sb, 255).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(-1, 0, 0);
+            sideVc.addVertex(m, -hw, stackHeight, -hh).setColor(sr, sg, sb, 255).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(-1, 0, 0);
+            // Right (+X)
+            sideVc.addVertex(m, hw, 0.0F, hh).setColor(sr, sg, sb, 255).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(1, 0, 0);
+            sideVc.addVertex(m, hw, 0.0F, -hh).setColor(sr, sg, sb, 255).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(1, 0, 0);
+            sideVc.addVertex(m, hw, stackHeight, -hh).setColor(sr, sg, sb, 255).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(1, 0, 0);
+            sideVc.addVertex(m, hw, stackHeight, hh).setColor(sr, sg, sb, 255).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(1, 0, 0);
+            poseStack.popPose();
+        }
+
+        // 3. Top card surface (+ optional emissive)
+        float topY = baseY + (layers > 1 ? stackHeight + 0.0005F : 0.0F) + topLift;
+        poseStack.pushPose();
+        poseStack.translate(x, topY, z);
+        if (baseRotDeg != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(baseRotDeg));
+        }
+        renderCardQuad3D(poseStack, bufferSource, topFaceCard, w, h, light, 255, 255, 255, 255);
+        poseStack.popPose();
+    }
+
+    /**
+     * Reusable zero-GC batch for rendering many flat tabletop cards in 3 GPU draw calls total
+     * (all shadows -> all diffuse faces from atlas -> all emissives from atlas).
+     */
+    public static final class FlatCardBatch {
+        private int count = 0;
+        private int[] spriteIdx = new int[64];
+        private float[] xs = new float[64];
+        private float[] ys = new float[64];
+        private float[] zs = new float[64];
+        private float[] ws = new float[64];
+        private float[] hs = new float[64];
+        private float[] rots = new float[64];
+        private int[] lights = new int[64];
+
+        public void clear() {
+            count = 0;
+        }
+
+        public void add(@Nullable Card card, float x, float y, float z, float w, float h, float rotYDeg, int packedLight) {
+            if (count == spriteIdx.length) {
+                int next = spriteIdx.length * 2;
+                spriteIdx = java.util.Arrays.copyOf(spriteIdx, next);
+                xs = java.util.Arrays.copyOf(xs, next);
+                ys = java.util.Arrays.copyOf(ys, next);
+                zs = java.util.Arrays.copyOf(zs, next);
+                ws = java.util.Arrays.copyOf(ws, next);
+                hs = java.util.Arrays.copyOf(hs, next);
+                rots = java.util.Arrays.copyOf(rots, next);
+                lights = java.util.Arrays.copyOf(lights, next);
+            }
+            spriteIdx[count] = DeckStyle.spriteIndex(card);
+            xs[count] = x;
+            ys[count] = y;
+            zs[count] = z;
+            ws[count] = w;
+            hs[count] = h;
+            rots[count] = rotYDeg;
+            lights[count] = packedLight;
+            count++;
+        }
+
+        public void flush(PoseStack poseStack, MultiBufferSource bufferSource) {
+            if (count == 0) {
+                return;
+            }
+            DeckStyle style = DeckStyleRegistry.getActive();
+            int tr = style.tintR();
+            int tg = style.tintG();
+            int tb = style.tintB();
+
+            // Pass 1: All contact shadows (1 RenderType)
+            VertexConsumer shadowVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+            for (int i = 0; i < count; i++) {
+                int l = boostCardLight(lights[i]);
+                poseStack.pushPose();
+                poseStack.translate(xs[i] + 0.008F, Math.max(0.0006F, ys[i] - 0.0006F), zs[i] + 0.010F);
+                if (rots[i] != 0.0F) {
+                    poseStack.mulPose(Axis.YP.rotationDegrees(rots[i]));
+                }
+                emitFlatQuad(shadowVc, poseStack.last().pose(), ws[i] * 1.03F, hs[i] * 1.03F,
+                        0.0F, 0.0F, 1.0F, 1.0F, 5, 12, 8, 72, l);
+                poseStack.popPose();
+            }
+
+            // Pass 2: All card diffuse faces/backs from single deck atlas (1 RenderType)
+            VertexConsumer cardVc = bufferSource.getBuffer(CardRenderTypes.cardCutout(style.atlasTexture()));
+            for (int i = 0; i < count; i++) {
+                int idx = spriteIdx[i];
+                int l = boostCardLight(lights[i]);
+                poseStack.pushPose();
+                poseStack.translate(xs[i], ys[i], zs[i]);
+                if (rots[i] != 0.0F) {
+                    poseStack.mulPose(Axis.YP.rotationDegrees(rots[i]));
+                }
+                emitFlatQuad(cardVc, poseStack.last().pose(), ws[i], hs[i],
+                        DeckStyle.atlasU0(idx), DeckStyle.atlasV0(idx),
+                        DeckStyle.atlasU1(idx), DeckStyle.atlasV1(idx),
+                        tr, tg, tb, 255, l);
+                poseStack.popPose();
+            }
+
+            // Pass 3: All emissive masks from single emissive atlas (1 RenderType, optional)
+            ResourceLocation emissiveTex = style.atlasEmissiveTexture();
+            if (emissiveTex != null) {
+                VertexConsumer emVc = bufferSource.getBuffer(CardRenderTypes.cardEmissive(emissiveTex));
+                for (int i = 0; i < count; i++) {
+                    int idx = spriteIdx[i];
+                    poseStack.pushPose();
+                    poseStack.translate(xs[i], ys[i] + 0.0012F, zs[i]);
+                    if (rots[i] != 0.0F) {
+                        poseStack.mulPose(Axis.YP.rotationDegrees(rots[i]));
+                    }
+                    emitFlatQuad(emVc, poseStack.last().pose(), ws[i], hs[i],
+                            DeckStyle.atlasU0(idx), DeckStyle.atlasV0(idx),
+                            DeckStyle.atlasU1(idx), DeckStyle.atlasV1(idx),
+                            255, 255, 255, 255, LightTexture.FULL_BRIGHT);
+                    poseStack.popPose();
+                }
+            }
+            count = 0;
         }
     }
 
     public static void renderFlatCard(PoseStack poseStack,
                                       MultiBufferSource bufferSource,
-                                      ResourceLocation texture,
-                                      @Nullable ResourceLocation emissiveTexture,
+                                      @Nullable Card card,
                                       float x, float y, float z,
                                       float w, float h,
                                       float rotYDeg,
                                       int packedLight) {
         DeckStyle style = DeckStyleRegistry.getActive();
+        int spriteIdx = DeckStyle.spriteIndex(card);
         // Soft tabletop contact shadow directly beneath the card so dark decks stand out cleanly
         poseStack.pushPose();
         poseStack.translate(x + 0.008F, Math.max(0.0006F, y - 0.0006F), z + 0.010F);
@@ -153,11 +325,12 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         if (rotYDeg != 0.0F) {
             poseStack.mulPose(Axis.YP.rotationDegrees(rotYDeg));
         }
-        renderCardSurface3D(poseStack, bufferSource, texture, w, h, packedLight,
+        renderCardSurface3D(poseStack, bufferSource, style.atlasTexture(), spriteIdx, w, h, packedLight,
                 style.tintR(), style.tintG(), style.tintB(), 255);
+        ResourceLocation emissiveTexture = style.atlasEmissiveTexture();
         if (emissiveTexture != null) {
             poseStack.translate(0.0F, 0.0012F, 0.0F);
-            renderEmissiveQuad3D(poseStack, bufferSource, emissiveTexture, w, h, 255);
+            renderEmissiveQuad3D(poseStack, bufferSource, emissiveTexture, spriteIdx, w, h, 255);
         }
         poseStack.popPose();
     }
@@ -213,63 +386,68 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
     public static void renderCardQuad3D(PoseStack poseStack,
                                         MultiBufferSource bufferSource,
-                                        ResourceLocation texture,
-                                        @Nullable ResourceLocation emissiveTexture,
+                                        @Nullable Card card,
                                         float w, float h,
                                         int packedLight,
                                         int r, int g, int b, int a) {
         DeckStyle style = DeckStyleRegistry.getActive();
+        int spriteIdx = DeckStyle.spriteIndex(card);
         int tr = (r * style.tintR()) / 255;
         int tg = (g * style.tintG()) / 255;
         int tb = (b * style.tintB()) / 255;
-        renderCardSurface3D(poseStack, bufferSource, texture, w, h, packedLight, tr, tg, tb, a);
+        renderCardSurface3D(poseStack, bufferSource, style.atlasTexture(), spriteIdx, w, h, packedLight, tr, tg, tb, a);
+        ResourceLocation emissiveTexture = style.atlasEmissiveTexture();
         if (emissiveTexture != null) {
             poseStack.pushPose();
             poseStack.translate(0.0F, 0.0012F, 0.0F);
-            renderEmissiveQuad3D(poseStack, bufferSource, emissiveTexture, w, h, a);
+            renderEmissiveQuad3D(poseStack, bufferSource, emissiveTexture, spriteIdx, w, h, a);
             poseStack.popPose();
         }
     }
 
+    public static void emitFlatQuad(VertexConsumer vc,
+                                    Matrix4f mat,
+                                    float w, float h,
+                                    float u0, float v0, float u1, float v1,
+                                    int r, int g, int b, int a,
+                                    int light) {
+        float hw = w * 0.5F;
+        float hh = h * 0.5F;
+        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, a).setUv(u0, v0)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, a).setUv(u0, v1)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, a).setUv(u1, v1)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0.0F, 1.0F, 0.0F);
+        vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, a).setUv(u1, v0)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0.0F, 1.0F, 0.0F);
+    }
+
     private static void renderCardSurface3D(PoseStack poseStack,
                                             MultiBufferSource bufferSource,
-                                            ResourceLocation texture,
+                                            ResourceLocation atlasTexture,
+                                            int spriteIndex,
                                             float w, float h,
                                             int packedLight,
                                             int r, int g, int b, int a) {
         int cardLight = boostCardLight(packedLight);
-        Matrix4f mat = poseStack.last().pose();
-        VertexConsumer vc = bufferSource.getBuffer(CardRenderTypes.cardCutout(texture));
-        float hw = w * 0.5F;
-        float hh = h * 0.5F;
-
-        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(r, g, b, a).setUv(0.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, -hw, 0.0F, hh).setColor(r, g, b, a).setUv(0.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, hw, 0.0F, hh).setColor(r, g, b, a).setUv(1.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, hw, 0.0F, -hh).setColor(r, g, b, a).setUv(1.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(cardLight).setNormal(0.0F, 1.0F, 0.0F);
+        VertexConsumer vc = bufferSource.getBuffer(CardRenderTypes.cardCutout(atlasTexture));
+        emitFlatQuad(vc, poseStack.last().pose(), w, h,
+                DeckStyle.atlasU0(spriteIndex), DeckStyle.atlasV0(spriteIndex),
+                DeckStyle.atlasU1(spriteIndex), DeckStyle.atlasV1(spriteIndex),
+                r, g, b, a, cardLight);
     }
 
     private static void renderEmissiveQuad3D(PoseStack poseStack,
                                              MultiBufferSource bufferSource,
                                              ResourceLocation emissiveTexture,
+                                             int spriteIndex,
                                              float w, float h, int a) {
-        Matrix4f mat = poseStack.last().pose();
         VertexConsumer vc = bufferSource.getBuffer(CardRenderTypes.cardEmissive(emissiveTexture));
-        float hw = w * 0.5F;
-        float hh = h * 0.5F;
-
-        vc.addVertex(mat, -hw, 0.0F, -hh).setColor(255, 255, 255, a).setUv(0.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, -hw, 0.0F, hh).setColor(255, 255, 255, a).setUv(0.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, hw, 0.0F, hh).setColor(255, 255, 255, a).setUv(1.0F, 1.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
-        vc.addVertex(mat, hw, 0.0F, -hh).setColor(255, 255, 255, a).setUv(1.0F, 0.0F)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(0.0F, 1.0F, 0.0F);
+        emitFlatQuad(vc, poseStack.last().pose(), w, h,
+                DeckStyle.atlasU0(spriteIndex), DeckStyle.atlasV0(spriteIndex),
+                DeckStyle.atlasU1(spriteIndex), DeckStyle.atlasV1(spriteIndex),
+                255, 255, 255, a, LightTexture.FULL_BRIGHT);
     }
 
     /**

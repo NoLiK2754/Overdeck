@@ -109,20 +109,23 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
 
         renderCenterDrawPile(tablePos, state, isActiveOpen, nowNs, poseStack, bufferSource, packedLight);
 
-        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
-        for (ChestWorldRenderState.SeatVisual sv : state.seats()) {
-            dealTargets.add(new TableDealAnimator.DealSeatTarget(
-                    sv.angleRad(), sv.cardCount(),
-                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        boolean inDealing = state.phase() == ChestPhase.DEALING;
+        if (TableDealAnimator.needsTick(tablePos, inDealing)) {
+            List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+            for (ChestWorldRenderState.SeatVisual sv : state.seats()) {
+                dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                        sv.angleRad(), sv.cardCount(),
+                        viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+            }
+            TableDealAnimator.observeAndRender(
+                    tablePos, state.isMatchActive(), inDealing,
+                    ChestTable3DInteraction.DECK_X, ChestTable3DInteraction.DECK_Z,
+                    false, dealTargets, clientAngle, isActiveOpen,
+                    ChestTable3DInteraction.getCurrentHandBaseX(),
+                    ChestTable3DInteraction.getCurrentHandBaseY(),
+                    ChestTable3DInteraction.getCurrentHandBaseZ(),
+                    nowNs, poseStack, bufferSource, packedLight);
         }
-        TableDealAnimator.observeAndRender(
-                tablePos, state.isMatchActive(), state.phase() == ChestPhase.DEALING,
-                ChestTable3DInteraction.DECK_X, ChestTable3DInteraction.DECK_Z,
-                false, dealTargets, clientAngle, isActiveOpen,
-                ChestTable3DInteraction.getCurrentHandBaseX(),
-                ChestTable3DInteraction.getCurrentHandBaseY(),
-                ChestTable3DInteraction.getCurrentHandBaseZ(),
-                nowNs, poseStack, bufferSource, packedLight);
 
         if (hideOwnFan && ChestTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(tablePos, snap, nowNs, poseStack, bufferSource, packedLight);
@@ -277,16 +280,14 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
 
         boolean showOverheadTags = !isActiveOpen || OverdeckClientConfig.isShowOverheadNametags();
         if (showOverheadTags && !nametagScratch.isEmpty()) {
-            if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
-                bs.endBatch();
-            }
+            List<TableParticipantRenderer.BillboardNametag> batch = new ArrayList<>(nametagScratch.size());
             for (QueuedNametag tag : nametagScratch) {
-                TableParticipantRenderer.renderTwoLineBillboardNametag(
-                        poseStack, bufferSource,
+                batch.add(new TableParticipantRenderer.BillboardNametag(
                         tag.topLine(), tag.topColor(),
                         tag.bottomLine(), tag.bottomColor(),
-                        tag.x(), tag.y(), tag.z());
+                        tag.x(), tag.y(), tag.z()));
             }
+            TableParticipantRenderer.renderBillboardNametagsBatch(poseStack, bufferSource, batch);
         }
         nametagScratch.clear();
     }
@@ -341,40 +342,15 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
                 poseStack.popPose();
             }
 
-            // 3 stacked card-back base layers to convey a thick 4-card chest stack
-            for (int layer = 0; layer < 3; layer++) {
-                float ly = (float) pos.y + layer * 0.0032F;
-                float ox = (layer - 1) * 0.0025F;
-                TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
-                        CardRenderer.getCardBackTexture(),
-                        (float) pos.x + ox, ly, (float) pos.z,
-                        ChestTable3DInteraction.CHEST_CARD_W,
-                        ChestTable3DInteraction.CHEST_CARD_H,
-                        anchor.yawDeg(), packedLight);
-            }
-
-            // Top card: face-up ONLY if rank is revealed for this viewer (local player's own chests or ROUND_END);
-            // otherwise strictly face-down (card back) so opponents cannot see the rank.
+            // 4-card chest stack rendered as a single extruded block + revealed face or face-down top card
             Rank knownRank = i < visibleRanks.size() ? visibleRanks.get(i) : null;
-            if (knownRank != null) {
-                Card faceCard = new Card(Suit.SPADES, knownRank);
-                TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                        CardRenderer.getCardTexture(faceCard),
-                        CardRenderer.getCardEmissiveTexture(faceCard),
-                        (float) pos.x, (float) pos.y + 0.0108F, (float) pos.z,
-                        ChestTable3DInteraction.CHEST_CARD_W,
-                        ChestTable3DInteraction.CHEST_CARD_H,
-                        anchor.yawDeg(),
-                        isNewest ? LightTexture.FULL_BRIGHT : packedLight);
-            } else {
-                TableBlockEntityRenderer.renderFlatQuad(poseStack, bufferSource,
-                        CardRenderer.getCardBackTexture(),
-                        (float) pos.x, (float) pos.y + 0.0108F, (float) pos.z,
-                        ChestTable3DInteraction.CHEST_CARD_W,
-                        ChestTable3DInteraction.CHEST_CARD_H,
-                        anchor.yawDeg(),
-                        isNewest ? LightTexture.FULL_BRIGHT : packedLight);
-            }
+            Card topCard = knownRank != null ? Card.of(Suit.SPADES, knownRank) : null;
+            TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource,
+                    isNewest ? LightTexture.FULL_BRIGHT : packedLight,
+                    (float) pos.x, (float) pos.y, (float) pos.z,
+                    ChestTable3DInteraction.CHEST_CARD_W,
+                    ChestTable3DInteraction.CHEST_CARD_H,
+                    4, 0.0036F, anchor.yawDeg(), 0.0F, topCard);
         }
     }
 
@@ -395,16 +371,10 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
             poseStack.pushPose();
             poseStack.translate(x, y, z);
             poseStack.mulPose(Axis.YP.rotationDegrees(yaw));
-            if (f.faceCard() != null) {
-                TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                        CardRenderer.getCardTexture(f.faceCard()),
-                        CardRenderer.getCardEmissiveTexture(f.faceCard()),
-                        0.22F, 0.31F, LightTexture.FULL_BRIGHT, 255, 255, 255, 255);
-            } else {
-                TableBlockEntityRenderer.renderQuad3D(poseStack, bufferSource,
-                        CardRenderer.getCardBackTexture(),
-                        0.22F, 0.31F, packedLight, 255, 255, 255, 255);
-            }
+            TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
+                    f.faceCard(),
+                    0.22F, 0.31F, f.faceCard() != null ? LightTexture.FULL_BRIGHT : packedLight,
+                    255, 255, 255, 255);
             poseStack.popPose();
         }
     }
@@ -522,7 +492,7 @@ public final class ChestWorldRenderer implements TableGameWorldRenderer<ChestWor
         }
 
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(card), CardRenderer.getCardEmissiveTexture(card),
+                card,
                 w, h, light, 255, 255, 255, 255);
         poseStack.popPose();
     }

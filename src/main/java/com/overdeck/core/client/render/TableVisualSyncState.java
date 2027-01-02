@@ -224,6 +224,9 @@ public final class TableVisualSyncState {
         PacketDistributor.sendToServer(new TableHandHoverC2SPayload(tablePos, cardIndex));
     }
 
+    private static final TableBlockEntityRenderer.FlatCardBatch SHUFFLE_BATCH =
+            new TableBlockEntityRenderer.FlatCardBatch();
+
     /**
      * Renders a lively 3D riffle-shuffle animation for the deck pile (2 halves lifting,
      * splitting apart, interleaving 3 times with tilt, and squaring back into a stack).
@@ -240,21 +243,21 @@ public final class TableVisualSyncState {
         float riffle = (float) Math.sin(progress * Math.PI * 6.0F);
         float halfOffset = 0.17F * splitEnv * (0.65F + 0.35F * Math.abs(riffle));
 
+        SHUFFLE_BATCH.clear();
         int layersPerHalf = 5;
         for (int i = 0; i < layersPerHalf; i++) {
             float yLeft = baseY + lift + i * 0.005F + Math.max(0.0F, riffle) * 0.035F * splitEnv;
             float xLeft = x - halfOffset + ((i % 2 == 0) ? -0.004F : 0.004F);
             float rotLeft = -10.0F * splitEnv + riffle * 6.0F * splitEnv;
-            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                    xLeft, yLeft, z, TableBlockEntityRenderer.CARD_W, TableBlockEntityRenderer.CARD_H, rotLeft, packedLight);
+            SHUFFLE_BATCH.add(null, xLeft, yLeft, z,
+                    TableBlockEntityRenderer.CARD_W, TableBlockEntityRenderer.CARD_H, rotLeft, packedLight);
 
             float yRight = baseY + lift + i * 0.005F + Math.max(0.0F, -riffle) * 0.035F * splitEnv;
             float xRight = x + halfOffset + ((i % 2 == 0) ? 0.004F : -0.004F);
             float rotRight = 10.0F * splitEnv - riffle * 6.0F * splitEnv;
-            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                    xRight, yRight, z, TableBlockEntityRenderer.CARD_W, TableBlockEntityRenderer.CARD_H, rotRight, packedLight);
+            SHUFFLE_BATCH.add(null, xRight, yRight, z,
+                    TableBlockEntityRenderer.CARD_W, TableBlockEntityRenderer.CARD_H, rotRight, packedLight);
         }
+        SHUFFLE_BATCH.flush(poseStack, bufferSource);
     }
 }

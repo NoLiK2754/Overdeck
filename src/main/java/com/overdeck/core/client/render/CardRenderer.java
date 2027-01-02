@@ -48,22 +48,13 @@ public final class CardRenderer {
     private CardRenderer() {
     }
 
-    public static ResourceLocation getCardTexture(Card card) {
-        return DeckStyleRegistry.getActive().getCardTexture(card);
+    public static ResourceLocation getActiveAtlasTexture() {
+        return DeckStyleRegistry.getActive().atlasTexture();
     }
 
     @Nullable
-    public static ResourceLocation getCardEmissiveTexture(Card card) {
-        return DeckStyleRegistry.getActive().getCardEmissiveTexture(card);
-    }
-
-    public static ResourceLocation getCardBackTexture() {
-        return DeckStyleRegistry.getActive().cardBackTexture();
-    }
-
-    @Nullable
-    public static ResourceLocation getCardBackEmissiveTexture() {
-        return DeckStyleRegistry.getActive().cardBackEmissiveTexture();
+    public static ResourceLocation getActiveAtlasEmissiveTexture() {
+        return DeckStyleRegistry.getActive().atlasEmissiveTexture();
     }
 
     public static ResourceLocation getSuitTexture(Suit suit) {
@@ -164,21 +155,28 @@ public final class CardRenderer {
     }
 
     /**
-     * Draws a full-texture 2D card sprite (independent of source PNG resolution) with optional emissive overlay.
+     * Draws a single 2D card sprite from a {@link DeckStyle} atlas with optional emissive overlay.
      */
-    public static void drawFullTexture(GuiGraphics graphics,
-                                       ResourceLocation texture,
-                                       @Nullable ResourceLocation emissiveTexture,
+    public static void drawAtlasSprite(GuiGraphics graphics,
+                                       DeckStyle style,
+                                       int spriteIndex,
                                        int x, int y, int width, int height,
                                        float brightness) {
-        CardRenderTypes.ensureMipmaps(texture);
+        ResourceLocation atlas = style.atlasTexture();
+        ResourceLocation emissive = style.atlasEmissiveTexture();
+        int uPx = DeckStyle.atlasPixelU(spriteIndex);
+        int vPx = DeckStyle.atlasPixelV(spriteIndex);
+
+        CardRenderTypes.ensureMipmaps(atlas);
         RenderSystem.enableBlend();
         RenderSystem.setShaderColor(brightness, brightness, brightness, 1.0F);
-        graphics.blit(texture, x, y, width, height, 0.0F, 0.0F, 1, 1, 1, 1);
-        if (emissiveTexture != null) {
-            CardRenderTypes.ensureMipmaps(emissiveTexture);
+        graphics.blit(atlas, x, y, width, height, uPx, vPx,
+                DeckStyle.CELL_W, DeckStyle.CELL_H, DeckStyle.ATLAS_W, DeckStyle.ATLAS_H);
+        if (emissive != null) {
+            CardRenderTypes.ensureMipmaps(emissive);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-            graphics.blit(emissiveTexture, x, y, width, height, 0.0F, 0.0F, 1, 1, 1, 1);
+            graphics.blit(emissive, x, y, width, height, uPx, vPx,
+                    DeckStyle.CELL_W, DeckStyle.CELL_H, DeckStyle.ATLAS_W, DeckStyle.ATLAS_H);
         }
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
@@ -189,46 +187,55 @@ public final class CardRenderer {
 
     public static void drawCard(GuiGraphics graphics, Card card, int x, int y, int width, int height, float brightness) {
         graphics.fill(x + 2, y + 2, x + width + 2, y + height + 2, 0x55000000);
-        drawFullTexture(graphics, getCardTexture(card), getCardEmissiveTexture(card), x, y, width, height, brightness);
+        drawAtlasSprite(graphics, DeckStyleRegistry.getActive(), DeckStyle.spriteIndex(card), x, y, width, height, brightness);
     }
 
     public static void drawCardBack(GuiGraphics graphics, int x, int y, int width, int height) {
         graphics.fill(x + 1, y + 2, x + width + 1, y + height + 2, 0x44000000);
-        drawFullTexture(graphics, getCardBackTexture(), getCardBackEmissiveTexture(), x, y, width, height, 1.0F);
+        drawAtlasSprite(graphics, DeckStyleRegistry.getActive(), DeckStyle.CARD_BACK_INDEX, x, y, width, height, 1.0F);
     }
 
     public static void drawDeckStyleBack(GuiGraphics graphics, DeckStyle style, int x, int y, int width, int height) {
         graphics.fill(x + 1, y + 2, x + width + 1, y + height + 2, 0x44000000);
-        drawFullTexture(graphics, style.cardBackTexture(), style.cardBackEmissiveTexture(), x, y, width, height, 1.0F);
+        drawAtlasSprite(graphics, style, DeckStyle.CARD_BACK_INDEX, x, y, width, height, 1.0F);
+    }
+
+    public static void drawDeckStyleBackLayer(GuiGraphics graphics, DeckStyle style, int x, int y, int width, int height, float brightness) {
+        drawAtlasSprite(graphics, style, DeckStyle.CARD_BACK_INDEX, x, y, width, height, brightness);
     }
 
     public static void drawDeckStylePreviewFace(GuiGraphics graphics, DeckStyle style, int x, int y, int width, int height) {
         graphics.fill(x + 1, y + 2, x + width + 1, y + height + 2, 0x44000000);
-        drawFullTexture(graphics, style.previewFaceTexture(), style.previewFaceEmissiveTexture(), x, y, width, height, 1.0F);
+        drawAtlasSprite(graphics, style, style.previewSpriteIndex(), x, y, width, height, 1.0F);
     }
 
     public static void drawCardRotated(GuiGraphics graphics, Card card, float centerX, float centerY,
                                        int cardW, int cardH, float angleDeg, float scale) {
-        drawTextureRotated(graphics, getCardTexture(card), getCardEmissiveTexture(card),
+        drawAtlasSpriteRotated(graphics, DeckStyleRegistry.getActive(), DeckStyle.spriteIndex(card),
                 centerX, centerY, cardW, cardH, angleDeg, scale);
     }
 
     public static void drawCardBackRotated(GuiGraphics graphics, float centerX, float centerY,
                                            int cardW, int cardH, float angleDeg, float scale) {
-        drawTextureRotated(graphics, getCardBackTexture(), getCardBackEmissiveTexture(),
+        drawAtlasSpriteRotated(graphics, DeckStyleRegistry.getActive(), DeckStyle.CARD_BACK_INDEX,
                 centerX, centerY, cardW, cardH, angleDeg, scale);
     }
 
     public static void drawCardRotated90(GuiGraphics graphics, Card card, int centerX, int centerY, int cardW, int cardH) {
-        drawTextureRotated(graphics, getCardTexture(card), getCardEmissiveTexture(card),
+        drawAtlasSpriteRotated(graphics, DeckStyleRegistry.getActive(), DeckStyle.spriteIndex(card),
                 centerX, centerY, cardW, cardH, 90.0F, 1.0F);
     }
 
-    private static void drawTextureRotated(GuiGraphics graphics,
-                                           ResourceLocation tex,
-                                           @Nullable ResourceLocation emissiveTex,
-                                           float centerX, float centerY, int cardW, int cardH,
-                                           float angleDeg, float scale) {
+    private static void drawAtlasSpriteRotated(GuiGraphics graphics,
+                                               DeckStyle style,
+                                               int spriteIndex,
+                                               float centerX, float centerY, int cardW, int cardH,
+                                               float angleDeg, float scale) {
+        ResourceLocation atlas = style.atlasTexture();
+        ResourceLocation emissive = style.atlasEmissiveTexture();
+        int uPx = DeckStyle.atlasPixelU(spriteIndex);
+        int vPx = DeckStyle.atlasPixelV(spriteIndex);
+
         graphics.pose().pushPose();
         graphics.pose().translate(centerX, centerY, 0.0F);
         if (angleDeg != 0.0F) {
@@ -239,9 +246,13 @@ public final class CardRenderer {
         }
         RenderSystem.enableBlend();
         graphics.fill(-cardW / 2 + 2, -cardH / 2 + 2, cardW / 2 + 2, cardH / 2 + 2, 0x55000000);
-        graphics.blit(tex, -cardW / 2, -cardH / 2, cardW, cardH, 0.0F, 0.0F, 1, 1, 1, 1);
-        if (emissiveTex != null) {
-            graphics.blit(emissiveTex, -cardW / 2, -cardH / 2, cardW, cardH, 0.0F, 0.0F, 1, 1, 1, 1);
+        CardRenderTypes.ensureMipmaps(atlas);
+        graphics.blit(atlas, -cardW / 2, -cardH / 2, cardW, cardH, uPx, vPx,
+                DeckStyle.CELL_W, DeckStyle.CELL_H, DeckStyle.ATLAS_W, DeckStyle.ATLAS_H);
+        if (emissive != null) {
+            CardRenderTypes.ensureMipmaps(emissive);
+            graphics.blit(emissive, -cardW / 2, -cardH / 2, cardW, cardH, uPx, vPx,
+                    DeckStyle.CELL_W, DeckStyle.CELL_H, DeckStyle.ATLAS_W, DeckStyle.ATLAS_H);
         }
         graphics.pose().popPose();
     }

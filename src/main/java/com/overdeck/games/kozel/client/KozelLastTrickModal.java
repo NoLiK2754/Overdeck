@@ -123,11 +123,8 @@ final class KozelLastTrickModal {
                 graphics.fill(cx - 2, cardY - 2, cx + cardW + 2, cardY + cardH + 2, 0xCCF2C94C);
             }
 
-            // Render actual card texture from active deck
-            Card card = tc.card();
-            RenderSystem.enableBlend();
-            graphics.blit(CardRenderer.getCardTexture(card), cx, cardY, cardW, cardH, 0, 0, 128, 192, 128, 192);
-            RenderSystem.disableBlend();
+            // Render actual card texture from active deck atlas (including emissive layer)
+            CardRenderer.drawCard(graphics, tc.card(), cx, cardY, cardW, cardH);
 
             // Owner name (wrapped up to 2 lines) in their custom team color
             String ownerName = resolvePlayerName(snap, tc.playerUuid());

@@ -118,19 +118,22 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         renderTeamTrickPiles(state, isActiveOpen, poseStack, bufferSource, packedLight);
         renderCenterTrick(tablePos, state, snap, isActiveOpen, clientAngle, poseStack, bufferSource, packedLight, nowNs);
 
-        List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
-        for (KozelWorldRenderState.SeatVisual sv : state.seats()) {
-            dealTargets.add(new TableDealAnimator.DealSeatTarget(
-                    sv.angleRad(), sv.cardCount(),
-                    viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+        boolean inDealing = state.phase() == KozelPhase.DEALING;
+        if (TableDealAnimator.needsTick(tablePos, inDealing)) {
+            List<TableDealAnimator.DealSeatTarget> dealTargets = new ArrayList<>(state.seats().size());
+            for (KozelWorldRenderState.SeatVisual sv : state.seats()) {
+                dealTargets.add(new TableDealAnimator.DealSeatTarget(
+                        sv.angleRad(), sv.cardCount(),
+                        viewerUuid != null && viewerUuid.equals(sv.playerUuid())));
+            }
+            TableDealAnimator.observeAndRender(
+                    tablePos, state.isMatchActive(), inDealing,
+                    0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
+                    KozelTable3DInteraction.getCurrentHandBaseX(),
+                    KozelTable3DInteraction.getCurrentHandBaseY(),
+                    KozelTable3DInteraction.getCurrentHandBaseZ(),
+                    nowNs, poseStack, bufferSource, packedLight);
         }
-        TableDealAnimator.observeAndRender(
-                tablePos, state.isMatchActive(), state.phase() == KozelPhase.DEALING,
-                0.0F, 0.0F, true, dealTargets, clientAngle, isActiveOpen,
-                KozelTable3DInteraction.getCurrentHandBaseX(),
-                KozelTable3DInteraction.getCurrentHandBaseY(),
-                KozelTable3DInteraction.getCurrentHandBaseZ(),
-                nowNs, poseStack, bufferSource, packedLight);
 
         if (hideOwnFan && KozelTable3DInteraction.getCurrentHandHideOffsetY() > -0.52F) {
             renderLocalPlayerHand(tablePos, snap, nowNs, poseStack, bufferSource, packedLight);
@@ -274,8 +277,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
 
             boolean isEnchanted = isSpecialEnchantedCard(tc.card());
             TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardTexture(tc.card()),
-                    CardRenderer.getCardEmissiveTexture(tc.card()),
+                    tc.card(),
                     renderX, renderY, renderZ,
                     pose.w(), pose.h(), pose.rotDeg(),
                     (isWinnerCard || isLead || isHovered || isEnchanted) ? LightTexture.FULL_BRIGHT : packedLight);
@@ -396,7 +398,7 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
         }
 
         TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                CardRenderer.getCardTexture(card), CardRenderer.getCardEmissiveTexture(card),
+                card,
                 w, h, light, tint, tint, tint, 255);
         if (isEnchanted) {
             TableBlockEntityRenderer.renderEnchantmentGlint3D(poseStack, bufferSource, w, h);
@@ -511,16 +513,14 @@ public final class KozelWorldRenderer implements TableGameWorldRenderer<KozelWor
 
         boolean showOverheadTags = !isActiveOpen || OverdeckClientConfig.isShowOverheadNametags();
         if (showOverheadTags && !nametagScratch.isEmpty()) {
-            if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
-                bs.endBatch();
-            }
+            List<TableParticipantRenderer.BillboardNametag> batch = new ArrayList<>(nametagScratch.size());
             for (QueuedNametag tag : nametagScratch) {
-                TableParticipantRenderer.renderTwoLineBillboardNametag(
-                        poseStack, bufferSource,
+                batch.add(new TableParticipantRenderer.BillboardNametag(
                         tag.topLine(), tag.topColor(),
                         tag.bottomLine(), tag.bottomColor(),
-                        tag.x(), tag.y(), tag.z());
+                        tag.x(), tag.y(), tag.z()));
             }
+            TableParticipantRenderer.renderBillboardNametagsBatch(poseStack, bufferSource, batch);
         }
         nametagScratch.clear();
     }

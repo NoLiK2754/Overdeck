@@ -17,7 +17,9 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -91,10 +93,79 @@ public final class TableChipsRenderer {
         return CHIP_TEXTURES.get(denom);
     }
 
+    private static final int DECOMPOSE_CACHE_MAX = 64;
+    private static final Map<Integer, Map<ChipDenomination, Integer>> CASINO_STACK_CACHE = new LinkedHashMap<>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, Map<ChipDenomination, Integer>> eldest) {
+            return size() > DECOMPOSE_CACHE_MAX;
+        }
+    };
+    private static final Map<Integer, Map<ChipDenomination, Integer>> GREEDY_STACK_CACHE = new LinkedHashMap<>(64, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Integer, Map<ChipDenomination, Integer>> eldest) {
+            return size() > DECOMPOSE_CACHE_MAX;
+        }
+    };
+
+    private static final class QueuedColumn {
+        final Matrix4f matrix = new Matrix4f();
+        ChipDenomination denom;
+        int count;
+        float baseY;
+    }
+
+    private static final List<QueuedColumn> COLUMN_POOL = new ArrayList<>(40);
+    private static int queuedColumnCount = 0;
+
+    private static Map<ChipDenomination, Integer> cachedCasinoStack(int balance) {
+        Map<ChipDenomination, Integer> cached = CASINO_STACK_CACHE.get(balance);
+        if (cached != null) {
+            return cached;
+        }
+        Map<ChipDenomination, Integer> computed = ChipDenomination.decomposeCasinoStack(balance);
+        CASINO_STACK_CACHE.put(balance, computed);
+        return computed;
+    }
+
+    private static Map<ChipDenomination, Integer> cachedGreedyStack(int amount) {
+        Map<ChipDenomination, Integer> cached = GREEDY_STACK_CACHE.get(amount);
+        if (cached != null) {
+            return cached;
+        }
+        Map<ChipDenomination, Integer> computed = ChipDenomination.decomposeGreedy(amount);
+        GREEDY_STACK_CACHE.put(amount, computed);
+        return computed;
+    }
+
+    private static void enqueueColumn(PoseStack poseStack, ChipDenomination denom, int count,
+                                      float baseX, float baseY, float baseZ, int seed) {
+        if (count <= 0) {
+            return;
+        }
+        QueuedColumn col;
+        if (queuedColumnCount < COLUMN_POOL.size()) {
+            col = COLUMN_POOL.get(queuedColumnCount);
+        } else {
+            col = new QueuedColumn();
+            COLUMN_POOL.add(col);
+        }
+        queuedColumnCount++;
+
+        int hash = (seed * 29) & 0xFF;
+        float rotDeg = (hash * 17) % 360;
+        poseStack.pushPose();
+        poseStack.translate(baseX, 0.0F, baseZ);
+        poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg));
+        col.matrix.set(poseStack.last().pose());
+        poseStack.popPose();
+        col.denom = denom;
+        col.count = count;
+        col.baseY = baseY;
+    }
+
     /**
-     * Renders all 3D chips on the table when betting is enabled:
-     * 1) Shared pot cluster on the pot tray (greedy largest-first stacks).
-     * 2) Personal chip clusters centered directly in front of each occupied chair along the rim.
+     * Renders all 3D chips on the table when betting is enabled using 3 batched GPU passes
+     * (trays + single-cylinder walls -> column shadows -> denomination caps grouped by texture).
      */
     public static void render(TableBlockEntity be,
                               float clientAngle,
@@ -106,15 +177,15 @@ public final class TableChipsRenderer {
             return;
         }
         int light = TableBlockEntityRenderer.boostCardLight(packedLight);
+        queuedColumnCount = 0;
 
-        // 1. Shared pot tray (rotates with client angle, placed clear of cards)
+        // Pass 1a: Render trays/rails with WHITE_TEX cutout and collect all chip columns
         boolean potHovered = TableChipsInteraction.isPotHovered(be.getBlockPos());
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
-        renderPotZone(poseStack, bufferSource, light, snap.currentPot(), potHovered);
+        collectPotZone(poseStack, bufferSource, light, snap.currentPot(), potHovered);
         poseStack.popPose();
 
-        // 2. Personal chip stacks centered directly in front of every occupied chair (using exact chair dx/dz)
         List<TableChairSlots.Slot> slots = TableChairSlots.getSlotsForTable(be.getLevel(), be.getBlockPos());
         for (TableSeatRegistry.SeatSlot seat : be.getSeatRegistry().getSlotsView()) {
             UUID participantUuid = null;
@@ -142,19 +213,64 @@ public final class TableChipsRenderer {
             poseStack.pushPose();
             poseStack.translate(anchor.x(), 0.0012F, anchor.z());
             poseStack.mulPose(Axis.YP.rotation(anchor.yawRad()));
-            renderPersonalCluster(poseStack, bufferSource, light, balance, slotIdx, seatHovered);
+            collectPersonalCluster(poseStack, bufferSource, light, balance, slotIdx, seatHovered);
             poseStack.popPose();
         }
+
+        if (queuedColumnCount == 0) {
+            return;
+        }
+
+        // Pass 1b: All chip cylinder walls (single extruded striped cylinder per column, same WHITE_TEX cutout)
+        VertexConsumer wallVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
+        for (int i = 0; i < queuedColumnCount; i++) {
+            QueuedColumn col = COLUMN_POOL.get(i);
+            ChipDenomination denom = col.denom;
+            int pr = (denom.primaryArgb() >> 16) & 0xFF;
+            int pg = (denom.primaryArgb() >> 8) & 0xFF;
+            int pb = denom.primaryArgb() & 0xFF;
+            int sr = (denom.stripeArgb() >> 16) & 0xFF;
+            int sg = (denom.stripeArgb() >> 8) & 0xFF;
+            int sb = denom.stripeArgb() & 0xFF;
+            float y0 = col.baseY;
+            float y1 = y0 + col.count * CHIP_HEIGHT;
+            drawCylinderWall(wallVc, col.matrix, 0.0F, y0, y1, 0.0F, CHIP_RADIUS, pr, pg, pb, sr, sg, sb, light);
+        }
+
+        // Pass 2: All column contact shadows in one translucent WHITE_TEX batch
+        VertexConsumer shadowVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
+        for (int i = 0; i < queuedColumnCount; i++) {
+            QueuedColumn col = COLUMN_POOL.get(i);
+            drawDisc(shadowVc, col.matrix, 0.003F, Math.max(0.0005F, col.baseY - 0.0004F), 0.004F,
+                    CHIP_RADIUS * 1.06F, 6, 12, 8, 86, light);
+        }
+
+        // Pass 3: All denomination caps grouped by denomination (at most 5 draw calls for whole table)
+        for (ChipDenomination denom : ChipDenomination.values()) {
+            VertexConsumer faceVc = null;
+            for (int i = 0; i < queuedColumnCount; i++) {
+                QueuedColumn col = COLUMN_POOL.get(i);
+                if (col.denom != denom) {
+                    continue;
+                }
+                if (faceVc == null) {
+                    faceVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(CHIP_TEXTURES.get(denom)));
+                }
+                float topY = col.baseY + col.count * CHIP_HEIGHT + 0.0002F;
+                drawTexturedCap(faceVc, col.matrix, topY, CHIP_RADIUS, light);
+            }
+        }
+        queuedColumnCount = 0;
     }
 
-    private static void renderPotZone(PoseStack poseStack, MultiBufferSource bufferSource,
-                                      int light, int potAmount, boolean hovered) {
+    private static void collectPotZone(PoseStack poseStack, MultiBufferSource bufferSource,
+                                       int light, int potAmount, boolean hovered) {
         poseStack.pushPose();
         poseStack.translate(POT_LOCAL_X, 0.0010F, POT_LOCAL_Z);
         renderPotTray(poseStack, bufferSource, light, potAmount > 0, hovered);
 
         if (potAmount > 0) {
-            Map<ChipDenomination, Integer> greedy = ChipDenomination.decomposeGreedy(potAmount);
+            Map<ChipDenomination, Integer> greedy = cachedGreedyStack(potAmount);
             int totalStacks = greedy.size();
             int idx = 0;
             for (Map.Entry<ChipDenomination, Integer> entry : greedy.entrySet()) {
@@ -170,20 +286,20 @@ public final class TableChipsRenderer {
                     ox = (float) Math.cos(a) * spread;
                     oz = (float) Math.sin(a) * spread;
                 }
-                renderChipStack(poseStack, bufferSource, light, entry.getKey(), count, ox, 0.0055F, oz, idx * 19 + 7);
+                enqueueColumn(poseStack, entry.getKey(), count, ox, 0.0055F, oz, idx * 19 + 7);
                 idx++;
             }
         }
         poseStack.popPose();
     }
 
-    private static void renderPersonalCluster(PoseStack poseStack,
-                                              MultiBufferSource bufferSource,
-                                              int light,
-                                              int balance,
-                                              int seatSeed,
-                                              boolean hovered) {
-        Map<ChipDenomination, Integer> stacks = ChipDenomination.decomposeCasinoStack(balance);
+    private static void collectPersonalCluster(PoseStack poseStack,
+                                               MultiBufferSource bufferSource,
+                                               int light,
+                                               int balance,
+                                               int seatSeed,
+                                               boolean hovered) {
+        Map<ChipDenomination, Integer> stacks = cachedCasinoStack(balance);
         if (stacks.isEmpty()) {
             return;
         }
@@ -199,8 +315,7 @@ public final class TableChipsRenderer {
         for (Map.Entry<ChipDenomination, Integer> entry : stacks.entrySet()) {
             int count = Math.min(MAX_CHIPS_PER_COLUMN, entry.getValue());
             float rowOffset = (idx - (total - 1) * 0.5F) * spacing;
-            renderChipStack(poseStack, bufferSource, light, entry.getKey(), count,
-                    rowOffset, 0.0046F, 0.0F, seatSeed * 31 + idx * 13);
+            enqueueColumn(poseStack, entry.getKey(), count, rowOffset, 0.0046F, 0.0F, seatSeed * 31 + idx * 13);
             idx++;
         }
     }
@@ -242,56 +357,6 @@ public final class TableChipsRenderer {
         drawDisc(vc, m, 0.0F, topY + 0.0004F, 0.0F, innerR + 0.007F, rimR, rimG, rimB, 255, light);
         drawDisc(vc, m, 0.0F, topY + 0.0008F, 0.0F, innerR, 14, 46, 26, 255, light);
         drawCylinderWall(vc, m, 0.0F, baseY, topY, 0.0F, outerR, 52, 30, 18, 52, 30, 18, light);
-    }
-
-    private static void renderChipStack(PoseStack poseStack,
-                                        MultiBufferSource bufferSource,
-                                        int light,
-                                        ChipDenomination denom,
-                                        int count,
-                                        float baseX,
-                                        float baseY,
-                                        float baseZ,
-                                        int seed) {
-        if (count <= 0) {
-            return;
-        }
-        Matrix4f baseMat = poseStack.last().pose();
-        VertexConsumer shadowVc = bufferSource.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
-        drawDisc(shadowVc, baseMat, baseX + 0.003F, Math.max(0.0005F, baseY - 0.0004F), baseZ + 0.004F,
-                CHIP_RADIUS * 1.06F, 6, 12, 8, 86, light);
-
-        int pr = (denom.primaryArgb() >> 16) & 0xFF;
-        int pg = (denom.primaryArgb() >> 8) & 0xFF;
-        int pb = denom.primaryArgb() & 0xFF;
-        int sr = (denom.stripeArgb() >> 16) & 0xFF;
-        int sg = (denom.stripeArgb() >> 8) & 0xFF;
-        int sb = denom.stripeArgb() & 0xFF;
-
-        ResourceLocation faceTex = CHIP_TEXTURES.get(denom);
-
-        for (int i = 0; i < count; i++) {
-            int hash = (seed + i * 29) & 0xFF;
-            float jx = (((hash % 7) - 3) * 0.0009F);
-            float jz = ((((hash / 7) % 7) - 3) * 0.0009F);
-            float rotDeg = (hash * 17) % 360;
-            float y0 = baseY + i * CHIP_HEIGHT;
-            float y1 = y0 + CHIP_HEIGHT;
-
-            poseStack.pushPose();
-            poseStack.translate(baseX + jx, 0.0F, baseZ + jz);
-            poseStack.mulPose(Axis.YP.rotationDegrees(rotDeg));
-            Matrix4f m = poseStack.last().pose();
-
-            VertexConsumer wallVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
-            drawCylinderWall(wallVc, m, 0.0F, y0, y1, 0.0F, CHIP_RADIUS, pr, pg, pb, sr, sg, sb, light);
-
-            if (i == count - 1) {
-                VertexConsumer faceVc = bufferSource.getBuffer(RenderType.entityCutoutNoCull(faceTex));
-                drawTexturedCap(faceVc, m, y1 + 0.0002F, CHIP_RADIUS, light);
-            }
-            poseStack.popPose();
-        }
     }
 
     private static void drawCylinderWall(VertexConsumer vc,

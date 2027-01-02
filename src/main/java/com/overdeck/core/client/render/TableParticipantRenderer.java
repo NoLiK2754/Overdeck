@@ -281,6 +281,8 @@ public final class TableParticipantRenderer {
         }
     }
 
+    private static final Direction[] DIRECTIONS = Direction.values();
+
     private static void renderGhostChair(PoseStack poseStack,
                                          MultiBufferSource bufferSource,
                                          float bx,
@@ -305,7 +307,7 @@ public final class TableParticipantRenderer {
 
         emitQuads(chairVc, poseStack.last(), model.getQuads(chairState, null, rand, ModelData.EMPTY, null),
                 alpha, packedLight, packedOverlay);
-        for (Direction dir : Direction.values()) {
+        for (Direction dir : DIRECTIONS) {
             emitQuads(chairVc, poseStack.last(), model.getQuads(chairState, dir, rand, ModelData.EMPTY, null),
                     alpha, packedLight, packedOverlay);
         }
@@ -331,6 +333,15 @@ public final class TableParticipantRenderer {
         renderHandFanInHands(null, -1, poseStack, bufferSource, packedLight, cardCount, 0L);
     }
 
+    private static final int MAX_FAN_CARDS = 52;
+    private static final float[] FAN_X = new float[MAX_FAN_CARDS];
+    private static final float[] FAN_Y = new float[MAX_FAN_CARDS];
+    private static final float[] FAN_Z = new float[MAX_FAN_CARDS];
+    private static final float[] FAN_ROT_Z = new float[MAX_FAN_CARDS];
+    private static final float[] FAN_TILT_X = new float[MAX_FAN_CARDS];
+    private static final float[] FAN_W = new float[MAX_FAN_CARDS];
+    private static final float[] FAN_H = new float[MAX_FAN_CARDS];
+
     public static void renderHandFanInHands(@Nullable BlockPos tablePos,
                                             int seatIndex,
                                             PoseStack poseStack,
@@ -338,7 +349,8 @@ public final class TableParticipantRenderer {
                                             int packedLight,
                                             int cardCount,
                                             long nowNs) {
-        if (cardCount <= 0) {
+        int limit = Math.min(MAX_FAN_CARDS, cardCount);
+        if (limit <= 0) {
             return;
         }
         float miniW = 0.16F;
@@ -351,7 +363,7 @@ public final class TableParticipantRenderer {
                 ? TableVisualSyncState.getRemoteHoveredIndex(tablePos, seatIndex)
                 : -1;
 
-        for (int c = 0; c < cardCount; c++) {
+        for (int c = 0; c < limit; c++) {
             float lift = 0.0F;
             float frontPop = 0.0F;
             float spread = 0.0F;
@@ -365,7 +377,7 @@ public final class TableParticipantRenderer {
                 lift = Math.abs(riffle) * 0.045F * splitEnv;
                 extraYaw = side * 12.0F * splitEnv;
             } else if (tablePos != null && seatIndex >= 0 && nowNs > 0L) {
-                lift = TableVisualSyncState.getSmoothHoverLift(tablePos, seatIndex, c, cardCount, nowNs);
+                lift = TableVisualSyncState.getSmoothHoverLift(tablePos, seatIndex, c, limit, nowNs);
                 spread = TableVisualSyncState.getSmoothHoverSpread(tablePos, seatIndex, c);
                 if (c == remoteHovered) {
                     frontPop = 0.032F;
@@ -374,31 +386,72 @@ public final class TableParticipantRenderer {
             }
 
             HandFanLayout.CardPose pose = HandFanLayout.computeCardPose(
-                    c, cardCount, miniH,
+                    c, limit, miniH,
                     0.0F, 0.0F, 0.0F,
                     180.0F, 76.0F, baseScale,
                     0.0F, lift, frontPop, spread, hoverScale);
+            FAN_X[c] = pose.x() * 0.55F;
+            FAN_Y[c] = pose.y() * 0.55F;
+            FAN_Z[c] = pose.z() * 0.55F;
+            FAN_ROT_Z[c] = (pose.yawDeg() - 180.0F) + extraYaw;
+            FAN_TILT_X[c] = pose.tiltXDeg();
+            FAN_W[c] = miniW * (pose.scale() / baseScale);
+            FAN_H[c] = miniH * (pose.scale() / baseScale);
+        }
 
+        // Pass 0: Optional single hovered-card halo
+        if (remoteHovered >= 0 && remoteHovered < limit) {
             poseStack.pushPose();
-            poseStack.translate(pose.x() * 0.55F, pose.y() * 0.55F, pose.z() * 0.55F);
+            poseStack.translate(FAN_X[remoteHovered], FAN_Y[remoteHovered], FAN_Z[remoteHovered]);
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees((pose.yawDeg() - 180.0F) + extraYaw));
-            poseStack.mulPose(Axis.XP.rotationDegrees(pose.tiltXDeg()));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(FAN_ROT_Z[remoteHovered]));
+            poseStack.mulPose(Axis.XP.rotationDegrees(FAN_TILT_X[remoteHovered]));
+            poseStack.translate(0.0F, -0.0018F, 0.0F);
+            TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
+                    FAN_W[remoteHovered] + 0.016F, FAN_H[remoteHovered] + 0.016F,
+                    LightTexture.FULL_BRIGHT, 245, 212, 118, 175);
+            poseStack.popPose();
+        }
 
-            float cw = miniW * (pose.scale() / baseScale);
-            float ch = miniH * (pose.scale() / baseScale);
-            boolean isHovered = (c == remoteHovered);
-            if (isHovered) {
+        DeckStyle style = DeckStyleRegistry.getActive();
+        int cardLight = TableBlockEntityRenderer.boostCardLight(packedLight);
+        float u0 = DeckStyle.atlasU0(DeckStyle.CARD_BACK_INDEX);
+        float v0 = DeckStyle.atlasV0(DeckStyle.CARD_BACK_INDEX);
+        float u1 = DeckStyle.atlasU1(DeckStyle.CARD_BACK_INDEX);
+        float v1 = DeckStyle.atlasV1(DeckStyle.CARD_BACK_INDEX);
+        int tr = style.tintR();
+        int tg = style.tintG();
+        int tb = style.tintB();
+
+        // Pass 1: All card backs in a single atlas RenderType
+        VertexConsumer cardVc = bufferSource.getBuffer(CardRenderTypes.cardCutout(style.atlasTexture()));
+        for (int c = 0; c < limit; c++) {
+            poseStack.pushPose();
+            poseStack.translate(FAN_X[c], FAN_Y[c], FAN_Z[c]);
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(FAN_ROT_Z[c]));
+            poseStack.mulPose(Axis.XP.rotationDegrees(FAN_TILT_X[c]));
+            TableBlockEntityRenderer.emitFlatQuad(cardVc, poseStack.last().pose(),
+                    FAN_W[c], FAN_H[c], u0, v0, u1, v1, tr, tg, tb, 255,
+                    (c == remoteHovered) ? LightTexture.FULL_BRIGHT : cardLight);
+            poseStack.popPose();
+        }
+
+        // Pass 2: All emissive backs in a single atlas RenderType (optional)
+        ResourceLocation emissiveTex = style.atlasEmissiveTexture();
+        if (emissiveTex != null) {
+            VertexConsumer emVc = bufferSource.getBuffer(CardRenderTypes.cardEmissive(emissiveTex));
+            for (int c = 0; c < limit; c++) {
                 poseStack.pushPose();
-                poseStack.translate(0.0F, -0.0018F, 0.0F);
-                TableBlockEntityRenderer.renderColoredQuad3D(poseStack, bufferSource,
-                        cw + 0.016F, ch + 0.016F, LightTexture.FULL_BRIGHT, 245, 212, 118, 175);
+                poseStack.translate(FAN_X[c], FAN_Y[c], FAN_Z[c]);
+                poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+                poseStack.mulPose(Axis.ZP.rotationDegrees(FAN_ROT_Z[c]));
+                poseStack.mulPose(Axis.XP.rotationDegrees(FAN_TILT_X[c]));
+                poseStack.translate(0.0F, 0.0012F, 0.0F);
+                TableBlockEntityRenderer.emitFlatQuad(emVc, poseStack.last().pose(),
+                        FAN_W[c], FAN_H[c], u0, v0, u1, v1, 255, 255, 255, 255, LightTexture.FULL_BRIGHT);
                 poseStack.popPose();
             }
-            TableBlockEntityRenderer.renderCardQuad3D(poseStack, bufferSource,
-                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                    cw, ch, isHovered ? LightTexture.FULL_BRIGHT : packedLight, 255, 255, 255, 255);
-            poseStack.popPose();
         }
     }
 
@@ -412,15 +465,101 @@ public final class TableParticipantRenderer {
         }
         poseStack.pushPose();
         poseStack.translate(0.36F, 0.0F, -0.05F);
-        for (int i = 0; i < layers; i++) {
-            float jitterRot = -10.0F + ((i % 3) - 1) * 3.5F;
-            float jx = ((i % 2 == 0) ? -0.004F : 0.004F);
-            float jz = ((i % 3 == 0) ? 0.003F : -0.003F);
-            TableBlockEntityRenderer.renderFlatCard(poseStack, bufferSource,
-                    CardRenderer.getCardBackTexture(), CardRenderer.getCardBackEmissiveTexture(),
-                    jx, i * 0.0045F, jz, 0.16F, 0.23F, jitterRot, packedLight);
-        }
+        TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight,
+                0.0F, 0.0F, 0.0F, 0.16F, 0.23F, layers, 0.0045F, -10.0F, 0.0F, null);
         poseStack.popPose();
+    }
+
+    public record BillboardNametag(
+            @Nullable String topLine,
+            int topColorArgb,
+            @Nullable String bottomLine,
+            int bottomColorArgb,
+            float localX,
+            float localY,
+            float localZ
+    ) {
+    }
+
+    /**
+     * Renders a batch of overhead billboard nametags using 1 targeted {@code endBatch(textBackground)}
+     * flush for all tags instead of flushing the entire scene or flushing once per player.
+     */
+    public static void renderBillboardNametagsBatch(PoseStack poseStack,
+                                                    MultiBufferSource bufferSource,
+                                                    List<BillboardNametag> tags) {
+        if (tags == null || tags.isEmpty()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        Font font = mc.font;
+        var camRot = mc.getEntityRenderDispatcher().cameraOrientation();
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+
+        int n = tags.size();
+        String[] lines1 = new String[n];
+        String[] lines2 = new String[n];
+        int[] widths1 = new int[n];
+        int[] widths2 = new int[n];
+
+        // Pass 1: All dark translucent nametag backgrounds
+        VertexConsumer bgVc = bufferSource.getBuffer(RenderType.textBackground());
+        for (int i = 0; i < n; i++) {
+            BillboardNametag tag = tags.get(i);
+            String l1 = tag.topLine() != null ? BotNameLocalizer.localize(tag.topLine()) : "";
+            String l2 = tag.bottomLine() != null ? tag.bottomLine() : "";
+            lines1[i] = l1;
+            lines2[i] = l2;
+            if (l1.isEmpty() && l2.isEmpty()) {
+                continue;
+            }
+            int w1 = font.width(l1);
+            int w2 = font.width(l2);
+            widths1[i] = w1;
+            widths2[i] = w2;
+            float halfBoxW = (Math.max(w1, w2) + 8) * 0.5F;
+
+            poseStack.pushPose();
+            poseStack.translate(tag.localX(), tag.localY(), tag.localZ());
+            poseStack.mulPose(camRot);
+            poseStack.scale(0.020F, -0.020F, 0.020F);
+            Matrix4f bgMat = poseStack.last().pose();
+            bgVc.addVertex(bgMat, -halfBoxW, 10.0F, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+            bgVc.addVertex(bgMat, halfBoxW, 10.0F, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+            bgVc.addVertex(bgMat, halfBoxW, -12.0F, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+            bgVc.addVertex(bgMat, -halfBoxW, -12.0F, -0.5F).setColor(16, 16, 16, 216).setLight(LightTexture.FULL_BRIGHT);
+            poseStack.popPose();
+        }
+
+        if (bufferSource instanceof MultiBufferSource.BufferSource bs) {
+            bs.endBatch(RenderType.textBackground());
+        }
+
+        // Pass 2: All nametag text lines
+        for (int i = 0; i < n; i++) {
+            String l1 = lines1[i];
+            String l2 = lines2[i];
+            if (l1.isEmpty() && l2.isEmpty()) {
+                continue;
+            }
+            BillboardNametag tag = tags.get(i);
+            poseStack.pushPose();
+            poseStack.translate(tag.localX(), tag.localY(), tag.localZ());
+            poseStack.mulPose(camRot);
+            poseStack.scale(0.020F, -0.020F, 0.020F);
+            Matrix4f textMat = poseStack.last().pose();
+            int opaqueTop = 0xFF000000 | (tag.topColorArgb() & 0x00FFFFFF);
+            int opaqueBottom = 0xFF000000 | (tag.bottomColorArgb() & 0x00FFFFFF);
+            if (!l1.isEmpty()) {
+                font.drawInBatch(l1, -widths1[i] * 0.5F, -9.0F, opaqueTop, true,
+                        textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+            }
+            if (!l2.isEmpty()) {
+                font.drawInBatch(l2, -widths2[i] * 0.5F, 1.0F, opaqueBottom, true,
+                        textMat, bufferSource, Font.DisplayMode.NORMAL, 0, LightTexture.FULL_BRIGHT);
+            }
+            poseStack.popPose();
+        }
     }
 
     public static void renderTwoLineBillboardNametag(PoseStack poseStack,
