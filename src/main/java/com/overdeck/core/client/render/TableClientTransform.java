@@ -1,7 +1,11 @@
 package com.overdeck.core.client.render;
 
 import com.overdeck.core.client.TableBlockEntityRenderer;
-import com.overdeck.core.table.block.ChairBlock;
+import com.overdeck.core.client.TableScreen;
+import com.overdeck.core.client.camera.TableCameraManager;
+import com.overdeck.core.client.camera.TableCameraRaycaster;
+import com.overdeck.core.table.block.TableBlock;
+import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.entity.SeatEntity;
 import com.overdeck.core.util.TableTransformMath;
 import net.minecraft.client.Minecraft;
@@ -9,15 +13,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Client-side 90-degree tabletop orientation and coordinate transform utilities.
+ * Client-side tabletop orientation and coordinate transform utilities.
  * Keeps the physical table, chairs, and players/bots stationary in world space while
- * rotating tabletop contents (radio, snow globe, cards, local 3D hand) independently
- * per seated client to {@code 0° / 90° / 180° / 270°}.
+ * rotating tabletop contents (radio, snow globe, cards, pot, local 3D hand) independently
+ * per client: exact seat azimuth for seated players, 90-degree viewer snap for spectators
+ * with the table open, and canonical {@link TableBlock#FACING} for bystanders.
  */
 public final class TableClientTransform {
 
@@ -25,30 +29,55 @@ public final class TableClientTransform {
     }
 
     /**
-     * Returns the client-side tabletop rotation angle in degrees ({@code 0, 90, 180, 270})
-     * for the given table, or {@code 0.0F} if the local player is not seated at it.
+     * Returns the chair position if the local player is seated on a valid chair slot belonging to
+     * {@code tablePos}, or {@code null} otherwise. Prevents adjacent tables from rotating.
      */
-    public static float getClientAngleDegrees(BlockPos tablePos) {
+    @Nullable
+    private static BlockPos getValidSeatedChairPos(BlockPos tablePos) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         Level level = mc.level;
-        if (player != null && player.getVehicle() instanceof SeatEntity seat) {
+        if (player != null && level != null && player.getVehicle() instanceof SeatEntity seat) {
             BlockPos chairPos = seat.getChairPos();
-            if (Math.abs(chairPos.getY() - tablePos.getY()) <= 1) {
-                double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
-                double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
-                double distSq = dx * dx + dz * dz;
-                if (distSq > 1e-4 && distSq <= 16.0) {
-                    Direction chairFacing = null;
-                    if (level != null) {
-                        BlockState chairState = level.getBlockState(chairPos);
-                        if (chairState.getBlock() instanceof ChairBlock) {
-                            chairFacing = chairState.getValue(ChairBlock.FACING);
-                        }
-                    }
-                    return snapAngleDegrees(dx, dz, chairFacing);
-                }
+            if (TableChairSlots.isValidSlotForTable(level, tablePos, chairPos)) {
+                return chairPos;
             }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the client-side tabletop rotation angle in degrees ({@code [0, 360)}) for the given table:
+     * <ul>
+     *   <li>Seated on a valid chair of this table: exact seat azimuth so all 6 seats see an identical layout.</li>
+     *   <li>Unseated with {@link TableScreen} open for this table: 90-degree snap from player position.</li>
+     *   <li>Bystander / closed table: canonical 90-degree orientation from {@link TableBlock#FACING}.</li>
+     * </ul>
+     */
+    public static float getClientAngleDegrees(BlockPos tablePos) {
+        BlockPos chairPos = getValidSeatedChairPos(tablePos);
+        if (chairPos != null) {
+            double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
+            double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
+            return TableTransformMath.exactSeatAngleDegrees(dx, dz);
+        }
+
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player != null
+                && mc.screen instanceof TableScreen screen
+                && screen.getMenu().getTablePos().equals(tablePos)) {
+            double dx = player.getX() - (tablePos.getX() + 0.5);
+            double dz = player.getZ() - (tablePos.getZ() + 0.5);
+            if (dx * dx + dz * dz > 0.04) {
+                return TableTransformMath.snapAngleDegrees(dx, dz, null);
+            }
+        }
+
+        Level level = mc.level;
+        if (level != null && level.isLoaded(tablePos)) {
+            Direction tableFacing = TableBlock.getFacing(level.getBlockState(tablePos));
+            return TableTransformMath.facingToAngleDegrees(toCardinalFacing(tableFacing));
         }
         return 0.0F;
     }
@@ -56,23 +85,12 @@ public final class TableClientTransform {
     /**
      * Returns the client-side viewing angle ({@code 0, 90, 180, 270}) for orienting rim nameplates
      * so every client reads all 4 table edges naturally without upside-down text.
-     * Uses {@link #getClientAngleDegrees(BlockPos)} when seated at the table, or snaps the camera
-     * position/direction around the table center when spectating.
      */
     public static float getViewerAngleDegrees(BlockPos tablePos) {
-        Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
-        if (player != null && player.getVehicle() instanceof SeatEntity seat) {
-            BlockPos chairPos = seat.getChairPos();
-            if (Math.abs(chairPos.getY() - tablePos.getY()) <= 1) {
-                double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
-                double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
-                double distSq = dx * dx + dz * dz;
-                if (distSq > 1e-4 && distSq <= 16.0) {
-                    return getClientAngleDegrees(tablePos);
-                }
-            }
+        if (getValidSeatedChairPos(tablePos) != null || TableCameraManager.isTopDownActiveForTable(tablePos)) {
+            return getClientAngleDegrees(tablePos);
         }
+        Minecraft mc = Minecraft.getInstance();
         var cam = mc.gameRenderer.getMainCamera();
         Vec3 camPos = cam.getPosition();
         double dx = camPos.x - (tablePos.getX() + 0.5);
@@ -87,24 +105,31 @@ public final class TableClientTransform {
     /**
      * Returns the seated player's chair offset relative to the table center in local rotated
      * tabletop coordinates (rotated by {@code -clientAngleDeg}), or {@code null} if not seated
-     * at this table.
+     * on a valid chair of this table.
      */
     @Nullable
     public static Vec3 getSeatedChairLocalOffset(BlockPos tablePos, float clientAngleDeg) {
-        Minecraft mc = Minecraft.getInstance();
-        Player player = mc.player;
-        if (player != null && player.getVehicle() instanceof SeatEntity seat) {
-            BlockPos chairPos = seat.getChairPos();
-            if (Math.abs(chairPos.getY() - tablePos.getY()) <= 1) {
-                double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
-                double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
-                double distSq = dx * dx + dz * dz;
-                if (distSq > 1e-4 && distSq <= 16.0) {
-                    return rotateY(new Vec3(dx, 0.0, dz), -clientAngleDeg);
-                }
-            }
+        BlockPos chairPos = getValidSeatedChairPos(tablePos);
+        if (chairPos != null) {
+            double dx = (chairPos.getX() + 0.5) - (tablePos.getX() + 0.5);
+            double dz = (chairPos.getZ() + 0.5) - (tablePos.getZ() + 0.5);
+            return rotateY(new Vec3(dx, 0.0, dz), -clientAngleDeg);
         }
         return null;
+    }
+
+    @Nullable
+    private static TableTransformMath.CardinalFacing toCardinalFacing(@Nullable Direction dir) {
+        if (dir == null) {
+            return null;
+        }
+        return switch (dir) {
+            case NORTH -> TableTransformMath.CardinalFacing.NORTH;
+            case WEST -> TableTransformMath.CardinalFacing.WEST;
+            case SOUTH -> TableTransformMath.CardinalFacing.SOUTH;
+            case EAST -> TableTransformMath.CardinalFacing.EAST;
+            default -> null;
+        };
     }
 
     /**
@@ -113,17 +138,26 @@ public final class TableClientTransform {
      * Base orientation ({@code 0°}) has the player's side at {@code +Z} (South), facing North.
      */
     public static float snapAngleDegrees(double dx, double dz, @Nullable Direction chairFacing) {
-        TableTransformMath.CardinalFacing facing = null;
-        if (chairFacing != null) {
-            facing = switch (chairFacing) {
-                case NORTH -> TableTransformMath.CardinalFacing.NORTH;
-                case WEST -> TableTransformMath.CardinalFacing.WEST;
-                case SOUTH -> TableTransformMath.CardinalFacing.SOUTH;
-                case EAST -> TableTransformMath.CardinalFacing.EAST;
-                default -> null;
-            };
-        }
-        return TableTransformMath.snapAngleDegrees(dx, dz, facing);
+        return TableTransformMath.snapAngleDegrees(dx, dz, toCardinalFacing(chairFacing));
+    }
+
+    /**
+     * Converts a world-space ray into client-rotated local tabletop space using {@code clientAngleDeg}.
+     */
+    public static TableCameraRaycaster.Ray worldRayToLocal(BlockPos tablePos,
+                                                           TableCameraRaycaster.Ray worldRay,
+                                                           float clientAngleDeg) {
+        return new TableCameraRaycaster.Ray(
+                worldToLocal(tablePos, worldRay.origin(), clientAngleDeg),
+                worldDirToLocal(worldRay.dir(), clientAngleDeg));
+    }
+
+    /**
+     * Converts a world-space ray into client-rotated local tabletop space for {@code tablePos}.
+     */
+    public static TableCameraRaycaster.Ray worldRayToLocal(BlockPos tablePos,
+                                                           TableCameraRaycaster.Ray worldRay) {
+        return worldRayToLocal(tablePos, worldRay, getClientAngleDegrees(tablePos));
     }
 
     /**
