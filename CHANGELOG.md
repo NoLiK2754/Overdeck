@@ -3,6 +3,37 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [2.0.18] — 2027-01-02 (ветка `refactor/table-rotation`)
+
+### Оптимизировано
+- **Сервер, тики стола и ИИ ботов (`TableBlockEntity`, `SeatEntity`, `TableChairSlots`, `DurakGameEngine`, `DurakBotMagnifierController`):**
+  - В `TableBlockEntity.reconcileSeatedPlayers()` добавлена проверка `level.isLoaded(chairPos)` (исключены подгрузки соседних чанков на границе стола), отключены холостые тики музыки/радио/стульев на пустых столах, а `setChanged()` ограничен реально сохраняемыми полями.
+  - `SeatEntity.shouldBeSaved()` возвращает `false`, чтобы временные сиденья не захламляли чанки.
+  - `DurakGameEngine.hasPendingBotMove()` кэширует решение бота (вместо пересчёта до 19 раз за ход), а `DurakBotMagnifierController` пропускает сканирование неизменного стола по фингерпринту.
+  - `TableChairSlots.findTablePosForChair` сужен до 12 валидных смещений с проверкой `isLoaded`; кэшированы `Card[52]`, `HandOrderState.syncAndOrder()`, `FestiveSeason.isNewYearSeason()`, убраны `synchronized`-блокировки на горячих путях реестров и рендера.
+- **Сеть и синхронизация (`CoreNetworking`, `TableBlockEntity`, `DurakMagnifierManager`, `DurakCodecs`):**
+  - Движение лупы блефа в «Дураке» (10 Гц) вынесено из `sendBlockUpdated` / полных снимков в лёгкое визуальное событие `DurakEvent.MagnifierCursor` без рассылки NBT чанка.
+  - Тиковые синхронизации (`FINAL_BLUFF_CHECK`, `autoContinue`) переведены на `broadcastViewerSnapshotsOnly()`; добавлен per-viewer diff-кэш для `TableBettingSyncS2CPayload` и `TableTeamSyncS2CPayload`, дедупликация пакетов при открытии/посадке и серверный rate-limit 45 мс на `TableHandHoverC2SPayload`.
+- **GPU-батчинг и текстурные атласы карт (`tools/CardAtlasPacker`, `DeckStyle`, `CardRenderer`, `TableBlockEntityRenderer`, `TableChipsRenderer`, `TableParticipantRenderer`, все 5 `*WorldRenderer`):**
+  - Все 4 стиля колоды (`classic`, `obsidian`, `gemstone`, `error`) упакованы в 7 атласов `8×7` (`1024×1344`), удалены 385 отдельных PNG (~1 МБ меньше ассетов, ~55× меньше GL-текстур).
+  - Добавлен батчинг плоских карт (`FlatCardBatch`), экструдированные стопки карт (`renderCardStack`), батчинг вееров оппонентов, 3D-фишек (`TableChipsRenderer`) и 3D-табличек (`renderBillboardNametagsBatch`, без глобальных `bs.endBatch()`).
+  - Включён frustum culling (`shouldRenderOffScreen() -> false`, `getViewDistance() = 40`, 22-блочный LOD), убран перебор 845 блоков/кадр в `TableRadioInteraction` и лишний рейкаст вне `TableScreen`.
+- **Аудио, потоки, RAM и аддон `overdeck-lavaplayer` (`LocalOggMusicPlayer`, `TableMusicManager`, `StandaloneRadioManager`, `DirectStreamResolver`, `OverdeckAudioPlatform`, `LavaPlayerEngine`, `LavaPlayerChannel`, `OpenAlStreamSink`):**
+  - Встроенная музыка стола (`village_theme.ogg`) переведена со статического 7.6 МБ PCM-буфера JavaSound на потоковый OpenAL через `AbstractTickableSoundInstance` (0 МБ постоянного PCM-хипа, 0 фоновых потоков).
+  - Добавлены ленивая загрузка и выгрузка через 8 с вне радиуса слышимости для радио/музыки, TTL-кэш и 5-секундный watchdog плейлистов в `DirectStreamResolver`, кэш пути `yt-dlp` и отмена активных процессов при `stop()`.
+  - В `overdeck-lavaplayer`: ленивая инициализация + shutdown hook, оставлены только YouTube и HTTP source managers (2 loader-потока), устранена утечка OpenAL/потоков при сбое канала (`failFinal()`), переход на `MutableAudioFrame` и сон по `wakeLock.wait(250)` на паузе.
+
+### Изменено
+- **Унифицировано голосование за замену вышедшего игрока на бота (`TablePauseVotes`):** во всех 5 играх используется единое правило строгого большинства `> 50%` (`Math.max(1, (presentHumans / 2) + 1)`).
+- **Безопасность и настройка локальных радиопотоков (`OverdeckClientConfig`, `YoutubeUrlValidator`, `DirectStreamResolver`, `CoreNetworking`):**
+  - Loopback/приватные/link-local IP в URL радио заблокированы по умолчанию и управляются клиентской настройкой `allow_local_network_radio_streams` (по умолчанию `false`).
+  - Смена аудио-бэкенда радио (`handleRadioSetBackendOnServer`) ограничена операторами уровня 2 или владельцем одиночного мира.
+- **Очистка и дедупликация кода (`TableCodecUtils`, `KozelTableView`, `TableGameDefinition`, все 5 `*Codecs`):**
+  - Вынесены общие бинарные кодеки `TableCodecUtils`, удалено ~1100 строк мёртвого кода (`TableBackdropRenderer`, устаревшая панель команд в `KozelTableView`, неиспользуемые `saveNbt`/`loadNbt`/`getActiveBotSeatAngles`, `WaterMediaBridge.DEFAULT_CHANNEL`, фаза `DECOY_HOVER` и др.).
+
+### Исправлено
+- Исправлено повреждение сетевого буфера при `> 32` игроках в `TableBettingSession` / `TableBettingSyncS2CPayload`, утечки клиентских кэшей анимаций при закрытии экрана/выходе из мира и кросс-измеренные утечки sync-карт в `TableBlockEntity`.
+
 ## [2.0.17] — 2027-01-02 (ветка `refactor/table-rotation`)
 
 ### Изменено
