@@ -505,10 +505,26 @@ final class DurakHudRenderer {
         graphics.fill(px, py, px + pw, py + ph, 0xDD0B2214);
         CardRenderer.drawBorder(graphics, px, py, pw, ph, 2, TableGeometry.GOLD_TRIM);
 
-        Component resultLine = snap.draw()
-                ? Component.translatable("gui.overdeck.finished.draw")
-                : Component.translatable("gui.overdeck.finished.loser", findPlayerName(snap, snap.loserUuid()));
-        graphics.drawCenteredString(font, resultLine, geo.centerX, py + 7, snap.draw() ? 0xFF99EEFF : 0xFFFF8080);
+        Component resultLine;
+        int resultColor;
+        if (snap.draw()) {
+            resultLine = Component.translatable("gui.overdeck.finished.draw");
+            resultColor = 0xFF99EEFF;
+        } else if (snap.teamMode2v2() && snap.winningTeamIndex() >= 0) {
+            String teamLabel = snap.winningTeamIndex() == 0
+                    ? (snap.team0Name() != null && !snap.team0Name().isBlank()
+                            ? snap.team0Name()
+                            : Component.translatable("gui.overdeck.team.default_name", 1).getString())
+                    : (snap.team1Name() != null && !snap.team1Name().isBlank()
+                            ? snap.team1Name()
+                            : Component.translatable("gui.overdeck.team.default_name", 2).getString());
+            resultLine = Component.translatable("gui.overdeck.finished.team_winner", teamLabel);
+            resultColor = 0xFF8CFFAE;
+        } else {
+            resultLine = Component.translatable("gui.overdeck.finished.loser", findPlayerName(snap, snap.loserUuid()));
+            resultColor = 0xFFFF8080;
+        }
+        graphics.drawCenteredString(font, resultLine, geo.centerX, py + 7, resultColor);
 
         int nextY = py + 20;
         if (hasEpolets) {

@@ -117,4 +117,30 @@ final class DurakSessionState {
             }
         }
     }
+
+    void recordTeamMatchLoss(List<DurakPlayerSeatState> matchPlayers,
+                             int losingTeamIndex,
+                             DurakPlayerSeatState primaryLoser,
+                             boolean deckEmpty,
+                             boolean loserWasDefender,
+                             List<DurakTableSlot> lastBoutSlots,
+                             boolean epoletsEnabled) {
+        UUID primaryLoserId = primaryLoser != null ? primaryLoser.getUuid() : null;
+        lastLoserUuid = primaryLoserId;
+        for (DurakPlayerSeatState ps : matchPlayers) {
+            if (ps.getTeamIndex() == losingTeamIndex) {
+                getOrCreateStats(ps.getUuid()).incrementLosses();
+            } else {
+                getOrCreateStats(ps.getUuid()).incrementWins();
+            }
+        }
+        if (epoletsEnabled && primaryLoserId != null) {
+            int awarded = DurakMoveValidator.evaluateEpolets(
+                    deckEmpty, loserWasDefender, lastBoutSlots, getOrCreateStats(primaryLoserId));
+            if (awarded > 0) {
+                lastMatchEpoletsLevel = awarded;
+                lastMatchEpoletsAwarded = true;
+            }
+        }
+    }
 }

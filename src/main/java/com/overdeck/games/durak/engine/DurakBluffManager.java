@@ -52,7 +52,8 @@ final class DurakBluffManager {
                                   Set<UUID> boutAttackerOrder,
                                   List<DurakTableSlot> tableSlots,
                                   UUID inspectorUuid,
-                                  int slotIndex) {
+                                  int slotIndex,
+                                  boolean teamMode2v2) {
         if (phase != DurakGamePhase.ATTACKING && phase != DurakGamePhase.DEFENDING && phase != DurakGamePhase.TAKING_THROW_IN) {
             return false;
         }
@@ -69,7 +70,7 @@ final class DurakBluffManager {
         if (inspectorIdx == defenderIndex) {
             return true;
         }
-        boolean isBoutAttacker = DurakMoveValidator.isThrowInEligible(players, defenderIndex, inspectorIdx)
+        boolean isBoutAttacker = DurakMoveValidator.isThrowInEligible(players, defenderIndex, inspectorIdx, teamMode2v2)
                 || (boutAttackerOrder != null && boutAttackerOrder.contains(inspectorUuid));
         if (!isBoutAttacker) {
             return false;
@@ -85,8 +86,9 @@ final class DurakBluffManager {
                                            List<DurakTableSlot> tableSlots,
                                            Suit trumpSuit,
                                            UUID inspectorUuid,
-                                           int slotIndex) {
-        if (!canInspectSlot(phase, players, defenderIndex, boutAttackerOrder, tableSlots, inspectorUuid, slotIndex)) {
+                                           int slotIndex,
+                                           boolean teamMode2v2) {
+        if (!canInspectSlot(phase, players, defenderIndex, boutAttackerOrder, tableSlots, inspectorUuid, slotIndex, teamMode2v2)) {
             return InspectionOutcome.MISS;
         }
 

@@ -56,7 +56,8 @@ final class DurakBoutResolver {
                                       int maxBoutCards,
                                       Rank defenderEpoletTargetRank,
                                       boolean wouldBitoEndGame,
-                                      boolean wouldTakeEndGame) {
+                                      boolean wouldTakeEndGame,
+                                      boolean teamMode2v2) {
         if (tableSlots.isEmpty()) {
             return AutoFinishOutcome.NONE;
         }
@@ -67,24 +68,24 @@ final class DurakBoutResolver {
             boolean limitHit = !defenseBluffedOnTable && tableSlots.size() >= maxBoutCards;
             boolean defenderEmpty = !defenseBluffedOnTable && defender.getHand().isEmpty();
             boolean allAttackersDone = wouldBitoEndGame
-                    ? allActiveNonDefendersEmptyOrPassed(matchPlayers, defenderIndex, passedPlayers)
+                    ? allActiveNonDefendersEmptyOrPassed(matchPlayers, defenderIndex, passedPlayers, teamMode2v2)
                     : DurakMoveValidator.allActiveNonDefendersDone(
-                            matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
+                            matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers, teamMode2v2);
             if (limitHit || defenderEmpty || allAttackersDone) {
                 return AutoFinishOutcome.BITO;
             }
         } else if (phase == DurakGamePhase.TAKING_THROW_IN) {
             boolean attackBluffedOnTable = !wouldTakeEndGame && DurakMoveValidator.hasUnexposedAttackBluffedSlot(tableSlots);
             boolean allowMoreEpolets = DurakMoveValidator.canAnyAttackerHangMoreEpoletCards(
-                    matchPlayers, defenderIndex, tableSlots, passedPlayers, defenderEpoletTargetRank);
+                    matchPlayers, defenderIndex, tableSlots, passedPlayers, defenderEpoletTargetRank, teamMode2v2);
             boolean limitHit = !attackBluffedOnTable && tableSlots.size() >= maxBoutCards;
             boolean defenderHandLimitHit = !attackBluffedOnTable
                     && !allowMoreEpolets
                     && DurakMoveValidator.countUndefended(tableSlots) >= defender.getHand().size();
             boolean allAttackersDone = wouldTakeEndGame
-                    ? allActiveNonDefendersEmptyOrPassed(matchPlayers, defenderIndex, passedPlayers)
+                    ? allActiveNonDefendersEmptyOrPassed(matchPlayers, defenderIndex, passedPlayers, teamMode2v2)
                     : DurakMoveValidator.allActiveNonDefendersDone(
-                            matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers);
+                            matchPlayers, defenderIndex, mainAttackerIndex, tableSlots, passedPlayers, teamMode2v2);
             if (limitHit || defenderHandLimitHit || allAttackersDone) {
                 return AutoFinishOutcome.DEFENDER_TOOK;
             }
@@ -94,9 +95,10 @@ final class DurakBoutResolver {
 
     private static boolean allActiveNonDefendersEmptyOrPassed(List<DurakPlayerSeatState> players,
                                                               int defenderIndex,
-                                                              Set<UUID> passedPlayers) {
+                                                              Set<UUID> passedPlayers,
+                                                              boolean teamMode2v2) {
         for (int i = 0; i < players.size(); i++) {
-            if (!DurakMoveValidator.isThrowInEligible(players, defenderIndex, i)) {
+            if (!DurakMoveValidator.isThrowInEligible(players, defenderIndex, i, teamMode2v2)) {
                 continue;
             }
             DurakPlayerSeatState ps = players.get(i);
@@ -146,8 +148,15 @@ final class DurakBoutResolver {
         return discarded;
     }
 
-    static StatusLine lobbyStatus(DurakSeatingManager seating) {
+    static StatusLine lobbyStatus(DurakSeatingManager seating, boolean teamMode2v2) {
         int count = seating.getCurrentlySeated().size();
+        if (teamMode2v2) {
+            if (count != DurakGameEngine.TEAM_2V2_PLAYERS) {
+                return new StatusLine("gui.overdeck.status.lobby_need_exact_players",
+                        String.valueOf(count), String.valueOf(DurakGameEngine.TEAM_2V2_PLAYERS));
+            }
+            return new StatusLine("gui.overdeck.status.lobby_ready", "", "");
+        }
         if (count < DurakGameEngine.MIN_PLAYERS) {
             return new StatusLine("gui.overdeck.status.lobby_need_players",
                     String.valueOf(count), String.valueOf(DurakGameEngine.MIN_PLAYERS));

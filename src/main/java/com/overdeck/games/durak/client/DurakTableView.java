@@ -708,8 +708,8 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         LobbyGameShowcasePanel.LobbyReadiness readiness = LobbyGameShowcasePanel.evaluateReadiness(
                 selected,
                 snap.currentlySeatedCount(),
-                2,
-                false,
+                snap.teamMode2v2() ? 4 : 2,
+                snap.teamMode2v2(),
                 snap.canStartGame(),
                 spectator,
                 context.bettingSnapshot(),
@@ -748,6 +748,12 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                         Component.translatable(snap.mode() == DurakGameMode.PEREVODNOY
                                 ? "gui.overdeck.mode.perevodnoy"
                                 : "gui.overdeck.mode.podkidnoy"),
+                        canEdit));
+                case "teams" -> list.add(new LobbyGameShowcasePanel.SettingDisplayItem(
+                        "teams",
+                        Component.translatable(snap.teamMode2v2()
+                                ? "gui.overdeck.setting.teams_2v2"
+                                : "gui.overdeck.setting.teams_ffa"),
                         canEdit));
                 case "bluff" -> list.add(new LobbyGameShowcasePanel.SettingDisplayItem(
                         "bluff",
@@ -830,6 +836,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 if (spectator) return;
                 switch (settingId) {
                     case "mode" -> context.sendAction(DurakAction.simple(DurakAction.ActionType.TOGGLE_MODE));
+                    case "teams" -> context.sendAction(DurakAction.simple(DurakAction.ActionType.TOGGLE_TEAM_MODE));
                     case "bluff" -> context.sendAction(DurakAction.simple(DurakAction.ActionType.TOGGLE_BLUFF));
                     case "epolets" -> context.sendAction(DurakAction.simple(DurakAction.ActionType.TOGGLE_EPOLETS));
                     default -> {

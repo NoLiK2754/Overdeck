@@ -54,6 +54,21 @@ final class DurakMoveValidator {
                                  int playerIdx,
                                  Card card,
                                  Rank defenderEpoletTargetRank) {
+        return canCardAttack(phase, players, mainAttackerIndex, defenderIndex,
+                tableSlots, passedPlayers, maxBoutCards, playerIdx, card, defenderEpoletTargetRank, false);
+    }
+
+    static boolean canCardAttack(DurakGamePhase phase,
+                                 List<DurakPlayerSeatState> players,
+                                 int mainAttackerIndex,
+                                 int defenderIndex,
+                                 List<DurakTableSlot> tableSlots,
+                                 Set<UUID> passedPlayers,
+                                 int maxBoutCards,
+                                 int playerIdx,
+                                 Card card,
+                                 Rank defenderEpoletTargetRank,
+                                 boolean teamMode2v2) {
         if (playerIdx < 0 || playerIdx >= players.size() || playerIdx == defenderIndex) {
             return false;
         }
@@ -73,7 +88,7 @@ final class DurakMoveValidator {
         if (passedPlayers.contains(player.getUuid())) {
             return false;
         }
-        if (!isThrowInEligible(players, defenderIndex, playerIdx)) {
+        if (!isThrowInEligible(players, defenderIndex, playerIdx, teamMode2v2)) {
             return false;
         }
         if (tableSlots.size() >= maxBoutCards) {
@@ -108,12 +123,13 @@ final class DurakMoveValidator {
                                                       int defenderIndex,
                                                       List<DurakTableSlot> tableSlots,
                                                       Set<UUID> passedPlayers,
-                                                      Rank targetRank) {
+                                                      Rank targetRank,
+                                                      boolean teamMode2v2) {
         if (!isEpoletHangTable(tableSlots, targetRank)) {
             return false;
         }
         for (int i = 0; i < players.size(); i++) {
-            if (!isThrowInEligible(players, defenderIndex, i)) {
+            if (!isThrowInEligible(players, defenderIndex, i, teamMode2v2)) {
                 continue;
             }
             DurakPlayerSeatState ps = players.get(i);
@@ -137,6 +153,18 @@ final class DurakMoveValidator {
                                    int maxBoutCards,
                                    int playerIdx,
                                    Card card) {
+        return canCardTransfer(mode, phase, players, defenderIndex, tableSlots, maxBoutCards, playerIdx, card, false);
+    }
+
+    static boolean canCardTransfer(DurakGameMode mode,
+                                   DurakGamePhase phase,
+                                   List<DurakPlayerSeatState> players,
+                                   int defenderIndex,
+                                   List<DurakTableSlot> tableSlots,
+                                   int maxBoutCards,
+                                   int playerIdx,
+                                   Card card,
+                                   boolean teamMode2v2) {
         if (mode != DurakGameMode.PEREVODNOY || phase != DurakGamePhase.DEFENDING) {
             return false;
         }
@@ -159,7 +187,7 @@ final class DurakMoveValidator {
         if (card.rank() != tableRank) {
             return false;
         }
-        int nextDefIdx = findNextActiveIndex(players, defenderIndex);
+        int nextDefIdx = findNextActiveOpponentIndex(players, defenderIndex, teamMode2v2);
         if (nextDefIdx == -1 || nextDefIdx == defenderIndex) {
             return false;
         }
@@ -229,10 +257,11 @@ final class DurakMoveValidator {
                                              int defenderIndex,
                                              int mainAttackerIndex,
                                              List<DurakTableSlot> tableSlots,
-                                             Set<UUID> passedPlayers) {
+                                             Set<UUID> passedPlayers,
+                                             boolean teamMode2v2) {
         boolean defenseBluffedOnTable = hasDefenseBluffedSlot(tableSlots);
         for (int i = 0; i < players.size(); i++) {
-            if (!isThrowInEligible(players, defenderIndex, i)) {
+            if (!isThrowInEligible(players, defenderIndex, i, teamMode2v2)) {
                 continue;
             }
             DurakPlayerSeatState ps = players.get(i);
@@ -247,6 +276,10 @@ final class DurakMoveValidator {
     }
 
     static boolean isThrowInEligible(List<DurakPlayerSeatState> players, int defenderIndex, int playerIdx) {
+        return isThrowInEligible(players, defenderIndex, playerIdx, false);
+    }
+
+    static boolean isThrowInEligible(List<DurakPlayerSeatState> players, int defenderIndex, int playerIdx, boolean teamMode2v2) {
         if (defenderIndex < 0 || defenderIndex >= players.size()
                 || playerIdx < 0 || playerIdx >= players.size()
                 || playerIdx == defenderIndex) {
@@ -256,9 +289,33 @@ final class DurakMoveValidator {
         if (!player.isActive()) {
             return false;
         }
+        if (teamMode2v2) {
+            int defTeam = players.get(defenderIndex).getTeamIndex();
+            int playerTeam = player.getTeamIndex();
+            return defTeam >= 0 && playerTeam >= 0 && playerTeam != defTeam;
+        }
         int leftNeighbor = findPrevActiveIndex(players, defenderIndex);
         int rightNeighbor = findNextActiveIndex(players, defenderIndex);
         return playerIdx == leftNeighbor || playerIdx == rightNeighbor;
+    }
+
+    static int findNextActiveOpponentIndex(List<DurakPlayerSeatState> players, int fromIndex, boolean teamMode2v2) {
+        if (!teamMode2v2) {
+            return findNextActiveIndex(players, fromIndex);
+        }
+        int n = players.size();
+        if (n == 0 || fromIndex < 0 || fromIndex >= n) {
+            return -1;
+        }
+        int fromTeam = players.get(fromIndex).getTeamIndex();
+        for (int step = 1; step <= n; step++) {
+            int idx = (fromIndex + step) % n;
+            DurakPlayerSeatState ps = players.get(idx);
+            if (ps.isActive() && ps.getTeamIndex() != fromTeam) {
+                return idx;
+            }
+        }
+        return -1;
     }
 
     static DurakPlayerSeatState findPlayer(List<DurakPlayerSeatState> players, UUID uuid) {

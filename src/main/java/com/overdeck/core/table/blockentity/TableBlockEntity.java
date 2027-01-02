@@ -1128,9 +1128,10 @@ public class TableBlockEntity extends BlockEntity implements MenuProvider, Radio
         }
         boolean changed = engine.handleAction(player.getUUID(), payload.action());
         if (changed) {
-            // +Bot / -Bot / phase change: re-sync seats[0..5] (bots only ever take fully free slots).
+            // +Bot / -Bot / phase / team-mode change: re-sync seats[0..5] and team assignments.
             List<SeatPlayerInfo> humans = new ArrayList<>(physicallySeated);
             syncLobbyBotsWithEngine(humans);
+            syncTeamParticipants();
             syncBettingParticipants();
             if (wasLobby && !engine.isLobby() && bettingSession.isEnabled()) {
                 bettingSession.startMatch(bettingParticipants(), currentBettingProfile());

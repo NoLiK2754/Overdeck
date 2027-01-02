@@ -42,6 +42,7 @@ public record DurakAction(
         INSPECT_BLUFF,
         TOGGLE_BLUFF,
         TOGGLE_EPOLETS,
+        TOGGLE_TEAM_MODE,
         SELECT_GAME,
         TOGGLE_MAGNIFIER,
         MOVE_MAGNIFIER,

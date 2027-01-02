@@ -169,6 +169,7 @@ final class DurakPauseController {
             botReplacement.getHand().addAll(oldPlayer.getHand());
             botReplacement.setFinished(oldPlayer.isFinished());
             botReplacement.setLeftTable(false);
+            botReplacement.setTeamIndex(oldPlayer.getTeamIndex());
             matchPlayers.set(idx, botReplacement);
             substitutions.add(new SeatSubstitution(seatIndex, leaverId, botId));
 

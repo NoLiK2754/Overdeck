@@ -52,6 +52,7 @@ public final class DurakGameModule {
                 6,
                 List.of(
                         new CardGameDescriptor.GameSettingEntry("mode", "gui.overdeck.mode.podkidnoy", true),
+                        new CardGameDescriptor.GameSettingEntry("teams", "gui.overdeck.setting.teams_ffa", true),
                         new CardGameDescriptor.GameSettingEntry("bluff", "gui.overdeck.setting.bluff_on", true),
                         new CardGameDescriptor.GameSettingEntry("epolets", "gui.overdeck.setting.epolets_on", true),
                         new CardGameDescriptor.GameSettingEntry("deck", "gui.overdeck.setting.deck_36", false)

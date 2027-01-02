@@ -59,7 +59,11 @@ final class DurakSnapshotBuilder {
                                       int finalBluffCheckRemainingTicks,
                                       boolean finalBluffCheckPaused,
                                       boolean canAcceptFinalBluffCheck,
-                                      boolean hasAcceptedFinalBluffCheck) {
+                                      boolean hasAcceptedFinalBluffCheck,
+                                      boolean teamMode2v2,
+                                      int winningTeamIndex,
+                                      String team0Name,
+                                      String team1Name) {
         int viewerMatchIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, viewerUuid);
         boolean seatedNow = false;
         for (SeatPlayerInfo seat : humanSeated) {
@@ -109,18 +113,21 @@ final class DurakSnapshotBuilder {
                     ps.isLeftTable(),
                     st != null ? st.getWins() : 0,
                     st != null ? st.getLosses() : 0,
-                    st != null ? st.getEpoletLevel() : 0
+                    st != null ? st.getEpoletLevel() : 0,
+                    ps.getTeamIndex()
             ));
         }
 
         boolean inMatchSeat = viewerMatchIdx != -1 && !matchPlayers.get(viewerMatchIdx).isLeftTable();
         boolean canControl = !DurakBotRegistry.isBotUuid(viewerUuid) && (seatedNow || inMatchSeat);
+        int maxPlayersNow = teamMode2v2 ? DurakGameEngine.TEAM_2V2_PLAYERS : DurakGameEngine.MAX_PLAYERS;
         boolean validPlayerCount = !humanSeated.isEmpty()
-                && currentlySeated.size() >= DurakGameEngine.MIN_PLAYERS
-                && currentlySeated.size() <= DurakGameEngine.MAX_PLAYERS;
+                && (teamMode2v2
+                        ? currentlySeated.size() == DurakGameEngine.TEAM_2V2_PLAYERS
+                        : (currentlySeated.size() >= DurakGameEngine.MIN_PLAYERS && currentlySeated.size() <= DurakGameEngine.MAX_PLAYERS));
         boolean canStartGame = phase == DurakGamePhase.LOBBY && canControl && validPlayerCount && selectedCatalogIndex == 0;
         boolean canToggleMode = phase == DurakGamePhase.LOBBY && canControl;
-        int maxBotsAllowed = Math.min(DurakGameEngine.MAX_BOTS, Math.max(0, DurakGameEngine.MAX_PLAYERS - humanSeated.size()));
+        int maxBotsAllowed = Math.min(DurakGameEngine.MAX_BOTS, Math.max(0, maxPlayersNow - humanSeated.size()));
         boolean canAddBot = (phase == DurakGamePhase.LOBBY || phase == DurakGamePhase.FINISHED) && canControl && botCount < maxBotsAllowed;
         boolean canRemoveBot = (phase == DurakGamePhase.LOBBY || phase == DurakGamePhase.FINISHED) && canControl && botCount > 0;
         boolean canContinueSession = phase == DurakGamePhase.FINISHED && canControl && validPlayerCount;
@@ -139,7 +146,7 @@ final class DurakSnapshotBuilder {
             if (viewer.isActive()) {
                 if ((phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.TAKING_THROW_IN)
                         && !tableSlots.isEmpty()
-                        && DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, viewerMatchIdx)
+                        && DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, viewerMatchIdx, teamMode2v2)
                         && !passedPlayers.contains(viewerUuid)) {
                     canBitoOrPass = true;
                 }
@@ -222,7 +229,11 @@ final class DurakSnapshotBuilder {
                 finalBluffCheckRemainingTicks,
                 finalBluffCheckPaused,
                 canAcceptFinalBluffCheck,
-                hasAcceptedFinalBluffCheck
+                hasAcceptedFinalBluffCheck,
+                teamMode2v2,
+                winningTeamIndex,
+                team0Name != null ? team0Name : "",
+                team1Name != null ? team1Name : ""
         );
     }
 }

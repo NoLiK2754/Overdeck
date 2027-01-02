@@ -164,6 +164,7 @@ public final class DurakCodecs {
             buf.writeVarInt(p.wins());
             buf.writeVarInt(p.losses());
             buf.writeByte(p.epoletLevel());
+            buf.writeByte(p.teamIndex());
         }
 
         buf.writeVarInt(s.currentlySeatedCount());
@@ -193,8 +194,12 @@ public final class DurakCodecs {
                 | (s.finalBluffCheckActive() ? 65536 : 0)
                 | (s.finalBluffCheckPaused() ? 131072 : 0)
                 | (s.canAcceptFinalBluffCheck() ? 262144 : 0)
-                | (s.hasAcceptedFinalBluffCheck() ? 524288 : 0);
+                | (s.hasAcceptedFinalBluffCheck() ? 524288 : 0)
+                | (s.teamMode2v2() ? 1048576 : 0);
         buf.writeVarInt(actionFlags);
+        buf.writeByte(s.winningTeamIndex());
+        buf.writeUtf(s.team0Name() != null ? s.team0Name() : "", 32);
+        buf.writeUtf(s.team1Name() != null ? s.team1Name() : "", 32);
         buf.writeVarInt(s.selectedCatalogIndex());
         buf.writeVarInt(s.finalBluffCheckRemainingTicks());
 
@@ -256,6 +261,7 @@ public final class DurakCodecs {
             int wins = buf.readVarInt();
             int losses = buf.readVarInt();
             int epoletLevel = buf.readUnsignedByte();
+            int teamIndex = buf.readByte();
             players.add(new DurakClientSnapshot.PlayerPublicInfo(
                     uuid,
                     name,
@@ -270,7 +276,8 @@ public final class DurakCodecs {
                     (pFlags & 64) != 0,
                     wins,
                     losses,
-                    epoletLevel
+                    epoletLevel,
+                    teamIndex
             ));
         }
 
@@ -283,6 +290,9 @@ public final class DurakCodecs {
         boolean draw = buf.readBoolean();
 
         int actionFlags = buf.readVarInt();
+        int winningTeamIndex = buf.readByte();
+        String team0Name = buf.readUtf(32);
+        String team1Name = buf.readUtf(32);
         int selectedCatalogIndex = buf.readVarInt();
         int finalBluffCheckRemainingTicks = buf.readVarInt();
         int roundsPlayed = buf.readVarInt();
@@ -335,7 +345,11 @@ public final class DurakCodecs {
                 finalBluffCheckRemainingTicks,
                 (actionFlags & 131072) != 0,
                 (actionFlags & 262144) != 0,
-                (actionFlags & 524288) != 0
+                (actionFlags & 524288) != 0,
+                (actionFlags & 1048576) != 0,
+                winningTeamIndex,
+                team0Name,
+                team1Name
         );
     }
 

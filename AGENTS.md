@@ -30,7 +30,7 @@
 - All game and client modules are decomposed into focused files under 800 lines — read and edit only the specific subsystem file instead of scanning unrelated classes.
 - For mechanical renames or bulk replacements across 5+ files, use a temporary UTF-8 script in the terminal and delete it afterward instead of editing files one by one.
 - When adding a new game or modifying game rules/AI, add or update unit tests in `games/<game>/engine/*Test.java` (or `CoreModulesTest.java` for core changes).
-- Keep `src/main/resources/assets/overdeck/lang/en_us.json` and `ru_ru.json` in sync for any new or changed translation keys.
+- Keep `src/main/resources/assets/overdeck/lang/en_us.json` and `ru_ru.json` in sync for any new or changed translation keys. NEVER use transliterations in `en_us.json` — always use the closest natural English equivalent (e.g., `Fool`, `Nines`, `Goat`, `Epaulets` instead of `Durak`, `Devyatka`, `Kozel`, `Epolets`).
 - Update `ARCHITECTURE.md` ONLY when adding/removing/renaming classes, packages, network payloads, or game modules — do NOT modify it on minor UI or logic bugfixes. Keep `AGENTS.md` concise (no class lists).
 - Asset generators: `tools/TextureGenerator.java` (pixel-art PNGs into `assets/overdeck/textures`), `tools/CardAtlasPacker.java` (packs 8×7 deck card atlases into `assets/overdeck/textures/gui/atlases/` — never commit 54+ loose per-card PNGs per style), and `tools/SoundEffectsGenerator.java` (WAVs; mod uses `.ogg` under `assets/overdeck/sounds/sfx/`).
 

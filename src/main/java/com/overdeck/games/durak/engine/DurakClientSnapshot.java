@@ -66,7 +66,11 @@ public record DurakClientSnapshot(
         int finalBluffCheckRemainingTicks,
         boolean finalBluffCheckPaused,
         boolean canAcceptFinalBluffCheck,
-        boolean hasAcceptedFinalBluffCheck
+        boolean hasAcceptedFinalBluffCheck,
+        boolean teamMode2v2,
+        int winningTeamIndex,
+        String team0Name,
+        String team1Name
 ) implements TableGameSnapshot {
     @Override
     public boolean isLobby() {
@@ -135,7 +139,26 @@ public record DurakClientSnapshot(
             boolean leftTable,
             int wins,
             int losses,
-            int epoletLevel
+            int epoletLevel,
+            int teamIndex
     ) {
+        public PlayerPublicInfo(
+                UUID uuid,
+                String name,
+                int cardCount,
+                int chairSlotIndex,
+                boolean host,
+                boolean bot,
+                boolean mainAttacker,
+                boolean defender,
+                boolean passed,
+                boolean finished,
+                boolean leftTable,
+                int wins,
+                int losses,
+                int epoletLevel) {
+            this(uuid, name, cardCount, chairSlotIndex, host, bot, mainAttacker, defender,
+                    passed, finished, leftTable, wins, losses, epoletLevel, -1);
+        }
     }
 }

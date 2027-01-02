@@ -12,6 +12,7 @@ public final class DurakPlayerSeatState {
     private final List<Card> hand = new ArrayList<>();
     private boolean finished;
     private boolean leftTable;
+    private int teamIndex = -1;
 
     public DurakPlayerSeatState(UUID uuid, String name) {
         this(uuid, name, -1);
@@ -65,5 +66,13 @@ public final class DurakPlayerSeatState {
 
     public boolean isActive() {
         return !finished && !leftTable;
+    }
+
+    public int getTeamIndex() {
+        return teamIndex;
+    }
+
+    public void setTeamIndex(int teamIndex) {
+        this.teamIndex = teamIndex;
     }
 }

@@ -71,20 +71,30 @@ final class DurakSeatingManager {
         return changed;
     }
 
-    boolean addBot(DurakGamePhase phase, UUID actorUuid, List<DurakPlayerSeatState> matchPlayers) {
+    boolean addBot(DurakGamePhase phase, UUID actorUuid, List<DurakPlayerSeatState> matchPlayers, int maxPlayers) {
         if (phase != DurakGamePhase.LOBBY && phase != DurakGamePhase.FINISHED) {
             return false;
         }
         if (!canControlTable(actorUuid, matchPlayers)) {
             return false;
         }
-        int maxAllowedBots = Math.max(0, DurakGameEngine.MAX_PLAYERS - humanSeated.size());
+        int cap = Math.min(DurakGameEngine.MAX_PLAYERS, Math.max(DurakGameEngine.MIN_PLAYERS, maxPlayers));
+        int maxAllowedBots = Math.max(0, cap - humanSeated.size());
         if (botCount >= maxAllowedBots || botCount >= DurakGameEngine.MAX_BOTS) {
             return false;
         }
         botCount++;
         rebuildEffectiveSeated();
         return true;
+    }
+
+    void clampBotsForMaxPlayers(int maxPlayers) {
+        int cap = Math.min(DurakGameEngine.MAX_PLAYERS, Math.max(DurakGameEngine.MIN_PLAYERS, maxPlayers));
+        int maxAllowedBots = Math.max(0, cap - humanSeated.size());
+        if (botCount > maxAllowedBots) {
+            botCount = maxAllowedBots;
+            rebuildEffectiveSeated();
+        }
     }
 
     boolean removeBot(DurakGamePhase phase, UUID actorUuid, List<DurakPlayerSeatState> matchPlayers) {
@@ -102,7 +112,7 @@ final class DurakSeatingManager {
         return true;
     }
 
-    boolean syncHumans(List<SeatPlayerInfo> seatedClockwise) {
+    boolean syncHumans(List<SeatPlayerInfo> seatedClockwise, int maxPlayers) {
         List<SeatPlayerInfo> clampedHumans = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
         for (SeatPlayerInfo info : seatedClockwise) {
@@ -118,7 +128,8 @@ final class DurakSeatingManager {
         humanSeated.clear();
         humanSeated.addAll(clampedHumans);
 
-        int maxBotsAllowed = Math.max(0, DurakGameEngine.MAX_PLAYERS - humanSeated.size());
+        int cap = Math.min(DurakGameEngine.MAX_PLAYERS, Math.max(DurakGameEngine.MIN_PLAYERS, maxPlayers));
+        int maxBotsAllowed = Math.max(0, cap - humanSeated.size());
         if (botCount > maxBotsAllowed) {
             botCount = maxBotsAllowed;
             humansChanged = true;

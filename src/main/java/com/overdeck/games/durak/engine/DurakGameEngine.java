@@ -11,8 +11,11 @@ import com.overdeck.core.game.TableGameAction;
 import com.overdeck.core.game.TableGameEngine;
 import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.lobby.SeatPlayerInfo;
+import com.overdeck.core.team.TableTeamSnapshot;
+import com.overdeck.core.team.TeamRuleProfile;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -59,6 +62,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
     public static final int MIN_PLAYERS = 2;
     public static final int MAX_PLAYERS = 6;
+    public static final int TEAM_2V2_PLAYERS = 4;
     public static final int MAX_BOTS = 5;
     public static final int HAND_REFILL_TARGET = 6;
     public static final int INITIAL_BOUT_LIMIT = 5;
@@ -81,6 +85,12 @@ public final class DurakGameEngine implements TableGameEngine {
     private DurakGameMode mode = DurakGameMode.PODKIDNOY;
     private boolean bluffEnabled = true;
     private boolean epoletsEnabled = true;
+    private boolean teamMode2v2 = false;
+    private String team0Name = "";
+    private String team1Name = "";
+    private final Map<UUID, Integer> lobbyAssignedTeams = new HashMap<>();
+    private int winningTeamIndex = -1;
+    private int losingTeamIndex = -1;
     private int selectedCatalogIndex = 0;
 
     private final List<DurakPlayerSeatState> matchPlayers = new ArrayList<>();
@@ -148,6 +158,18 @@ public final class DurakGameEngine implements TableGameEngine {
     public void setBluffEnabled(boolean bluffEnabled) { this.bluffEnabled = bluffEnabled; }
     public boolean isEpoletsEnabled() { return epoletsEnabled; }
     public void setEpoletsEnabled(boolean epoletsEnabled) { this.epoletsEnabled = epoletsEnabled; }
+    public boolean isTeamMode2v2() { return teamMode2v2; }
+    public void setTeamMode2v2(boolean teamMode2v2) {
+        this.teamMode2v2 = teamMode2v2;
+        if (teamMode2v2 && phase == DurakGamePhase.LOBBY) {
+            seating.clampBotsForMaxPlayers(TEAM_2V2_PLAYERS);
+            syncLobbyMatchPlayers();
+        }
+    }
+    public int getWinningTeamIndex() { return winningTeamIndex; }
+    public int getLosingTeamIndex() { return losingTeamIndex; }
+    public String getTeam0Name() { return team0Name; }
+    public String getTeam1Name() { return team1Name; }
     public int getSelectedCatalogIndex() { return selectedCatalogIndex; }
     public void setSelectedCatalogIndex(int index) { this.selectedCatalogIndex = Math.max(0, index); }
     public UUID getLastLoserUuid() { return session.getLastLoserUuid(); }
@@ -252,19 +274,43 @@ public final class DurakGameEngine implements TableGameEngine {
             completeDeferredFinalBout();
         }
     }
-    public boolean canPlayerThrowIn(int playerIdx) { return DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx); }
+    public boolean canPlayerThrowIn(int playerIdx) { return DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx, teamMode2v2); }
     public boolean hasPassedThisBout(UUID uuid) { return passedPlayers.contains(uuid); }
     public UUID getCurrentDrawerUuid() { return phase == DurakGamePhase.DRAWING ? drawManager.getCurrentDrawerUuid() : null; }
     public UUID getHostUuid() { return seating.getHostUuid(matchPlayers); }
-    public int getMinPlayers() { return MIN_PLAYERS; }
-    public int getMaxPlayers() { return MAX_PLAYERS; }
+    public int getMinPlayers() { return teamMode2v2 ? TEAM_2V2_PLAYERS : MIN_PLAYERS; }
+    public int getMaxPlayers() { return teamMode2v2 ? TEAM_2V2_PLAYERS : MAX_PLAYERS; }
     public boolean isInMatch() { return phase.isInMatch(); }
     @Override
     public boolean isFinished() { return phase == DurakGamePhase.FINISHED; }
 
     @Override
+    public TeamRuleProfile getTeamRuleProfile() {
+        return teamMode2v2 ? TeamRuleProfile.TWO_VS_TWO : TeamRuleProfile.NONE;
+    }
+
+    @Override
+    public void applyLobbyTeams(TableTeamSnapshot teamSnapshot) {
+        if (teamSnapshot == null || !teamSnapshot.isEnabled()) {
+            return;
+        }
+        this.team0Name = teamSnapshot.teamDef(0).customName();
+        this.team1Name = teamSnapshot.teamDef(1).customName();
+        this.lobbyAssignedTeams.clear();
+        this.lobbyAssignedTeams.putAll(teamSnapshot.teamByPlayer());
+    }
+
+    @Override
+    public List<SeatPlayerInfo> getLobbyParticipants() {
+        return Collections.unmodifiableList(seating.getCurrentlySeated());
+    }
+
+    @Override
     public BettingRuleProfile getBettingProfile(TableBettingConfig config) {
-        return BettingRuleProfile.loserPaysWinners(epoletsEnabled ? 2 : 1);
+        int mult = epoletsEnabled ? 2 : 1;
+        return teamMode2v2
+                ? BettingRuleProfile.teamSplit5050(mult)
+                : BettingRuleProfile.loserPaysWinners(mult);
     }
 
     @Override
@@ -286,8 +332,22 @@ public final class DurakGameEngine implements TableGameEngine {
         if (phase != DurakGamePhase.FINISHED) {
             return Optional.empty();
         }
-        if (draw || loserUuid == null) {
+        if (draw || (teamMode2v2 ? winningTeamIndex < 0 : loserUuid == null)) {
             return Optional.of(TableMatchOutcome.drawOutcome());
+        }
+        int mult = (epoletsEnabled && session.isLastMatchEpoletsAwarded()) ? 2 : 1;
+        String reason = mult > 1 ? "gui.overdeck.bet.mult.epolets" : "";
+        if (teamMode2v2) {
+            List<UUID> winners = new ArrayList<>();
+            List<UUID> losers = new ArrayList<>();
+            for (DurakPlayerSeatState ps : matchPlayers) {
+                if (ps.getTeamIndex() == winningTeamIndex) {
+                    winners.add(ps.getUuid());
+                } else {
+                    losers.add(ps.getUuid());
+                }
+            }
+            return Optional.of(TableMatchOutcome.teamWin(winners, losers, mult, reason));
         }
         List<UUID> winners = new ArrayList<>();
         for (DurakPlayerSeatState ps : matchPlayers) {
@@ -295,8 +355,6 @@ public final class DurakGameEngine implements TableGameEngine {
                 winners.add(ps.getUuid());
             }
         }
-        int mult = (epoletsEnabled && session.isLastMatchEpoletsAwarded()) ? 2 : 1;
-        String reason = mult > 1 ? "gui.overdeck.bet.mult.epolets" : "";
         return Optional.of(TableMatchOutcome.loserPaysWinners(loserUuid, winners, mult, reason));
     }
     @Override
@@ -309,7 +367,9 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean autoContinueNextRound() {
         if (phase != DurakGamePhase.FINISHED) return false;
         seating.rebuildEffectiveSeated();
-        if (seating.getHumanSeated().isEmpty() || seating.getCurrentlySeated().size() < MIN_PLAYERS) {
+        int seatedCount = seating.getCurrentlySeated().size();
+        boolean validCount = teamMode2v2 ? (seatedCount == TEAM_2V2_PLAYERS) : (seatedCount >= MIN_PLAYERS);
+        if (seating.getHumanSeated().isEmpty() || !validCount) {
             return false;
         }
         UUID host = getHostUuid();
@@ -328,6 +388,12 @@ public final class DurakGameEngine implements TableGameEngine {
         mode = DurakGameMode.PODKIDNOY;
         bluffEnabled = true;
         epoletsEnabled = true;
+        teamMode2v2 = false;
+        team0Name = "";
+        team1Name = "";
+        lobbyAssignedTeams.clear();
+        winningTeamIndex = -1;
+        losingTeamIndex = -1;
         selectedCatalogIndex = 0;
         discardCount = 0;
         loserUuid = null;
@@ -427,6 +493,7 @@ public final class DurakGameEngine implements TableGameEngine {
         DurakGameMode prevMode = mode;
         boolean prevBluff = bluffEnabled;
         boolean prevEpolets = epoletsEnabled;
+        boolean prevTeamMode = teamMode2v2;
         int prevSelected = selectedCatalogIndex;
         UUID prevLoser = session.getLastLoserUuid();
         int prevBots = seating.getBotCount();
@@ -438,6 +505,7 @@ public final class DurakGameEngine implements TableGameEngine {
             case TOGGLE_MODE -> toggleMode(actorUuid);
             case TOGGLE_BLUFF -> toggleBluff(actorUuid);
             case TOGGLE_EPOLETS -> toggleEpolets(actorUuid);
+            case TOGGLE_TEAM_MODE -> toggleTeamMode(actorUuid);
             case SELECT_GAME -> selectCatalogGame(actorUuid, durakAction.cardId());
             case ADD_BOT -> addBot(actorUuid);
             case REMOVE_BOT -> removeBot(actorUuid);
@@ -472,6 +540,7 @@ public final class DurakGameEngine implements TableGameEngine {
         if (prevMode != mode
                 || prevBluff != bluffEnabled
                 || prevEpolets != epoletsEnabled
+                || prevTeamMode != teamMode2v2
                 || prevSelected != selectedCatalogIndex
                 || prevBots != seating.getBotCount()
                 || prevRounds != session.getRoundsPlayed()
@@ -513,7 +582,7 @@ public final class DurakGameEngine implements TableGameEngine {
     // ---- Bot Management & Execution ----
 
     public boolean addBot(UUID actorUuid) {
-        if (!seating.addBot(phase, actorUuid, matchPlayers)) return false;
+        if (!seating.addBot(phase, actorUuid, matchPlayers, getMaxPlayers())) return false;
         if (phase == DurakGamePhase.LOBBY) syncLobbyMatchPlayers();
         return true;
     }
@@ -620,7 +689,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
     public boolean syncSeatedPlayers(List<SeatPlayerInfo> seatedClockwise) {
         UUID prevLoser = session.getLastLoserUuid();
-        boolean changed = seating.syncHumans(seatedClockwise);
+        boolean changed = seating.syncHumans(seatedClockwise, getMaxPlayers());
         if (phase == DurakGamePhase.LOBBY) {
             syncLobbyMatchPlayers();
             if (!Objects.equals(prevLoser, session.getLastLoserUuid())) persistenceDirty = true;
@@ -681,7 +750,7 @@ public final class DurakGameEngine implements TableGameEngine {
 
     private void syncLobbyMatchPlayers() {
         seating.populateMatchPlayers(matchPlayers);
-        applyStatus(DurakBoutResolver.lobbyStatus(seating));
+        applyStatus(DurakBoutResolver.lobbyStatus(seating, teamMode2v2));
     }
 
     // ---- Lobby & Match Lifecycle Actions ----
@@ -701,6 +770,16 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean toggleEpolets(UUID actorUuid) {
         if (phase != DurakGamePhase.LOBBY || !seating.canControlTable(actorUuid, matchPlayers)) return false;
         epoletsEnabled = !epoletsEnabled;
+        return true;
+    }
+
+    public boolean toggleTeamMode(UUID actorUuid) {
+        if (phase != DurakGamePhase.LOBBY || !seating.canControlTable(actorUuid, matchPlayers)) return false;
+        teamMode2v2 = !teamMode2v2;
+        if (teamMode2v2) {
+            seating.clampBotsForMaxPlayers(TEAM_2V2_PLAYERS);
+        }
+        syncLobbyMatchPlayers();
         return true;
     }
 
@@ -755,9 +834,20 @@ public final class DurakGameEngine implements TableGameEngine {
         seating.rebuildEffectiveSeated();
         if (seating.getHumanSeated().isEmpty()) return false;
         int seatedCount = seating.getCurrentlySeated().size();
-        if (seatedCount < MIN_PLAYERS || seatedCount > MAX_PLAYERS) return false;
+        if (teamMode2v2) {
+            if (seatedCount != TEAM_2V2_PLAYERS) return false;
+        } else if (seatedCount < MIN_PLAYERS || seatedCount > MAX_PLAYERS) {
+            return false;
+        }
 
         seating.populateMatchPlayers(matchPlayers);
+        if (teamMode2v2) {
+            assignAndOrderTeamsFor2v2();
+        } else {
+            for (DurakPlayerSeatState ps : matchPlayers) {
+                ps.setTeamIndex(-1);
+            }
+        }
         deck.clear();
         if (customDeck != null) {
             if (customDeck.size() != 36) {
@@ -798,7 +888,9 @@ public final class DurakGameEngine implements TableGameEngine {
 
         DurakMoveValidator.FirstTurnResult turn = DurakMoveValidator.determineFirstTurn(matchPlayers, trumpSuit, trumpReferenceCard, session.getLastLoserUuid(), random);
         mainAttackerIndex = turn.attackerIndex();
-        defenderIndex = turn.defenderIndex();
+        defenderIndex = teamMode2v2
+                ? DurakMoveValidator.findNextActiveOpponentIndex(matchPlayers, mainAttackerIndex, true)
+                : turn.defenderIndex();
         if (turn.proofTrumpCard() != null && mainAttackerIndex >= 0 && mainAttackerIndex < matchPlayers.size()) {
             firstTurnProofCard = turn.proofTrumpCard();
             firstTurnProofPlayerUuid = matchPlayers.get(mainAttackerIndex).getUuid();
@@ -827,6 +919,12 @@ public final class DurakGameEngine implements TableGameEngine {
         mode = DurakGameMode.PODKIDNOY;
         bluffEnabled = true;
         epoletsEnabled = true;
+        teamMode2v2 = false;
+        team0Name = "";
+        team1Name = "";
+        lobbyAssignedTeams.clear();
+        winningTeamIndex = -1;
+        losingTeamIndex = -1;
         selectedCatalogIndex = 0;
         discardCount = 0;
         loserUuid = null;
@@ -858,6 +956,8 @@ public final class DurakGameEngine implements TableGameEngine {
         roundTurnIndex = 1;
         cardsPlayedInRound = 0;
         loserUuid = null;
+        winningTeamIndex = -1;
+        losingTeamIndex = -1;
         draw = false;
         firstTurnProofCard = null;
         firstTurnProofPlayerUuid = null;
@@ -891,7 +991,7 @@ public final class DurakGameEngine implements TableGameEngine {
                     && defenderIndex >= 0 && defenderIndex < matchPlayers.size()
                     && (phase == DurakGamePhase.ATTACKING || phase == DurakGamePhase.DEFENDING || phase == DurakGamePhase.TAKING_THROW_IN)
                     && !passedPlayers.contains(playerUuid)
-                    && DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx)
+                    && DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx, teamMode2v2)
                     && tableSlots.size() < getMaxBoutCards()
                     && DurakMoveValidator.countUndefended(tableSlots) < matchPlayers.get(defenderIndex).getHand().size()
                     && bluffEnabled
@@ -958,7 +1058,7 @@ public final class DurakGameEngine implements TableGameEngine {
     public BluffCheckResult inspectBluff(UUID inspectorUuid, int slotIndex) {
         if (defenderIndex < 0 || defenderIndex >= matchPlayers.size()) return BluffCheckResult.MISS;
         DurakBluffManager.InspectionOutcome outcome = bluffManager.inspectBluffDetailed(
-                phase, matchPlayers, defenderIndex, boutAttackerOrder, tableSlots, trumpSuit, inspectorUuid, slotIndex);
+                phase, matchPlayers, defenderIndex, boutAttackerOrder, tableSlots, trumpSuit, inspectorUuid, slotIndex, teamMode2v2);
         BluffCheckResult result = outcome.result();
         if (result.caught()) {
             session.getOrCreateStats(result.blufferUuid()).setBluffLockedForRound(true);
@@ -1217,7 +1317,7 @@ public final class DurakGameEngine implements TableGameEngine {
         DurakPlayerSeatState oldDefender = matchPlayers.get(playerIdx);
         if (!oldDefender.isActive() || !oldDefender.getHand().contains(card) || !canCardTransfer(playerIdx, card)) return false;
 
-        int nextDefIdx = DurakMoveValidator.findNextActiveIndex(matchPlayers, defenderIndex);
+        int nextDefIdx = DurakMoveValidator.findNextActiveOpponentIndex(matchPlayers, defenderIndex, teamMode2v2);
         oldDefender.getHand().remove(card);
         cardsPlayedInRound++;
         DurakTableSlot slot = new DurakTableSlot(card, playerUuid, resolveSeatIndex(playerIdx), false, false);
@@ -1247,7 +1347,7 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean declareBitoOrPass(UUID playerUuid) {
         if ((phase != DurakGamePhase.ATTACKING && phase != DurakGamePhase.TAKING_THROW_IN) || tableSlots.isEmpty()) return false;
         int playerIdx = DurakMoveValidator.findPlayerIndex(matchPlayers, playerUuid);
-        if (playerIdx == -1 || !DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx)) return false;
+        if (playerIdx == -1 || !DurakMoveValidator.isThrowInEligible(matchPlayers, defenderIndex, playerIdx, teamMode2v2)) return false;
         DurakPlayerSeatState player = matchPlayers.get(playerIdx);
         if (!player.isActive() || passedPlayers.contains(playerUuid)) return false;
         passedPlayers.add(playerUuid);
@@ -1280,12 +1380,12 @@ public final class DurakGameEngine implements TableGameEngine {
     public boolean canCardAttack(int playerIdx, Card card) {
         return DurakMoveValidator.canCardAttack(
                 phase, matchPlayers, mainAttackerIndex, defenderIndex,
-                tableSlots, passedPlayers, getMaxBoutCards(), playerIdx, card, getDefenderNextEpoletRank());
+                tableSlots, passedPlayers, getMaxBoutCards(), playerIdx, card, getDefenderNextEpoletRank(), teamMode2v2);
     }
 
     public boolean canCardTransfer(int playerIdx, Card card) {
         return DurakMoveValidator.canCardTransfer(
-                mode, phase, matchPlayers, defenderIndex, tableSlots, getMaxBoutCards(), playerIdx, card);
+                mode, phase, matchPlayers, defenderIndex, tableSlots, getMaxBoutCards(), playerIdx, card, teamMode2v2);
     }
 
     // ---- Bout Resolution & Match End ----
@@ -1295,7 +1395,7 @@ public final class DurakGameEngine implements TableGameEngine {
         boolean wouldTakeEnd = wouldFinishBoutEndGame(true);
         DurakBoutResolver.AutoFinishOutcome outcome = boutResolver.checkAutoFinish(
                 phase, matchPlayers, mainAttackerIndex, defenderIndex, tableSlots, passedPlayers,
-                getMaxBoutCards(), getDefenderNextEpoletRank(), wouldBitoEnd, wouldTakeEnd);
+                getMaxBoutCards(), getDefenderNextEpoletRank(), wouldBitoEnd, wouldTakeEnd, teamMode2v2);
         if (outcome == DurakBoutResolver.AutoFinishOutcome.BITO) {
             finishBout(false);
             return true;
@@ -1310,6 +1410,23 @@ public final class DurakGameEngine implements TableGameEngine {
     private boolean wouldFinishBoutEndGame(boolean defenderTook) {
         if (!deck.isEmpty()) {
             return false;
+        }
+        if (teamMode2v2) {
+            boolean team0Remains = false;
+            boolean team1Remains = false;
+            for (int i = 0; i < matchPlayers.size(); i++) {
+                DurakPlayerSeatState ps = matchPlayers.get(i);
+                if (!ps.isActive()) {
+                    continue;
+                }
+                boolean willHaveCards = !ps.getHand().isEmpty()
+                        || (defenderTook && i == defenderIndex && !tableSlots.isEmpty());
+                if (willHaveCards) {
+                    if (ps.getTeamIndex() == 0) team0Remains = true;
+                    else if (ps.getTeamIndex() == 1) team1Remains = true;
+                }
+            }
+            return !(team0Remains && team1Remains);
         }
         int remainingActive = 0;
         for (int i = 0; i < matchPlayers.size(); i++) {
@@ -1447,11 +1564,53 @@ public final class DurakGameEngine implements TableGameEngine {
         } else {
             mainAttackerIndex = DurakMoveValidator.findNextActiveIndex(matchPlayers, defenderIndex);
         }
-        defenderIndex = DurakMoveValidator.findNextActiveIndex(matchPlayers, mainAttackerIndex);
+        defenderIndex = DurakMoveValidator.findNextActiveOpponentIndex(matchPlayers, mainAttackerIndex, teamMode2v2);
         boutAttackerOrder.clear();
         passedPlayers.clear();
         phase = DurakGamePhase.ATTACKING;
         updateTurnStatus();
+    }
+
+    private void assignAndOrderTeamsFor2v2() {
+        // Assign team 0 / 1 to each player using lobby team assignments (or fallback i % 2)
+        int t0Count = 0;
+        int t1Count = 0;
+        for (int i = 0; i < matchPlayers.size(); i++) {
+            DurakPlayerSeatState ps = matchPlayers.get(i);
+            Integer assigned = lobbyAssignedTeams.get(ps.getUuid());
+            int team = (assigned != null && (assigned == 0 || assigned == 1)) ? assigned : (i % 2);
+            ps.setTeamIndex(team);
+            if (team == 0) t0Count++;
+            else t1Count++;
+        }
+        // Guarantee strict 2v2 balance if unit tests didn't set lobbyAssignedTeams
+        if (t0Count != 2 || t1Count != 2) {
+            for (int i = 0; i < matchPlayers.size(); i++) {
+                matchPlayers.get(i).setTeamIndex(i % 2);
+            }
+        }
+        // Preserve physical clockwise order if teams already alternate (0,1,0,1) or (1,0,1,0);
+        // otherwise interleave so teammates strictly sit opposite each other (indices 0&2 vs 1&3).
+        if (matchPlayers.size() == TEAM_2V2_PLAYERS) {
+            int t0 = matchPlayers.get(0).getTeamIndex();
+            int t1 = matchPlayers.get(1).getTeamIndex();
+            int t2 = matchPlayers.get(2).getTeamIndex();
+            int t3 = matchPlayers.get(3).getTeamIndex();
+            boolean alreadyAlternating = (t0 != t1) && (t0 == t2) && (t1 == t3);
+            if (!alreadyAlternating) {
+                List<DurakPlayerSeatState> team0 = new ArrayList<>(2);
+                List<DurakPlayerSeatState> team1 = new ArrayList<>(2);
+                for (DurakPlayerSeatState ps : matchPlayers) {
+                    if (ps.getTeamIndex() == 0) team0.add(ps);
+                    else team1.add(ps);
+                }
+                matchPlayers.clear();
+                matchPlayers.add(team0.get(0));
+                matchPlayers.add(team1.get(0));
+                matchPlayers.add(team0.get(1));
+                matchPlayers.add(team1.get(1));
+            }
+        }
     }
 
     private boolean checkGameOver() {
@@ -1459,6 +1618,60 @@ public final class DurakGameEngine implements TableGameEngine {
         for (DurakPlayerSeatState ps : matchPlayers) {
             if (ps.isActive()) active.add(ps);
         }
+
+        if (teamMode2v2) {
+            boolean team0Active = false;
+            boolean team1Active = false;
+            for (DurakPlayerSeatState ps : active) {
+                if (ps.getTeamIndex() == 0) team0Active = true;
+                else if (ps.getTeamIndex() == 1) team1Active = true;
+            }
+            if (team0Active && team1Active) {
+                return false;
+            }
+            phase = DurakGamePhase.FINISHED;
+            botMagnifierController.cancelAll(magnifierManager);
+            magnifierManager.clearHolders();
+            boutResolver.restoreFinalBoutCards(tableSlots);
+            boutAttackerOrder.clear();
+            passedPlayers.clear();
+            drawManager.clear();
+
+            if (!team0Active && !team1Active) {
+                draw = true;
+                loserUuid = null;
+                winningTeamIndex = -1;
+                losingTeamIndex = -1;
+                session.recordDraw(matchPlayers);
+                setStatus("gui.overdeck.status.draw", "", "");
+            } else {
+                losingTeamIndex = team0Active ? 0 : 1;
+                winningTeamIndex = 1 - losingTeamIndex;
+                draw = false;
+                UUID lastDefId = boutResolver.getLastResolvedBoutDefenderUuid();
+                DurakPlayerSeatState primaryLoser = null;
+                for (DurakPlayerSeatState ps : active) {
+                    if (ps.getTeamIndex() == losingTeamIndex && ps.getUuid().equals(lastDefId)) {
+                        primaryLoser = ps;
+                        break;
+                    }
+                }
+                if (primaryLoser == null) {
+                    primaryLoser = active.get(0);
+                }
+                loserUuid = primaryLoser.getUuid();
+                boolean loserWasDefender = primaryLoser.getUuid().equals(lastDefId);
+                session.recordTeamMatchLoss(matchPlayers, losingTeamIndex, primaryLoser, deck.isEmpty(),
+                        loserWasDefender, boutResolver.getLastResolvedBoutSlots(), epoletsEnabled);
+                String winTeamLabel = winningTeamIndex == 0
+                        ? (team0Name != null && !team0Name.isBlank() ? team0Name : "1")
+                        : (team1Name != null && !team1Name.isBlank() ? team1Name : "2");
+                setStatus("gui.overdeck.status.team_winner", winTeamLabel, "");
+            }
+            persistenceDirty = true;
+            return true;
+        }
+
         if (active.size() > 1) return false;
 
         phase = DurakGamePhase.FINISHED;
@@ -1579,6 +1792,7 @@ public final class DurakGameEngine implements TableGameEngine {
         humanSeat.getHand().addAll(oldBot.getHand());
         humanSeat.setFinished(oldBot.isFinished());
         humanSeat.setLeftTable(false);
+        humanSeat.setTeamIndex(oldBot.getTeamIndex());
         matchPlayers.set(matchIdx, humanSeat);
 
         for (DurakTableSlot slot : tableSlots) {
@@ -1691,7 +1905,11 @@ public final class DurakGameEngine implements TableGameEngine {
                 getFinalBluffCheckRemainingTicks(),
                 isFinalBluffCheckPaused(),
                 canAcceptFinalBluffCheck(viewerUuid),
-                hasAcceptedFinalBluffCheck(viewerUuid));
+                hasAcceptedFinalBluffCheck(viewerUuid),
+                teamMode2v2,
+                winningTeamIndex,
+                team0Name,
+                team1Name);
     }
 
     private void updateDrawingStatus() {
