@@ -1,9 +1,13 @@
 package com.overdeck.core.client.render;
 
 import com.overdeck.OverdeckMod;
+import com.overdeck.core.table.block.TableBlock;
+import com.overdeck.core.table.block.TableChairSlots;
+import com.overdeck.core.util.TableSeatLayout;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -22,9 +26,9 @@ import java.util.Optional;
  * glowing status LED, and crisp white wireframe AABB hover outline.
  */
 public final class TableRadioRenderer {
-    public static final float RADIO_X = 0.92F;
-    public static final float RADIO_Z = -0.88F;
-    public static final float RADIO_YAW_DEG = -42.0F;
+    public static final float RADIO_X = TableSeatLayout.RADIO_CANONICAL_X;
+    public static final float RADIO_Z = TableSeatLayout.RADIO_CANONICAL_Z;
+    public static final float RADIO_YAW_DEG = TableSeatLayout.RADIO_CANONICAL_YAW_DEG;
 
     private static final float BODY_HALF_W = 0.18F;   // width 0.36F
     private static final float BODY_BASE_Y = 0.015F;  // lifted on 4 tiny dark feet
@@ -45,13 +49,22 @@ public final class TableRadioRenderer {
     private TableRadioRenderer() {
     }
 
+    private static float getTableFacingAngleDegrees(BlockPos tablePos) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != null && mc.level.isLoaded(tablePos)) {
+            return TableSeatLayout.tableFacingAngleDegrees(
+                    TableChairSlots.toTableFacing(TableBlock.getFacing(mc.level.getBlockState(tablePos))));
+        }
+        return 0.0F;
+    }
+
     public static Vec3 getRadioCenterWorldPos(BlockPos tablePos) {
-        float angle = TableClientTransform.getClientAngleDegrees(tablePos);
+        float angle = getTableFacingAngleDegrees(tablePos);
         return TableClientTransform.localToWorld(tablePos, new Vec3(RADIO_X, 0.13, RADIO_Z), angle);
     }
 
     public static Optional<Vec3> clipRay(BlockPos tablePos, Vec3 worldStart, Vec3 worldEnd) {
-        float angle = TableClientTransform.getClientAngleDegrees(tablePos);
+        float angle = getTableFacingAngleDegrees(tablePos);
         Vec3 localStart = TableClientTransform.worldToLocal(tablePos, worldStart, angle);
         Vec3 localEnd = TableClientTransform.worldToLocal(tablePos, worldEnd, angle);
 

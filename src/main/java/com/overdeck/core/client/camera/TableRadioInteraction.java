@@ -19,7 +19,7 @@ import java.util.Optional;
  */
 public final class TableRadioInteraction {
     private static final long VISIBLE_TTL_NS = 250_000_000L;
-    private static final double MAX_CHECK_DIST_SQ = 49.0D; // 7 blocks
+    private static final double MAX_CHECK_DIST_SQ = 64.0D; // 8 blocks (covers 5x3 end-cap chairs)
     private static final Map<BlockPos, Long> VISIBLE_TABLES = new HashMap<>();
 
     @Nullable

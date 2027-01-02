@@ -8,9 +8,12 @@ import com.overdeck.core.betting.ChipDenomination;
 import com.overdeck.core.betting.TableBettingSnapshot;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.camera.TableChipsInteraction;
+import com.overdeck.core.lobby.SeatRing;
 import com.overdeck.core.lobby.TableSeatRegistry;
+import com.overdeck.core.table.block.TableBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
+import com.overdeck.core.util.TableSeatLayout;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -25,39 +28,34 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Full 3D casino-chip renderer for the 3x3 round table.
- * Renders both the shared pot stack (on a walnut/brass tray) and personal chip stacks
- * directly in front of every seated player and bot (aligned to their physical chair vector),
- * using each denomination's unique texture and striped rim.
+ * Full 3D casino-chip renderer for the 5x3 oval table.
+ * Renders both the world-fixed shared pot stack (centered in the open far long-side bay)
+ * and personal chip stacks directly in front of every seated player and bot (aligned to their
+ * physical chair and nameplate via {@link TableSeatLayout}), using each denomination's unique
+ * texture and striped rim.
  */
 public final class TableChipsRenderer {
-    // Placed on the outer felt ring between the playfield circle and rim-aligned personal chip trays
-    public static final float POT_LOCAL_X = -0.38F;
-    public static final float POT_LOCAL_Z = -0.86F;
-    public static final float PERSONAL_RIM_OFFSET = 1.16F;
+    public static final float POT_LOCAL_X = TableSeatLayout.POT_CANONICAL_X;
+    public static final float POT_LOCAL_Z = TableSeatLayout.POT_CANONICAL_Z;
 
     public record PersonalChipAnchor(float x, float z, float yawRad) {
     }
 
     /**
      * Computes the world-local tabletop position and rim-parallel yaw for a seat's personal chip rail,
-     * hugging the wooden rim directly in front of the player's nameplate so it stays clear of the
-     * shared pot tray and corner props even in 6-player matches.
+     * aligned directly in front of the player's chair and nameplate on the 5x3 table.
      */
     public static PersonalChipAnchor computePersonalChipAnchor(TableChairSlots.Slot chairSlot) {
-        double maxAxis = Math.max(Math.abs(chairSlot.dx()), Math.abs(chairSlot.dz()));
-        if (maxAxis < 1e-4) {
-            return new PersonalChipAnchor(0.0F, 0.0F, 0.0F);
-        }
-        float px = (float) ((chairSlot.dx() / maxAxis) * PERSONAL_RIM_OFFSET);
-        float pz = (float) ((chairSlot.dz() / maxAxis) * PERSONAL_RIM_OFFSET);
-        float yawRad;
-        if (Math.abs(chairSlot.dz()) >= Math.abs(chairSlot.dx())) {
-            yawRad = chairSlot.dz() >= 0 ? (float) Math.PI : 0.0F;
-        } else {
-            yawRad = chairSlot.dx() >= 0 ? (float) (-Math.PI * 0.5) : (float) (Math.PI * 0.5);
-        }
-        return new PersonalChipAnchor(px, pz, yawRad);
+        TableSeatLayout.SeatVisualAnchors anchors = TableSeatLayout.computeSeatAnchors(chairSlot.dx(), chairSlot.dz());
+        return new PersonalChipAnchor(anchors.chipsX(), anchors.chipsZ(), anchors.chipsYawRad());
+    }
+
+    /**
+     * Computes the world-relative tabletop pose of the shared pot tray for the given table block state.
+     */
+    public static TableSeatLayout.PropPose computePotWorldPose(TableBlockEntity be) {
+        SeatRing.TableFacing facing = TableChairSlots.toTableFacing(TableBlock.getFacing(be.getBlockState()));
+        return TableSeatLayout.potWorldPose(facing);
     }
 
     private static final ResourceLocation WHITE_TEX =
@@ -179,10 +177,12 @@ public final class TableChipsRenderer {
         int light = TableBlockEntityRenderer.boostCardLight(packedLight);
         queuedColumnCount = 0;
 
-        // Pass 1a: Render trays/rails with WHITE_TEX cutout and collect all chip columns
+        // Pass 1a: Render world-fixed pot tray and personal chip rails with WHITE_TEX cutout
         boolean potHovered = TableChipsInteraction.isPotHovered(be.getBlockPos());
+        TableSeatLayout.PropPose potPose = computePotWorldPose(be);
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
+        poseStack.translate(potPose.x(), 0.0010F, potPose.z());
+        poseStack.mulPose(Axis.YP.rotationDegrees(potPose.yawDeg()));
         collectPotZone(poseStack, bufferSource, light, snap.currentPot(), potHovered);
         poseStack.popPose();
 
@@ -266,7 +266,6 @@ public final class TableChipsRenderer {
     private static void collectPotZone(PoseStack poseStack, MultiBufferSource bufferSource,
                                        int light, int potAmount, boolean hovered) {
         poseStack.pushPose();
-        poseStack.translate(POT_LOCAL_X, 0.0010F, POT_LOCAL_Z);
         renderPotTray(poseStack, bufferSource, light, potAmount > 0, hovered);
 
         if (potAmount > 0) {

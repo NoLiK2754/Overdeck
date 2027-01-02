@@ -3,6 +3,7 @@ package com.overdeck.core.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import com.overdeck.core.util.TableSeatLayout;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -15,8 +16,8 @@ import org.joml.Matrix4f;
  * spruce tree, swirling snowflakes, and translucent glass dome).
  */
 public final class SnowGlobeRenderer {
-    public static final float POS_X = -0.94F;
-    public static final float POS_Z = -0.90F;
+    public static final float POS_X = TableSeatLayout.SNOW_GLOBE_CANONICAL_X;
+    public static final float POS_Z = TableSeatLayout.SNOW_GLOBE_CANONICAL_Z;
 
     private static final ResourceLocation WHITE_TEX =
             ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");

@@ -7,6 +7,7 @@ import com.overdeck.core.table.block.ChairBlock;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.registry.ModBlocks;
 import com.overdeck.core.util.RimNameplateFormat;
+import com.overdeck.core.util.TableSeatLayout;
 import com.overdeck.core.util.TableTransformMath;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -655,15 +656,11 @@ public final class TableParticipantRenderer {
         if (pureName.isEmpty() || slot == null) {
             return;
         }
-        double maxAxis = Math.max(Math.abs(slot.dx()), Math.abs(slot.dz()));
-        if (maxAxis < 1e-4) {
-            return;
-        }
-        // Sit toward the inner side of the raised 3D rail so outer perimeter garland never overlaps text
-        float rimHalf = 1.388F;
+        TableSeatLayout.SeatVisualAnchors anchors = TableSeatLayout.computeSeatAnchors(slot.dx(), slot.dz());
+        // Sit flush along the inner wooden rail strictly aligned to the player's physical chair
         float railTopY = 0.0620F;
-        float rx = (float) ((slot.dx() / maxAxis) * rimHalf);
-        float rz = (float) ((slot.dz() / maxAxis) * rimHalf);
+        float rx = anchors.rimX();
+        float rz = anchors.rimZ();
         float yawDeg = TableTransformMath.computeRimNameplateYawDegrees(slot.dx(), slot.dz(), viewerAngleDeg);
 
         Font font = Minecraft.getInstance().font;
@@ -675,7 +672,7 @@ public final class TableParticipantRenderer {
         int sepW = hasStatus ? font.width(sep) : 0;
         int statusW = hasStatus ? font.width(trimmedStatus) : 0;
         int totalW = Math.max(1, nameW + sepW + statusW);
-        float scale = Math.min(0.0145F, 0.96F / totalW);
+        float scale = Math.min(0.0145F, anchors.maxNameplateWidth() / totalW);
 
         float padX = 0.044F;
         float pipSize = 0.028F;
@@ -824,10 +821,10 @@ public final class TableParticipantRenderer {
         float bob = nowNs > 0L
                 ? (float) Math.sin((nowNs / 1_600_000_000.0) * Math.PI * 2.0 + slot.index() * 1.15) * 0.010F
                 : 0.0F;
+        TableSeatLayout.SeatVisualAnchors anchors = TableSeatLayout.computeSeatAnchors(slot.dx(), slot.dz());
         poseStack.pushPose();
-        poseStack.translate(slot.dx(), 0.245F + bob, slot.dz());
+        poseStack.translate(anchors.handFanX(), 0.275F + bob, anchors.handFanZ());
         poseStack.mulPose(Axis.YP.rotation(chairYawRad));
-        poseStack.translate(0.0F, 0.0F, -0.58F);
         renderHandFanInHands(tablePos, slot.index(), poseStack, bufferSource, packedLight, cardCount, nowNs);
         poseStack.popPose();
     }

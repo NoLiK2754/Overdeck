@@ -15,8 +15,11 @@ import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableRadioRenderer;
 import com.overdeck.core.game.TableWorldState;
+import com.overdeck.core.table.block.TableBlock;
+import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
 import com.overdeck.core.util.FestiveSeason;
+import com.overdeck.core.util.TableSeatLayout;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -36,8 +39,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
- * Universal 3D BlockEntityRenderer for the 3x3 round game table.
- * Renders seasonal rim garland and delegates tabletop contents to the active {@link TableGameWorldRenderer}.
+ * Universal 3D BlockEntityRenderer for the 5x3 oval game table.
+ * Renders world-anchored seasonal decor &amp; radio in dedicated outer wings, and delegates
+ * tabletop game contents to the active {@link TableGameWorldRenderer}.
  */
 public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockEntity> {
     public static final float CARD_W = 0.23F;
@@ -70,25 +74,21 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         }
 
         boolean newYearSeason = highDetail && FestiveSeason.isNewYearSeason();
-        if (newYearSeason) {
-            renderFestiveGarland(poseStack, bufferSource);
-        }
-
         TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
 
+        float tableFacingAngle = TableSeatLayout.tableFacingAngleDegrees(
+                TableChairSlots.toTableFacing(TableBlock.getFacing(be.getBlockState())));
         float clientAngle = TableClientTransform.getClientAngleDegrees(pos);
         float viewerAngle = TableClientTransform.getViewerAngleDegrees(pos);
+
+        // World-fixed tabletop accessories (garland, seasonal snow globe, retro radio) stay anchored
+        // to the table's canonical free wing corners and never rotate over seated players.
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
+        poseStack.mulPose(Axis.YP.rotationDegrees(tableFacingAngle));
 
         if (newYearSeason) {
-            TableGameWorldRenderer.SnowGlobePlacement globe =
-                    renderer != null ? renderer.getSnowGlobePlacement(be.getClientRenderState()) : null;
-            if (globe != null) {
-                SnowGlobeRenderer.render(poseStack, bufferSource, packedLight, globe.x(), globe.z(), globe.scale());
-            } else {
-                SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);
-            }
+            renderFestiveGarland(poseStack, bufferSource);
+            SnowGlobeRenderer.render(poseStack, bufferSource, packedLight);
         }
 
         TableRadioRenderer.render(
@@ -529,7 +529,7 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(packedLight).setNormal(0.0F, 1.0F, 0.0F);
     }
 
-    private static final int GARLAND_BULB_COUNT = 16;
+    private static final int GARLAND_BULB_COUNT = 24;
     private static final float GARLAND_BASE_Y = 0.0585F; // Flush atop the raised 3D wooden rail (y=16)
     private static final float GARLAND_GLOW_HALF_SIZE = 0.095F;
     private static final int[][] GARLAND_COLORS = {
@@ -541,23 +541,59 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     private static final float[] GARLAND_BULB_X = new float[GARLAND_BULB_COUNT];
     private static final float[] GARLAND_BULB_Z = new float[GARLAND_BULB_COUNT];
     static {
-        float rimHalf = 1.478F;
-        float chamferLimit = 2.54F;
+        // Evenly spaced along the 5x3 rounded-stadium outer wooden rail perimeter
+        double straightX = TableSeatLayout.STRAIGHT_LONG_HALF * 2.0; // 3.50
+        double straightZ = TableSeatLayout.STRAIGHT_SHORT_HALF * 2.0; // 1.50
+        double cornerR = 0.728; // matches outer rail rim at +/-2.478, +/-1.478
+        double arcLen = Math.PI * 0.5 * cornerR;
+        double hx = TableSeatLayout.STRAIGHT_LONG_HALF;  // 1.75
+        double hz = TableSeatLayout.STRAIGHT_SHORT_HALF; // 0.75
+        double perim = 2.0 * straightX + 2.0 * straightZ + 4.0 * arcLen;
+
         for (int i = 0; i < GARLAND_BULB_COUNT; i++) {
-            double ang = (2.0 * Math.PI * i) / GARLAND_BULB_COUNT;
-            float cx = (float) Math.cos(ang);
-            float sz = (float) Math.sin(ang);
-            float scale = rimHalf / Math.max(Math.abs(cx), Math.abs(sz));
-            float x = cx * scale;
-            float z = sz * scale;
-            float sum = Math.abs(x) + Math.abs(z);
-            if (sum > chamferLimit) {
-                float factor = chamferLimit / sum;
-                x *= factor;
-                z *= factor;
+            double s = (perim * i) / GARLAND_BULB_COUNT;
+            double x;
+            double z;
+            if (s < straightX) {
+                // North straight rail (-X -> +X)
+                x = -hx + s;
+                z = -(hz + cornerR);
+            } else if ((s -= straightX) < arcLen) {
+                // NE corner arc (-PI/2 -> 0)
+                double a = -Math.PI * 0.5 + (s / cornerR);
+                x = hx + Math.cos(a) * cornerR;
+                z = -hz + Math.sin(a) * cornerR;
+            } else if ((s -= arcLen) < straightZ) {
+                // East end-cap straight rail (-Z -> +Z)
+                x = hx + cornerR;
+                z = -hz + s;
+            } else if ((s -= straightZ) < arcLen) {
+                // SE corner arc (0 -> +PI/2)
+                double a = s / cornerR;
+                x = hx + Math.cos(a) * cornerR;
+                z = hz + Math.sin(a) * cornerR;
+            } else if ((s -= arcLen) < straightX) {
+                // South straight rail (+X -> -X)
+                x = hx - s;
+                z = hz + cornerR;
+            } else if ((s -= straightX) < arcLen) {
+                // SW corner arc (+PI/2 -> PI)
+                double a = Math.PI * 0.5 + (s / cornerR);
+                x = -hx + Math.cos(a) * cornerR;
+                z = hz + Math.sin(a) * cornerR;
+            } else if ((s -= arcLen) < straightZ) {
+                // West end-cap straight rail (+Z -> -Z)
+                x = -(hx + cornerR);
+                z = hz - s;
+            } else {
+                // NW corner arc (PI -> 3*PI/2)
+                s -= straightZ;
+                double a = Math.PI + (s / cornerR);
+                x = -hx + Math.cos(a) * cornerR;
+                z = -hz + Math.sin(a) * cornerR;
             }
-            GARLAND_BULB_X[i] = x;
-            GARLAND_BULB_Z[i] = z;
+            GARLAND_BULB_X[i] = (float) x;
+            GARLAND_BULB_Z[i] = (float) z;
         }
     }
 
@@ -707,6 +743,6 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
 
     @Override
     public AABB getRenderBoundingBox(TableBlockEntity blockEntity) {
-        return new AABB(blockEntity.getBlockPos()).inflate(4.0D, 3.0D, 4.0D);
+        return new AABB(blockEntity.getBlockPos()).inflate(5.0D, 3.0D, 5.0D);
     }
 }

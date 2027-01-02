@@ -3,12 +3,12 @@ package com.overdeck.core.client.camera;
 import com.overdeck.core.betting.TableBettingSnapshot;
 import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.render.TableChipsRenderer;
-import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.ui.BotNameLocalizer;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.lobby.TableSeatRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
+import com.overdeck.core.util.TableSeatLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -88,13 +88,10 @@ public final class TableChipsInteraction {
         double localX = hit.x - (tablePos.getX() + 0.5);
         double localZ = hit.z - (tablePos.getZ() + 0.5);
 
-        // 1. Check shared pot tray (rotated by client angle)
-        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
-        Vec3 potWorldOffset = TableClientTransform.rotateY(
-                new Vec3(TableChipsRenderer.POT_LOCAL_X, 0.0, TableChipsRenderer.POT_LOCAL_Z),
-                clientAngle);
-        double potDistSq = (localX - potWorldOffset.x) * (localX - potWorldOffset.x)
-                + (localZ - potWorldOffset.z) * (localZ - potWorldOffset.z);
+        // 1. Check world-fixed shared pot tray (anchored by table facing)
+        TableSeatLayout.PropPose potWorld = TableChipsRenderer.computePotWorldPose(tableBe);
+        double potDistSq = (localX - potWorld.x()) * (localX - potWorld.x())
+                + (localZ - potWorld.z()) * (localZ - potWorld.z());
         if (potDistSq <= 0.175 * 0.175) {
             hovered = new HoveredChips(tablePos.immutable(), true, -1, null, "", snap.currentPot());
             return;
