@@ -29,8 +29,9 @@ import java.util.UUID;
  * using each denomination's unique texture and striped rim.
  */
 public final class TableChipsRenderer {
-    public static final float POT_LOCAL_X = -0.44F;
-    public static final float POT_LOCAL_Z = -0.36F;
+    // Placed on the outer felt ring (r ≈ 1.05 > 0.78 playfield circle), clear of all 5 games' cards & props
+    public static final float POT_LOCAL_X = -0.48F;
+    public static final float POT_LOCAL_Z = -0.94F;
     public static final float PERSONAL_RADIUS = 1.02F;
 
     private static final ResourceLocation WHITE_TEX =
