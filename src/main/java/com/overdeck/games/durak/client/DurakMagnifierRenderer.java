@@ -771,16 +771,60 @@ final class DurakMagnifierRenderer {
             glassA = Math.min(255, Math.round(glassA + 110 * crackFlash));
         }
 
-        drawBox(vc, mat, -0.068F, 0.000F, lensZ - 0.056F, 0.068F, 0.005F, lensZ + 0.056F, glassR, glassG, glassB, glassA, light);
-        drawBox(vc, mat, -0.056F, 0.000F, lensZ - 0.068F, 0.056F, 0.005F, lensZ + 0.068F, glassR, glassG, glassB, glassA, light);
+        // Single non-overlapping 12-gon circular lens disc (top + bottom faces only, matching the 12-segment rim)
+        // Eliminates coplanar box overlap / z-fighting that caused the glass to flicker.
+        drawLensDisc(vc, mat, lensZ, 0.073F, 0.000F, 0.005F, glassR, glassG, glassB, glassA, light);
 
         if (damageStage <= 2 && !dimLens) {
             float glintA = (damageStage == 0 ? 0.55F : (damageStage == 1 ? 0.42F : 0.25F));
-            drawBox(vc, mat, -0.044F, 0.0055F, lensZ - 0.042F, -0.012F, 0.0065F, lensZ - 0.022F,
+            drawBox(vc, mat, -0.044F, 0.0066F, lensZ - 0.042F, -0.012F, 0.0074F, lensZ - 0.022F,
                     255, 255, 255, Math.round(a * glintA), light);
         }
         if (damageStage >= 1) {
             renderMagnifierCracks(poseStack, vc, mat, lensZ, a, packedLight, damageStage, crackFlash);
+        }
+    }
+
+    private static final int LENS_SEGMENTS = 12;
+    private static final float[] LENS_COS = new float[LENS_SEGMENTS];
+    private static final float[] LENS_SIN = new float[LENS_SEGMENTS];
+    static {
+        for (int i = 0; i < LENS_SEGMENTS; i++) {
+            double ang = (Math.PI * 2.0 * i) / LENS_SEGMENTS;
+            LENS_COS[i] = (float) Math.cos(ang);
+            LENS_SIN[i] = (float) Math.sin(ang);
+        }
+    }
+
+    private static void drawLensDisc(VertexConsumer vc, Matrix4f mat, float lensZ, float radius,
+                                     float y0, float y1, int r, int g, int b, int a, int light) {
+        // Partition the 12-gon into 6 strictly non-overlapping horizontal chord quads (0 overlaps, 0 internal seams)
+        for (int k = 0; k < LENS_SEGMENTS / 2; k++) {
+            int i0 = k;
+            int i1 = k + 1;
+            int i2 = (LENS_SEGMENTS - 1 - k) % LENS_SEGMENTS;
+            int i3 = (LENS_SEGMENTS - k) % LENS_SEGMENTS;
+
+            float x0 = LENS_COS[i0] * radius;
+            float z0 = lensZ + LENS_SIN[i0] * radius;
+            float x1 = LENS_COS[i1] * radius;
+            float z1 = lensZ + LENS_SIN[i1] * radius;
+            float x2 = LENS_COS[i2] * radius;
+            float z2 = lensZ + LENS_SIN[i2] * radius;
+            float x3 = LENS_COS[i3] * radius;
+            float z3 = lensZ + LENS_SIN[i3] * radius;
+
+            // Top face (+Y, CCW when viewed from +Y)
+            vc.addVertex(mat, x0, y1, z0).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+            vc.addVertex(mat, x3, y1, z3).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+            vc.addVertex(mat, x2, y1, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+            vc.addVertex(mat, x1, y1, z1).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+
+            // Bottom face (-Y, reversed winding)
+            vc.addVertex(mat, x0, y0, z0).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
+            vc.addVertex(mat, x1, y0, z1).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
+            vc.addVertex(mat, x2, y0, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
+            vc.addVertex(mat, x3, y0, z3).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, -1, 0);
         }
     }
 
@@ -825,11 +869,11 @@ final class DurakMagnifierRenderer {
         float mz = (z1 + z2) * 0.5F;
         float yaw = (float) Math.atan2(dx, dz);
         poseStack.pushPose();
-        poseStack.translate(mx, 0.006F, mz);
+        poseStack.translate(mx, 0.0072F, mz);
         poseStack.mulPose(Axis.YP.rotation(yaw));
         drawBox(vc, poseStack.last().pose(),
-                -width * 0.5F, -0.001F, -len * 0.5F,
-                width * 0.5F, 0.0012F, len * 0.5F,
+                -width * 0.5F, -0.0006F, -len * 0.5F,
+                width * 0.5F, 0.0008F, len * 0.5F,
                 r, g, b, a, light);
         poseStack.popPose();
     }

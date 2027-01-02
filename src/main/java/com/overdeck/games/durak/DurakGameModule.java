@@ -41,7 +41,10 @@ public final class DurakGameModule {
                                 "gui.overdeck.game.durak.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.overdeck.rules.section.settings",
-                                "gui.overdeck.game.durak.rules.settings")
+                                "gui.overdeck.game.durak.rules.settings"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.overdeck.rules.section.chips",
+                                "gui.overdeck.game.durak.rules.chips")
                 ),
                 ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/games/durak.png"),
                 true,

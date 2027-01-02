@@ -3,18 +3,22 @@ package com.overdeck.games.chest.client;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Rank;
 import com.overdeck.core.card.Suit;
+import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.overdeck.core.client.render.HandFanLayout;
 import com.overdeck.core.client.render.HandSortButton3D;
 import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
+import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.chest.engine.ChestClientSnapshot;
 import com.overdeck.games.chest.engine.ChestPhase;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -372,7 +376,9 @@ final class ChestTable3DInteraction {
             }
         }
 
-        // 2. Opponent 3D seats (unrotated world tabletop frame) when it's local player's CHOOSE_QUERY turn
+        // 2. Opponent 3D player/bot models (unrotated world tabletop frame) when it's local player's CHOOSE_QUERY turn.
+        // Raycast strictly against the seated player/bot body bounds (outside the table rim) so hovering
+        // over tabletop chip stacks near the seat never triggers opponent selection.
         boolean canPickTarget = !snap.spectator()
                 && !HAND.isSortModeActive()
                 && snap.phase() == ChestPhase.CHOOSE_QUERY
@@ -381,9 +387,14 @@ final class ChestTable3DInteraction {
             Level level = Minecraft.getInstance().level;
             if (level != null) {
                 TableCameraRaycaster.Ray unrotRay = TableClientTransform.worldRayToLocal(activeTablePos, worldRay, 0.0F);
+                Vec3 rayEnd = unrotRay.origin().add(unrotRay.dir().scale(16.0));
+                double tableCenterX = activeTablePos.getX() + 0.5;
+                double tableTopY = activeTablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y;
+                double tableCenterZ = activeTablePos.getZ() + 0.5;
+                double floorY = -TableBlockEntityRenderer.TABLE_TOP_Y;
 
                 List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, activeTablePos);
-                double bestDist = Double.MAX_VALUE;
+                double bestDistSq = Double.MAX_VALUE;
                 int bestIdx = -1;
 
                 for (int i = 0; i < snap.players().size(); i++) {
@@ -395,27 +406,29 @@ final class ChestTable3DInteraction {
                     if (slotIdx < 0 || slotIdx >= tableSlots.size()) {
                         continue;
                     }
-                    SeatAnchor anchor = computeSeatAnchor(tableSlots.get(slotIdx));
+                    TableChairSlots.Slot slot = tableSlots.get(slotIdx);
 
-                    // Test both flat felt pad at seat edge and vertical opponent fan/bust region
-                    Vec3 padCenter = anchor.pointAtRadius(TARGET_PAD_RADIUS, 0.02F);
-                    double tPad = TableCameraRaycaster.intersectCardQuad(
-                            unrotRay, (float) padCenter.x, (float) padCenter.y, (float) padCenter.z,
-                            anchor.yawDeg(), 0.0F, 0.36, 0.28);
-                    if (tPad > 0.0 && tPad < bestDist) {
-                        bestDist = tPad;
-                        bestIdx = i;
+                    AABB targetBox;
+                    Player remote = (!BotIdentityRegistry.isBotUuid(pv.uuid()))
+                            ? level.getPlayerByUUID(pv.uuid())
+                            : null;
+                    if (remote != null) {
+                        targetBox = remote.getBoundingBox()
+                                .inflate(0.10, 0.08, 0.10)
+                                .move(-tableCenterX, -tableTopY, -tableCenterZ);
+                    } else {
+                        targetBox = new AABB(
+                                slot.dx() - 0.42, floorY + 0.15, slot.dz() - 0.42,
+                                slot.dx() + 0.42, floorY + 1.85, slot.dz() + 0.42);
                     }
 
-                    Vec3 fanCenter = anchor.pointAtRadius(1.20F, 0.32F);
-                    Vec3 axisU = new Vec3(anchor.tx(), 0.0, anchor.tz());
-                    Vec3 axisV = new Vec3(0.0, 1.0, 0.0);
-                    Vec3 normal = new Vec3(-anchor.ux(), 0.0, -anchor.uz());
-                    double tFan = TableCameraRaycaster.intersectOrientedQuad(
-                            unrotRay, fanCenter, axisU, axisV, normal, 0.42, 0.36);
-                    if (tFan > 0.0 && tFan < bestDist) {
-                        bestDist = tFan;
-                        bestIdx = i;
+                    var hitOpt = targetBox.clip(unrotRay.origin(), rayEnd);
+                    if (hitOpt.isPresent()) {
+                        double dSq = unrotRay.origin().distanceToSqr(hitOpt.get());
+                        if (dSq < bestDistSq) {
+                            bestDistSq = dSq;
+                            bestIdx = i;
+                        }
                     }
                 }
 

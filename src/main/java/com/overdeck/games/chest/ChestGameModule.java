@@ -40,7 +40,10 @@ public final class ChestGameModule {
                                 "gui.overdeck.game.chest.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.overdeck.rules.section.settings",
-                                "gui.overdeck.game.chest.rules.settings")
+                                "gui.overdeck.game.chest.rules.settings"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.overdeck.rules.section.chips",
+                                "gui.overdeck.game.chest.rules.chips")
                 ),
                 ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/games/chest.png"),
                 true,

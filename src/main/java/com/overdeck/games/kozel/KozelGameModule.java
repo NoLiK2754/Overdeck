@@ -40,7 +40,10 @@ public final class KozelGameModule {
                                 "gui.overdeck.game.kozel.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.overdeck.rules.section.settings",
-                                "gui.overdeck.game.kozel.rules.settings")
+                                "gui.overdeck.game.kozel.rules.settings"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.overdeck.rules.section.chips",
+                                "gui.overdeck.game.kozel.rules.chips")
                 ),
                 ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/games/kozel.png"),
                 true,

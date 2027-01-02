@@ -40,7 +40,10 @@ public final class QueenOfSpadesGameModule {
                                 "gui.overdeck.game.queen_of_spades.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.overdeck.rules.section.settings",
-                                "gui.overdeck.game.queen_of_spades.rules.settings")
+                                "gui.overdeck.game.queen_of_spades.rules.settings"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.overdeck.rules.section.chips",
+                                "gui.overdeck.game.queen_of_spades.rules.chips")
                 ),
                 ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/games/queen_of_spades.png"),
                 true,

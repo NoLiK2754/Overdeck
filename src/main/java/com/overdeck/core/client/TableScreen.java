@@ -462,10 +462,11 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             emoteController.closePicker();
             focusToastMessage = Component.translatable("gui.overdeck.focus.enabled",
                     ModKeyMappings.getToggleFocusHudDisplayName());
+            focusToastUntilNs = System.nanoTime() + 2_400_000_000L;
         } else {
-            focusToastMessage = Component.translatable("gui.overdeck.focus.disabled");
+            focusToastMessage = null;
+            focusToastUntilNs = 0L;
         }
-        focusToastUntilNs = System.nanoTime() + 2_400_000_000L;
         updateChromeAndViewStates(snap);
     }
 

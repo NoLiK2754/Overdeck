@@ -40,7 +40,10 @@ public final class DevyatkaGameModule {
                                 "gui.overdeck.game.devyatka.rules.mechanics"),
                         new CardGameDescriptor.RuleSection(
                                 "gui.overdeck.rules.section.settings",
-                                "gui.overdeck.game.devyatka.rules.settings")
+                                "gui.overdeck.game.devyatka.rules.settings"),
+                        new CardGameDescriptor.RuleSection(
+                                "gui.overdeck.rules.section.chips",
+                                "gui.overdeck.game.devyatka.rules.chips")
                 ),
                 ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "textures/gui/games/devyatka.png"),
                 true,
