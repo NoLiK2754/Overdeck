@@ -38,7 +38,7 @@ public final class TableCameraManager {
     private static final double MAX_PAN_RADIUS = 1.15;
     private static final double EDGE_ZONE_FRACTION = 0.10;
     private static final double EDGE_PAN_SPEED = 1.35;
-    private static final double SEATED_LOOK_EDGE_FRACTION = 0.14;
+    private static final double SEATED_LOOK_EDGE_PX = 3.0;
     private static final double SEATED_LOOK_YAW_SPEED_DEG = 95.0;
     private static final double SEATED_LOOK_PITCH_SPEED_DEG = 68.0;
     private static final double SEATED_LOOK_MAX_YAW_DEG = 72.0;
@@ -374,27 +374,19 @@ public final class TableCameraManager {
             targetSeatedYawOffset = 0.0;
             targetSeatedPitchOffset = 0.0;
         } else if (allowEdgePan && lastScreenW > 0 && lastScreenH > 0) {
-            double edgeW = lastScreenW * SEATED_LOOK_EDGE_FRACTION;
-            double edgeH = lastScreenH * SEATED_LOOK_EDGE_FRACTION;
+            double rightEdge = Math.max(0.0, lastScreenW - 1.0 - SEATED_LOOK_EDGE_PX);
+            double bottomEdge = Math.max(0.0, lastScreenH - 1.0 - SEATED_LOOK_EDGE_PX);
             double yawDir = 0.0;
             double pitchDir = 0.0;
-            if (edgeW > 1e-4) {
-                if (lastCursorX >= 0.0 && lastCursorX < edgeW) {
-                    double t = Mth.clamp((edgeW - lastCursorX) / edgeW, 0.0, 1.0);
-                    yawDir = -t * (0.4 + 0.6 * t);
-                } else if (lastCursorX <= lastScreenW && lastCursorX > lastScreenW - edgeW) {
-                    double t = Mth.clamp((lastCursorX - (lastScreenW - edgeW)) / edgeW, 0.0, 1.0);
-                    yawDir = t * (0.4 + 0.6 * t);
-                }
+            if (lastCursorX >= 0.0 && lastCursorX <= SEATED_LOOK_EDGE_PX) {
+                yawDir = -1.0;
+            } else if (lastCursorX <= lastScreenW && lastCursorX >= rightEdge) {
+                yawDir = 1.0;
             }
-            if (edgeH > 1e-4) {
-                if (lastCursorY >= 0.0 && lastCursorY < edgeH) {
-                    double t = Mth.clamp((edgeH - lastCursorY) / edgeH, 0.0, 1.0);
-                    pitchDir = -t * (0.4 + 0.6 * t);
-                } else if (lastCursorY <= lastScreenH && lastCursorY > lastScreenH - edgeH) {
-                    double t = Mth.clamp((lastCursorY - (lastScreenH - edgeH)) / edgeH, 0.0, 1.0);
-                    pitchDir = t * (0.4 + 0.6 * t);
-                }
+            if (lastCursorY >= 0.0 && lastCursorY <= SEATED_LOOK_EDGE_PX) {
+                pitchDir = -1.0;
+            } else if (lastCursorY <= lastScreenH && lastCursorY >= bottomEdge) {
+                pitchDir = 1.0;
             }
             if (yawDir != 0.0) {
                 targetSeatedYawOffset = Mth.clamp(

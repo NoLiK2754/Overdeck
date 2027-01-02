@@ -233,7 +233,7 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         QosTable3DInteraction.updateHover(mouseX, mouseY, block3D);
 
         TableGeometry geo = context.geometry();
-        if (!context.isFocusMode()) {
+        if (!context.isFocusMode() && snap.phase() != QosPhase.LOBBY) {
             Component statusComp = buildStatusComponent(snap);
             int barW = Math.min(geo.screenW - 24, Math.max(190, font.width(statusComp) + 28));
             int barX = geo.centerX - barW / 2;
@@ -543,16 +543,15 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
         boolean spectator = isEffectiveSpectator(snap);
         int displayIdx = (spectator && spectatorPreviewCatalogIndex >= 0) ? spectatorPreviewCatalogIndex : snap.selectedCatalogIndex();
         CardGameDescriptor selected = GameCatalogRegistry.getByIndex(displayIdx);
-        Component disabledReason = null;
-        if (spectator) {
-            disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_spectator");
-        } else if (!snap.canStartGame()) {
-            if (selected != null && !selected.playable()) {
-                disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_soon");
-            } else if (snap.currentlySeatedCount() < 2) {
-                disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_players");
-            }
-        }
+        LobbyGameShowcasePanel.LobbyReadiness readiness = LobbyGameShowcasePanel.evaluateReadiness(
+                selected,
+                snap.currentlySeatedCount(),
+                2,
+                false,
+                snap.canStartGame(),
+                spectator,
+                context.bettingSnapshot(),
+                context.teamSnapshot());
         lobbyShowcase.render(graphics, font, context.geometry(),
                 displayIdx,
                 buildLobbySettings(snap, displayIdx, spectator),
@@ -560,9 +559,8 @@ public final class QosTableView implements TableGameView<QosClientSnapshot> {
                 snap.players().size(),
                 !spectator && snap.canRemoveBot(),
                 !spectator && snap.canAddBot(),
-                !spectator && snap.canStartGame(),
+                readiness,
                 spectator,
-                disabledReason,
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
     }

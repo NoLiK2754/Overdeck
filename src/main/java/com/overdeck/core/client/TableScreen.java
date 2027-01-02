@@ -389,6 +389,16 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
             public boolean isFocusMode() {
                 return focusMode;
             }
+
+            @Override
+            public TableBettingSnapshot bettingSnapshot() {
+                return currentBettingSnapshot();
+            }
+
+            @Override
+            public TableTeamSnapshot teamSnapshot() {
+                return currentTeamSnapshot();
+            }
         };
         this.gameView.init(ctx, this.font);
     }
@@ -727,7 +737,6 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         bettingOverlay.renderHudAndTrigger(graphics, this.font, snap, currentBettingSnapshot(),
                 this.activeViewGameId, focusMode, showSpecBadge ? 22 : 0, stoodUp, mouseX, mouseY);
         teamModal.renderLobbyTrigger(graphics, this.font, snap, currentTeamSnapshot(), mouseX, mouseY);
-        renderFocusToast(graphics, now);
     }
 
     private void renderSpectatorBadge(GuiGraphics graphics, int sy) {
@@ -849,6 +858,10 @@ public class TableScreen extends AbstractContainerScreen<TableMenu> {
         }
         if (deckStyleOverlay.isOpen() && !musicOpen) {
             renderAtZ(graphics, 420.0F, () -> deckStyleOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY));
+        }
+        if (!musicOpen) {
+            long now = System.nanoTime();
+            renderAtZ(graphics, 430.0F, () -> renderFocusToast(graphics, now));
         }
         if (musicOpen) {
             renderAtZ(graphics, 450.0F, () -> musicOverlay.renderModal(graphics, this.font, geometry, mouseX, mouseY, partialTick));

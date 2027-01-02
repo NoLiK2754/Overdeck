@@ -353,7 +353,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         }
 
         boolean focusMode = context.isFocusMode();
-        if (!focusMode) {
+        if (!focusMode && snap.phase() != DurakGamePhase.LOBBY) {
             DurakHudRenderer.drawTopHeaderAndTurnBar(graphics, font, layout, snap, now);
         } else {
             layout.topPillBounds = new TableGeometry.RectHitBox(0, 0, 0, 0);
@@ -705,16 +705,15 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
         List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap, displayIdx, spectator);
         List<LobbyGameShowcasePanel.SeatDisplayEntry> seatEntries = buildLobbySeats(snap);
         CardGameDescriptor selected = GameCatalogRegistry.getByIndex(displayIdx);
-        Component disabledReason = null;
-        if (spectator) {
-            disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_spectator");
-        } else if (!snap.canStartGame()) {
-            if (selected != null && !selected.playable()) {
-                disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_soon");
-            } else if (snap.currentlySeatedCount() < 2) {
-                disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_players");
-            }
-        }
+        LobbyGameShowcasePanel.LobbyReadiness readiness = LobbyGameShowcasePanel.evaluateReadiness(
+                selected,
+                snap.currentlySeatedCount(),
+                2,
+                false,
+                snap.canStartGame(),
+                spectator,
+                context.bettingSnapshot(),
+                context.teamSnapshot());
         lobbyShowcase.render(
                 graphics, font, context.geometry(),
                 displayIdx,
@@ -723,9 +722,8 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
                 snap.players().size(),
                 !spectator && snap.canRemoveBot(),
                 !spectator && snap.canAddBot(),
-                !spectator && snap.canStartGame(),
+                readiness,
                 spectator,
-                disabledReason,
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
     }

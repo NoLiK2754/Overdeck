@@ -1,11 +1,14 @@
 package com.overdeck.core.client.ui;
 
+import com.overdeck.core.betting.TableBettingSnapshot;
 import com.overdeck.core.catalog.CardGameDescriptor;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.catalog.GameCatalogRegistry;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.team.TableTeamSnapshot;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -42,6 +45,71 @@ public final class LobbyGameShowcasePanel {
     }
 
     public record SettingDisplayItem(String id, Component label, boolean active) {
+    }
+
+    public record LobbyReadiness(
+            boolean canStart,
+            boolean tableReady,
+            Component statusBanner,
+            @Nullable Component startDisabledReason
+    ) {
+    }
+
+    public static LobbyReadiness evaluateReadiness(
+            @Nullable CardGameDescriptor selectedGame,
+            int occupiedCount,
+            int minPlayers,
+            boolean exactPlayers,
+            boolean gameAllowsStart,
+            boolean spectatorMode,
+            @Nullable TableBettingSnapshot bettingSnapshot,
+            @Nullable TableTeamSnapshot teamSnapshot) {
+        UUID localUuid = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getUUID() : null;
+
+        Component statusBanner;
+        Component tableBlockReason = null;
+        boolean tableReady = false;
+
+        if (selectedGame != null && !selectedGame.playable()) {
+            statusBanner = Component.translatable("gui.overdeck.lobby.start_disabled_soon");
+            tableBlockReason = statusBanner;
+        } else if (exactPlayers ? (occupiedCount != minPlayers) : (occupiedCount < minPlayers)) {
+            if (exactPlayers) {
+                statusBanner = Component.translatable("gui.overdeck.status.lobby_need_exact_players", occupiedCount, minPlayers);
+                tableBlockReason = Component.translatable("gui.overdeck.lobby.start_disabled_exact_players", minPlayers);
+            } else {
+                statusBanner = Component.translatable("gui.overdeck.status.lobby_need_players", occupiedCount, minPlayers);
+                tableBlockReason = Component.translatable("gui.overdeck.lobby.start_disabled_players");
+            }
+        } else if (teamSnapshot != null && teamSnapshot.isEnabled() && !teamSnapshot.balanced()) {
+            statusBanner = Component.translatable("gui.overdeck.status.lobby_balance_teams");
+            tableBlockReason = statusBanner;
+        } else if (bettingSnapshot != null && bettingSnapshot.config().enabled() && !bettingSnapshot.canStartMatch()) {
+            if (bettingSnapshot.hasBankruptParticipant()) {
+                statusBanner = Component.translatable("gui.overdeck.status.lobby_bet_bankrupt");
+                tableBlockReason = Component.translatable("gui.overdeck.lobby.start_disabled_bet_bankrupt");
+            } else if (!spectatorMode && localUuid != null && !bettingSnapshot.isHumanReady(localUuid)) {
+                statusBanner = Component.translatable("gui.overdeck.status.lobby_bet_accept");
+                tableBlockReason = statusBanner;
+            } else {
+                statusBanner = Component.translatable("gui.overdeck.status.lobby_bet_waiting");
+                tableBlockReason = statusBanner;
+            }
+        } else {
+            statusBanner = Component.translatable("gui.overdeck.status.lobby_ready");
+            tableReady = true;
+        }
+
+        boolean canStart = !spectatorMode && gameAllowsStart && tableReady;
+        Component disabledReason = null;
+        if (spectatorMode) {
+            disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_spectator");
+        } else if (!canStart) {
+            disabledReason = tableBlockReason != null
+                    ? tableBlockReason
+                    : Component.translatable("gui.overdeck.lobby.start_disabled_players");
+        }
+        return new LobbyReadiness(canStart, tableReady, statusBanner, disabledReason);
     }
 
     public interface Callbacks {
@@ -160,20 +228,22 @@ public final class LobbyGameShowcasePanel {
                        int occupiedCount,
                        boolean canRemoveBot,
                        boolean canAddBot,
-                       boolean canStartGame,
+                       LobbyReadiness readiness,
                        boolean spectatorMode,
-                       @Nullable Component startDisabledReason,
                        int mouseX,
                        int mouseY,
                        boolean blockHover) {
         this.canRemoveBot = !spectatorMode && canRemoveBot;
         this.canAddBot = !spectatorMode && canAddBot;
-        this.canStartGame = !spectatorMode && canStartGame;
+        this.canStartGame = !spectatorMode && readiness != null && readiness.canStart();
         this.spectatorMode = spectatorMode;
         this.lastSettings = settings != null ? settings : List.of();
-        this.startDisabledReason = startDisabledReason;
+        this.startDisabledReason = readiness != null ? readiness.startDisabledReason() : null;
 
         computeLayout(geo);
+        if (readiness != null && readiness.statusBanner() != null) {
+            renderTopStatusBanner(graphics, font, geo, readiness.statusBanner(), readiness.tableReady());
+        }
         List<CardGameDescriptor> games = GameCatalogRegistry.all();
         if (games.isEmpty()) {
             return;
@@ -369,9 +439,23 @@ public final class LobbyGameShowcasePanel {
                 Component.translatable("gui.overdeck.button.add_bot"), canAddBot, hoverAdd);
 
         // 5. Footer: Full-width Emerald Start Game button
-        boolean hoverStart = !blockHover && canStartGame && isIn(mouseX, mouseY, startX, startY, startW, startH);
+        boolean hoverStart = !blockHover && this.canStartGame && isIn(mouseX, mouseY, startX, startY, startW, startH);
         drawEmeraldButton(graphics, font, startX, startY, startW, startH,
-                Component.translatable("gui.overdeck.button.start_game"), canStartGame, hoverStart);
+                Component.translatable("gui.overdeck.button.start_game"), this.canStartGame, hoverStart);
+    }
+
+    private static void renderTopStatusBanner(GuiGraphics graphics, Font font, TableGeometry geo,
+                                              Component statusComp, boolean ready) {
+        int barW = Math.min(geo.screenW - 24, Math.max(190, font.width(statusComp) + 28));
+        int barX = geo.centerX - barW / 2;
+        int barY = 8;
+        int barH = 18;
+        int bgColor = ready ? 0xCC0C2A19 : 0xCC2A1F0C;
+        int borderColor = ready ? GOLD : GOLD_BRIGHT;
+        int textColor = ready ? 0xFFFFEBA0 : 0xFFFFDF8E;
+        graphics.fill(barX, barY, barX + barW, barY + barH, bgColor);
+        graphics.renderOutline(barX, barY, barW, barH, borderColor);
+        graphics.drawCenteredString(font, statusComp, geo.centerX, barY + 5, textColor);
     }
 
     /**

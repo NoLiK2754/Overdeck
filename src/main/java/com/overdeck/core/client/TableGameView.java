@@ -1,9 +1,11 @@
 package com.overdeck.core.client;
 
+import com.overdeck.core.betting.TableBettingSnapshot;
 import com.overdeck.core.client.render.TableGeometry;
 import com.overdeck.core.game.TableGameAction;
 import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.game.TableGameSnapshot;
+import com.overdeck.core.team.TableTeamSnapshot;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -39,6 +41,14 @@ public interface TableGameView<S extends TableGameSnapshot> {
 
         default boolean isFocusMode() {
             return false;
+        }
+
+        default TableBettingSnapshot bettingSnapshot() {
+            return TableBettingSnapshot.EMPTY;
+        }
+
+        default TableTeamSnapshot teamSnapshot() {
+            return TableTeamSnapshot.EMPTY;
         }
     }
 

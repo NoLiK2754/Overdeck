@@ -232,8 +232,14 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             return;
         }
 
+        if (context.isFocusMode()) {
+            notepadModal.close();
+            lastTrickModal.close();
+        }
         if (!chromeModalOpen) {
-            renderMatchHud(graphics, font, snap, mouseX, mouseY);
+            if (!context.isFocusMode()) {
+                renderMatchHud(graphics, font, snap, mouseX, mouseY);
+            }
             if (snap.phase() == KozelPhase.MATCH_END) {
                 renderMatchEndPanel(graphics, font, snap);
             }
@@ -455,37 +461,39 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         if (notepadModal.isOpen() || lastTrickModal.isOpen()) {
             return;
         }
-        if (notepadModal.isHoveringIcon(mouseX, mouseY)) {
-            notepadModal.renderIconTooltip(graphics, font, snap, mouseX, mouseY);
-            return;
-        }
-        if (isHoveringScoringHint(mouseX, mouseY)) {
-            List<Component> hintLines = List.of(
-                    Component.translatable("gui.overdeck.kozel.hint.header")
-                            .withStyle(s -> s.withColor(0xF2D27A)),
-                    Component.translatable("gui.overdeck.kozel.hint.cards")
-                            .withStyle(s -> s.withColor(0xEFE6D0)),
-                    Component.translatable("gui.overdeck.kozel.hint.trumps")
-                            .withStyle(s -> s.withColor(0xA8E6B8)),
-                    Component.translatable("gui.overdeck.kozel.hint.round_header")
-                            .withStyle(s -> s.withColor(0xF2D27A)),
-                    Component.translatable("gui.overdeck.kozel.hint.round_2")
-                            .withStyle(s -> s.withColor(0xDCE6E0)),
-                    Component.translatable("gui.overdeck.kozel.hint.round_4")
-                            .withStyle(s -> s.withColor(0xDCE6E0)),
-                    Component.translatable("gui.overdeck.kozel.hint.round_6")
-                            .withStyle(s -> s.withColor(0xFF9E80)),
-                    Component.translatable("gui.overdeck.kozel.hint.round_qclubs")
-                            .withStyle(s -> s.withColor(0xFF8877)),
-                    Component.translatable("gui.overdeck.kozel.hint.round_eggs")
-                            .withStyle(s -> s.withColor(0xFFD866))
-            );
-            graphics.renderComponentTooltip(font, hintLines, mouseX, mouseY);
-            return;
-        }
-        if (lastTrickModal.isHoveringButton(mouseX, mouseY)) {
-            lastTrickModal.renderButtonTooltip(graphics, font, snap, mouseX, mouseY);
-            return;
+        if (!context.isFocusMode()) {
+            if (notepadModal.isHoveringIcon(mouseX, mouseY)) {
+                notepadModal.renderIconTooltip(graphics, font, snap, mouseX, mouseY);
+                return;
+            }
+            if (isHoveringScoringHint(mouseX, mouseY)) {
+                List<Component> hintLines = List.of(
+                        Component.translatable("gui.overdeck.kozel.hint.header")
+                                .withStyle(s -> s.withColor(0xF2D27A)),
+                        Component.translatable("gui.overdeck.kozel.hint.cards")
+                                .withStyle(s -> s.withColor(0xEFE6D0)),
+                        Component.translatable("gui.overdeck.kozel.hint.trumps")
+                                .withStyle(s -> s.withColor(0xA8E6B8)),
+                        Component.translatable("gui.overdeck.kozel.hint.round_header")
+                                .withStyle(s -> s.withColor(0xF2D27A)),
+                        Component.translatable("gui.overdeck.kozel.hint.round_2")
+                                .withStyle(s -> s.withColor(0xDCE6E0)),
+                        Component.translatable("gui.overdeck.kozel.hint.round_4")
+                                .withStyle(s -> s.withColor(0xDCE6E0)),
+                        Component.translatable("gui.overdeck.kozel.hint.round_6")
+                                .withStyle(s -> s.withColor(0xFF9E80)),
+                        Component.translatable("gui.overdeck.kozel.hint.round_qclubs")
+                                .withStyle(s -> s.withColor(0xFF8877)),
+                        Component.translatable("gui.overdeck.kozel.hint.round_eggs")
+                                .withStyle(s -> s.withColor(0xFFD866))
+                );
+                graphics.renderComponentTooltip(font, hintLines, mouseX, mouseY);
+                return;
+            }
+            if (lastTrickModal.isHoveringButton(mouseX, mouseY)) {
+                lastTrickModal.renderButtonTooltip(graphics, font, snap, mouseX, mouseY);
+                return;
+            }
         }
         if (snap.phase().isActivePlay() && KozelTable3DInteraction.isHoveredSortButton3D()) {
             List<Component> lines = List.of(
@@ -666,14 +674,14 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             }
             return lobbyShowcase.mouseClicked(context.geometry(), mouseX, mouseY, button, cbs);
         }
-        if (button == 0 && snap != null && !chromeModalOpen && snap.phase() != KozelPhase.LOBBY
+        if (button == 0 && snap != null && !chromeModalOpen && !context.isFocusMode() && snap.phase() != KozelPhase.LOBBY
                 && notepadModal.mouseClicked(context.geometry(), mouseX, mouseY, button)) {
             lastTrickModal.close();
             Minecraft.getInstance().getSoundManager().play(
                     SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.15F, 0.7F));
             return true;
         }
-        if (button == 0 && snap != null && !chromeModalOpen && snap.phase() != KozelPhase.LOBBY
+        if (button == 0 && snap != null && !chromeModalOpen && !context.isFocusMode() && snap.phase() != KozelPhase.LOBBY
                 && lastTrickModal.mouseClicked(context.geometry(), snap, mouseX, mouseY, button)) {
             notepadModal.close();
             Minecraft.getInstance().getSoundManager().play(
@@ -823,18 +831,15 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         boolean spectator = isEffectiveSpectator(snap);
         int displayIdx = (spectator && spectatorPreviewCatalogIndex >= 0) ? spectatorPreviewCatalogIndex : snap.selectedCatalogIndex();
         CardGameDescriptor selected = GameCatalogRegistry.getByIndex(displayIdx);
-        boolean canStart = !spectator && selected != null && selected.playable() && snap.players().size() == 4;
-
-        Component disabledReason = null;
-        if (spectator) {
-            disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_spectator");
-        } else if (!canStart) {
-            if (selected != null && !selected.playable()) {
-                disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_soon");
-            } else {
-                disabledReason = Component.translatable("gui.overdeck.lobby.start_disabled_players");
-            }
-        }
+        LobbyGameShowcasePanel.LobbyReadiness readiness = LobbyGameShowcasePanel.evaluateReadiness(
+                selected,
+                snap.players().size(),
+                4,
+                true,
+                true,
+                spectator,
+                context.bettingSnapshot(),
+                context.teamSnapshot());
         lobbyShowcase.render(graphics, font, context.geometry(),
                 displayIdx,
                 buildLobbySettings(snap, displayIdx, spectator),
@@ -842,9 +847,8 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 snap.players().size(),
                 false,
                 false,
-                canStart,
+                readiness,
                 spectator,
-                disabledReason,
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
     }
