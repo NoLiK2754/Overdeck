@@ -1661,6 +1661,7 @@ public class TextureGenerator {
         savePng(generateDevyatkaIcon64(), BASE_TEX_DIR + "/gui/games/devyatka.png");
         savePng(generateChestIcon64(), BASE_TEX_DIR + "/gui/games/chest.png");
         savePng(generateKozelIcon64(), BASE_TEX_DIR + "/gui/games/kozel.png");
+        savePng(generatePokerIcon64(), BASE_TEX_DIR + "/gui/games/poker.png");
     }
 
     private static BufferedImage newIconCanvas64(int haloColor) {
@@ -1856,6 +1857,44 @@ public class TextureGenerator {
         drawIconGlyph(img, new String[]{"###", "#..", "###", "#.#", "###"}, 47, 44, C_BLK);
         drawSparkle64(img, 14, 8, 0xFFD99BFF);
         drawSparkle64(img, 55, 11, C_FRAME_GOLD_HI);
+        return img;
+    }
+
+    private static BufferedImage generatePokerIcon64() {
+        BufferedImage img = newIconCanvas64(0xE8B84A);
+        // Back card: A♠
+        drawMiniCard64(img, 7, 12, 27, 39, C_FRAME_GOLD_HI, C_PAPER);
+        drawIconGlyph(img, new String[]{".#.", "#.#", "###", "#.#", "#.#"}, 10, 15, C_BLK);
+        drawIconGlyph(img, ICON_SPADE, 16, 26, C_BLK);
+        // Front card: A♥
+        drawMiniCard64(img, 24, 9, 29, 41, C_FRAME_GOLD_HI, C_PAPER_HI);
+        drawIconGlyph(img, new String[]{".#.", "#.#", "###", "#.#", "#.#"}, 27, 12, C_RED);
+        drawIconGlyph(img, ICON_HEART, 34, 24, C_RED);
+        // Foreground casino chip (crimson & gold rim) at bottom-right
+        int cx = 44, cy = 46, r = 11;
+        for (int dy = -r; dy <= r; dy++) {
+            for (int dx = -r; dx <= r; dx++) {
+                int d2 = dx * dx + dy * dy;
+                if (d2 <= r * r) {
+                    int px = cx + dx;
+                    int py = cy + dy;
+                    if (px >= 0 && px < 64 && py >= 0 && py < 64) {
+                        int col;
+                        if (d2 >= (r - 2) * (r - 2)) {
+                            boolean stripe = (Math.abs(dx) <= 2 || Math.abs(dy) <= 2);
+                            col = stripe ? 0xFFF5E6C4 : 0xFFB82828;
+                        } else if (d2 >= (r - 5) * (r - 5)) {
+                            col = 0xFFD93838;
+                        } else {
+                            col = 0xFFF2D27A;
+                        }
+                        img.setRGB(px, py, col);
+                    }
+                }
+            }
+        }
+        drawSparkle64(img, 14, 7, C_FRAME_GOLD_HI);
+        drawSparkle64(img, 55, 13, 0xFFFFE599);
         return img;
     }
 }
