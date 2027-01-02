@@ -24,6 +24,8 @@ public final class GameCatalogRegistry {
             ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "chest");
     public static final ResourceLocation KOZEL_ID =
             ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "kozel");
+    public static final ResourceLocation POKER_ID =
+            ResourceLocation.fromNamespaceAndPath(OverdeckMod.MOD_ID, "poker");
 
     private static final Map<ResourceLocation, CardGameDescriptor> CATALOG = new LinkedHashMap<>();
 

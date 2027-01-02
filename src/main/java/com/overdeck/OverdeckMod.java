@@ -17,6 +17,7 @@ import com.overdeck.games.chest.ChestGameModule;
 import com.overdeck.games.devyatka.DevyatkaGameModule;
 import com.overdeck.games.durak.DurakGameModule;
 import com.overdeck.games.kozel.KozelGameModule;
+import com.overdeck.games.poker.PokerGameModule;
 import com.overdeck.games.queenofspades.QueenOfSpadesGameModule;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
@@ -42,6 +43,7 @@ public class OverdeckMod {
         DevyatkaGameModule.register();
         ChestGameModule.register();
         KozelGameModule.register();
+        PokerGameModule.register();
         GameCatalogRegistry.registerUpcomingShowcaseGames();
 
         ModBlocks.BLOCKS.register(modEventBus);
