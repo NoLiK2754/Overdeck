@@ -307,7 +307,7 @@ public final class LobbyGameShowcasePanel {
             int titleCol = selected ? 0xFFFFEC9E : (game.playable() ? 0xFFEFEBD6 : 0xFFC5D0C3);
             graphics.drawCenteredString(font, titleStr, cx + cardW / 2 - (game.playable() ? 4 : 0), showcaseY + 5, titleCol);
 
-            // Crisp native 64x64 pixel-art icon (snaps to 1:1 64px when space allows to prevent compression)
+            // Crisp 256x256 classic-deck icon
             int maxIconH = Math.max(36, cardH - 32);
             int maxIconW = Math.max(36, cardW - 10);
             int maxFit = Math.min(maxIconH, maxIconW);
@@ -318,7 +318,7 @@ public final class LobbyGameShowcasePanel {
             if (!game.playable()) {
                 RenderSystem.setShaderColor(0.90F, 0.92F, 0.90F, 0.92F);
             }
-            graphics.blit(game.iconTexture(), iconX, iconY, iconSize, iconSize, 0, 0, 64, 64, 64, 64);
+            graphics.blit(game.iconTexture(), iconX, iconY, iconSize, iconSize, 0, 0, 256, 256, 256, 256);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.disableBlend();
 

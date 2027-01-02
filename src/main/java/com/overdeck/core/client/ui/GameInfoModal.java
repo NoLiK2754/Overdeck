@@ -121,9 +121,9 @@ public final class GameInfoModal {
         graphics.fill(modalX + 4, modalY + 4, modalX + modalW - 4, tabsY - 2, BG_HEADER);
         graphics.fill(modalX + 6, tabsY - 2, modalX + modalW - 6, tabsY - 1, 0x88CFA24A);
 
-        // Crisp 28x28 game icon from 128x128 HD sprite
+        // Crisp 28x28 game icon from 256x256 classic-deck sprite
         RenderSystem.enableBlend();
-        graphics.blit(game.iconTexture(), modalX + 10, modalY + 9, 28, 28, 0, 0, 128, 128, 128, 128);
+        graphics.blit(game.iconTexture(), modalX + 10, modalY + 9, 28, 28, 0, 0, 256, 256, 256, 256);
         RenderSystem.disableBlend();
 
         // Title + badges row + short description subtitle
