@@ -3,15 +3,18 @@
   "category": "misc",
   "pattern": [
     "P  ",
-    "PPP",
-    "S S"
+    "PCP",
+    "F F"
   ],
   "key": {
     "P": {
-      "item": "minecraft:oak_planks"
+      "tag": "minecraft:planks"
     },
-    "S": {
-      "item": "minecraft:stick"
+    "C": {
+      "tag": "minecraft:wool_carpets"
+    },
+    "F": {
+      "tag": "minecraft:wooden_fences"
     }
   },
   "result": {

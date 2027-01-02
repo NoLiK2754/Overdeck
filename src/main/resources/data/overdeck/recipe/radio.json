@@ -2,22 +2,25 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "IRI",
-    "GDG",
-    "IRI"
+    " A ",
+    "CNC",
+    "PRP"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "A": {
+      "item": "minecraft:lightning_rod"
+    },
+    "C": {
+      "item": "minecraft:copper_ingot"
+    },
+    "N": {
+      "item": "minecraft:note_block"
+    },
+    "P": {
+      "tag": "minecraft:planks"
     },
     "R": {
       "item": "minecraft:redstone"
-    },
-    "G": {
-      "item": "minecraft:glowstone_dust"
-    },
-    "D": {
-      "item": "minecraft:diamond"
     }
   },
   "result": {

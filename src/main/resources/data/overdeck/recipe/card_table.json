@@ -2,22 +2,25 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "GCG",
-    "PPP",
-    "S S"
+    "CPC",
+    "GWG",
+    "L L"
   ],
   "key": {
-    "G": {
-      "item": "minecraft:green_carpet"
-    },
     "C": {
-      "item": "minecraft:green_wool"
+      "tag": "minecraft:wool_carpets"
     },
     "P": {
-      "item": "minecraft:oak_planks"
+      "item": "minecraft:paper"
     },
-    "S": {
-      "item": "minecraft:stick"
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "W": {
+      "tag": "minecraft:planks"
+    },
+    "L": {
+      "tag": "minecraft:logs"
     }
   },
   "result": {
