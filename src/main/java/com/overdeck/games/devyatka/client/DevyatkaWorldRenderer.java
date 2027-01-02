@@ -11,7 +11,6 @@ import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.HandSortButton3D;
-import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableDealAnimator;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
@@ -55,13 +54,12 @@ public final class DevyatkaWorldRenderer implements TableGameWorldRenderer<Devya
     private final Set<Integer> humanOccupiedScratch = new HashSet<>(6);
 
     @Override
-    public void render(BlockPos tablePos, DevyatkaWorldRenderState state, float partialTick, PoseStack poseStack,
-                       MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
+    public void render(BlockPos tablePos, DevyatkaWorldRenderState state, float clientAngle, float viewerAngle,
+                       float partialTick, PoseStack poseStack, MultiBufferSource bufferSource,
+                       int packedLight, int packedOverlay) {
         if (state == null) {
             return;
         }
-        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
-        float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
 
         if (state.phase() == DevyatkaPhase.LOBBY) {
             TableDealAnimator.clear(tablePos);

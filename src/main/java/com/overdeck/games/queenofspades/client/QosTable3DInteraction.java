@@ -11,7 +11,6 @@ import com.overdeck.games.queenofspades.engine.QosClientSnapshot;
 import com.overdeck.games.queenofspades.engine.QosPhase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -265,10 +264,7 @@ final class QosTable3DInteraction {
         if (ray == null) {
             return;
         }
-        float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
-        Vec3 localOrigin = TableClientTransform.worldToLocal(activeTablePos, ray.origin(), clientAngle);
-        Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
-        TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
+        TableCameraRaycaster.Ray localRay = TableClientTransform.worldRayToLocal(activeTablePos, ray);
 
         if (!snap.spectator() && hitTestPlayerInteractables(localRay, snap)) {
             return;

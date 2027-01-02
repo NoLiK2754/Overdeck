@@ -63,6 +63,7 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         TableGameWorldRenderer<TableWorldState> renderer = ClientGameRegistry.getWorldRenderer(be.getGameId());
 
         float clientAngle = TableClientTransform.getClientAngleDegrees(be.getBlockPos());
+        float viewerAngle = TableClientTransform.getViewerAngleDegrees(be.getBlockPos());
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));
 
@@ -86,10 +87,11 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
         poseStack.popPose();
 
         if (renderer != null) {
-            renderer.render(be.getBlockPos(), be.getClientRenderState(), partialTick, poseStack, bufferSource, packedLight, packedOverlay);
+            renderer.render(be.getBlockPos(), be.getClientRenderState(), clientAngle, viewerAngle,
+                    partialTick, poseStack, bufferSource, packedLight, packedOverlay);
         }
 
-        TableChipsRenderer.render(be, poseStack, bufferSource, packedLight);
+        TableChipsRenderer.render(be, clientAngle, poseStack, bufferSource, packedLight);
 
         poseStack.popPose();
     }

@@ -22,6 +22,6 @@ public interface TableGameWorldRenderer<W extends TableWorldState> {
         return null;
     }
 
-    void render(BlockPos tablePos, W state, float partialTick, PoseStack poseStack,
-                MultiBufferSource bufferSource, int packedLight, int packedOverlay);
+    void render(BlockPos tablePos, W state, float clientAngle, float viewerAngle, float partialTick,
+                PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, int packedOverlay);
 }

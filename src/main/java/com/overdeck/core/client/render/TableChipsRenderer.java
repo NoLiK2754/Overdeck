@@ -73,6 +73,7 @@ public final class TableChipsRenderer {
      * 2) Personal chip clusters centered directly in front of each occupied chair along the rim.
      */
     public static void render(TableBlockEntity be,
+                              float clientAngle,
                               PoseStack poseStack,
                               MultiBufferSource bufferSource,
                               int packedLight) {
@@ -83,7 +84,6 @@ public final class TableChipsRenderer {
         int light = TableBlockEntityRenderer.boostCardLight(packedLight);
 
         // 1. Shared pot tray (rotates with client angle, placed clear of cards)
-        float clientAngle = TableClientTransform.getClientAngleDegrees(be.getBlockPos());
         boolean potHovered = TableChipsInteraction.isPotHovered(be.getBlockPos());
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(clientAngle));

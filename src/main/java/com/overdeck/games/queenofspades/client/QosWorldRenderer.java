@@ -11,7 +11,6 @@ import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.DeckStyleRegistry;
 import com.overdeck.core.client.render.HandSortButton3D;
-import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableDealAnimator;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TablePropsRenderer;
@@ -47,10 +46,9 @@ import java.util.UUID;
 public final class QosWorldRenderer implements TableGameWorldRenderer<QosWorldRenderState> {
 
     @Override
-    public void render(BlockPos tablePos, QosWorldRenderState state, float partialTick, PoseStack poseStack,
-                       MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
-        float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
+    public void render(BlockPos tablePos, QosWorldRenderState state, float clientAngle, float viewerAngle,
+                       float partialTick, PoseStack poseStack, MultiBufferSource bufferSource,
+                       int packedLight, int packedOverlay) {
         if (state.phase() == QosPhase.LOBBY) {
             TableDealAnimator.clear(tablePos);
             renderLobbyRimNameplates(tablePos, state, viewerAngle, poseStack, bufferSource, packedLight);

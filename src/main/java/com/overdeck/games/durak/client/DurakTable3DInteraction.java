@@ -380,12 +380,8 @@ final class DurakTable3DInteraction {
             return;
         }
 
-        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
-        Vec3 localOrigin = TableClientTransform.worldToLocal(tablePos, ray.origin(), clientAngle);
-        Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
-        TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
-
-        updateCursorTableProjection(localOrigin, localDir);
+        TableCameraRaycaster.Ray localRay = TableClientTransform.worldRayToLocal(tablePos, ray);
+        updateCursorTableProjection(localRay.origin(), localRay.dir());
 
         boolean showMagBase = snap.bluffEnabled() && isActiveBoutPhase(snap.phase());
         boolean holdingMag = snap.holdingMagnifier() && showMagBase;

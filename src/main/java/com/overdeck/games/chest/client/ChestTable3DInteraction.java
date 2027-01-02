@@ -355,10 +355,7 @@ final class ChestTable3DInteraction {
             return;
         }
 
-        float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
-        Vec3 localOrigin = TableClientTransform.worldToLocal(activeTablePos, worldRay.origin(), clientAngle);
-        Vec3 localDir = TableClientTransform.worldDirToLocal(worldRay.dir(), clientAngle);
-        TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
+        TableCameraRaycaster.Ray localRay = TableClientTransform.worldRayToLocal(activeTablePos, worldRay);
 
         // 1. Local 3D hand & sort button (seated players only)
         if (!snap.spectator()) {
@@ -383,9 +380,7 @@ final class ChestTable3DInteraction {
         if (canPickTarget) {
             Level level = Minecraft.getInstance().level;
             if (level != null) {
-                Vec3 unrotOrigin = TableClientTransform.worldToLocal(activeTablePos, worldRay.origin(), 0.0F);
-                Vec3 unrotDir = TableClientTransform.worldDirToLocal(worldRay.dir(), 0.0F);
-                TableCameraRaycaster.Ray unrotRay = new TableCameraRaycaster.Ray(unrotOrigin, unrotDir);
+                TableCameraRaycaster.Ray unrotRay = TableClientTransform.worldRayToLocal(activeTablePos, worldRay, 0.0F);
 
                 List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForTable(level, activeTablePos);
                 double bestDist = Double.MAX_VALUE;

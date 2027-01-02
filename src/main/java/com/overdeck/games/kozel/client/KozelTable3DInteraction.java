@@ -15,7 +15,6 @@ import com.overdeck.games.kozel.engine.KozelPhase;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -291,9 +290,7 @@ final class KozelTable3DInteraction {
             return;
         }
         float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
-        Vec3 localOrigin = TableClientTransform.worldToLocal(activeTablePos, ray.origin(), clientAngle);
-        Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
-        TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
+        TableCameraRaycaster.Ray localRay = TableClientTransform.worldRayToLocal(activeTablePos, ray, clientAngle);
 
         if (!snap.spectator()) {
             List<Card> orderedHand = getOrderedHand(snap);

@@ -13,7 +13,6 @@ import com.overdeck.games.devyatka.engine.DevyatkaClientSnapshot;
 import com.overdeck.games.devyatka.engine.DevyatkaDeckSize;
 import com.overdeck.games.devyatka.engine.DevyatkaPhase;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -277,10 +276,7 @@ final class DevyatkaTable3DInteraction {
         if (ray == null) {
             return;
         }
-        float clientAngle = TableClientTransform.getClientAngleDegrees(activeTablePos);
-        Vec3 localOrigin = TableClientTransform.worldToLocal(activeTablePos, ray.origin(), clientAngle);
-        Vec3 localDir = TableClientTransform.worldDirToLocal(ray.dir(), clientAngle);
-        TableCameraRaycaster.Ray localRay = new TableCameraRaycaster.Ray(localOrigin, localDir);
+        TableCameraRaycaster.Ray localRay = TableClientTransform.worldRayToLocal(activeTablePos, ray);
 
         if (!snap.spectator()) {
             List<Card> orderedHand = getOrderedHand(snap);

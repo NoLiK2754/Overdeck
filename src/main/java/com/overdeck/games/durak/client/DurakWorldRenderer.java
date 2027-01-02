@@ -8,7 +8,6 @@ import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.camera.TableCameraManager;
 import com.overdeck.core.client.render.CardRenderer;
 import com.overdeck.core.client.render.HandSortButton3D;
-import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableParticipantRenderer;
 import com.overdeck.core.client.render.TablePropsRenderer;
 import com.overdeck.core.client.render.TableVisualSyncState;
@@ -57,10 +56,9 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
     }
 
     @Override
-    public void render(BlockPos tablePos, DurakWorldRenderState state, float partialTick, PoseStack poseStack,
-                       MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
-        float viewerAngle = TableClientTransform.getViewerAngleDegrees(tablePos);
+    public void render(BlockPos tablePos, DurakWorldRenderState state, float clientAngle, float viewerAngle,
+                       float partialTick, PoseStack poseStack, MultiBufferSource bufferSource,
+                       int packedLight, int packedOverlay) {
         if (state.phase() == DurakGamePhase.LOBBY) {
             DurakCardFlightAnimator.clear(tablePos);
             DurakMagnifierRenderer.clear();
