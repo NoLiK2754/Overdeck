@@ -1,6 +1,5 @@
 package com.overdeck.games.durak.common;
 
-import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.table.TableGameDefinition;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakGameEngine;
@@ -9,7 +8,6 @@ import com.overdeck.games.durak.engine.DurakWorldRenderState;
 import com.overdeck.games.durak.DurakGameModule;
 import com.overdeck.games.durak.engine.DurakAction;
 import com.overdeck.games.durak.engine.DurakEvent;
-import com.overdeck.core.table.block.TableChairSlots;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -52,16 +50,6 @@ public final class DurakGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public void saveNbt(DurakGameEngine engine, CompoundTag tag) {
-        DurakCodecs.saveNbt(engine, tag);
-    }
-
-    @Override
-    public void loadNbt(DurakGameEngine engine, CompoundTag tag) {
-        DurakCodecs.loadNbt(engine, tag);
-    }
-
-    @Override
     public CompoundTag writeWorldState(DurakGameEngine engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing) {
         return DurakCodecs.writeWorldViewTag(engine, humanSeatAngles, tableFacing);
     }
@@ -69,23 +57,6 @@ public final class DurakGameDefinition implements TableGameDefinition<
     @Override
     public DurakWorldRenderState readWorldState(CompoundTag tag) {
         return DurakCodecs.readWorldViewTag(tag);
-    }
-
-    @Override
-    public List<Float> getActiveBotSeatAngles(DurakGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        if (engine.isLobby()) {
-            return List.of();
-        }
-        List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
-        float[] seatAngles = DurakCodecs.assignSeatAngles(players, humanSeatAngles, TableChairSlots.SLOTS);
-        List<Float> botAngles = new ArrayList<>();
-        for (int i = 0; i < players.size(); i++) {
-            DurakPlayerSeatState ps = players.get(i);
-            if (!ps.isLeftTable() && BotIdentityRegistry.isBotUuid(ps.getUuid()) && Float.isFinite(seatAngles[i])) {
-                botAngles.add(seatAngles[i]);
-            }
-        }
-        return botAngles;
     }
 
     @Override

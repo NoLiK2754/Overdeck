@@ -33,10 +33,6 @@ public interface TableGameDefinition<
 
     W emptyWorldState();
 
-    void saveNbt(E engine, CompoundTag tag);
-
-    void loadNbt(E engine, CompoundTag tag);
-
     /**
      * Writes the public 3D world state. Seat slot indices MUST be resolved against
      * {@code TableChairSlots.getSlotsForFacing(tableFacing)} (same index space as the table's
@@ -45,10 +41,6 @@ public interface TableGameDefinition<
     CompoundTag writeWorldState(E engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing);
 
     W readWorldState(CompoundTag tag);
-
-    default List<Float> getActiveBotSeatAngles(E engine, Map<UUID, Float> humanSeatAngles) {
-        return List.of();
-    }
 
     default List<UUID> getParticipantOrder(E engine) {
         return List.of();

@@ -14,7 +14,7 @@ com.overdeck
 │   ├── betting/                         # Чистая Java: ChipDenomination, TableBettingConfig, BettingRuleProfile, TableMatchOutcome, TableBettingSettlement, TableBettingSnapshot, TableBettingSession
 │   ├── team/                            # Чистая Java: TeamColorPalette, TeamRuleProfile, TeamDefinition, TableTeamSnapshot, TableTeamSession
 │   ├── lobby/                           # Чистая Java: SeatPlayerInfo, SeatRing, BotIdentityRegistry, TableHandHoverTracker, TableSeatRegistry
-│   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState, TableAutoContinueController
+│   ├── game/                            # Чистая Java: контракты TableGameEngine, Snapshot, Action, Event, WorldState, TableAutoContinueController, TablePauseVotes
 │   ├── media/                           # Чистая Java: YoutubeUrlValidator, DirectStreamResolver, AudioErrorClassifier, RadioSlotTracker, RadioAudioBackend
 │   ├── util/                            # Чистая Java: ApproximateCardCount, FestiveSeason, RimNameplateFormat, TableTransformMath
 │   ├── catalog/                         # Common MC: CardGameDescriptor, GameCatalogRegistry (витрина игр и правила в лобби)
@@ -24,13 +24,13 @@ com.overdeck
 │   │   ├── blockentity/                 # TableBlockEntity (хостит любой TableGameEngine + музыку + эмоции)
 │   │   ├── entity/                      # SeatEntity (сиденье стула)
 │   │   └── menu/                        # TableMenu (tablePos + gameId + TableGameSnapshot)
-│   ├── network/                         # Common MC: CoreNetworking, ClientPacketRouter (БЕЗ client.*)
+│   ├── network/                         # Common MC: CoreNetworking, ClientPacketRouter, TableCodecUtils (БЕЗ client.*)
 │   │   └── payload/                     # Общие пакеты C2S/S2C (table: action, state, event, sync, reopen, select_game, emote, music, take_bot_seat, hand_hover, hand_shuffle, deck_shuffle, betting_action, betting_sync, team_action, team_sync; radio: control, sync, open, music, limit, backend)
 │   ├── registry/                        # Common MC: DeferredRegister-холдеры (ModBlocks, ModItems, ModBlockEntities, ModEntities, ModMenus, ModSounds, ModCreativeTabs)
 │   └── client/                          # Dist.CLIENT: TableScreen, TableBlockEntityRenderer, ClientGameRegistry,
 │                                        #   TableGameView, TableGameWorldRenderer, ClientPacketHandler, CoreClientSetup, ModKeyMappings, OverdeckClientConfig
 │       ├── camera/                      # TableCameraEntity, TableCameraManager, TableCameraRaycaster, TableRadioInteraction, TableChipsInteraction (гибридная камера и 3D-рейкаст)
-│       ├── render/                      # TableGeometry, TableBackdropRenderer, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableDealAnimator, TableParticipantRenderer, TablePropsRenderer, TableRadioRenderer, TableChipsRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
+│       ├── render/                      # TableGeometry, CardRenderer, CardRenderTypes, DeckStyle, DeckStyleRegistry, HandFanLayout, HandSortButton3D, LocalHand3DController, TableDealAnimator, TableParticipantRenderer, TablePropsRenderer, TableRadioRenderer, TableChipsRenderer, TableVisualSyncState, SnowGlobeRenderer, TableClientTransform
 │       ├── ui/                          # TableButton, TableIconButton, TableTopDock, TableVolumeSlider, TableEmoteController, TableMusicOverlay, RadioDeckChrome, TableDeckStyleOverlay, TableBettingOverlay, TableTeamModal, TableCardPreviewOverlay, LobbyGameShowcasePanel, GameInfoModal, RadioMusicScreen, BotNameLocalizer
 │       ├── audio/                       # TableMusicManager, LocalOggMusicPlayer, YoutubeMusicPlayer, RadioStreamChannel, RadioBackendState, AutoFallbackChannel
 │       └── radio/                       # StandaloneRadioManager, StandaloneRadioScreen
@@ -97,7 +97,7 @@ addons/overdeck-lavaplayer/              # Опциональный клиент
    - Реализуйте контракты: `<Name>ClientSnapshot` (`TableGameSnapshot`), `<Name>Action` (`TableGameAction`), `<Name>Event` (`TableGameEvent`, если нужны разовые FX-события), `<Name>WorldRenderState` (`TableWorldState`).
    - Переиспользуйте `core.card.{Suit, Rank, Card, Deck, HandOrderState, HandShuffler}`, `core.lobby.{SeatPlayerInfo, SeatRing, BotIdentityRegistry}`, `core.game.TableAutoContinueController` и `core.util.TableTransformMath`.
 2. **Common MC-адаптер** (`com.overdeck.games.<name>.common`):
-   - Создайте `<Name>Codecs` (бинарный encode/decode для action/snapshot/event, `saveNbt`/`loadNbt`, `writeWorldState`/`readWorldState`).
+   - Создайте `<Name>Codecs` (бинарный encode/decode для action/snapshot/event, `writeWorldState`/`readWorldState`, переиспользуя `TableCodecUtils`).
    - Реализуйте `TableGameDefinition` в `<Name>GameDefinition`. В `writeWorldState(...)` индексы слотов стульев **обязательно** вычисляйте через `TableChairSlots.getSlotsForFacing(tableFacing)` (а не через NORTH-слоты по умолчанию), чтобы повёрнутые столы рендерились корректно.
    - Создайте `com.overdeck.games.<name>.<Name>GameModule` с `GAME_ID` и методом `register()`, который регистрирует и `TableGameRegistry.register(new <Name>GameDefinition())`, и `GameCatalogRegistry.register(new CardGameDescriptor(...))` (для витрины игр и правил в лобби).
 3. **Регистрация common**:

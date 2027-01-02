@@ -50,16 +50,6 @@ public final class KozelGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public void saveNbt(KozelGameEngine engine, CompoundTag tag) {
-        KozelCodecs.saveNbt(engine, tag);
-    }
-
-    @Override
-    public void loadNbt(KozelGameEngine engine, CompoundTag tag) {
-        KozelCodecs.loadNbt(engine, tag);
-    }
-
-    @Override
     public CompoundTag writeWorldState(KozelGameEngine engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing) {
         return KozelCodecs.writeWorldState(engine, humanSeatAngles, tableFacing);
     }
@@ -67,11 +57,6 @@ public final class KozelGameDefinition implements TableGameDefinition<
     @Override
     public KozelWorldRenderState readWorldState(CompoundTag tag) {
         return KozelCodecs.readWorldState(tag);
-    }
-
-    @Override
-    public List<Float> getActiveBotSeatAngles(KozelGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        return KozelCodecs.getActiveBotSeatAngles(engine, humanSeatAngles);
     }
 
     @Override

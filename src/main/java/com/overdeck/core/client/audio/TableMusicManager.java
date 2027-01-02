@@ -556,12 +556,6 @@ public final class TableMusicManager {
         clearLimitRejected();
     }
 
-    public static void onScreenClosed() {
-        locallyPaused = true;
-        LocalOggMusicPlayer.pauseLocally();
-        YoutubeMusicPlayer.pauseLocally();
-    }
-
     public static void releaseAll() {
         LocalOggMusicPlayer.release();
         YoutubeMusicPlayer.resetChannel();

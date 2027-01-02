@@ -2,6 +2,7 @@ package com.overdeck.games.queenofspades.common;
 
 import com.overdeck.core.card.Card;
 import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.network.TableCodecUtils;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.queenofspades.engine.QosAction;
 import com.overdeck.games.queenofspades.engine.QosClientSnapshot;
@@ -35,23 +36,21 @@ public final class QosCodecs {
     }
 
     private static void writeOptUuid(RegistryFriendlyByteBuf buf, @Nullable UUID uuid) {
-        buf.writeBoolean(uuid != null);
-        if (uuid != null) buf.writeUUID(uuid);
+        TableCodecUtils.writeOptionalUuid(buf, uuid);
     }
 
     @Nullable
     private static UUID readOptUuid(RegistryFriendlyByteBuf buf) {
-        return buf.readBoolean() ? buf.readUUID() : null;
+        return TableCodecUtils.readOptionalUuid(buf);
     }
 
     private static void writeOptCard(RegistryFriendlyByteBuf buf, @Nullable Card card) {
-        buf.writeByte(card != null ? card.getId() : -1);
+        TableCodecUtils.writeOptionalCard(buf, card);
     }
 
     @Nullable
     private static Card readOptCard(RegistryFriendlyByteBuf buf) {
-        int id = buf.readByte();
-        return id >= 0 && id < Card.TOTAL_CARDS ? Card.fromId(id) : null;
+        return TableCodecUtils.readOptionalCard(buf);
     }
 
     public static void encodeAction(RegistryFriendlyByteBuf buf, QosAction action) {
@@ -247,46 +246,6 @@ public final class QosCodecs {
         );
     }
 
-    public static void saveNbt(QosGameEngine engine, CompoundTag tag) {
-        tag.putInt("DeckSize", engine.getDeckSize().getId());
-        tag.putInt("PairRule", engine.getPairRule().getId());
-        tag.putBoolean("AutoDiscard", engine.isAutoDiscardPairs());
-        tag.putInt("GameMode", engine.getGameMode().getId());
-        tag.putInt("BotCount", engine.getLobbyBotCount());
-        tag.putInt("CatalogIndex", engine.getSelectedCatalogIndex());
-        tag.putInt("RoundsPlayed", engine.getRoundsPlayed());
-
-        ListTag statsList = new ListTag();
-        for (Map.Entry<UUID, QosPlayerSessionStats> entry : engine.getSessionStatsView().entrySet()) {
-            CompoundTag st = new CompoundTag();
-            st.putUUID("Id", entry.getKey());
-            st.putInt("Wins", entry.getValue().wins());
-            st.putInt("Losses", entry.getValue().losses());
-            statsList.add(st);
-        }
-        tag.put("Stats", statsList);
-    }
-
-    public static void loadNbt(QosGameEngine engine, CompoundTag tag) {
-        if (tag.contains("DeckSize", Tag.TAG_INT)) engine.setDeckSize(QosDeckSize.fromId(tag.getInt("DeckSize")));
-        if (tag.contains("PairRule", Tag.TAG_INT)) engine.setPairRule(QosPairRule.fromId(tag.getInt("PairRule")));
-        if (tag.contains("AutoDiscard", Tag.TAG_BYTE)) engine.setAutoDiscardPairs(tag.getBoolean("AutoDiscard"));
-        if (tag.contains("GameMode", Tag.TAG_INT)) engine.setGameMode(QosGameMode.fromId(tag.getInt("GameMode")));
-        if (tag.contains("BotCount", Tag.TAG_INT)) engine.setLobbyBotCount(tag.getInt("BotCount"));
-        if (tag.contains("CatalogIndex", Tag.TAG_INT)) engine.setSelectedCatalogIndex(tag.getInt("CatalogIndex"));
-        if (tag.contains("RoundsPlayed", Tag.TAG_INT)) engine.setRoundsPlayed(tag.getInt("RoundsPlayed"));
-
-        if (tag.contains("Stats", Tag.TAG_LIST)) {
-            ListTag statsList = tag.getList("Stats", Tag.TAG_COMPOUND);
-            for (int i = 0; i < statsList.size(); i++) {
-                CompoundTag st = statsList.getCompound(i);
-                if (st.hasUUID("Id")) {
-                    engine.putSessionStats(st.getUUID("Id"), new QosPlayerSessionStats(st.getInt("Wins"), st.getInt("Losses")));
-                }
-            }
-        }
-    }
-
     public static CompoundTag writeWorldState(QosGameEngine engine, Map<UUID, Float> humanSeatAngles) {
         return writeWorldState(engine, humanSeatAngles, Direction.NORTH);
     }
@@ -317,7 +276,11 @@ public final class QosCodecs {
         view.putInt("BotHover", engine.getBotHoverDonorIndex());
         view.putInt("DiscardCount", engine.getDiscardPileCount());
 
-        int[] pairIds = engine.getLastDiscardedPairView().stream().mapToInt(Card::getId).toArray();
+        List<Card> lastPair = engine.getLastDiscardedPairView();
+        int[] pairIds = new int[lastPair.size()];
+        for (int i = 0; i < lastPair.size(); i++) {
+            pairIds[i] = lastPair.get(i).getId();
+        }
         view.putIntArray("LastPair", pairIds);
 
         Card revealed = engine.getRevealedQueenCard();
@@ -405,21 +368,5 @@ public final class QosCodecs {
         }
         return new QosWorldRenderState(phase, donor, drawer, donorCount, donorShuffle, botHover,
                 lastPair, discardCount, revealedQueen, seats);
-    }
-
-    public static List<Float> getActiveBotSeatAngles(QosGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        List<Float> list = new ArrayList<>();
-        for (QosPlayerSeatState ps : engine.getMatchPlayersView()) {
-            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
-                int slotIdx = ps.getChairSlotIndex();
-                if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
-                    list.add(TableChairSlots.SLOTS.get(slotIdx).angleRad());
-                } else {
-                    Float a = humanSeatAngles.get(ps.getUuid());
-                    if (a != null) list.add(a);
-                }
-            }
-        }
-        return list;
     }
 }

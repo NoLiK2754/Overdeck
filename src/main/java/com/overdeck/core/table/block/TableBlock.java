@@ -195,36 +195,4 @@ public class TableBlock extends BaseEntityBlock {
         }
         return false;
     }
-
-    private static boolean isSeatedOnChair(Player player, BlockPos chairPos) {
-        if (player.getVehicle() instanceof SeatEntity seat) {
-            return chairPos.equals(seat.getChairPos());
-        }
-        return false;
-    }
-
-    @Nullable
-    private static BlockPos findNearestFreeChair(Level level, BlockPos tablePos, Player player, TableBlockEntity tableBe) {
-        BlockPos best = null;
-        double bestDistSq = Double.MAX_VALUE;
-        for (TableChairSlots.Slot slot : TableChairSlots.getSlotsForTable(level, tablePos)) {
-            BlockPos candidate = TableChairSlots.slotPos(tablePos, slot);
-            if (!(level.getBlockState(candidate).getBlock() instanceof ChairBlock)) {
-                continue;
-            }
-            if (tableBe.isSlotReservedByOther(candidate, player.getUUID())
-                    || tableBe.isSlotOccupiedByOther(slot.index(), player.getUUID())) {
-                continue;
-            }
-            if (ChairBlock.isChairOccupied(level, candidate)) {
-                continue;
-            }
-            double dSq = player.distanceToSqr(candidate.getX() + 0.5, candidate.getY() + 0.5, candidate.getZ() + 0.5);
-            if (dSq < bestDistSq) {
-                bestDistSq = dSq;
-                best = candidate.immutable();
-            }
-        }
-        return best;
-    }
 }

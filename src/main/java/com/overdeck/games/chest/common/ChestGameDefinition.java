@@ -50,16 +50,6 @@ public final class ChestGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public void saveNbt(ChestGameEngine engine, CompoundTag tag) {
-        ChestCodecs.saveNbt(engine, tag);
-    }
-
-    @Override
-    public void loadNbt(ChestGameEngine engine, CompoundTag tag) {
-        ChestCodecs.loadNbt(engine, tag);
-    }
-
-    @Override
     public CompoundTag writeWorldState(ChestGameEngine engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing) {
         return ChestCodecs.writeWorldState(engine, humanSeatAngles, tableFacing);
     }
@@ -67,11 +57,6 @@ public final class ChestGameDefinition implements TableGameDefinition<
     @Override
     public ChestWorldRenderState readWorldState(CompoundTag tag) {
         return ChestCodecs.readWorldState(tag);
-    }
-
-    @Override
-    public List<Float> getActiveBotSeatAngles(ChestGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        return ChestCodecs.getActiveBotSeatAngles(engine, humanSeatAngles);
     }
 
     @Override

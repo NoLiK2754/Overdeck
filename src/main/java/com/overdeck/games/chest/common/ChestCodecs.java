@@ -3,6 +3,7 @@ package com.overdeck.games.chest.common;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Rank;
 import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.network.TableCodecUtils;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.chest.engine.ChestAction;
 import com.overdeck.games.chest.engine.ChestClientSnapshot;
@@ -38,23 +39,21 @@ public final class ChestCodecs {
     }
 
     private static void writeOptUuid(RegistryFriendlyByteBuf buf, @Nullable UUID uuid) {
-        buf.writeBoolean(uuid != null);
-        if (uuid != null) buf.writeUUID(uuid);
+        TableCodecUtils.writeOptionalUuid(buf, uuid);
     }
 
     @Nullable
     private static UUID readOptUuid(RegistryFriendlyByteBuf buf) {
-        return buf.readBoolean() ? buf.readUUID() : null;
+        return TableCodecUtils.readOptionalUuid(buf);
     }
 
     private static void writeOptRank(RegistryFriendlyByteBuf buf, @Nullable Rank rank) {
-        buf.writeByte(rank != null ? rank.ordinal() : -1);
+        TableCodecUtils.writeOptionalRank(buf, rank);
     }
 
     @Nullable
     private static Rank readOptRank(RegistryFriendlyByteBuf buf) {
-        int ord = buf.readByte();
-        return ord >= 0 && ord < Rank.values().length ? Rank.fromOrdinal(ord) : null;
+        return TableCodecUtils.readOptionalRank(buf);
     }
 
     private static void encodeQuery(RegistryFriendlyByteBuf buf, ChestQueryState q) {
@@ -282,61 +281,6 @@ public final class ChestCodecs {
         );
     }
 
-    public static void saveNbt(ChestGameEngine engine, CompoundTag tag) {
-        tag.putInt("DeckSize", engine.getDeckSize().ordinal());
-        tag.putInt("Mode", engine.getMode().ordinal());
-        tag.putBoolean("LuckyDraw", engine.isLuckyDrawEnabled());
-        tag.putInt("BotCount", engine.getLobbyBotCount());
-        tag.putInt("CatalogIndex", engine.getSelectedCatalogIndex());
-        tag.putInt("RoundsPlayed", engine.getRoundsPlayed());
-
-        ListTag statsList = new ListTag();
-        for (Map.Entry<UUID, ChestPlayerSessionStats> entry : engine.getSessionStatsView().entrySet()) {
-            CompoundTag st = new CompoundTag();
-            st.putUUID("Id", entry.getKey());
-            st.putInt("Wins", entry.getValue().getWins());
-            st.putInt("Losses", entry.getValue().getLosses());
-            st.putInt("TotalChests", entry.getValue().getTotalChests());
-            statsList.add(st);
-        }
-        tag.put("Stats", statsList);
-    }
-
-    public static void loadNbt(ChestGameEngine engine, CompoundTag tag) {
-        if (tag.contains("DeckSize", Tag.TAG_INT)) {
-            engine.setDeckSize(ChestDeckSize.fromOrdinal(tag.getInt("DeckSize")));
-        }
-        if (tag.contains("Mode", Tag.TAG_INT)) {
-            engine.setMode(ChestMode.fromOrdinal(tag.getInt("Mode")));
-        }
-        if (tag.contains("LuckyDraw", Tag.TAG_BYTE)) {
-            engine.setLuckyDrawEnabled(tag.getBoolean("LuckyDraw"));
-        }
-        if (tag.contains("BotCount", Tag.TAG_INT)) {
-            engine.setLobbyBotCount(tag.getInt("BotCount"));
-        }
-        if (tag.contains("CatalogIndex", Tag.TAG_INT)) {
-            engine.setSelectedCatalogIndex(tag.getInt("CatalogIndex"));
-        }
-        if (tag.contains("RoundsPlayed", Tag.TAG_INT)) {
-            engine.setRoundsPlayed(tag.getInt("RoundsPlayed"));
-        }
-
-        if (tag.contains("Stats", Tag.TAG_LIST)) {
-            ListTag statsList = tag.getList("Stats", Tag.TAG_COMPOUND);
-            for (int i = 0; i < statsList.size(); i++) {
-                CompoundTag st = statsList.getCompound(i);
-                if (st.hasUUID("Id")) {
-                    engine.putSessionStats(st.getUUID("Id"), new ChestPlayerSessionStats(
-                            st.getInt("Wins"),
-                            st.getInt("Losses"),
-                            st.getInt("TotalChests")
-                    ));
-                }
-            }
-        }
-    }
-
     public static CompoundTag writeWorldState(ChestGameEngine engine, Map<UUID, Float> humanSeatAngles,
                                               Direction tableFacing) {
         List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForFacing(tableFacing);
@@ -473,21 +417,5 @@ public final class ChestCodecs {
         }
 
         return new ChestWorldRenderState(phase, deckSize, mode, drawPile, active, target, query, seats);
-    }
-
-    public static List<Float> getActiveBotSeatAngles(ChestGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        List<Float> list = new ArrayList<>();
-        for (ChestPlayerSeatState ps : engine.getMatchPlayersView()) {
-            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
-                int slotIdx = ps.getChairSlotIndex();
-                if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
-                    list.add(TableChairSlots.SLOTS.get(slotIdx).angleRad());
-                } else {
-                    Float a = humanSeatAngles.get(ps.getUuid());
-                    if (a != null) list.add(a);
-                }
-            }
-        }
-        return list;
     }
 }

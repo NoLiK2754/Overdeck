@@ -4,6 +4,8 @@ package com.overdeck.games.kozel.engine;
  * Per-player session statistics across Kozel matches at the same table.
  */
 public final class KozelPlayerSessionStats {
+    public static final KozelPlayerSessionStats ZERO = new KozelPlayerSessionStats(0, 0);
+
     private int wins;
     private int losses;
 

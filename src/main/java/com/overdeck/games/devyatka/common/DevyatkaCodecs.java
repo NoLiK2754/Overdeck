@@ -4,6 +4,7 @@ import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Rank;
 import com.overdeck.core.card.Suit;
 import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.network.TableCodecUtils;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.devyatka.engine.DevyatkaAction;
 import com.overdeck.games.devyatka.engine.DevyatkaClientSnapshot;
@@ -37,33 +38,30 @@ public final class DevyatkaCodecs {
     }
 
     private static void writeOptUuid(RegistryFriendlyByteBuf buf, @Nullable UUID uuid) {
-        buf.writeBoolean(uuid != null);
-        if (uuid != null) buf.writeUUID(uuid);
+        TableCodecUtils.writeOptionalUuid(buf, uuid);
     }
 
     @Nullable
     private static UUID readOptUuid(RegistryFriendlyByteBuf buf) {
-        return buf.readBoolean() ? buf.readUUID() : null;
+        return TableCodecUtils.readOptionalUuid(buf);
     }
 
     private static void writeOptCard(RegistryFriendlyByteBuf buf, @Nullable Card card) {
-        buf.writeByte(card != null ? card.getId() : -1);
+        TableCodecUtils.writeOptionalCard(buf, card);
     }
 
     @Nullable
     private static Card readOptCard(RegistryFriendlyByteBuf buf) {
-        int id = buf.readByte();
-        return id >= 0 && id < Card.TOTAL_CARDS ? Card.fromId(id) : null;
+        return TableCodecUtils.readOptionalCard(buf);
     }
 
     private static void writeOptRank(RegistryFriendlyByteBuf buf, @Nullable Rank rank) {
-        buf.writeByte(rank != null ? rank.ordinal() : -1);
+        TableCodecUtils.writeOptionalRank(buf, rank);
     }
 
     @Nullable
     private static Rank readOptRank(RegistryFriendlyByteBuf buf) {
-        int ord = buf.readByte();
-        return ord >= 0 && ord < Rank.values().length ? Rank.fromOrdinal(ord) : null;
+        return TableCodecUtils.readOptionalRank(buf);
     }
 
     public static void encodeAction(RegistryFriendlyByteBuf buf, DevyatkaAction action) {
@@ -244,57 +242,6 @@ public final class DevyatkaCodecs {
         );
     }
 
-    public static void saveNbt(DevyatkaGameEngine engine, CompoundTag tag) {
-        tag.putInt("DeckSize", engine.getDeckSize().ordinal());
-        tag.putInt("EndMode", engine.getEndMode().ordinal());
-        tag.putBoolean("FreePass", engine.isFreePassEnabled());
-        tag.putInt("BotCount", engine.getLobbyBotCount());
-        tag.putInt("CatalogIndex", engine.getSelectedCatalogIndex());
-        tag.putInt("RoundsPlayed", engine.getRoundsPlayed());
-
-        ListTag statsList = new ListTag();
-        for (Map.Entry<UUID, DevyatkaPlayerSessionStats> entry : engine.getSessionStatsView().entrySet()) {
-            CompoundTag st = new CompoundTag();
-            st.putUUID("Id", entry.getKey());
-            st.putInt("Wins", entry.getValue().wins());
-            st.putInt("Losses", entry.getValue().losses());
-            statsList.add(st);
-        }
-        tag.put("Stats", statsList);
-    }
-
-    public static void loadNbt(DevyatkaGameEngine engine, CompoundTag tag) {
-        if (tag.contains("DeckSize", Tag.TAG_INT)) {
-            engine.setDeckSize(DevyatkaDeckSize.fromOrdinal(tag.getInt("DeckSize")));
-        }
-        if (tag.contains("EndMode", Tag.TAG_INT)) {
-            engine.setEndMode(DevyatkaEndMode.fromOrdinal(tag.getInt("EndMode")));
-        }
-        if (tag.contains("FreePass", Tag.TAG_BYTE)) {
-            engine.setFreePassEnabled(tag.getBoolean("FreePass"));
-        }
-        if (tag.contains("BotCount", Tag.TAG_INT)) {
-            engine.setLobbyBotCount(tag.getInt("BotCount"));
-        }
-        if (tag.contains("CatalogIndex", Tag.TAG_INT)) {
-            engine.setSelectedCatalogIndex(tag.getInt("CatalogIndex"));
-        }
-        if (tag.contains("RoundsPlayed", Tag.TAG_INT)) {
-            engine.setRoundsPlayed(tag.getInt("RoundsPlayed"));
-        }
-
-        if (tag.contains("Stats", Tag.TAG_LIST)) {
-            ListTag statsList = tag.getList("Stats", Tag.TAG_COMPOUND);
-            for (int i = 0; i < statsList.size(); i++) {
-                CompoundTag st = statsList.getCompound(i);
-                if (st.hasUUID("Id")) {
-                    engine.putSessionStats(st.getUUID("Id"),
-                            new DevyatkaPlayerSessionStats(st.getInt("Wins"), st.getInt("Losses")));
-                }
-            }
-        }
-    }
-
     public static CompoundTag writeWorldState(DevyatkaGameEngine engine, Map<UUID, Float> humanSeatAngles,
                                               Direction tableFacing) {
         List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForFacing(tableFacing);
@@ -408,21 +355,5 @@ public final class DevyatkaCodecs {
             ));
         }
         return new DevyatkaWorldRenderState(phase, deckSize, active, firstTurn, tracks, lastPlayed, seats);
-    }
-
-    public static List<Float> getActiveBotSeatAngles(DevyatkaGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        List<Float> list = new ArrayList<>();
-        for (DevyatkaPlayerSeatState ps : engine.getMatchPlayersView()) {
-            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
-                int slotIdx = ps.getChairSlotIndex();
-                if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
-                    list.add(TableChairSlots.SLOTS.get(slotIdx).angleRad());
-                } else {
-                    Float a = humanSeatAngles.get(ps.getUuid());
-                    if (a != null) list.add(a);
-                }
-            }
-        }
-        return list;
     }
 }

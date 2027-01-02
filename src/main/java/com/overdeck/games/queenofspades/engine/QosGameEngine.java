@@ -37,7 +37,6 @@ public final class QosGameEngine implements TableGameEngine {
     public static final int MAX_BOTS = 5;
     public static final int DEAL_DURATION_TICKS = 16;
     public static final int AUTO_DISCARD_INTERVAL_TICKS = 8;
-    public static final int RESOLVE_AUTO_DISCARD_TICKS = 10;
 
     private final Random random;
     private final List<SeatPlayerInfo> humanSeated = new ArrayList<>();
@@ -895,6 +894,12 @@ public final class QosGameEngine implements TableGameEngine {
         if (actor == null || BotIdentityRegistry.isBotUuid(actorUuid) || actor.isLeftTable()) {
             return false;
         }
+        if (!pauseReplaceVotes.add(actorUuid)) {
+            return false;
+        }
+        if (pauseReplaceVotes.size() < countRequiredVotes()) {
+            return true;
+        }
         for (UUID missingId : new ArrayList<>(pausedMissingPlayerUuids)) {
             for (int i = 0; i < matchPlayers.size(); i++) {
                 QosPlayerSeatState ps = matchPlayers.get(i);
@@ -984,7 +989,13 @@ public final class QosGameEngine implements TableGameEngine {
     }
 
     private int countRequiredVotes() {
-        return 1;
+        int presentHumans = 0;
+        for (QosPlayerSeatState ps : matchPlayers) {
+            if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
+                presentHumans++;
+            }
+        }
+        return com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(presentHumans);
     }
 
     // ---- Helpers ----

@@ -1142,4 +1142,14 @@ class CoreModulesTest {
         assertFalse(YoutubeUrlValidator.isBlockedByLocalNetworkPolicy("http://192.168.1.10/live.mp3", true));
         assertFalse(YoutubeUrlValidator.isBlockedByLocalNetworkPolicy("https://stream.example.com/radio.mp3", false));
     }
+
+    @Test
+    void tablePauseVotes_computesStrictMajority() {
+        assertEquals(1, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(0));
+        assertEquals(1, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(1));
+        assertEquals(2, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(2));
+        assertEquals(2, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(3));
+        assertEquals(3, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(4));
+        assertEquals(3, com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(5));
+    }
 }

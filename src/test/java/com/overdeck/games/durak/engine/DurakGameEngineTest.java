@@ -366,9 +366,12 @@ class DurakGameEngineTest {
         assertEquals(6, engine.getMatchPlayersView().get(1).getHand().size());
         assertFalse(engine.playAttackCard(P1, engine.getMatchPlayersView().get(0).getHand().get(0)));
 
-        // Equal players (no host): any single remaining player can immediately continue with a bot
+        // Strict majority (>50%) of remaining humans (2 present -> 2 votes required)
         assertTrue(engine.voteReplaceWithBot(P1));
-        // Race-condition guard: concurrent second click after resume returns false cleanly
+        assertEquals(DurakGamePhase.PAUSED, engine.getPhase());
+        assertFalse(engine.voteReplaceWithBot(P1)); // duplicate vote rejected
+        assertTrue(engine.voteReplaceWithBot(P3));
+        // Race-condition guard: concurrent click after resume returns false cleanly
         assertFalse(engine.voteReplaceWithBot(P3));
 
         // Substituted bot takes over P2's exact 6 cards and resumes DEFENDING!

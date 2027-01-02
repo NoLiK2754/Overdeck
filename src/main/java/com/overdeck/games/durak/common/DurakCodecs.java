@@ -3,6 +3,7 @@ package com.overdeck.games.durak.common;
 import com.overdeck.core.card.Card;
 import com.overdeck.core.card.Suit;
 import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.network.TableCodecUtils;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakGameEngine;
@@ -37,15 +38,12 @@ public final class DurakCodecs {
     }
 
     private static void writeOptionalUuid(RegistryFriendlyByteBuf buf, @Nullable UUID uuid) {
-        buf.writeBoolean(uuid != null);
-        if (uuid != null) {
-            buf.writeUUID(uuid);
-        }
+        TableCodecUtils.writeOptionalUuid(buf, uuid);
     }
 
     @Nullable
     private static UUID readOptionalUuid(RegistryFriendlyByteBuf buf) {
-        return buf.readBoolean() ? buf.readUUID() : null;
+        return TableCodecUtils.readOptionalUuid(buf);
     }
 
     public static void encodeAction(RegistryFriendlyByteBuf buf, DurakAction action) {
@@ -341,115 +339,6 @@ public final class DurakCodecs {
         );
     }
 
-    public static void saveNbt(DurakGameEngine engine, CompoundTag tag) {
-        tag.putInt("DurakGameMode", engine.getMode().getId());
-        tag.putBoolean("BluffEnabled", engine.isBluffEnabled());
-        tag.putBoolean("EpoletsEnabled", engine.isEpoletsEnabled());
-        tag.putInt("BotCount", engine.getBotCount());
-        tag.putInt("RoundsPlayed", engine.getRoundsPlayed());
-        if (engine.getLastLoserUuid() != null) {
-            tag.putUUID("LastLoserUuid", engine.getLastLoserUuid());
-        }
-        ListTag statsList = new ListTag();
-        for (Map.Entry<UUID, DurakPlayerSessionStats> entry : engine.getSessionStatsView().entrySet()) {
-            CompoundTag st = new CompoundTag();
-            DurakPlayerSessionStats val = entry.getValue();
-            st.putUUID("Uuid", entry.getKey());
-            st.putInt("Wins", val.getWins());
-            st.putInt("Losses", val.getLosses());
-            st.putInt("Draws", val.getDraws());
-            st.putInt("Epolet", val.getEpoletLevel());
-            st.putBoolean("Bluffed", val.isBluffLockedForRound());
-            st.putInt("MagnifierMisses", val.getMagnifierMissesThisGame());
-            statsList.add(st);
-        }
-        tag.put("SessionStats", statsList);
-
-        ListTag seatMissesTag = new ListTag();
-        for (Map.Entry<Integer, Integer> entry : engine.getMagnifierMissesBySeatView().entrySet()) {
-            CompoundTag sm = new CompoundTag();
-            sm.putInt("Seat", entry.getKey());
-            sm.putInt("Misses", entry.getValue());
-            seatMissesTag.add(sm);
-        }
-        if (!seatMissesTag.isEmpty()) {
-            tag.put("MagnifierMissesBySeat", seatMissesTag);
-        }
-
-        ListTag caughtBluffsTag = new ListTag();
-        for (Map.Entry<Integer, Integer> entry : engine.getCaughtBluffsBySeatView().entrySet()) {
-            CompoundTag cb = new CompoundTag();
-            cb.putInt("Seat", entry.getKey());
-            cb.putInt("Count", entry.getValue());
-            caughtBluffsTag.add(cb);
-        }
-        if (!caughtBluffsTag.isEmpty()) {
-            tag.put("CaughtBluffsBySeat", caughtBluffsTag);
-        }
-        if (engine.isFinalBluffCheckActive()) {
-            tag.putBoolean("FinalBluffCheckPending", true);
-            tag.putBoolean("FinalBluffCheckDefenderTook", engine.isPendingFinalBoutDefenderTook());
-            tag.putInt("FinalBluffCheckBaseTicks", engine.getFinalBluffCheckRemainingTicks());
-            tag.putInt("FinalBluffCheckHardCapTicks", engine.getFinalBluffCheckHardCapRemainingTicks());
-        }
-    }
-
-    public static void loadNbt(DurakGameEngine engine, CompoundTag tag) {
-        if (tag.contains("DurakGameMode")) {
-            engine.setMode(DurakGameMode.fromId(tag.getInt("DurakGameMode")));
-        }
-        if (tag.contains("BluffEnabled")) {
-            engine.setBluffEnabled(tag.getBoolean("BluffEnabled"));
-        }
-        if (tag.contains("EpoletsEnabled")) {
-            engine.setEpoletsEnabled(tag.getBoolean("EpoletsEnabled"));
-        }
-        if (tag.contains("BotCount")) {
-            engine.setBotCount(tag.getInt("BotCount"));
-        }
-        if (tag.contains("RoundsPlayed")) {
-            engine.setRoundsPlayed(tag.getInt("RoundsPlayed"));
-        }
-        if (tag.hasUUID("LastLoserUuid")) {
-            engine.setLastLoserUuid(tag.getUUID("LastLoserUuid"));
-        } else {
-            engine.setLastLoserUuid(null);
-        }
-        if (tag.contains("SessionStats", Tag.TAG_LIST)) {
-            ListTag statsList = tag.getList("SessionStats", Tag.TAG_COMPOUND);
-            for (int i = 0; i < statsList.size(); i++) {
-                CompoundTag st = statsList.getCompound(i);
-                if (st.hasUUID("Uuid")) {
-                    engine.putSessionStats(st.getUUID("Uuid"), new DurakPlayerSessionStats(
-                            st.getInt("Wins"),
-                            st.getInt("Losses"),
-                            st.getInt("Draws"),
-                            st.getInt("Epolet"),
-                            st.getBoolean("Bluffed"),
-                            st.getInt("MagnifierMisses")
-                    ));
-                }
-            }
-        }
-        if (tag.contains("MagnifierMissesBySeat", Tag.TAG_LIST)) {
-            ListTag seatMissesTag = tag.getList("MagnifierMissesBySeat", Tag.TAG_COMPOUND);
-            for (int i = 0; i < seatMissesTag.size(); i++) {
-                CompoundTag sm = seatMissesTag.getCompound(i);
-                engine.setMagnifierMissesForSeat(sm.getInt("Seat"), sm.getInt("Misses"));
-            }
-        }
-        if (tag.contains("CaughtBluffsBySeat", Tag.TAG_LIST)) {
-            ListTag caughtBluffsTag = tag.getList("CaughtBluffsBySeat", Tag.TAG_COMPOUND);
-            for (int i = 0; i < caughtBluffsTag.size(); i++) {
-                CompoundTag cb = caughtBluffsTag.getCompound(i);
-                engine.setCaughtBluffsForSeat(cb.getInt("Seat"), cb.getInt("Count"));
-            }
-        }
-        if (tag.getBoolean("FinalBluffCheckPending") && engine.isFinalBluffCheckActive()) {
-            engine.completeDeferredFinalBoutIfActive();
-        }
-    }
-
     public static float[] assignSeatAngles(List<DurakPlayerSeatState> players, @Nullable Map<UUID, Float> humanSeatAngles) {
         return assignSeatAngles(players, humanSeatAngles, TableChairSlots.SLOTS);
     }
@@ -556,11 +445,7 @@ public final class DurakCodecs {
         view.put("Slots", slotsTag);
 
         List<DurakPlayerSeatState> players = engine.getMatchPlayersView();
-        List<DurakPlayerSeatState> activePlayers = new ArrayList<>(players.size());
-        for (DurakPlayerSeatState ps : players) {
-            activePlayers.add(ps);
-        }
-        float[] seatAngles = assignSeatAngles(activePlayers, humanSeatAngles, tableSlots);
+        float[] seatAngles = assignSeatAngles(players, humanSeatAngles, tableSlots);
 
         ListTag seatsTag = new ListTag();
         UUID mainAtk = engine.getMainAttackerUuid();
@@ -570,8 +455,8 @@ public final class DurakCodecs {
                 || phase == DurakGamePhase.DEFENDING
                 || phase == DurakGamePhase.TAKING_THROW_IN;
 
-        for (int i = 0; i < activePlayers.size(); i++) {
-            DurakPlayerSeatState ps = activePlayers.get(i);
+        for (int i = 0; i < players.size(); i++) {
+            DurakPlayerSeatState ps = players.get(i);
             boolean passed = engine.hasPassedThisBout(ps.getUuid());
             boolean finished = ps.isFinished();
             boolean isNeighborOfDefender = throwInPhase && ps.isActive()

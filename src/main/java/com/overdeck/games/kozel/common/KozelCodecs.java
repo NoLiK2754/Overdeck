@@ -2,6 +2,7 @@ package com.overdeck.games.kozel.common;
 
 import com.overdeck.core.card.Card;
 import com.overdeck.core.lobby.BotIdentityRegistry;
+import com.overdeck.core.network.TableCodecUtils;
 import com.overdeck.core.table.block.TableChairSlots;
 import com.overdeck.games.kozel.engine.KozelAction;
 import com.overdeck.games.kozel.engine.KozelClientSnapshot;
@@ -35,13 +36,12 @@ public final class KozelCodecs {
     }
 
     private static void writeOptUuid(RegistryFriendlyByteBuf buf, @Nullable UUID uuid) {
-        buf.writeBoolean(uuid != null);
-        if (uuid != null) buf.writeUUID(uuid);
+        TableCodecUtils.writeOptionalUuid(buf, uuid);
     }
 
     @Nullable
     private static UUID readOptUuid(RegistryFriendlyByteBuf buf) {
-        return buf.readBoolean() ? buf.readUUID() : null;
+        return TableCodecUtils.readOptionalUuid(buf);
     }
 
     public static void encodeAction(RegistryFriendlyByteBuf buf, KozelAction action) {
@@ -305,44 +305,6 @@ public final class KozelCodecs {
         );
     }
 
-    public static void saveNbt(KozelGameEngine engine, CompoundTag tag) {
-        tag.putInt("ScoreLimit", engine.getScoreLimit().ordinal());
-        tag.putInt("CatalogIndex", engine.getSelectedCatalogIndex());
-        tag.putInt("MatchesPlayed", engine.getMatchesPlayed());
-
-        ListTag statsList = new ListTag();
-        for (Map.Entry<UUID, KozelPlayerSessionStats> entry : engine.getSessionStatsView().entrySet()) {
-            CompoundTag st = new CompoundTag();
-            st.putUUID("Id", entry.getKey());
-            st.putInt("Wins", entry.getValue().getWins());
-            st.putInt("Losses", entry.getValue().getLosses());
-            statsList.add(st);
-        }
-        tag.put("Stats", statsList);
-    }
-
-    public static void loadNbt(KozelGameEngine engine, CompoundTag tag) {
-        if (tag.contains("ScoreLimit", Tag.TAG_INT)) {
-            engine.setScoreLimit(KozelScoreLimit.fromOrdinal(tag.getInt("ScoreLimit")));
-        }
-        if (tag.contains("CatalogIndex", Tag.TAG_INT)) {
-            engine.setSelectedCatalogIndex(tag.getInt("CatalogIndex"));
-        }
-        if (tag.contains("MatchesPlayed", Tag.TAG_INT)) {
-            engine.setMatchesPlayed(tag.getInt("MatchesPlayed"));
-        }
-        if (tag.contains("Stats", Tag.TAG_LIST)) {
-            ListTag statsList = tag.getList("Stats", Tag.TAG_COMPOUND);
-            for (int i = 0; i < statsList.size(); i++) {
-                CompoundTag st = statsList.getCompound(i);
-                if (st.hasUUID("Id")) {
-                    engine.putSessionStats(st.getUUID("Id"),
-                            new KozelPlayerSessionStats(st.getInt("Wins"), st.getInt("Losses")));
-                }
-            }
-        }
-    }
-
     public static CompoundTag writeWorldState(KozelGameEngine engine, Map<UUID, Float> humanSeatAngles,
                                               Direction tableFacing) {
         List<TableChairSlots.Slot> tableSlots = TableChairSlots.getSlotsForFacing(tableFacing);
@@ -495,21 +457,5 @@ public final class KozelCodecs {
                 t0Pen, t1Pen, eggsPen, t0Pts, t1Pts, t0Tricks, t1Tricks,
                 trickCards, seats
         );
-    }
-
-    public static List<Float> getActiveBotSeatAngles(KozelGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        List<Float> list = new ArrayList<>();
-        for (KozelPlayerSeatState ps : engine.getMatchPlayersView()) {
-            if (BotIdentityRegistry.isBotUuid(ps.getUuid())) {
-                int slotIdx = ps.getChairSlotIndex();
-                if (slotIdx >= 0 && slotIdx < TableChairSlots.SLOTS.size()) {
-                    list.add(TableChairSlots.SLOTS.get(slotIdx).angleRad());
-                } else {
-                    Float a = humanSeatAngles.get(ps.getUuid());
-                    if (a != null) list.add(a);
-                }
-            }
-        }
-        return list;
     }
 }

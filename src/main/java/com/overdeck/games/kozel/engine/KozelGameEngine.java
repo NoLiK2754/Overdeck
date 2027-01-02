@@ -1143,7 +1143,7 @@ public final class KozelGameEngine implements TableGameEngine {
                 presentHumans++;
             }
         }
-        return Math.max(1, (presentHumans / 2) + 1);
+        return com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(presentHumans);
     }
 
     private void replaceMissingPlayersWithBots() {
@@ -1398,7 +1398,7 @@ public final class KozelGameEngine implements TableGameEngine {
                 if (viewerUuid != null && ps.getUuid().equals(viewerUuid)) {
                     viewerSeat = ps;
                 }
-                KozelPlayerSessionStats st = sessionStats.getOrDefault(ps.getUuid(), new KozelPlayerSessionStats());
+                KozelPlayerSessionStats st = sessionStats.getOrDefault(ps.getUuid(), KozelPlayerSessionStats.ZERO);
                 playerViews.add(new KozelClientSnapshot.PlayerView(
                         ps.getUuid(),
                         ps.getName(),
@@ -1416,7 +1416,7 @@ public final class KozelGameEngine implements TableGameEngine {
         } else {
             for (int i = 0; i < currentlySeated.size(); i++) {
                 SeatPlayerInfo seat = currentlySeated.get(i);
-                KozelPlayerSessionStats st = sessionStats.getOrDefault(seat.uuid(), new KozelPlayerSessionStats());
+                KozelPlayerSessionStats st = sessionStats.getOrDefault(seat.uuid(), KozelPlayerSessionStats.ZERO);
                 playerViews.add(new KozelClientSnapshot.PlayerView(
                         seat.uuid(),
                         seat.name(),

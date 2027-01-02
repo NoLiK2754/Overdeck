@@ -427,12 +427,13 @@ class QueenOfSpadesGameTest {
         assertTrue(engine.notifyPlayerLeft(P2));
         assertEquals(QosPhase.PAUSED, engine.getPhase());
 
-        // Any single remaining player (P3) can continue with a bot immediately
+        // Strict majority (>50%) of remaining humans (P1 + P3 -> 2 votes required)
         List<Card> p2Hand = List.copyOf(engine.getMatchPlayersView().get(1).getHand());
         int p2Slot = engine.getMatchPlayersView().get(1).getChairSlotIndex();
         assertTrue(engine.voteReplaceBot(P3));
-        // Concurrent second click returns false
-        assertFalse(engine.voteReplaceBot(P1));
+        assertEquals(QosPhase.PAUSED, engine.getPhase());
+        assertFalse(engine.voteReplaceBot(P3)); // duplicate vote rejected
+        assertTrue(engine.voteReplaceBot(P1));
         assertEquals(QosPhase.DRAWING, engine.getPhase());
         assertTrue(com.overdeck.core.lobby.BotIdentityRegistry.isBotUuid(engine.getMatchPlayersView().get(1).getUuid()));
         assertEquals(p2Hand, engine.getMatchPlayersView().get(1).getHand());

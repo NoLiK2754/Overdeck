@@ -9,7 +9,6 @@ import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
 import com.overdeck.games.durak.engine.DurakClientSnapshot;
 import com.overdeck.games.durak.engine.DurakGamePhase;
-import com.overdeck.games.durak.engine.DurakWorldRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -62,8 +61,6 @@ final class DurakTable3DInteraction {
     private static BlockPos activeTablePos;
     @Nullable
     private static DurakClientSnapshot latestSnapshot;
-    @Nullable
-    private static DurakWorldRenderState lastWorldState;
     private static int selectedCardId = -1;
     private static int hoveredHandCardId = -1;
     private static int hoveredSlotIndex = -1;
@@ -99,7 +96,6 @@ final class DurakTable3DInteraction {
         }
         activeTablePos = null;
         latestSnapshot = null;
-        lastWorldState = null;
         selectedCardId = -1;
         hoveredHandCardId = -1;
         hoveredSlotIndex = -1;
@@ -197,10 +193,6 @@ final class DurakTable3DInteraction {
     @Nullable
     static DurakClientSnapshot getLatestSnapshot() {
         return latestSnapshot;
-    }
-
-    static void setLastWorldState(@Nullable DurakWorldRenderState state) {
-        lastWorldState = state;
     }
 
     static void setSelectedCardId(int cardId) {

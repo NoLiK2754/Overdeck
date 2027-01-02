@@ -782,6 +782,12 @@ public final class DevyatkaGameEngine implements TableGameEngine {
         if (actor == null || BotIdentityRegistry.isBotUuid(actorUuid) || actor.isLeftTable()) {
             return false;
         }
+        if (!pauseReplaceVotes.add(actorUuid)) {
+            return false;
+        }
+        if (pauseReplaceVotes.size() < getPauseReplaceVotesRequired()) {
+            return true;
+        }
         for (UUID missingId : new ArrayList<>(pausedMissingPlayerUuids)) {
             for (int i = 0; i < matchPlayers.size(); i++) {
                 DevyatkaPlayerSeatState ps = matchPlayers.get(i);
@@ -806,6 +812,16 @@ public final class DevyatkaGameEngine implements TableGameEngine {
         restoreActivePhaseStatus();
         persistenceDirty = true;
         return true;
+    }
+
+    private int getPauseReplaceVotesRequired() {
+        int presentHumans = 0;
+        for (DevyatkaPlayerSeatState ps : matchPlayers) {
+            if (!BotIdentityRegistry.isBotUuid(ps.getUuid()) && !ps.isLeftTable()) {
+                presentHumans++;
+            }
+        }
+        return com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(presentHumans);
     }
 
     @Override
@@ -1031,56 +1047,13 @@ public final class DevyatkaGameEngine implements TableGameEngine {
                 winnerUuid,
                 getPausedLeaverNames(),
                 pauseReplaceVotes.size(),
-                1,
+                getPauseReplaceVotesRequired(),
                 viewerUuid != null && pauseReplaceVotes.contains(viewerUuid),
                 statusKey,
                 statusArg1,
                 statusArg2,
                 autoContinueTicks,
                 List.copyOf(playerViews)
-        );
-    }
-
-    public DevyatkaWorldRenderState buildWorldRenderState() {
-        List<DevyatkaWorldRenderState.TrackVisual> trackVisuals = new ArrayList<>(4);
-        for (Suit s : Suit.values()) {
-            DevyatkaSuitTrack t = board.getTrack(s);
-            trackVisuals.add(new DevyatkaWorldRenderState.TrackVisual(s, t.isOpened(), t.getLow(), t.getHigh()));
-        }
-
-        List<DevyatkaWorldRenderState.SeatVisual> seatVisuals = new ArrayList<>();
-        if (phase.isInMatch()) {
-            int n = matchPlayers.size();
-            for (int i = 0; i < n; i++) {
-                DevyatkaPlayerSeatState ps = matchPlayers.get(i);
-                float angle = (float) (2.0 * Math.PI * i / Math.max(1, n));
-                seatVisuals.add(new DevyatkaWorldRenderState.SeatVisual(
-                        ps.getUuid(), ps.getName(), angle, ps.getChairSlotIndex(),
-                        ps.getHand().size(), ps.getFinishPlace(),
-                        i == activePlayerIndex && phase == DevyatkaPhase.PLAYING,
-                        ps.isPassedLastTurn(), ps.isLeftTable()
-                ));
-            }
-        } else {
-            int n = currentlySeated.size();
-            for (int i = 0; i < n; i++) {
-                SeatPlayerInfo info = currentlySeated.get(i);
-                float angle = (float) (2.0 * Math.PI * i / Math.max(1, n));
-                seatVisuals.add(new DevyatkaWorldRenderState.SeatVisual(
-                        info.uuid(), info.name(), angle, info.chairSlotIndex(),
-                        0, 0, false, false, false
-                ));
-            }
-        }
-
-        return new DevyatkaWorldRenderState(
-                phase,
-                deckSize,
-                getActivePlayerUuid(),
-                board.isEmpty(),
-                List.copyOf(trackVisuals),
-                lastPlayedCard,
-                List.copyOf(seatVisuals)
         );
     }
 }

@@ -50,16 +50,6 @@ public final class QosGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public void saveNbt(QosGameEngine engine, CompoundTag tag) {
-        QosCodecs.saveNbt(engine, tag);
-    }
-
-    @Override
-    public void loadNbt(QosGameEngine engine, CompoundTag tag) {
-        QosCodecs.loadNbt(engine, tag);
-    }
-
-    @Override
     public CompoundTag writeWorldState(QosGameEngine engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing) {
         return QosCodecs.writeWorldState(engine, humanSeatAngles, tableFacing);
     }
@@ -67,11 +57,6 @@ public final class QosGameDefinition implements TableGameDefinition<
     @Override
     public QosWorldRenderState readWorldState(CompoundTag tag) {
         return QosCodecs.readWorldState(tag);
-    }
-
-    @Override
-    public List<Float> getActiveBotSeatAngles(QosGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        return QosCodecs.getActiveBotSeatAngles(engine, humanSeatAngles);
     }
 
     @Override

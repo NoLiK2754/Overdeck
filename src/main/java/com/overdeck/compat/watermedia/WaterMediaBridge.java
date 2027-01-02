@@ -47,8 +47,6 @@ public final class WaterMediaBridge {
     private static final ExecutorService NETWORK_EXECUTOR =
             Executors.newFixedThreadPool(2, daemonFactory("overdeck-audio-net"));
 
-    private static final Channel DEFAULT_CHANNEL = new Channel();
-
     @FunctionalInterface
     public interface StatusCallback extends RadioStreamChannel.StatusCallback {
     }
@@ -80,57 +78,6 @@ public final class WaterMediaBridge {
                 LOGGER.warn("Could not register OverdeckAudioPlatform: {}", t.toString());
             }
         }
-    }
-
-    // ---- Static delegates to DEFAULT_CHANNEL (backwards-compatible for TableMusicManager) ----
-
-    public static void load(String url,
-                            boolean startPaused,
-                            long startPositionMs,
-                            float initialVolume,
-                            RadioStreamChannel.StatusCallback callback,
-                            @Nullable Runnable onFatalFallback) {
-        DEFAULT_CHANNEL.load(url, startPaused, startPositionMs, initialVolume, callback, onFatalFallback);
-    }
-
-    public static boolean seek(long targetPositionMs) {
-        return DEFAULT_CHANNEL.seek(targetPositionMs);
-    }
-
-    public static void applyControl(boolean paused, long targetPositionMs, boolean isSeek) {
-        DEFAULT_CHANNEL.applyControl(paused, targetPositionMs, isSeek);
-    }
-
-    public static void pauseLocal() {
-        DEFAULT_CHANNEL.pauseLocal();
-    }
-
-    public static void setVolume(float volume) {
-        DEFAULT_CHANNEL.setVolume(volume);
-    }
-
-    public static long getTimeMs() {
-        return DEFAULT_CHANNEL.getTimeMs();
-    }
-
-    public static long getDurationMs() {
-        return DEFAULT_CHANNEL.getDurationMs();
-    }
-
-    public static boolean canSeek() {
-        return DEFAULT_CHANNEL.canSeek();
-    }
-
-    public static boolean isLive() {
-        return DEFAULT_CHANNEL.isLive();
-    }
-
-    public static boolean isAlive() {
-        return DEFAULT_CHANNEL.isAlive();
-    }
-
-    public static void stop() {
-        DEFAULT_CHANNEL.stop();
     }
 
     // ---- Independent multi-channel player instance ----

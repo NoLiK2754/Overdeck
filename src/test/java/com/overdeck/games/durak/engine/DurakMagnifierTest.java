@@ -645,9 +645,10 @@ class DurakMagnifierTest {
         assertFalse(engine.isHoldingMagnifier(P1));
         assertEquals(DurakGamePhase.PAUSED, engine.getPhase());
 
-        // Any remaining player can immediately continue with a bot (Player -> Bot)
+        // Strict majority (>50%) of remaining humans (P2 + P3 -> 2 votes) replaces leaver with bot
         assertTrue(engine.voteReplaceWithBot(P2));
-        assertFalse(engine.voteReplaceWithBot(P3));
+        assertEquals(DurakGamePhase.PAUSED, engine.getPhase());
+        assertTrue(engine.voteReplaceWithBot(P3));
         assertNotEquals(DurakGamePhase.PAUSED, engine.getPhase());
 
         // Find the substitute bot at seat 0

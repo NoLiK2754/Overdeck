@@ -24,8 +24,6 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,7 +67,6 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
     }
 
     private final List<DurakTableLayout.PlayerTooltipZone> playerTooltipZones = new ArrayList<>();
-    private final Map<UUID, float[]> lastSeatPos = new HashMap<>();
     @Nullable
     private DurakClientSnapshot previousSnapshot;
 
@@ -864,7 +861,7 @@ public final class DurakTableView implements TableGameView<DurakClientSnapshot> 
 
     @Override
     public Map<UUID, float[]> getSeatPositions() {
-        return Collections.unmodifiableMap(lastSeatPos);
+        return Map.of();
     }
 
     @Override

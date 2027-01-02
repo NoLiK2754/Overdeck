@@ -105,7 +105,7 @@ final class DurakPauseController {
     }
 
     int getReplaceVotesNeeded(List<DurakPlayerSeatState> players) {
-        return 1;
+        return com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(countPresentHumans(players));
     }
 
     int getReplaceVotesHave() {

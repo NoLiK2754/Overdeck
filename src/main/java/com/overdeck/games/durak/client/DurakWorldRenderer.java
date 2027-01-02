@@ -90,7 +90,6 @@ public final class DurakWorldRenderer implements TableGameWorldRenderer<DurakWor
             isActiveOpenTable = false;
         }
         if (isActiveOpenTable) {
-            DurakTable3DInteraction.setLastWorldState(state);
             DurakTable3DInteraction.advanceAnimations();
         }
         DurakClientSnapshot snap = isActiveOpenTable ? DurakTable3DInteraction.getLatestSnapshot() : null;

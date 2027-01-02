@@ -30,8 +30,6 @@ final class DurakBotMagnifierController {
     static final int LOOK_AROUND_MAX_TICKS = 50;    // 2.5 s
     static final int FLIGHT_MIN_TICKS = 12;         // 0.6 s
     static final int FLIGHT_MAX_TICKS = 24;         // 1.2 s
-    static final int DECOY_MIN_TICKS = 10;          // 0.5 s
-    static final int DECOY_MAX_TICKS = 14;          // 0.7 s
     static final int THINK_MIN_TICKS = 16;          // 0.8 s
     static final int THINK_MAX_TICKS = 36;          // 1.8 s
     static final int RETURN_MIN_TICKS = 6;          // 0.3 s
@@ -41,12 +39,10 @@ final class DurakBotMagnifierController {
     static final int FINAL_ACCEPT_MAX_TICKS = 16;   // 0.8 s natural delay before auto-accept
     static final int FINAL_AWARENESS_MIN_TICKS = 8; // 0.4 s quick reaction in FINAL_BLUFF_CHECK
     static final int FINAL_AWARENESS_MAX_TICKS = 20;// 1.0 s quick reaction in FINAL_BLUFF_CHECK
-    private static final double DECOY_HOVER_CHANCE = 0.20;
 
     enum Phase {
         AWARENESS,
         MOVING,
-        DECOY_HOVER,
         THINKING,
         RETURNING
     }
@@ -76,10 +72,6 @@ final class DurakBotMagnifierController {
 
         float startX;
         float startZ;
-        boolean hasDecoy;
-        long decoySlotUid;
-        boolean decoyIsDefense;
-        int decoyDuration;
         int thinkDuration;
         int returnDuration;
 
@@ -94,10 +86,6 @@ final class DurakBotMagnifierController {
                 float offsetZ,
                 int awarenessTicks,
                 int flightTicks,
-                boolean hasDecoy,
-                long decoySlotUid,
-                boolean decoyIsDefense,
-                int decoyTicks,
                 int thinkTicks,
                 int returnTicks) {
             this.seatIndex = seatIndex;
@@ -116,10 +104,6 @@ final class DurakBotMagnifierController {
             this.acceptFinalAfterReturn = false;
             this.startX = DurakMagnifierManager.BASE_X;
             this.startZ = DurakMagnifierManager.BASE_Z;
-            this.hasDecoy = hasDecoy;
-            this.decoySlotUid = decoySlotUid;
-            this.decoyIsDefense = decoyIsDefense;
-            this.decoyDuration = decoyTicks;
             this.thinkDuration = thinkTicks;
             this.returnDuration = returnTicks;
         }
@@ -479,7 +463,6 @@ final class DurakBotMagnifierController {
                 true, catchChance,
                 randomJitterOffset(random), randomJitterOffset(random), awarenessTicks,
                 randomRange(random, FLIGHT_MIN_TICKS, FLIGHT_MAX_TICKS),
-                false, -1L, false, 0,
                 randomRange(random, THINK_MIN_TICKS, THINK_MAX_TICKS),
                 randomRange(random, RETURN_MIN_TICKS, RETURN_MAX_TICKS));
         activeTasksBySeat.put(seatIndex, task);
@@ -615,7 +598,6 @@ final class DurakBotMagnifierController {
                 false, catchChance,
                 randomJitterOffset(random), randomJitterOffset(random), awarenessTicks,
                 randomRange(random, FLIGHT_MIN_TICKS, FLIGHT_MAX_TICKS),
-                false, -1L, false, 0,
                 randomRange(random, THINK_MIN_TICKS, THINK_MAX_TICKS),
                 randomRange(random, RETURN_MIN_TICKS, RETURN_MAX_TICKS));
         activeTasksBySeat.put(botSeatIndex, task);
@@ -628,18 +610,6 @@ final class DurakBotMagnifierController {
             return true;
         }
         return false;
-    }
-
-    private static CandidateTarget pickDecoyTarget(List<CandidateTarget> allInspectable,
-                                                   CandidateTarget primary,
-                                                   Random random) {
-        List<CandidateTarget> others = new ArrayList<>();
-        for (CandidateTarget other : allInspectable) {
-            if (other.slotUid() != primary.slotUid() || other.isDefenseCard() != primary.isDefenseCard()) {
-                others.add(other);
-            }
-        }
-        return others.isEmpty() ? null : others.get(random.nextInt(others.size()));
     }
 
     private boolean advanceTask(DurakGameEngine engine,
@@ -668,7 +638,6 @@ final class DurakBotMagnifierController {
         task.phaseTicks++;
         return switch (task.phase) {
             case AWARENESS -> advanceAwarenessPhase(engine, task, random);
-            case DECOY_HOVER -> advanceDecoyPhase(engine, magnifierManager, slots, task);
             case MOVING -> advanceMovingPhase(engine, slots, task, targetSlotIdx);
             case THINKING -> advanceThinkingPhase(engine, slots, task, targetSlotIdx, random);
             case RETURNING -> advanceReturningPhase(engine, task);
@@ -700,47 +669,12 @@ final class DurakBotMagnifierController {
             activeTasksBySeat.remove(task.seatIndex);
             return false;
         }
-        task.phase = task.hasDecoy ? Phase.DECOY_HOVER : Phase.MOVING;
+        task.phase = Phase.MOVING;
         task.phaseTicks = 0;
-        task.phaseDuration = task.hasDecoy
-                ? task.decoyDuration
-                : randomRange(random, FLIGHT_MIN_TICKS, FLIGHT_MAX_TICKS);
+        task.phaseDuration = randomRange(random, FLIGHT_MIN_TICKS, FLIGHT_MAX_TICKS);
         task.startX = DurakMagnifierManager.BASE_X;
         task.startZ = DurakMagnifierManager.BASE_Z;
         return true;
-    }
-
-    private boolean advanceDecoyPhase(DurakGameEngine engine,
-                                      DurakMagnifierManager magnifierManager,
-                                      List<DurakTableSlot> slots,
-                                      BotTask task) {
-        int decoyIdx = findSlotIndexByUid(slots, task.decoySlotUid);
-        if (decoyIdx < 0) {
-            DurakMagnifierManager.HeldPosition cur = magnifierManager.getHeldPosition(task.botUuid);
-            task.startX = cur != null ? cur.tableX() : DurakMagnifierManager.BASE_X;
-            task.startZ = cur != null ? cur.tableZ() : DurakMagnifierManager.BASE_Z;
-            task.phase = Phase.MOVING;
-            task.phaseTicks = 0;
-            task.phaseDuration = Math.max(8, FLIGHT_MIN_TICKS);
-            return false;
-        }
-        DurakMagnifierManager.HeldPosition decoyCoords =
-                DurakMagnifierManager.computeSlotCardCoords(decoyIdx, slots.size(), task.decoyIsDefense);
-        float t = Math.min(1.0F, task.phaseTicks / (float) Math.max(1, task.phaseDuration));
-        float ease = t * t * (3.0F - 2.0F * t);
-        float curX = task.startX + (decoyCoords.tableX() - task.startX) * ease;
-        float curZ = task.startZ + (decoyCoords.tableZ() - task.startZ) * ease;
-        if (task.phaseTicks % 2 == 0 || task.phaseTicks >= task.phaseDuration) {
-            engine.moveMagnifier(task.botUuid, curX, curZ);
-        }
-        if (task.phaseTicks >= task.phaseDuration) {
-            task.startX = curX;
-            task.startZ = curZ;
-            task.phase = Phase.MOVING;
-            task.phaseTicks = 0;
-            task.phaseDuration = FLIGHT_MIN_TICKS;
-        }
-        return false;
     }
 
     private boolean advanceMovingPhase(DurakGameEngine engine,

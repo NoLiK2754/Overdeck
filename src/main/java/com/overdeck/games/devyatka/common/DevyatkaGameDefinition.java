@@ -50,16 +50,6 @@ public final class DevyatkaGameDefinition implements TableGameDefinition<
     }
 
     @Override
-    public void saveNbt(DevyatkaGameEngine engine, CompoundTag tag) {
-        DevyatkaCodecs.saveNbt(engine, tag);
-    }
-
-    @Override
-    public void loadNbt(DevyatkaGameEngine engine, CompoundTag tag) {
-        DevyatkaCodecs.loadNbt(engine, tag);
-    }
-
-    @Override
     public CompoundTag writeWorldState(DevyatkaGameEngine engine, Map<UUID, Float> humanSeatAngles, Direction tableFacing) {
         return DevyatkaCodecs.writeWorldState(engine, humanSeatAngles, tableFacing);
     }
@@ -67,11 +57,6 @@ public final class DevyatkaGameDefinition implements TableGameDefinition<
     @Override
     public DevyatkaWorldRenderState readWorldState(CompoundTag tag) {
         return DevyatkaCodecs.readWorldState(tag);
-    }
-
-    @Override
-    public List<Float> getActiveBotSeatAngles(DevyatkaGameEngine engine, Map<UUID, Float> humanSeatAngles) {
-        return DevyatkaCodecs.getActiveBotSeatAngles(engine, humanSeatAngles);
     }
 
     @Override

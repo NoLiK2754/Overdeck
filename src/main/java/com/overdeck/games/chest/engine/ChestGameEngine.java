@@ -1110,9 +1110,11 @@ public final class ChestGameEngine implements TableGameEngine {
         if (voter == null || BotIdentityRegistry.isBotUuid(actorUuid) || voter.isLeftTable()) return false;
         if (pausedMissingPlayerUuids.isEmpty()) return false;
 
-        pauseReplaceVotes.add(actorUuid);
-        int required = countPresentHumanMatchPlayers();
-        if (required <= 0 || pauseReplaceVotes.size() >= required) {
+        if (!pauseReplaceVotes.add(actorUuid)) {
+            return false;
+        }
+        int required = com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(countPresentHumanMatchPlayers());
+        if (pauseReplaceVotes.size() >= required) {
             replaceMissingHumansWithBots();
         }
         return true;
@@ -1282,7 +1284,7 @@ public final class ChestGameEngine implements TableGameEngine {
             }
         }
 
-        int votesRequired = countPresentHumanMatchPlayers();
+        int votesRequired = com.overdeck.core.game.TablePauseVotes.requiredMajorityVotes(countPresentHumanMatchPlayers());
         boolean viewerVoted = viewerUuid != null && pauseReplaceVotes.contains(viewerUuid);
 
         return new ChestClientSnapshot(
@@ -1348,58 +1350,6 @@ public final class ChestGameEngine implements TableGameEngine {
     public int getHandSizeForPlayer(UUID playerUuid) {
         ChestPlayerSeatState ps = findPlayer(playerUuid);
         return ps != null ? ps.getHand().size() : 0;
-    }
-
-    public ChestWorldRenderState buildWorldRenderState() {
-        UUID activeUuid = getActivePlayerUuid();
-        UUID targetUuid = getActiveQueryTargetUuid();
-        List<ChestWorldRenderState.SeatVisual> seatVisuals = new ArrayList<>();
-        if (phase.isInMatch()) {
-            int n = matchPlayers.size();
-            for (int i = 0; i < n; i++) {
-                ChestPlayerSeatState ps = matchPlayers.get(i);
-                float angle = (float) (2.0 * Math.PI * i / Math.max(1, n));
-                seatVisuals.add(new ChestWorldRenderState.SeatVisual(
-                        ps.getUuid(),
-                        ps.getName(),
-                        angle,
-                        ps.getChairSlotIndex(),
-                        ps.getHand().size(),
-                        ps.getChestCount(),
-                        ps.getUuid().equals(activeUuid) && phase.isInteractiveTurn(),
-                        ps.getUuid().equals(targetUuid),
-                        ps.isLeftTable()
-                ));
-            }
-        } else {
-            int n = currentlySeated.size();
-            for (int i = 0; i < n; i++) {
-                SeatPlayerInfo info = currentlySeated.get(i);
-                float angle = (float) (2.0 * Math.PI * i / Math.max(1, n));
-                seatVisuals.add(new ChestWorldRenderState.SeatVisual(
-                        info.uuid(),
-                        info.name(),
-                        angle,
-                        info.chairSlotIndex(),
-                        0,
-                        0,
-                        false,
-                        false,
-                        false
-                ));
-            }
-        }
-
-        return new ChestWorldRenderState(
-                phase,
-                deckSize,
-                mode,
-                drawPile.size(),
-                activeUuid,
-                targetUuid,
-                queryState,
-                List.copyOf(seatVisuals)
-        );
     }
 
     private ChestPlayerSeatState getActiveSeat() {

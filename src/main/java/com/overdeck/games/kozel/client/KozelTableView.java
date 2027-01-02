@@ -16,6 +16,7 @@ import com.overdeck.core.game.TableGameEvent;
 import com.overdeck.core.lobby.BotIdentityRegistry;
 import com.overdeck.core.registry.ModSounds;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
+import com.overdeck.core.team.TeamColorPalette;
 import com.overdeck.games.kozel.KozelGameModule;
 import com.overdeck.games.kozel.engine.KozelAction;
 import com.overdeck.games.kozel.engine.KozelClientSnapshot;
@@ -25,7 +26,6 @@ import com.overdeck.games.kozel.engine.KozelRules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -62,46 +62,8 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
     private TableButton voteReplaceBotButton;
     private TableButton abortPausedButton;
 
-    private static final int[] TEAM_BG_COLORS = {
-            0xFF34B866, // 0 Emerald
-            0xFF4488DD, // 1 Sapphire
-            0xFFD64545, // 2 Crimson
-            0xFFD9A32A, // 3 Gold
-            0xFF9B5CE6, // 4 Amethyst
-            0xFFE67E22, // 5 Amber
-            0xFF1ABC9C, // 6 Teal
-            0xFFE84A8A  // 7 Rose
-    };
-    private static final int[] TEAM_TEXT_COLORS = {
-            0xFF77E6A0,
-            0xFF88C8FF,
-            0xFFFF9A9A,
-            0xFFFFE285,
-            0xFFD8B0FF,
-            0xFFFFBE82,
-            0xFF82F2DC,
-            0xFFFFA8CC
-    };
-
-    private record TeamHitBox(int x, int y, int w, int h, int value) {
-        boolean contains(double mx, double my) {
-            return mx >= x && mx <= x + w && my >= y && my <= y + h;
-        }
-    }
-
     private boolean chromeModalOpen = false;
     private int spectatorPreviewCatalogIndex = -1;
-    private int swapBtnX = 0;
-    private int swapBtnY = 0;
-    private int swapBtnW = 0;
-    private int swapBtnH = 0;
-    private boolean swapBtnVisible = false;
-    private final List<TeamHitBox> colorSwatchZones = new ArrayList<>();
-    private final List<TeamHitBox> editNameZones = new ArrayList<>();
-    private final List<TeamHitBox> seatSwapZones = new ArrayList<>();
-    @Nullable
-    private EditBox teamNameInput;
-    private int editingTeamIndex = -1;
     private int selectedCardId = -1;
     private int lastClickedCardId = -1;
     private long lastCardClickNs = 0L;
@@ -155,20 +117,14 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 b -> context.sendAction(KozelAction.simple(KozelAction.ActionType.ABORT_PAUSED)),
                 TableButton.Style.CRIMSON);
         context.addOverlayWidget(this.abortPausedButton);
-
-        this.teamNameInput = new EditBox(font, 0, 0, 120, 14, Component.empty());
-        this.teamNameInput.setMaxLength(18);
-        this.teamNameInput.setVisible(false);
-        this.teamNameInput.setFocused(false);
-        context.addOverlayWidget(this.teamNameInput);
     }
 
     public static int teamBgColor(int colorIndex) {
-        return TEAM_BG_COLORS[Math.floorMod(colorIndex, TEAM_BG_COLORS.length)];
+        return TeamColorPalette.byIndex(colorIndex).accentArgb();
     }
 
     public static int teamTextColor(int colorIndex) {
-        return TEAM_TEXT_COLORS[Math.floorMod(colorIndex, TEAM_TEXT_COLORS.length)];
+        return TeamColorPalette.byIndex(colorIndex).textArgb();
     }
 
     public static String resolveTeamDisplayName(KozelClientSnapshot snap, int teamIdx) {
@@ -179,24 +135,8 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         return Component.translatable(teamIdx == 0 ? "gui.overdeck.kozel.lobby.team1" : "gui.overdeck.kozel.lobby.team2").getString();
     }
 
-    private void commitTeamNameEdit() {
-        if (editingTeamIndex >= 0 && teamNameInput != null) {
-            context.sendAction(KozelAction.withText(KozelAction.ActionType.SET_TEAM_NAME, editingTeamIndex, teamNameInput.getValue()));
-        }
-        cancelTeamNameEdit();
-    }
-
-    private void cancelTeamNameEdit() {
-        editingTeamIndex = -1;
-        if (teamNameInput != null) {
-            teamNameInput.setVisible(false);
-            teamNameInput.setFocused(false);
-        }
-    }
-
     @Override
     public void onClosed() {
-        cancelTeamNameEdit();
         notepadModal.close();
         lastTrickModal.close();
         KozelTable3DInteraction.clearViewState();
@@ -288,12 +228,9 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
             lastTrickModal.close();
             if (!chromeModalOpen) {
                 renderLobbyShowcase(graphics, font, snap, mouseX, mouseY);
-            } else {
-                cancelTeamNameEdit();
             }
             return;
         }
-        cancelTeamNameEdit();
 
         if (!chromeModalOpen) {
             renderMatchHud(graphics, font, snap, mouseX, mouseY);
@@ -513,36 +450,6 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
         if (gameInfoModal.isOpen() || chromeModalOpen || snap == null) return;
         if (snap.phase() == KozelPhase.LOBBY) {
             lobbyShowcase.renderTooltips(graphics, font, context.geometry(), mouseX, mouseY);
-            if (!isEffectiveSpectator(snap) && swapBtnVisible) {
-                if (mouseX >= swapBtnX && mouseX <= swapBtnX + swapBtnW
-                        && mouseY >= swapBtnY && mouseY <= swapBtnY + swapBtnH) {
-                    graphics.renderTooltip(font,
-                            Component.translatable("gui.overdeck.kozel.lobby.swap_teams_tooltip"),
-                            mouseX, mouseY);
-                    return;
-                }
-                for (TeamHitBox z : colorSwatchZones) {
-                    if (z.contains(mouseX, mouseY)) {
-                        graphics.renderTooltip(font,
-                                Component.translatable("gui.overdeck.kozel.lobby.color_tooltip"), mouseX, mouseY);
-                        return;
-                    }
-                }
-                for (TeamHitBox z : editNameZones) {
-                    if (z.contains(mouseX, mouseY)) {
-                        graphics.renderTooltip(font,
-                                Component.translatable("gui.overdeck.kozel.lobby.rename_tooltip"), mouseX, mouseY);
-                        return;
-                    }
-                }
-                for (TeamHitBox z : seatSwapZones) {
-                    if (z.contains(mouseX, mouseY)) {
-                        graphics.renderTooltip(font,
-                                Component.translatable("gui.overdeck.kozel.lobby.click_swap_seat_tooltip"), mouseX, mouseY);
-                        return;
-                    }
-                }
-            }
             return;
         }
         if (notepadModal.isOpen() || lastTrickModal.isOpen()) {
@@ -751,50 +658,6 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
     public boolean mouseClicked(@Nullable KozelClientSnapshot snap, double mouseX, double mouseY, int button) {
         if (snap != null && snap.phase() == KozelPhase.LOBBY && !chromeModalOpen) {
             boolean spectator = isEffectiveSpectator(snap);
-            if (editingTeamIndex >= 0 && teamNameInput != null && teamNameInput.isVisible()) {
-                if (teamNameInput.mouseClicked(mouseX, mouseY, button)) {
-                    teamNameInput.setFocused(true);
-                    return true;
-                }
-                commitTeamNameEdit();
-            }
-            if (button == 0 && !spectator && swapBtnVisible) {
-                if (mouseX >= swapBtnX && mouseX <= swapBtnX + swapBtnW
-                        && mouseY >= swapBtnY && mouseY <= swapBtnY + swapBtnH) {
-                    context.sendAction(KozelAction.simple(KozelAction.ActionType.CYCLE_TEAM_PAIRING));
-                    Minecraft.getInstance().getSoundManager().play(
-                            SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.15F, 0.7F));
-                    return true;
-                }
-                for (TeamHitBox z : colorSwatchZones) {
-                    if (z.contains(mouseX, mouseY)) {
-                        context.sendAction(KozelAction.withValue(KozelAction.ActionType.CYCLE_TEAM_COLOR, z.value()));
-                        Minecraft.getInstance().getSoundManager().play(
-                                SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.2F, 0.7F));
-                        return true;
-                    }
-                }
-                for (TeamHitBox z : editNameZones) {
-                    if (z.contains(mouseX, mouseY) && teamNameInput != null) {
-                        editingTeamIndex = z.value();
-                        String cur = editingTeamIndex == 0 ? snap.team0Name() : snap.team1Name();
-                        teamNameInput.setValue(cur != null ? cur : "");
-                        teamNameInput.setVisible(true);
-                        teamNameInput.setFocused(true);
-                        Minecraft.getInstance().getSoundManager().play(
-                                SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.15F, 0.65F));
-                        return true;
-                    }
-                }
-                for (TeamHitBox z : seatSwapZones) {
-                    if (z.contains(mouseX, mouseY)) {
-                        context.sendAction(KozelAction.withValue(KozelAction.ActionType.SWAP_SEAT_TEAM, z.value()));
-                        Minecraft.getInstance().getSoundManager().play(
-                                SimpleSoundInstance.forUI(ModSounds.CARD_SELECT.get(), 1.22F, 0.7F));
-                        return true;
-                    }
-                }
-            }
             int displayIdx = (spectator && spectatorPreviewCatalogIndex >= 0) ? spectatorPreviewCatalogIndex : snap.selectedCatalogIndex();
             LobbyGameShowcasePanel.Callbacks cbs = lobbyCallbacks(spectator);
             List<LobbyGameShowcasePanel.SettingDisplayItem> settings = buildLobbySettings(snap, displayIdx, spectator);
@@ -946,17 +809,6 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
 
     @Override
     public boolean keyPressed(@Nullable KozelClientSnapshot snap, int keyCode, int scanCode, int modifiers) {
-        if (editingTeamIndex >= 0 && teamNameInput != null && teamNameInput.isVisible()) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-                commitTeamNameEdit();
-                return true;
-            }
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-                cancelTeamNameEdit();
-                return true;
-            }
-            return teamNameInput.keyPressed(keyCode, scanCode, modifiers) || true;
-        }
         if (notepadModal.keyPressed(keyCode) || lastTrickModal.keyPressed(keyCode)) {
             return true;
         }
@@ -995,144 +847,6 @@ public final class KozelTableView implements TableGameView<KozelClientSnapshot> 
                 disabledReason,
                 mouseX, mouseY,
                 gameInfoModal.isOpen());
-
-        // Shared TableTeamModal in TableScreen handles team customization & drag-and-drop sorting
-        swapBtnVisible = false;
-    }
-
-    private void renderLobbyTeamRosterBar(GuiGraphics graphics, Font font, KozelClientSnapshot snap,
-                                          boolean spectator, int mouseX, int mouseY) {
-        colorSwatchZones.clear();
-        editNameZones.clear();
-        seatSwapZones.clear();
-
-        TableGeometry geo = context.geometry();
-        int barW = Math.min(428, geo.screenW - 20);
-        int barH = 38;
-        int bx = geo.centerX - barW / 2;
-        int by = Math.min(geo.bottomMusicY - barH - 4, geo.screenH - barH - 34);
-
-        graphics.fill(bx + 2, by + 2, bx + barW + 2, by + barH + 2, 0x77000000);
-        graphics.fillGradient(bx, by, bx + barW, by + barH, 0xEE103621, 0xF4081B10);
-        graphics.renderOutline(bx, by, barW, barH, 0xFFCFA24A);
-
-        int centerW = 28;
-        int halfW = (barW - centerW - 6) / 2;
-
-        // Render left (Team 0) and right (Team 1) team panels
-        renderSingleTeamBox(graphics, font, snap, 0, bx + 2, by + 2, halfW, barH - 4, spectator, mouseX, mouseY);
-        renderSingleTeamBox(graphics, font, snap, 1, bx + barW - 2 - halfW, by + 2, halfW, barH - 4, spectator, mouseX, mouseY);
-
-        // Center quick swap-teams button [⇄]
-        swapBtnW = centerW - 4;
-        swapBtnH = barH - 6;
-        swapBtnX = geo.centerX - swapBtnW / 2;
-        swapBtnY = by + 3;
-        swapBtnVisible = true;
-        boolean hoverSwap = !spectator && !gameInfoModal.isOpen()
-                && mouseX >= swapBtnX && mouseX <= swapBtnX + swapBtnW
-                && mouseY >= swapBtnY && mouseY <= swapBtnY + swapBtnH;
-        graphics.fill(swapBtnX, swapBtnY, swapBtnX + swapBtnW, swapBtnY + swapBtnH,
-                hoverSwap ? 0xEE3A6E47 : 0xDD183824);
-        graphics.renderOutline(swapBtnX, swapBtnY, swapBtnW, swapBtnH,
-                hoverSwap ? 0xFFFFEA8A : 0xFFCFA24A);
-        graphics.drawCenteredString(font, Component.literal("⇄"), geo.centerX, swapBtnY + (swapBtnH - 8) / 2,
-                spectator ? 0xFF888888 : (hoverSwap ? 0xFFFFFFFF : 0xFFF2D27A));
-    }
-
-    private void renderSingleTeamBox(GuiGraphics graphics, Font font, KozelClientSnapshot snap,
-                                     int teamIdx, int x, int y, int w, int h,
-                                     boolean spectator, int mouseX, int mouseY) {
-        int colorIdx = teamIdx == 0 ? snap.team0ColorIndex() : snap.team1ColorIndex();
-        int bgTint = (0x36 << 24) | (teamBgColor(colorIdx) & 0x00FFFFFF);
-        int textCol = teamTextColor(colorIdx);
-        int swatchCol = teamBgColor(colorIdx);
-
-        graphics.fill(x, y, x + w, y + h, bgTint);
-        graphics.renderOutline(x, y, w, h, (0x88 << 24) | (swatchCol & 0x00FFFFFF));
-
-        // Top row: [■] color swatch + Team Name (+ [✎] rename button)
-        int swX = x + 4;
-        int swY = y + 3;
-        int swSize = 10;
-        colorSwatchZones.add(new TeamHitBox(swX, swY, swSize, swSize, teamIdx));
-        boolean hoverSwatch = !spectator && mouseX >= swX && mouseX <= swX + swSize && mouseY >= swY && mouseY <= swY + swSize;
-        graphics.fill(swX, swY, swX + swSize, swY + swSize, swatchCol);
-        graphics.renderOutline(swX, swY, swSize, swSize, hoverSwatch ? 0xFFFFFFFF : 0xFF1A1A1A);
-
-        int editW = 12;
-        int editX = x + w - editW - 4;
-        int editY = y + 3;
-        editNameZones.add(new TeamHitBox(editX, editY, editW, 10, teamIdx));
-
-        if (editingTeamIndex == teamIdx && teamNameInput != null && teamNameInput.isVisible()) {
-            teamNameInput.setX(swX + swSize + 4);
-            teamNameInput.setY(y + 1);
-            teamNameInput.setWidth(Math.max(40, w - swSize - 14));
-            teamNameInput.setHeight(13);
-            teamNameInput.render(graphics, mouseX, mouseY, 0.0F);
-        } else {
-            String teamTitle = resolveTeamDisplayName(snap, teamIdx);
-            if (snap.viewerTeamIndex() == teamIdx) {
-                teamTitle = teamTitle + " ★";
-            }
-            graphics.drawString(font, clip(font, teamTitle, w - swSize - editW - 14),
-                    swX + swSize + 5, y + 4, textCol, false);
-
-            boolean hoverEdit = !spectator && mouseX >= editX && mouseX <= editX + editW && mouseY >= editY && mouseY <= editY + 10;
-            graphics.fill(editX, editY, editX + editW, editY + 10, hoverEdit ? 0xAA3A5A45 : 0x66000000);
-            graphics.renderOutline(editX, editY, editW, 10, hoverEdit ? 0xFFFFEA8A : 0x88CFA24A);
-            graphics.drawCenteredString(font, Component.literal("✎"), editX + editW / 2, editY + 1,
-                    hoverEdit ? 0xFFFFFFFF : 0xFFE6DCBF);
-        }
-
-        // Bottom row: 2 clickable player chips for effortless 1-click team sorting
-        List<KozelClientSnapshot.PlayerView> members = new ArrayList<>(2);
-        for (int i = 0; i < snap.players().size(); i++) {
-            KozelClientSnapshot.PlayerView pv = snap.players().get(i);
-            if (pv.teamIndex() == teamIdx) {
-                members.add(pv);
-            }
-        }
-        int chipY = y + 17;
-        int chipH = 14;
-        int chipGap = 4;
-        int chipW = (w - 8 - chipGap) / 2;
-        for (int i = 0; i < members.size() && i < 2; i++) {
-            KozelClientSnapshot.PlayerView pv = members.get(i);
-            int seatOrderIdx = snap.players().indexOf(pv);
-            int cx = x + 4 + i * (chipW + chipGap);
-            seatSwapZones.add(new TeamHitBox(cx, chipY, chipW, chipH, seatOrderIdx));
-            boolean hoverChip = !spectator && mouseX >= cx && mouseX <= cx + chipW && mouseY >= chipY && mouseY <= chipY + chipH;
-            graphics.fill(cx, chipY, cx + chipW, chipY + chipH, hoverChip ? 0xCC1E4F33 : 0xAA0C1E14);
-            graphics.renderOutline(cx, chipY, chipW, chipH, hoverChip ? 0xFFFFEA8A : ((0xAA << 24) | (swatchCol & 0x00FFFFFF)));
-            String pName = "#" + (pv.chairSlotIndex() + 1) + " " + BotNameLocalizer.localize(pv.uuid(), pv.name());
-            graphics.drawCenteredString(font, clip(font, pName, chipW - 6), cx + chipW / 2, chipY + 3,
-                    hoverChip ? 0xFFFFFFFF : 0xFFE8F4EC);
-        }
-    }
-
-    private static String formatLobbyTeamNames(KozelClientSnapshot snap, int teamIdx) {
-        StringBuilder sb = new StringBuilder();
-        for (KozelClientSnapshot.PlayerView pv : snap.players()) {
-            if (pv.teamIndex() == teamIdx) {
-                if (!sb.isEmpty()) sb.append("  +  ");
-                String name = BotNameLocalizer.localize(pv.uuid(), pv.name());
-                sb.append("#").append(pv.chairSlotIndex() + 1).append(" ").append(name);
-            }
-        }
-        return sb.toString();
-    }
-
-    private static String clip(Font font, String text, int maxWidth) {
-        if (font.width(text) <= maxWidth) return text;
-        String ellipsis = "…";
-        int ellW = font.width(ellipsis);
-        String trimmed = text;
-        while (!trimmed.isEmpty() && font.width(trimmed) + ellW > maxWidth) {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
-        }
-        return trimmed + ellipsis;
     }
 
     private List<LobbyGameShowcasePanel.SettingDisplayItem> buildLobbySettings(KozelClientSnapshot snap,
