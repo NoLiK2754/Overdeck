@@ -3,6 +3,23 @@
 Все заметные изменения проекта **Overdeck** (Minecraft `1.21.1`, NeoForge) фиксируются в этом файле.
 Формат основан на [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 
+## [2.0.26] — 2027-01-02 (ветка `refactor/oval-table-5x3`)
+
+### Добавлено
+- **Командный режим «2 на 2» в «Дураке» (`DurakGameEngine`, `DurakMoveValidator`, `DurakBoutResolver`, `DurakSessionState`, `DurakCodecs`, `DurakTableView`, `DurakHudRenderer`, `TableBlockEntity`, `DurakTeam2v2Test`):**
+  - Добавлена настройка лобби **«Формат: Каждый за себя / 2 на 2»** с полной интеграцией в общую систему команд (`TeamRuleProfile.TWO_VS_TWO`, настройка команд, проверка баланса и автоматическая пересадка партнёров напротив друг друга).
+  - Реализованы точные правила парного дурака 2×2: запрет подкидывания, атаки и перевода на партнёра (в том числе после выхода одного из соперников), победа команды только при выходе обоих партнёров (поражение засчитывается всей паре), командная выплата фишек `TEAM_SPLIT_50_50` и баннер победившей команды.
+
+### Изменено
+- **Высококачественные иконки всех 5 игр из колоды `classic` (`tools/IconAndMysteryCardGenerator.java`, `textures/gui/games/*.png`, `LobbyGameShowcasePanel`, `GameInfoModal`):**
+  - Перерисованы все 5 иконок игр в разрешении **256×256** напрямую из атласа классической колоды (`classic.png`): «Дурак» (`6♥` с короной бьёт `A♠`), «Пиковая дама» (`Q♠` и закрытые карты), «Девятка» (`8♦ → 9♦ → 10♦`), «Сундучок» (веер из 4 тузов) и «Козёл» (`6♣` с короной перед `Q♣` и `J♣`).
+- **Обновлённые рецепты крафта с тегами (`data/overdeck/recipe/*.json`):**
+  - `card_chair` — любые доски (`#minecraft:planks`), любой ковёр (`#minecraft:wool_carpets`), любой деревянный забор (`#minecraft:wooden_fences`).
+  - `card_table` — любые ковры (`#minecraft:wool_carpets`), бумага, золотые слитки, любые доски (`#minecraft:planks`), любые брёвна (`#minecraft:logs`).
+  - `radio` — громоотвод, медные слитки, нотный блок, любые доски (`#minecraft:planks`), редстоун.
+- **Английская локализация (`en_us.json`, `AGENTS.md`):**
+  - Убраны все русские транслитерации в `en_us.json` (`Durak` → `Fool`, `Devyatka` → `Nines`, `Kozel` → `Goat`, `Epolets` → `Epaulets`), подтверждена синхронность 525/525 ключей с `ru_ru.json`, правило закреплено в `AGENTS.md`.
+
 ## [2.0.25] — 2027-01-02 (ветка `refactor/oval-table-5x3`)
 
 ### Изменено
