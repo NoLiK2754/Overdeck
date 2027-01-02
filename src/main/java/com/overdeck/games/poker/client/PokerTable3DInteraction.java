@@ -1,17 +1,24 @@
 package com.overdeck.games.poker.client;
 
 import com.overdeck.core.card.Card;
+import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.overdeck.core.client.camera.TableCameraRaycaster;
 import com.overdeck.core.client.render.HandFanLayout;
 import com.overdeck.core.client.render.LocalHand3DController;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.render.TableVisualSyncState;
+import com.overdeck.core.table.block.TableChairSlots;
+import com.overdeck.core.util.TableSeatLayout;
 import com.overdeck.games.poker.engine.PokerClientSnapshot;
 import com.overdeck.games.poker.engine.PokerPhase;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Shared 3D tabletop layout, community-card geometry, animation state, and raycast hover picking
@@ -39,6 +46,17 @@ final class PokerTable3DInteraction {
     record CommunitySlotPose(float x, float y, float z, float w, float h) {
     }
 
+    record HoveredPokerChips(
+            boolean isPot,
+            boolean isStreetBet,
+            @Nullable UUID ownerUuid,
+            String ownerName,
+            int chips,
+            int streetBet,
+            boolean dealer
+    ) {
+    }
+
     private static final LocalHand3DController HAND =
             new LocalHand3DController(LocalHand3DController.SeatedOffsetMode.RIM_OFFSET, false);
 
@@ -48,6 +66,8 @@ final class PokerTable3DInteraction {
     private static PokerClientSnapshot latestSnapshot;
     private static int hoveredHandCardId = -1;
     private static int hoveredCommunityCardId = -1;
+    @Nullable
+    private static HoveredPokerChips hoveredChips = null;
 
     private PokerTable3DInteraction() {
     }
@@ -73,6 +93,7 @@ final class PokerTable3DInteraction {
         latestSnapshot = null;
         hoveredHandCardId = -1;
         hoveredCommunityCardId = -1;
+        hoveredChips = null;
         HAND.clearViewState();
     }
 
@@ -123,6 +144,11 @@ final class PokerTable3DInteraction {
         return hoveredCommunityCardId;
     }
 
+    @Nullable
+    static HoveredPokerChips getHoveredChips() {
+        return hoveredChips;
+    }
+
     static CommunitySlotPose computeCommunitySlotPose(int index, BlockPos tablePos, float clientAngleDeg) {
         boolean endCap = TableClientTransform.isEndCapView(tablePos, clientAngleDeg);
         return computeCommunitySlotPose(index, endCap);
@@ -166,6 +192,7 @@ final class PokerTable3DInteraction {
     static void updateHover(double mouseX, double mouseY, boolean blocked) {
         hoveredHandCardId = -1;
         hoveredCommunityCardId = -1;
+        hoveredChips = null;
         if (blocked || activeTablePos == null || latestSnapshot == null) {
             return;
         }
@@ -197,6 +224,67 @@ final class PokerTable3DInteraction {
                     pose.w() * 0.52, pose.h() * 0.52) > 0.0) {
                 hoveredCommunityCardId = community.get(i).getId();
                 return;
+            }
+        }
+
+        // Raycast against 3D poker chips (central pot in client-local space, seat stacks & bets in world-local space)
+        if (Math.abs(localRay.dir().y) > 1e-5) {
+            double tLocal = (0.025 - localRay.origin().y) / localRay.dir().y;
+            if (tLocal > 0.0 && tLocal <= 14.0 && snap.potTotal() > 0) {
+                Vec3 localHit = localRay.origin().add(localRay.dir().scale(tLocal));
+                double dx = localHit.x;
+                double dz = localHit.z - (-0.42);
+                if (dx * dx + dz * dz <= 0.19 * 0.19) {
+                    hoveredChips = new HoveredPokerChips(true, false, null, "", snap.potTotal(), 0, false);
+                    return;
+                }
+            }
+        }
+
+        Level level = Minecraft.getInstance().level;
+        if (level != null && Math.abs(ray.dir().y) > 1e-5) {
+            double planeY = activeTablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y + 0.025;
+            double tWorld = (planeY - ray.origin().y) / ray.dir().y;
+            if (tWorld > 0.0 && tWorld <= 14.0) {
+                Vec3 hit = ray.origin().add(ray.dir().scale(tWorld));
+                double wx = hit.x - (activeTablePos.getX() + 0.5);
+                double wz = hit.z - (activeTablePos.getZ() + 0.5);
+                List<TableChairSlots.Slot> slots = TableChairSlots.getSlotsForTable(level, activeTablePos);
+                HoveredPokerChips best = null;
+                double bestDistSq = 0.24 * 0.24;
+
+                for (PokerClientSnapshot.SeatView seat : snap.seats()) {
+                    int sIdx = seat.chairSlotIndex();
+                    if (sIdx < 0 || sIdx >= slots.size()) {
+                        continue;
+                    }
+                    TableChairSlots.Slot slot = slots.get(sIdx);
+                    TableSeatLayout.SeatVisualAnchors anchors = TableSeatLayout.computeSeatAnchors(slot.dx(), slot.dz());
+
+                    if (seat.chips() > 0) {
+                        double dx = wx - anchors.chipsX();
+                        double dz = wz - anchors.chipsZ();
+                        double d2 = dx * dx + dz * dz;
+                        if (d2 < bestDistSq) {
+                            bestDistSq = d2;
+                            best = new HoveredPokerChips(false, false, seat.uuid(), seat.name(),
+                                    seat.chips(), seat.streetBet(), seat.dealer());
+                        }
+                    }
+                    if (seat.streetBet() > 0) {
+                        double bx = anchors.chipsX() * 0.68;
+                        double bz = anchors.chipsZ() * 0.68;
+                        double dx = wx - bx;
+                        double dz = wz - bz;
+                        double d2 = dx * dx + dz * dz;
+                        if (d2 < bestDistSq && d2 <= 0.16 * 0.16) {
+                            bestDistSq = d2;
+                            best = new HoveredPokerChips(false, true, seat.uuid(), seat.name(),
+                                    seat.chips(), seat.streetBet(), seat.dealer());
+                        }
+                    }
+                }
+                hoveredChips = best;
             }
         }
     }

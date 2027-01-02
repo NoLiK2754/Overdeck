@@ -18,6 +18,7 @@ import com.overdeck.core.registry.ModSounds;
 import com.overdeck.core.table.blockentity.TableBlockEntity;
 import com.overdeck.games.poker.PokerGameModule;
 import com.overdeck.games.poker.engine.PokerAction;
+import com.overdeck.games.poker.engine.PokerBotAI;
 import com.overdeck.games.poker.engine.PokerClientSnapshot;
 import com.overdeck.games.poker.engine.PokerDrawHint;
 import com.overdeck.games.poker.engine.PokerEvent;
@@ -139,8 +140,8 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
                 b -> context.sendAction(PokerAction.rebuy()),
                 TableButton.Style.EMERALD);
 
-        this.cheatSheetButton = new TableButton(geo.screenW - 28, 8, 20, 16,
-                Component.literal("?"),
+        this.cheatSheetButton = new TableButton(10, 8, 88, 17,
+                Component.translatable("gui.overdeck.poker.button.cheatsheet"),
                 b -> cheatSheetModal.toggle(),
                 TableButton.Style.WOOD_GOLD);
 
@@ -240,7 +241,7 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
         }
 
         boolean inMatch = snap.phase().isInMatch();
-        cheatSheetButton.visible = inMatch && !cheatSheetModal.isOpen();
+        cheatSheetButton.visible = inMatch && !cheatSheetModal.isOpen() && !context.isFocusMode();
         cheatSheetButton.active = cheatSheetButton.visible;
 
         boolean myTurn = !spectator && snap.viewerTurn() && !cheatSheetModal.isOpen();
@@ -381,6 +382,10 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
 
         if (!context.isFocusMode()) {
             renderTopInfoBar(graphics, font, geo, snap);
+            renderStacksPanel(graphics, font, snap);
+            if (snap.noobCoachEnabled() && snap.phase() != PokerPhase.HAND_SHOWDOWN) {
+                renderNoobStreetExplainer(graphics, font, geo, snap);
+            }
         }
 
         // Live Hand Helper pill (bottom-left)
@@ -388,9 +393,12 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
             renderLiveHandHelper(graphics, font, geo, snap);
         }
 
-        // Betting dock backdrop & interactive raise slider
+        // Betting dock backdrop & interactive raise slider (+ Noob Coach panel & button highlight)
         if (foldButton != null && foldButton.visible) {
             renderBettingDock(graphics, font, snap, mouseX, mouseY);
+            if (snap.noobCoachEnabled() && !context.isFocusMode()) {
+                renderNoobCoachOverlay(graphics, font, snap);
+            }
         }
 
         // Showdown win banner
@@ -418,6 +426,194 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
         graphics.renderOutline(barX, 8, barW, 16, 0xFFCFA24A);
         graphics.drawCenteredString(font, Component.literal(font.plainSubstrByWidth(combined, barW - 10)),
                 geo.centerX, 12, 0xFFFFEBA0);
+    }
+
+    private void renderStacksPanel(GuiGraphics graphics, Font font, PokerClientSnapshot snap) {
+        if (snap.seats().isEmpty()) {
+            return;
+        }
+        int px = 10;
+        int py = 29;
+        int pw = 132;
+        int rowH = 12;
+        int ph = 18 + snap.seats().size() * rowH;
+
+        graphics.fill(px, py, px + pw, py + ph, 0xC80B2617);
+        graphics.renderOutline(px, py, pw, ph, 0xFFCFA24A);
+
+        Component potHdr = Component.translatable("gui.overdeck.poker.hud.pot_header", snap.potTotal());
+        graphics.drawString(font, potHdr, px + 6, py + 4, 0xFFFFE599, false);
+
+        int y = py + 16;
+        for (PokerClientSnapshot.SeatView seat : snap.seats()) {
+            boolean isViewer = Objects.equals(seat.uuid(), snap.viewerUuid());
+            if (seat.activeTurn()) {
+                graphics.fill(px + 2, y - 1, px + pw - 2, y + rowH - 2, 0x44F2D27A);
+            }
+            String prefix = seat.dealer() ? "[D] " : "";
+            String rawName = BotNameLocalizer.localize(seat.uuid(), seat.name());
+            String chipsStr = String.valueOf(seat.chips());
+            int chipsW = font.width(chipsStr);
+            int maxNameW = pw - 14 - chipsW;
+            String displayName = font.plainSubstrByWidth(prefix + rawName, Math.max(24, maxNameW));
+
+            int nameCol;
+            if (seat.busted() || seat.folded()) {
+                nameCol = 0xFF8E9B92;
+            } else if (seat.activeTurn()) {
+                nameCol = 0xFFFFE875;
+            } else if (isViewer) {
+                nameCol = 0xFF88F5B4;
+            } else {
+                nameCol = 0xFFE6EFE4;
+            }
+            int chipCol = seat.allIn() ? 0xFFFF7A7A : (seat.busted() ? 0xFF8E9B92 : 0xFFF2D27A);
+
+            graphics.drawString(font, Component.literal(displayName), px + 6, y, nameCol, false);
+            graphics.drawString(font, Component.literal(chipsStr), px + pw - 6 - chipsW, y, chipCol, false);
+            y += rowH;
+        }
+    }
+
+    private void renderNoobStreetExplainer(GuiGraphics graphics, Font font, TableGeometry geo, PokerClientSnapshot snap) {
+        String key = switch (snap.phase()) {
+            case DEALING, PREFLOP -> "gui.overdeck.poker.noob.street.preflop";
+            case FLOP -> "gui.overdeck.poker.noob.street.flop";
+            case TURN -> "gui.overdeck.poker.noob.street.turn";
+            case RIVER -> "gui.overdeck.poker.noob.street.river";
+            case ALL_IN_RUNOUT -> "gui.overdeck.poker.noob.street.all_in";
+            default -> "";
+        };
+        if (key.isEmpty()) {
+            return;
+        }
+        Component text = Component.translatable(key);
+        int bw = Math.min(geo.screenW - 180, Math.max(180, font.width(text) + 20));
+        int bx = geo.centerX - bw / 2;
+        int by = 27;
+        graphics.fill(bx, by, bx + bw, by + 15, 0xBB0A2216);
+        graphics.renderOutline(bx, by, bw, 15, 0xAA6CE0BC);
+        graphics.drawCenteredString(font, Component.literal(font.plainSubstrByWidth(text.getString(), bw - 10)),
+                geo.centerX, by + 3, 0xFFB8F5DF);
+    }
+
+    /**
+     * Computes beginner-friendly hand strength, advice key, and recommended button index
+     * (0 = Fold, 1 = Check/Call, 2 = Bet/Raise).
+     */
+    private record NoobAdvice(int strengthPct, int barColor, String strengthKey, String tipKey, int recommendedBtn) {
+    }
+
+    private static NoobAdvice computeNoobAdvice(PokerClientSnapshot snap) {
+        double raw = (snap.phase() == PokerPhase.PREFLOP || snap.communityCards().isEmpty())
+                ? PokerBotAI.evaluatePreflopStrength(snap.viewerHoleCards())
+                : PokerBotAI.evaluatePostflopStrength(snap.viewerHoleCards(), snap.communityCards());
+        int pct = Mth.clamp((int) Math.round(raw * 100.0), 5, 99);
+
+        String strengthKey;
+        int barColor;
+        if (pct >= 78) {
+            strengthKey = "gui.overdeck.poker.noob.str.monster";
+            barColor = 0xFFFFD84A;
+        } else if (pct >= 58) {
+            strengthKey = "gui.overdeck.poker.noob.str.strong";
+            barColor = 0xFF55EE88;
+        } else if (pct >= 38) {
+            strengthKey = "gui.overdeck.poker.noob.str.medium";
+            barColor = 0xFFF2B84B;
+        } else {
+            strengthKey = "gui.overdeck.poker.noob.str.weak";
+            barColor = 0xFFE86666;
+        }
+
+        boolean canCheck = snap.canCheck();
+        boolean canRaise = snap.maxRaiseTotal() > snap.currentStreetBet() && snap.maxRaiseTotal() >= snap.minRaiseTotal();
+        boolean hasDraw = snap.viewerDrawHint() != null && snap.viewerDrawHint() != PokerDrawHint.NONE;
+        boolean preflop = snap.phase() == PokerPhase.PREFLOP;
+
+        String tipKey;
+        int rec;
+        if (pct >= 72) {
+            tipKey = canRaise ? "gui.overdeck.poker.noob.tip.raise_strong" : "gui.overdeck.poker.noob.tip.call_strong";
+            rec = canRaise ? 2 : 1;
+        } else if (pct >= 52) {
+            if (canCheck && canRaise && !preflop) {
+                tipKey = "gui.overdeck.poker.noob.tip.bet_value";
+                rec = 2;
+            } else {
+                tipKey = canCheck ? "gui.overdeck.poker.noob.tip.check_medium" : "gui.overdeck.poker.noob.tip.call_medium";
+                rec = 1;
+            }
+        } else if (hasDraw) {
+            if (canCheck) {
+                tipKey = "gui.overdeck.poker.noob.tip.draw_free";
+                rec = 1;
+            } else if (snap.callAmount() <= Math.max(snap.currentBigBlind() * 3, snap.potTotal() / 2)) {
+                tipKey = "gui.overdeck.poker.noob.tip.draw_call";
+                rec = 1;
+            } else {
+                tipKey = "gui.overdeck.poker.noob.tip.draw_expensive";
+                rec = 0;
+            }
+        } else if (canCheck) {
+            tipKey = "gui.overdeck.poker.noob.tip.free_check";
+            rec = 1;
+        } else if (preflop && snap.callAmount() <= snap.currentBigBlind() && pct >= 34) {
+            tipKey = "gui.overdeck.poker.noob.tip.cheap_call";
+            rec = 1;
+        } else {
+            tipKey = "gui.overdeck.poker.noob.tip.fold_weak";
+            rec = 0;
+        }
+        return new NoobAdvice(pct, barColor, strengthKey, tipKey, rec);
+    }
+
+    private void renderNoobCoachOverlay(GuiGraphics graphics, Font font, PokerClientSnapshot snap) {
+        NoobAdvice advice = computeNoobAdvice(snap);
+        int dockX = foldButton.getX() - 6;
+        int dockW = 248;
+        int dockTop = raiseButton.visible ? (sliderY - 14) : (foldButton.getY() - 6);
+
+        Component tipComp = Component.translatable(advice.tipKey());
+        List<net.minecraft.util.FormattedCharSequence> wrapped = font.split(tipComp, dockW - 14);
+        int lines = Math.min(3, Math.max(1, wrapped.size()));
+        int coachH = 26 + lines * 10;
+        int coachY = Math.max(46, dockTop - coachH - 4);
+
+        graphics.fill(dockX, coachY, dockX + dockW, coachY + coachH, 0xDF0A2518);
+        graphics.renderOutline(dockX, coachY, dockW, coachH, 0xFF6CE0BC);
+
+        // Header + strength meter bar
+        Component hdr = Component.translatable("gui.overdeck.poker.noob.strength_hdr",
+                Component.translatable(advice.strengthKey()), advice.strengthPct());
+        graphics.drawString(font, hdr, dockX + 7, coachY + 5, advice.barColor(), false);
+
+        int barX = dockX + 7;
+        int barY = coachY + 16;
+        int barW = dockW - 14;
+        graphics.fill(barX, barY, barX + barW, barY + 4, 0xFF173824);
+        int fillW = Math.max(2, Math.round(barW * (advice.strengthPct() / 100.0F)));
+        graphics.fill(barX, barY, barX + fillW, barY + 4, advice.barColor());
+
+        int ty = coachY + 23;
+        for (int i = 0; i < lines; i++) {
+            graphics.drawString(font, wrapped.get(i), dockX + 7, ty, 0xFFE5F6EE, false);
+            ty += 10;
+        }
+
+        // Pulsing gold indicator frame around the recommended action button
+        TableButton recBtn = switch (advice.recommendedBtn()) {
+            case 0 -> foldButton;
+            case 2 -> (raiseButton != null && raiseButton.visible) ? raiseButton : callButton;
+            default -> callButton;
+        };
+        if (recBtn != null && recBtn.visible) {
+            float pulse = 0.55F + 0.45F * (float) Math.sin(System.nanoTime() / 220_000_000.0);
+            int alpha = Math.round(160 + 95 * pulse);
+            int outlineCol = (alpha << 24) | 0x6CE0BC;
+            graphics.renderOutline(recBtn.getX() - 2, recBtn.getY() - 2,
+                    recBtn.getWidth() + 4, recBtn.getHeight() + 4, outlineCol);
+        }
     }
 
     private void renderLiveHandHelper(GuiGraphics graphics, Font font, TableGeometry geo, PokerClientSnapshot snap) {
@@ -587,6 +783,26 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
                     mouseX, mouseY);
             return;
         }
+        if (snap.noobCoachEnabled()) {
+            if (foldButton != null && foldButton.visible && foldButton.isMouseOver(mouseX, mouseY)) {
+                graphics.renderTooltip(font, Component.translatable("gui.overdeck.poker.noob.btn.fold"), mouseX, mouseY);
+                return;
+            }
+            if (callButton != null && callButton.visible && callButton.isMouseOver(mouseX, mouseY)) {
+                graphics.renderTooltip(font, Component.translatable(
+                        snap.canCheck() ? "gui.overdeck.poker.noob.btn.check" : "gui.overdeck.poker.noob.btn.call"),
+                        mouseX, mouseY);
+                return;
+            }
+            if (raiseButton != null && raiseButton.visible && raiseButton.isMouseOver(mouseX, mouseY)) {
+                graphics.renderTooltip(font, Component.translatable("gui.overdeck.poker.noob.btn.raise"), mouseX, mouseY);
+                return;
+            }
+            if (rebuyButton != null && rebuyButton.visible && rebuyButton.isMouseOver(mouseX, mouseY)) {
+                graphics.renderTooltip(font, Component.translatable("gui.overdeck.poker.noob.btn.rebuy"), mouseX, mouseY);
+                return;
+            }
+        }
         int hoveredId = PokerTable3DInteraction.getHoveredCommunityCardId();
         if (hoveredId < 0) {
             hoveredId = PokerTable3DInteraction.getHoveredHandCardId();
@@ -606,6 +822,27 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
                     List.of(Component.empty().append(cardComp).append(Component.literal(" — ")).append(suitName)),
                     List.of(),
                     mouseX, mouseY, geo.screenW, geo.screenH);
+            return;
+        }
+
+        PokerTable3DInteraction.HoveredPokerChips chips = PokerTable3DInteraction.getHoveredChips();
+        if (chips != null) {
+            List<Component> lines = new ArrayList<>();
+            if (chips.isPot()) {
+                lines.add(Component.translatable("gui.overdeck.poker.tooltip.pot", chips.chips()));
+            } else {
+                String name = BotNameLocalizer.localize(chips.ownerUuid(), chips.ownerName());
+                if (chips.isStreetBet()) {
+                    lines.add(Component.translatable("gui.overdeck.poker.tooltip.street_bet", name, chips.streetBet()));
+                    lines.add(Component.translatable("gui.overdeck.poker.tooltip.stack", chips.chips()));
+                } else {
+                    lines.add(Component.translatable("gui.overdeck.poker.tooltip.player_stack", name, chips.chips()));
+                    if (chips.streetBet() > 0) {
+                        lines.add(Component.translatable("gui.overdeck.poker.tooltip.current_bet", chips.streetBet()));
+                    }
+                }
+            }
+            graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }
 
@@ -795,9 +1032,7 @@ public final class PokerTableView implements TableGameView<PokerClientSnapshot> 
                         "blinds", Component.translatable(snap.blindLevel().translationKey()), canEdit));
                 case "helper" -> list.add(new LobbyGameShowcasePanel.SettingDisplayItem(
                         "helper",
-                        Component.translatable(snap.handHelperEnabled()
-                                ? "gui.overdeck.poker.helper.on"
-                                : "gui.overdeck.poker.helper.off"),
+                        Component.translatable(snap.helperMode().translationKey()),
                         canEdit));
                 default -> list.add(new LobbyGameShowcasePanel.SettingDisplayItem(
                         entry.id(), Component.translatable(entry.defaultLabelKey()), false));

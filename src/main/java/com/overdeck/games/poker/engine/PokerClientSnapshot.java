@@ -18,7 +18,7 @@ public record PokerClientSnapshot(
         PokerGameMode gameMode,
         PokerStartingStack startingStack,
         PokerBlindLevel blindLevel,
-        boolean handHelperEnabled,
+        PokerHelperMode helperMode,
         int botCount,
         int selectedCatalogIndex,
         int handNumber,
@@ -99,6 +99,15 @@ public record PokerClientSnapshot(
         statusArg2 = statusArg2 == null ? "" : statusArg2;
         matchChampionName = matchChampionName == null ? "" : matchChampionName;
         pausedMissingPlayerNames = pausedMissingPlayerNames == null ? "" : pausedMissingPlayerNames;
+        helperMode = helperMode == null ? PokerHelperMode.STANDARD : helperMode;
+    }
+
+    public boolean handHelperEnabled() {
+        return helperMode.showsHandHelper();
+    }
+
+    public boolean noobCoachEnabled() {
+        return helperMode.isNoobCoach();
     }
 
     @Override

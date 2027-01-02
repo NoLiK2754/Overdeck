@@ -56,7 +56,7 @@ public final class PokerGameEngine implements TableGameEngine {
     private PokerGameMode gameMode = PokerGameMode.CASH_GAME;
     private PokerStartingStack startingStack = PokerStartingStack.STACK_1000;
     private PokerBlindLevel blindLevel = PokerBlindLevel.BLINDS_10_20;
-    private boolean handHelperEnabled = true;
+    private PokerHelperMode helperMode = PokerHelperMode.STANDARD;
     private int selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
 
     private Deck deck = Deck.standard52();
@@ -111,8 +111,9 @@ public final class PokerGameEngine implements TableGameEngine {
     public void setStartingStack(PokerStartingStack stack) { if (stack != null) this.startingStack = stack; }
     public PokerBlindLevel getBlindLevel() { return blindLevel; }
     public void setBlindLevel(PokerBlindLevel level) { if (level != null) this.blindLevel = level; }
-    public boolean isHandHelperEnabled() { return handHelperEnabled; }
-    public void setHandHelperEnabled(boolean enabled) { this.handHelperEnabled = enabled; }
+    public PokerHelperMode getHelperMode() { return helperMode; }
+    public void setHelperMode(PokerHelperMode mode) { if (mode != null) this.helperMode = mode; }
+    public boolean isHandHelperEnabled() { return helperMode.showsHandHelper(); }
     public int getSelectedCatalogIndex() { return selectedCatalogIndex; }
     public void setSelectedCatalogIndex(int idx) { this.selectedCatalogIndex = Math.max(0, idx); }
 
@@ -342,17 +343,23 @@ public final class PokerGameEngine implements TableGameEngine {
         for (SeatPlayerInfo info : humanSeated) {
             presentHumans.add(info.uuid());
         }
-        boolean anyHumanInMatch = false;
+        int totalHumans = 0;
+        int presentMatchHumans = 0;
+        int totalBots = 0;
         Set<UUID> nowMissing = new LinkedHashSet<>();
         for (PokerPlayerSeatState seat : matchPlayers) {
-            if (!seat.isBot()) {
-                anyHumanInMatch = true;
-                if (!presentHumans.contains(seat.getUuid())) {
+            if (seat.isBot()) {
+                totalBots++;
+            } else {
+                totalHumans++;
+                if (presentHumans.contains(seat.getUuid())) {
+                    presentMatchHumans++;
+                } else {
                     nowMissing.add(seat.getUuid());
                 }
             }
         }
-        if (!anyHumanInMatch || presentHumans.isEmpty()) {
+        if (totalHumans == 0 || (presentMatchHumans == 0 && !(totalHumans == 1 && totalBots > 0))) {
             resetToLobby();
             return true;
         }
@@ -582,7 +589,7 @@ public final class PokerGameEngine implements TableGameEngine {
 
     private boolean handleToggleHandHelper() {
         if (phase != PokerPhase.LOBBY) return false;
-        handHelperEnabled = !handHelperEnabled;
+        helperMode = helperMode.next();
         persistenceDirty = true;
         return true;
     }
@@ -1131,6 +1138,8 @@ public final class PokerGameEngine implements TableGameEngine {
         phaseBeforePause = PokerPhase.LOBBY;
         phaseTimerTicks = 0;
         autoContinueTicks = 0;
+        botCount = 0;
+        selectedCatalogIndex = DEFAULT_CATALOG_INDEX;
         communityCards.clear();
         matchPlayers.clear();
         winnerUuids.clear();
@@ -1172,12 +1181,12 @@ public final class PokerGameEngine implements TableGameEngine {
         int viewerSecondaryVal = 0;
         PokerDrawHint viewerDraw = PokerDrawHint.NONE;
         List<Integer> viewerBestIds = List.of();
-        if (!viewerHole.isEmpty() && (handHelperEnabled || phase.isRevealPhase())) {
+        if (!viewerHole.isEmpty() && (helperMode.showsHandHelper() || phase.isRevealPhase())) {
             PokerHandEvaluation eval = PokerHandEvaluator.evaluateWithDrawHint(viewerHole, communityCards);
             viewerRank = eval.rank();
             viewerPrimaryVal = eval.primaryRankValue();
             viewerSecondaryVal = eval.secondaryRankValue();
-            viewerDraw = handHelperEnabled ? eval.drawHint() : PokerDrawHint.NONE;
+            viewerDraw = helperMode.showsHandHelper() ? eval.drawHint() : PokerDrawHint.NONE;
             viewerBestIds = eval.bestFiveCards().stream().map(Card::getId).toList();
         }
 
@@ -1246,7 +1255,7 @@ public final class PokerGameEngine implements TableGameEngine {
                 gameMode,
                 startingStack,
                 blindLevel,
-                handHelperEnabled,
+                helperMode,
                 botCount,
                 selectedCatalogIndex,
                 handNumber,
@@ -1322,7 +1331,7 @@ public final class PokerGameEngine implements TableGameEngine {
                 gameMode,
                 startingStack,
                 blindLevel,
-                handHelperEnabled,
+                helperMode,
                 botCount,
                 selectedCatalogIndex,
                 0,

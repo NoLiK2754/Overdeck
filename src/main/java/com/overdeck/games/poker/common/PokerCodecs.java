@@ -13,6 +13,7 @@ import com.overdeck.games.poker.engine.PokerEvent;
 import com.overdeck.games.poker.engine.PokerGameEngine;
 import com.overdeck.games.poker.engine.PokerGameMode;
 import com.overdeck.games.poker.engine.PokerHandRank;
+import com.overdeck.games.poker.engine.PokerHelperMode;
 import com.overdeck.games.poker.engine.PokerLastAction;
 import com.overdeck.games.poker.engine.PokerPhase;
 import com.overdeck.games.poker.engine.PokerPlayerSeatState;
@@ -84,7 +85,7 @@ public final class PokerCodecs {
         buf.writeByte(s.gameMode().ordinal());
         buf.writeByte(s.startingStack().ordinal());
         buf.writeByte(s.blindLevel().ordinal());
-        buf.writeBoolean(s.handHelperEnabled());
+        buf.writeByte(s.helperMode().ordinal());
         buf.writeByte(s.botCount());
         buf.writeVarInt(s.selectedCatalogIndex());
 
@@ -179,7 +180,7 @@ public final class PokerCodecs {
         PokerGameMode gameMode = PokerGameMode.fromOrdinal(buf.readByte());
         PokerStartingStack startingStack = PokerStartingStack.fromOrdinal(buf.readByte());
         PokerBlindLevel blindLevel = PokerBlindLevel.fromOrdinal(buf.readByte());
-        boolean handHelperEnabled = buf.readBoolean();
+        PokerHelperMode helperMode = PokerHelperMode.fromOrdinal(buf.readByte());
         int botCount = buf.readByte();
         int selectedCatalogIndex = buf.readVarInt();
 
@@ -268,7 +269,7 @@ public final class PokerCodecs {
 
         return new PokerClientSnapshot(
                 viewerUuid, spectator, phase, gameMode, startingStack, blindLevel,
-                handHelperEnabled, botCount, selectedCatalogIndex,
+                helperMode, botCount, selectedCatalogIndex,
                 handNumber, blindEscalationLevel, currentSmallBlind, currentBigBlind,
                 potTotal, currentStreetBet, dealerSeatIndex, activeSeatIndex,
                 communityCards, viewerHoleCards,

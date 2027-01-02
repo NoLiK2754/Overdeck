@@ -50,7 +50,7 @@ public final class PokerGameModule {
                         new CardGameDescriptor.GameSettingEntry("mode", "gui.overdeck.poker.mode.cash", true),
                         new CardGameDescriptor.GameSettingEntry("stack", "gui.overdeck.poker.stack.1000", true),
                         new CardGameDescriptor.GameSettingEntry("blinds", "gui.overdeck.poker.blinds.10_20", true),
-                        new CardGameDescriptor.GameSettingEntry("helper", "gui.overdeck.poker.helper.on", true)
+                        new CardGameDescriptor.GameSettingEntry("helper", "gui.overdeck.poker.helper.standard", true)
                 )
         ));
     }

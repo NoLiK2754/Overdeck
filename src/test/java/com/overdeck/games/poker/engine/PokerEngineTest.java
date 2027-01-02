@@ -356,4 +356,34 @@ class PokerEngineTest {
         assertEquals(PokerPhase.PREFLOP, engine.getPhase());
         assertTrue(engine.getMatchPlayersView().get(2).isBot());
     }
+
+    @Test
+    void soloHumanLeavingBotMatchPausesAndCanResumeOrReturnToCleanLobby() {
+        UUID hero = UUID.randomUUID();
+        PokerGameEngine engine = new PokerGameEngine(new Random(77));
+        engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(hero, "Hero", 3)));
+        assertTrue(engine.handleAction(hero, PokerAction.setBotCount(3)));
+        assertTrue(engine.handleAction(hero, PokerAction.startGame()));
+        for (int i = 0; i < PokerGameEngine.DEAL_DURATION_TICKS; i++) {
+            engine.tickEngine();
+        }
+        assertEquals(PokerPhase.PREFLOP, engine.getPhase());
+
+        // Solo human stands up -> match pauses with reserved seat instead of leaving ghost bots
+        assertTrue(engine.notifyPlayerLeft(hero));
+        assertEquals(PokerPhase.PAUSED_MISSING_PLAYER, engine.getPhase());
+        PokerClientSnapshot stoodUpSnap = engine.buildSnapshotFor(hero);
+        assertTrue(stoodUpSnap.isPausedLeaverViewer());
+        assertEquals(3, stoodUpSnap.pausedLeaverSeatIndex());
+
+        // Sitting back down resumes the exact match phase
+        assertTrue(engine.syncSeatedPlayers(List.of(new SeatPlayerInfo(hero, "Hero", 3))));
+        assertEquals(PokerPhase.PREFLOP, engine.getPhase());
+
+        // Returning to lobby clears all bots cleanly
+        assertTrue(engine.handleAction(hero, PokerAction.returnToLobby()));
+        assertEquals(PokerPhase.LOBBY, engine.getPhase());
+        assertEquals(0, engine.getLobbyBotCount());
+        assertEquals(1, engine.getCurrentlySeatedView().size());
+    }
 }

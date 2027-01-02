@@ -146,7 +146,7 @@ public final class PokerWorldRenderer implements TableGameWorldRenderer<PokerWor
         int hoveredCommId = PokerTable3DInteraction.getHoveredCommunityCardId();
 
         // Compact deck stub slightly above the board
-        TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, -0.78F, -0.42F, 0.0F, 6, 8.0F);
+        TableBlockEntityRenderer.renderCardStack(poseStack, bufferSource, packedLight, -0.78F, 0.0F, -0.42F, 6, 8.0F);
 
         // Central pot chip cluster above the community cards
         if (state.potTotal() > 0) {

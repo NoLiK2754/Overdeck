@@ -116,7 +116,7 @@ public final class PokerBotAI {
     /**
      * Normalized preflop strength in [0.0, 1.0] based on Chen-inspired starting hand scoring.
      */
-    static double evaluatePreflopStrength(List<Card> holeCards) {
+    public static double evaluatePreflopStrength(List<Card> holeCards) {
         if (holeCards == null || holeCards.size() < 2) {
             return 0.25;
         }
@@ -161,7 +161,7 @@ public final class PokerBotAI {
     /**
      * Normalized postflop strength in [0.0, 1.0] combining made hand rank, kickers, and draws.
      */
-    static double evaluatePostflopStrength(List<Card> holeCards, List<Card> communityCards) {
+    public static double evaluatePostflopStrength(List<Card> holeCards, List<Card> communityCards) {
         PokerHandEvaluation eval = PokerHandEvaluator.evaluateWithDrawHint(holeCards, communityCards);
         double base = switch (eval.rank()) {
             case HIGH_CARD -> 0.16 + (eval.primaryRankValue() / 14.0) * 0.12;
