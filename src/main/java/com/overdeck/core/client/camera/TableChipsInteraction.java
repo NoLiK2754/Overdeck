@@ -89,13 +89,12 @@ public final class TableChipsInteraction {
         double localZ = hit.z - (tablePos.getZ() + 0.5);
 
         // 1. Check shared pot tray (rotated by client angle)
-        double clientRad = Math.toRadians(TableClientTransform.getClientAngleDegrees(tablePos));
-        double cos = Math.cos(clientRad);
-        double sin = Math.sin(clientRad);
-        // PoseStack Axis.YP rotates (x, z) -> (x*cos + z*sin, -x*sin + z*cos)
-        double potWorldX = TableChipsRenderer.POT_LOCAL_X * cos + TableChipsRenderer.POT_LOCAL_Z * sin;
-        double potWorldZ = -TableChipsRenderer.POT_LOCAL_X * sin + TableChipsRenderer.POT_LOCAL_Z * cos;
-        double potDistSq = (localX - potWorldX) * (localX - potWorldX) + (localZ - potWorldZ) * (localZ - potWorldZ);
+        float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
+        Vec3 potWorldOffset = TableClientTransform.rotateY(
+                new Vec3(TableChipsRenderer.POT_LOCAL_X, 0.0, TableChipsRenderer.POT_LOCAL_Z),
+                clientAngle);
+        double potDistSq = (localX - potWorldOffset.x) * (localX - potWorldOffset.x)
+                + (localZ - potWorldOffset.z) * (localZ - potWorldOffset.z);
         if (potDistSq <= 0.175 * 0.175) {
             hovered = new HoveredChips(tablePos.immutable(), true, -1, null, "", snap.currentPot());
             return;

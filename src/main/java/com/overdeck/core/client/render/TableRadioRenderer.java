@@ -1,7 +1,6 @@
 package com.overdeck.core.client.render;
 
 import com.overdeck.OverdeckMod;
-import com.overdeck.core.client.TableBlockEntityRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -23,8 +22,8 @@ import java.util.Optional;
  * glowing status LED, and crisp white wireframe AABB hover outline.
  */
 public final class TableRadioRenderer {
-    public static final float RADIO_X = 0.92F;
-    public static final float RADIO_Z = -0.88F;
+    public static final float RADIO_X = 0.84F;
+    public static final float RADIO_Z = -0.80F;
     public static final float RADIO_YAW_DEG = -42.0F;
 
     private static final float BODY_HALF_W = 0.18F;   // width 0.36F
@@ -51,12 +50,6 @@ public final class TableRadioRenderer {
         return TableClientTransform.localToWorld(tablePos, new Vec3(RADIO_X, 0.13, RADIO_Z), angle);
     }
 
-    public static AABB getLocalAabb() {
-        return new AABB(
-                RADIO_X - 0.21, 0.0, RADIO_Z - 0.17,
-                RADIO_X + 0.21, 0.29, RADIO_Z + 0.17);
-    }
-
     public static Optional<Vec3> clipRay(BlockPos tablePos, Vec3 worldStart, Vec3 worldEnd) {
         float angle = TableClientTransform.getClientAngleDegrees(tablePos);
         Vec3 localStart = TableClientTransform.worldToLocal(tablePos, worldStart, angle);
@@ -77,13 +70,6 @@ public final class TableRadioRenderer {
         Vec3 localHit = TableClientTransform.rotateY(radioHit.get(), RADIO_YAW_DEG)
                 .add(RADIO_X, 0.0, RADIO_Z);
         return Optional.of(TableClientTransform.localToWorld(tablePos, localHit, angle));
-    }
-
-    public static AABB getWorldAabb(BlockPos tablePos) {
-        return getLocalAabb().move(
-                tablePos.getX() + 0.5,
-                tablePos.getY() + TableBlockEntityRenderer.TABLE_TOP_Y,
-                tablePos.getZ() + 0.5);
     }
 
     public static void render(PoseStack poseStack, MultiBufferSource bufferSource,

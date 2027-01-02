@@ -44,10 +44,6 @@ public class TableBlockEntityRenderer implements BlockEntityRenderer<TableBlockE
     public TableBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
 
-    public static float getPersonalSurfaceYawRad(BlockPos tablePos) {
-        return (float) Math.toRadians(TableClientTransform.getClientAngleDegrees(tablePos));
-    }
-
     @Override
     public void render(TableBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {

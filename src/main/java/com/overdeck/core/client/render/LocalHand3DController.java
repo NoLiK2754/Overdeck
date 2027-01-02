@@ -320,16 +320,16 @@ public final class LocalHand3DController {
                 if (chairLocal != null) {
                     double dist = Math.hypot(chairLocal.x, chairLocal.z);
                     if (dist > 0.75) {
-                        if (seatedOffsetMode == SeatedOffsetMode.RIM_OFFSET) {
-                            double t = Math.max(0.0, (dist - (2.0 - HAND_SEATED_Z)) / dist);
-                            targetX = (float) (chairLocal.x * t);
-                            targetZ = (float) (chairLocal.z * t);
-                        } else {
-                            double desiredR = Math.min(1.36, dist * 0.62);
-                            targetX = (float) (chairLocal.x / dist * desiredR);
-                            targetZ = (float) (chairLocal.z / dist * desiredR);
-                        }
-                        targetYaw = (float) Math.toDegrees(Math.atan2(chairLocal.x, chairLocal.z));
+                        double desiredR = (seatedOffsetMode == SeatedOffsetMode.RIM_OFFSET)
+                                ? Math.max(0.0, dist - (2.0 - HAND_SEATED_Z))
+                                : Math.min(1.36, dist * 0.62);
+                        // For exact seat azimuth chairLocal lies on +Z, so targetX and targetYaw stay 0
+                        // while radial distance still adapts cleanly to cardinal (2.0) vs side (~2.24) chairs.
+                        targetX = (float) (chairLocal.x / dist * desiredR);
+                        targetZ = (float) (chairLocal.z / dist * desiredR);
+                        targetYaw = Math.abs(chairLocal.x) < 1e-3
+                                ? 0.0F
+                                : (float) Math.toDegrees(Math.atan2(chairLocal.x, chairLocal.z));
                     }
                 }
             }

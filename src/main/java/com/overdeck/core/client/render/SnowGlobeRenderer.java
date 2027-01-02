@@ -15,8 +15,8 @@ import org.joml.Matrix4f;
  * spruce tree, swirling snowflakes, and translucent glass dome).
  */
 public final class SnowGlobeRenderer {
-    public static final float POS_X = -0.94F;
-    public static final float POS_Z = -0.90F;
+    public static final float POS_X = -0.84F;
+    public static final float POS_Z = -0.80F;
 
     private static final ResourceLocation WHITE_TEX =
             ResourceLocation.withDefaultNamespace("textures/block/white_concrete.png");

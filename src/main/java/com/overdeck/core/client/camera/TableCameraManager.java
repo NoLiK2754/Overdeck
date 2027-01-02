@@ -25,8 +25,6 @@ public final class TableCameraManager {
     public static final double ZOOMED_TOP_DOWN_FOV = 72.0;
     public static final double SEATED_POV_HEIGHT = 1.42;
     public static final double SEATED_POV_Z = 1.62;
-    public static final double SEATED_POV_SIDE_X_FACTOR = 0.42;
-    public static final double SEATED_POV_TARGET_X_FACTOR = 0.06;
     public static final double SEATED_POV_TARGET_Z = -0.02;
     public static final double SEATED_POV_FOV = 76.0;
     public static final double MIN_ZOOM = 0.0;
@@ -362,13 +360,13 @@ public final class TableCameraManager {
         }
         Minecraft mc = Minecraft.getInstance();
         float clientAngle = TableClientTransform.getClientAngleDegrees(tablePos);
-        Vec3 chairLocal = TableClientTransform.getSeatedChairLocalOffset(tablePos, clientAngle);
-        double cx = chairLocal != null ? chairLocal.x : 0.0;
 
-        double localCamX = cx * SEATED_POV_SIDE_X_FACTOR;
+        // Because clientAngle aligns local +Z strictly to the player's physical chair azimuth,
+        // every seat receives the exact same centered perspective over the tabletop.
+        double localCamX = 0.0;
         double localCamY = SEATED_POV_HEIGHT;
         double localCamZ = SEATED_POV_Z;
-        double localTargetX = cx * SEATED_POV_TARGET_X_FACTOR;
+        double localTargetX = 0.0;
         double localTargetZ = SEATED_POV_TARGET_Z;
 
         Vec3 worldCam = TableClientTransform.localToWorld(tablePos, new Vec3(localCamX, localCamY, localCamZ), clientAngle);
