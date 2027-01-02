@@ -1,9 +1,11 @@
 package com.overdeck.core.client.audio;
 
+import com.overdeck.core.client.OverdeckClientConfig;
 import com.overdeck.core.client.TableScreen;
 import com.overdeck.core.client.render.TableClientTransform;
 import com.overdeck.core.client.ui.RadioMusicScreen;
 import com.overdeck.core.media.AudioErrorClassifier;
+import com.overdeck.core.media.YoutubeUrlValidator;
 import com.overdeck.core.registry.ModBlocks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -36,6 +38,10 @@ public final class TableMusicManager {
     private static boolean syncedPaused = true;
     private static boolean locallyPaused = false;
     private static long syncedPositionMs = 0L;
+    private static long syncedAtWallMs = 0L;
+    private static boolean deferredCustomLoad = false;
+    private static int silentCustomTicks = 0;
+    private static final int OUT_OF_RANGE_IDLE_TICKS = 160; // 8 seconds out of hearing range
     private static long pendingSeekTargetMs = -1L;
     private static long pendingSeekSetAtMs = 0L;
     private static long pendingSeekUntilMs = 0L;
@@ -259,12 +265,44 @@ public final class TableMusicManager {
             YoutubeMusicPlayer.stop();
             activeTablePos = null;
             syncedPaused = true;
+            deferredCustomLoad = false;
+            silentCustomTicks = 0;
             lastAppliedEffectiveVolume = -1.0F;
             smoothedEffectiveVolume = -1.0F;
             lastVolumeUpdateNanos = 0L;
             return;
         }
-        updateSpatialVolume(false);
+
+        // Lazy out-of-range management for custom remote streams (prevents silent streaming at vol=0)
+        if (!syncedUrl.isEmpty() && !syncedPaused && !locallyPaused) {
+            float target = computeSpatialVolume(activeTablePos, radioVolume);
+            if (target > 0.001F) {
+                silentCustomTicks = 0;
+                if (deferredCustomLoad && YoutubeMusicPlayer.isBackendAvailable()) {
+                    deferredCustomLoad = false;
+                    long livePos = computeLiveSyncedPositionMs();
+                    smoothedEffectiveVolume = target;
+                    lastAppliedEffectiveVolume = target;
+                    YoutubeMusicPlayer.load(syncedTrackId, syncedUrl, false, livePos, target, null);
+                }
+            } else if (!deferredCustomLoad && YoutubeMusicPlayer.isPlayerAlive()) {
+                silentCustomTicks++;
+                if (silentCustomTicks >= OUT_OF_RANGE_IDLE_TICKS) {
+                    silentCustomTicks = 0;
+                    deferredCustomLoad = true;
+                    YoutubeMusicPlayer.stop();
+                }
+            }
+        } else {
+            silentCustomTicks = 0;
+        }
+    }
+
+    private static long computeLiveSyncedPositionMs() {
+        if (syncedPaused || syncedAtWallMs <= 0L) {
+            return syncedPositionMs;
+        }
+        return syncedPositionMs + Math.max(0L, System.currentTimeMillis() - syncedAtWallMs);
     }
 
     public static void onRenderFrame() {
@@ -327,8 +365,11 @@ public final class TableMusicManager {
         if (force || Math.abs(effective - lastAppliedEffectiveVolume) > 0.0015F
                 || (effective == 0.0F && lastAppliedEffectiveVolume != 0.0F)) {
             lastAppliedEffectiveVolume = effective;
-            LocalOggMusicPlayer.setVolume(effective);
-            YoutubeMusicPlayer.setVolume(effective);
+            if (isBuiltInTrackActive()) {
+                LocalOggMusicPlayer.setVolume(effective);
+            } else {
+                YoutubeMusicPlayer.setVolume(effective);
+            }
         }
     }
 
@@ -412,7 +453,10 @@ public final class TableMusicManager {
         syncedUrl = nextUrl;
         syncedPaused = paused;
         syncedPositionMs = Math.max(0L, positionMs);
+        syncedAtWallMs = System.currentTimeMillis();
         syncedSetBy = nextSetBy;
+        deferredCustomLoad = false;
+        silentCustomTicks = 0;
 
         if (trackChanged) {
             pendingSeekTargetMs = -1L;
@@ -449,6 +493,11 @@ public final class TableMusicManager {
         if (!YoutubeMusicPlayer.isBackendAvailable()) {
             return;
         }
+        if (YoutubeUrlValidator.isBlockedByLocalNetworkPolicy(nextUrl,
+                OverdeckClientConfig.isAllowLocalNetworkRadioStreams())) {
+            YoutubeMusicPlayer.stop();
+            return;
+        }
 
         YoutubeMusicPlayer.setVolume(effective);
         if (!trackChanged && ytBusyOrPlaying) {
@@ -461,6 +510,12 @@ public final class TableMusicManager {
             } else if (pauseChanged || revChanged || wasLocallyPaused) {
                 YoutubeMusicPlayer.applyControl(paused, syncedPositionMs, false);
             }
+            return;
+        }
+
+        if (!paused && effective <= 0.001F) {
+            deferredCustomLoad = true;
+            YoutubeMusicPlayer.stop();
             return;
         }
 
@@ -509,7 +564,7 @@ public final class TableMusicManager {
 
     public static void releaseAll() {
         LocalOggMusicPlayer.release();
-        YoutubeMusicPlayer.stop();
+        YoutubeMusicPlayer.resetChannel();
         activeTablePos = null;
         syncedTrackId = -1;
         syncedControlRev = -1;
@@ -517,6 +572,9 @@ public final class TableMusicManager {
         syncedPaused = true;
         locallyPaused = false;
         syncedPositionMs = 0L;
+        syncedAtWallMs = 0L;
+        deferredCustomLoad = false;
+        silentCustomTicks = 0;
         pendingSeekTargetMs = -1L;
         pendingSeekSetAtMs = 0L;
         pendingSeekUntilMs = 0L;

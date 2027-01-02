@@ -363,7 +363,32 @@ final class OverdeckAudioPlatform implements Platform {
         return new Platform.Resolution(expires, source);
     }
 
+    @Nullable
+    private static volatile Path cachedYtDlpPath;
+    private static final java.util.Set<Process> ACTIVE_YT_DLP_PROCESSES =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    public static void cancelActiveProcesses() {
+        for (Process p : ACTIVE_YT_DLP_PROCESSES) {
+            try {
+                p.destroyForcibly();
+            } catch (Throwable ignored) {
+            }
+        }
+        ACTIVE_YT_DLP_PROCESSES.clear();
+    }
+
     private static Path resolveYtDlpExecutable() throws Exception {
+        Path cached = cachedYtDlpPath;
+        if (cached != null && Files.isRegularFile(cached)) {
+            return cached;
+        }
+        Path resolved = locateYtDlpExecutable();
+        cachedYtDlpPath = resolved;
+        return resolved;
+    }
+
+    private static Path locateYtDlpExecutable() throws Exception {
         try {
             Class<?> cls = Class.forName("org.watermedia.binaries.YtDlpBinary");
             Object bin = cls.getConstructor().newInstance();
@@ -419,6 +444,7 @@ final class OverdeckAudioPlatform implements Platform {
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         Process proc = pb.start();
+        ACTIVE_YT_DLP_PROCESSES.add(proc);
 
         AtomicReference<byte[]> stdoutRef = new AtomicReference<>(new byte[0]);
         Thread reader = new Thread(() -> {
@@ -466,6 +492,8 @@ final class OverdeckAudioPlatform implements Platform {
             proc.destroyForcibly();
             Thread.currentThread().interrupt();
             throw new IOException("yt-dlp interrupted", e);
+        } finally {
+            ACTIVE_YT_DLP_PROCESSES.remove(proc);
         }
         int exit = proc.exitValue();
         String stdout = new String(stdoutRef.get(), StandardCharsets.UTF_8);
@@ -583,13 +611,20 @@ final class OverdeckAudioPlatform implements Platform {
             conn = openGet(urlStr, headers);
             conn.setRequestProperty("Range", range);
             int code = conn.getResponseCode();
-            return code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL;
+            boolean ok = code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL;
+            try (InputStream stream = ok ? conn.getInputStream() : conn.getErrorStream()) {
+                if (stream != null) {
+                    byte[] drain = new byte[1024];
+                    stream.read(drain);
+                }
+            } catch (IOException ignored) {
+            }
+            return ok;
         } catch (Throwable t) {
-            return false;
-        } finally {
             if (conn != null) {
                 conn.disconnect();
             }
+            return false;
         }
     }
 

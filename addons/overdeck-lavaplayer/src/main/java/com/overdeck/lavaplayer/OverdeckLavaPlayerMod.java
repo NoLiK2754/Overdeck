@@ -9,6 +9,8 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 /**
  * Optional client-side addon mod providing the LavaPlayer + {@code youtube-source} OpenAL
  * streaming audio backend for Overdeck radios.
+ * Initializes LavaPlayer lazily on first radio playback so clients that never use radios
+ * spawn zero background threads or HTTP pools.
  */
 @Mod(value = OverdeckLavaPlayerMod.MOD_ID, dist = Dist.CLIENT)
 public final class OverdeckLavaPlayerMod {
@@ -19,8 +21,9 @@ public final class OverdeckLavaPlayerMod {
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
-        if (LavaPlayerEngine.init()) {
+        if (LavaPlayerEngine.checkClassesPresent()) {
             RadioBackendState.registerLavaPlayerFactory(LavaPlayerChannel::new);
+            LavaPlayerEngine.registerShutdownHookOnce();
         }
     }
 }

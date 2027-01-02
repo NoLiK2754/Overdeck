@@ -1,7 +1,9 @@
 package com.overdeck.core.client.radio;
 
+import com.overdeck.core.client.OverdeckClientConfig;
 import com.overdeck.core.client.audio.YoutubeMusicPlayer;
 import com.overdeck.core.media.AudioErrorClassifier;
+import com.overdeck.core.media.YoutubeUrlValidator;
 import com.overdeck.core.network.payload.RadioSyncPayload;
 import com.overdeck.core.radio.RadioState;
 import com.overdeck.core.registry.ModBlocks;
@@ -34,6 +36,9 @@ public final class StandaloneRadioManager {
         String url = "";
         boolean paused = true;
         long positionMs = 0L;
+        long syncedAtWallMs = 0L;
+        boolean deferredLoad = false;
+        int silentTicks = 0;
         String setByName = "";
         int radius = RadioState.DEFAULT_RADIUS;
         long pendingSeekTargetMs = -1L;
@@ -340,6 +345,16 @@ public final class StandaloneRadioManager {
         if (!YoutubeMusicPlayer.isBackendAvailable()) {
             return;
         }
+        if (YoutubeUrlValidator.isBlockedByLocalNetworkPolicy(nextUrl,
+                OverdeckClientConfig.isAllowLocalNetworkRadioStreams())) {
+            entry.deferredLoad = false;
+            entry.silentTicks = 0;
+            entry.player.stop();
+            return;
+        }
+        entry.syncedAtWallMs = System.currentTimeMillis();
+        entry.deferredLoad = false;
+        entry.silentTicks = 0;
 
         entry.player.setVolume(effective);
         YoutubeMusicPlayer.Status st = entry.player.getStatus();
@@ -362,11 +377,18 @@ public final class StandaloneRadioManager {
         }
 
         if (!entry.paused) {
-            entry.player.load(entry.trackId, nextUrl, false, entry.positionMs, effective, null);
+            if (effective <= 0.001F) {
+                entry.deferredLoad = true;
+                entry.player.stop();
+            } else {
+                entry.player.load(entry.trackId, nextUrl, false, entry.positionMs, effective, null);
+            }
         } else {
             entry.player.stop();
         }
     }
+
+    private static final int OUT_OF_RANGE_IDLE_TICKS = 160; // 8 seconds
 
     public static void onClientTickPost() {
         if (ENTRIES.isEmpty()) {
@@ -384,11 +406,33 @@ public final class StandaloneRadioManager {
             if (!mc.level.isLoaded(pos) || !mc.level.getBlockState(pos).is(ModBlocks.RADIO.get())) {
                 entry.player.stop();
                 it.remove();
+                LOCAL_VOLUMES.remove(pos);
                 if (mc.screen instanceof StandaloneRadioScreen screen && screen.getRadioPos().equals(pos)) {
                     mc.setScreen(null);
                 }
             } else {
                 updateVolume(pos, entry, false);
+                if (!entry.paused && !entry.url.isEmpty()
+                        && !YoutubeUrlValidator.isBlockedByLocalNetworkPolicy(entry.url,
+                                OverdeckClientConfig.isAllowLocalNetworkRadioStreams())) {
+                    if (entry.lastAppliedVolume > 0.001F) {
+                        entry.silentTicks = 0;
+                        if (entry.deferredLoad && YoutubeMusicPlayer.isBackendAvailable()) {
+                            entry.deferredLoad = false;
+                            long livePos = entry.positionMs + Math.max(0L, System.currentTimeMillis() - entry.syncedAtWallMs);
+                            entry.player.load(entry.trackId, entry.url, false, livePos, entry.lastAppliedVolume, null);
+                        }
+                    } else if (!entry.deferredLoad && entry.player.isPlayerAlive()) {
+                        entry.silentTicks++;
+                        if (entry.silentTicks >= OUT_OF_RANGE_IDLE_TICKS) {
+                            entry.silentTicks = 0;
+                            entry.deferredLoad = true;
+                            entry.player.stop();
+                        }
+                    }
+                } else {
+                    entry.silentTicks = 0;
+                }
             }
         }
     }
@@ -404,8 +448,11 @@ public final class StandaloneRadioManager {
         Vec3 listenerPos = mc.gameRenderer.getMainCamera().isInitialized()
                 ? mc.gameRenderer.getMainCamera().getPosition()
                 : mc.player.getEyePosition();
-        double dist = listenerPos.distanceTo(Vec3.atCenterOf(pos));
-        return dist <= entry.radius ? getVolume(pos) : 0.0F;
+        double dx = listenerPos.x - (pos.getX() + 0.5);
+        double dy = listenerPos.y - (pos.getY() + 0.5);
+        double dz = listenerPos.z - (pos.getZ() + 0.5);
+        double r = entry.radius;
+        return (dx * dx + dy * dy + dz * dz) <= (r * r) ? getVolume(pos) : 0.0F;
     }
 
     private static void updateVolume(BlockPos pos, Entry entry, boolean force) {

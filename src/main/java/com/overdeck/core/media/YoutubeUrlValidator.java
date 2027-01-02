@@ -99,6 +99,97 @@ public final class YoutubeUrlValidator {
         }
     }
 
+    /**
+     * Returns {@code true} if the URL should be blocked by the local-network radio policy
+     * (i.e. {@code allowLocalNetwork} is {@code false} and the host targets loopback, private LAN,
+     * link-local, or local-domain endpoints).
+     */
+    public static boolean isBlockedByLocalNetworkPolicy(String url, boolean allowLocalNetwork) {
+        return !allowLocalNetwork && isLocalOrPrivateUrl(url);
+    }
+
+    /**
+     * Returns {@code true} if the given URL's host is a loopback, link-local, private RFC1918/RFC4193,
+     * or local-domain address (such as {@code 127.0.0.1}, {@code 192.168.x.x}, {@code 10.x.x.x},
+     * {@code 169.254.x.x}, {@code [::1]}, or {@code *.local}).
+     */
+    public static boolean isLocalOrPrivateUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        String trimmed = url.trim();
+        if (VIDEO_ID_PATTERN.matcher(trimmed).matches()) {
+            return false;
+        }
+        String candidate = trimmed.contains("://") ? trimmed : "https://" + trimmed;
+        try {
+            URI uri = URI.create(candidate);
+            return isLocalOrPrivateHost(uri.getHost());
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    public static boolean isLocalOrPrivateHost(String rawHost) {
+        if (rawHost == null || rawHost.isBlank()) {
+            return false;
+        }
+        String host = rawHost.toLowerCase(Locale.ROOT);
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1);
+        }
+        if (host.equals("localhost")
+                || host.endsWith(".localhost")
+                || host.endsWith(".local")
+                || host.endsWith(".internal")
+                || host.equals("::1")
+                || host.equals("0:0:0:0:0:0:0:1")
+                || host.equals("::")
+                || host.startsWith("fe80:")
+                || host.startsWith("fc")
+                || host.startsWith("fd")) {
+            return true;
+        }
+        // Check IPv4 literal (including dotted decimal)
+        String[] parts = host.split("\\.");
+        if (parts.length == 4) {
+            int[] octets = new int[4];
+            boolean allNumeric = true;
+            for (int i = 0; i < 4; i++) {
+                if (parts[i].isEmpty() || parts[i].length() > 3) {
+                    allNumeric = false;
+                    break;
+                }
+                int val = 0;
+                for (int j = 0; j < parts[i].length(); j++) {
+                    char ch = parts[i].charAt(j);
+                    if (ch < '0' || ch > '9') {
+                        allNumeric = false;
+                        break;
+                    }
+                    val = val * 10 + (ch - '0');
+                }
+                if (!allNumeric || val > 255) {
+                    allNumeric = false;
+                    break;
+                }
+                octets[i] = val;
+            }
+            if (allNumeric) {
+                int a = octets[0];
+                int b = octets[1];
+                return a == 0                              // 0.0.0.0/8
+                        || a == 10                         // 10.0.0.0/8
+                        || a == 127                        // 127.0.0.0/8 loopback
+                        || (a == 169 && b == 254)          // 169.254.0.0/16 link-local / metadata
+                        || (a == 172 && b >= 16 && b <= 31)// 172.16.0.0/12
+                        || (a == 192 && b == 168)          // 192.168.0.0/16
+                        || (a == 100 && b >= 64 && b <= 127); // 100.64.0.0/10 CGNAT
+            }
+        }
+        return false;
+    }
+
     private static boolean containsControlOrWhitespace(String s) {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

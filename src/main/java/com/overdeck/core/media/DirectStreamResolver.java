@@ -55,21 +55,57 @@ public final class DirectStreamResolver {
         }
     }
 
+    private static final long CACHE_TTL_MS = 120_000L;
+    private static final int CACHE_MAX_ENTRIES = 32;
+    private static final long BODY_READ_TIMEOUT_MS = 5_000L;
+
+    private record CachedResolution(ResolutionResult result, long expiresAtMs) {
+    }
+
+    private static final java.util.Map<String, CachedResolution> RESOLUTION_CACHE =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(32, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, CachedResolution> eldest) {
+                    return size() > CACHE_MAX_ENTRIES;
+                }
+            });
+
+    private static final java.util.concurrent.ScheduledExecutorService BODY_WATCHDOG =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "overdeck-stream-watchdog");
+                t.setDaemon(true);
+                return t;
+            });
+
     private DirectStreamResolver() {
     }
 
     public static ResolutionResult resolve(String rawUrl) {
+        return resolve(rawUrl, true);
+    }
+
+    public static ResolutionResult resolve(String rawUrl, boolean allowLocalNetwork) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return ResolutionResult.fail(0, "Empty URL", AudioErrorClassifier.ErrorKind.UNKNOWN);
         }
+        String trimmedUrl = rawUrl.trim();
+        String cacheKey = (allowLocalNetwork ? "1|" : "0|") + trimmedUrl;
+        CachedResolution cached = RESOLUTION_CACHE.get(cacheKey);
+        if (cached != null && System.currentTimeMillis() < cached.expiresAtMs()) {
+            return cached.result();
+        }
         URI currentUri;
         try {
-            currentUri = URI.create(rawUrl.trim());
+            currentUri = URI.create(trimmedUrl);
         } catch (IllegalArgumentException e) {
             return ResolutionResult.fail(0, "Invalid URI: " + e.getMessage(), AudioErrorClassifier.ErrorKind.UNKNOWN);
         }
         if (!isHttpOrHttps(currentUri)) {
             return ResolutionResult.fail(0, "Unsupported URI scheme", AudioErrorClassifier.ErrorKind.UNKNOWN);
+        }
+        if (!allowLocalNetwork && YoutubeUrlValidator.isLocalOrPrivateHost(currentUri.getHost())) {
+            return ResolutionResult.fail(0, "Local/private network radio streams are disabled in client config",
+                    AudioErrorClassifier.ErrorKind.HTTP_403);
         }
 
         try {
@@ -111,6 +147,10 @@ public final class DirectStreamResolver {
                             return ResolutionResult.fail(status, "Redirect to non-HTTP URI",
                                     AudioErrorClassifier.ErrorKind.UNKNOWN);
                         }
+                        if (!allowLocalNetwork && YoutubeUrlValidator.isLocalOrPrivateHost(nextUri.getHost())) {
+                            return ResolutionResult.fail(status, "Redirect to local/private network address blocked",
+                                    AudioErrorClassifier.ErrorKind.HTTP_403);
+                        }
                         currentUri = nextUri;
                         continue;
                     }
@@ -129,10 +169,16 @@ public final class DirectStreamResolver {
 
                     PlaylistKind playlistKind = detectPlaylistKind(currentUri, contentType);
                     if (playlistKind != PlaylistKind.NONE) {
-                        String body = readLimitedUtf8(bodyStream, MAX_PLAYLIST_BYTES);
+                        String body = readLimitedUtf8WithTimeout(bodyStream, MAX_PLAYLIST_BYTES);
                         URI extracted = extractFromPlaylist(playlistKind, body, currentUri);
                         if (extracted != null) {
-                            return ResolutionResult.ok(extracted, status, contentType);
+                            if (!allowLocalNetwork && YoutubeUrlValidator.isLocalOrPrivateHost(extracted.getHost())) {
+                                return ResolutionResult.fail(status, "Playlist targets local/private network address",
+                                        AudioErrorClassifier.ErrorKind.HTTP_403);
+                            }
+                            ResolutionResult ok = ResolutionResult.ok(extracted, status, contentType);
+                            RESOLUTION_CACHE.put(cacheKey, new CachedResolution(ok, System.currentTimeMillis() + CACHE_TTL_MS));
+                            return ok;
                         }
                         if (playlistKind != PlaylistKind.TEXT_PLAIN) {
                             return ResolutionResult.fail(status, "Playlist contains no playable HTTP stream",
@@ -146,7 +192,9 @@ public final class DirectStreamResolver {
                                 AudioErrorClassifier.ErrorKind.UNSUPPORTED_CODEC);
                     }
 
-                    return ResolutionResult.ok(currentUri, status, contentType);
+                    ResolutionResult ok = ResolutionResult.ok(currentUri, status, contentType);
+                    RESOLUTION_CACHE.put(cacheKey, new CachedResolution(ok, System.currentTimeMillis() + CACHE_TTL_MS));
+                    return ok;
                 }
             }
             return ResolutionResult.fail(0, "Too many redirects", AudioErrorClassifier.ErrorKind.TIMEOUT_NETWORK);
@@ -264,6 +312,20 @@ public final class DirectStreamResolver {
             }
             case NONE -> null;
         };
+    }
+
+    private static String readLimitedUtf8WithTimeout(InputStream in, int maxBytes) throws IOException {
+        java.util.concurrent.ScheduledFuture<?> watchdog = BODY_WATCHDOG.schedule(() -> {
+            try {
+                in.close();
+            } catch (IOException ignored) {
+            }
+        }, BODY_READ_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+        try {
+            return readLimitedUtf8(in, maxBytes);
+        } finally {
+            watchdog.cancel(false);
+        }
     }
 
     private static String readLimitedUtf8(InputStream in, int maxBytes) throws IOException {

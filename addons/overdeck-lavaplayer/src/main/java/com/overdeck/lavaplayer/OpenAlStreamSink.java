@@ -1,7 +1,7 @@
 package com.overdeck.lavaplayer;
 
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
-import com.sedmelluq.discord.lavaplayer.track.playback.AudioFrame;
+import com.sedmelluq.discord.lavaplayer.track.playback.MutableAudioFrame;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.openal.AL10;
@@ -45,6 +45,7 @@ final class OpenAlStreamSink {
     }
 
     private final AudioPlayer player;
+    private final Object wakeLock = new Object();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean flushRequested = new AtomicBoolean(false);
     private final AtomicLong seekEpoch = new AtomicLong(0L);
@@ -76,16 +77,25 @@ final class OpenAlStreamSink {
         t.start();
     }
 
+    private void wake() {
+        synchronized (wakeLock) {
+            wakeLock.notifyAll();
+        }
+    }
+
     void setVolume(float vol) {
         volume = Mth.clamp(vol, 0.0F, 1.0F);
+        wake();
     }
 
     void setMuted(boolean mute) {
         muted = mute;
+        wake();
     }
 
     void requestFlush() {
         flushRequested.set(true);
+        wake();
     }
 
     void notifySeek(long targetPositionMs) {
@@ -153,10 +163,18 @@ final class OpenAlStreamSink {
 
     void close() {
         running.set(false);
+        wake();
         Thread t = streamThread;
         streamThread = null;
         if (t != null) {
             t.interrupt();
+            if (t != Thread.currentThread()) {
+                try {
+                    t.join(150L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
     }
 
@@ -169,6 +187,9 @@ final class OpenAlStreamSink {
         long observedContext = 0L;
 
         ByteBuffer pcmScratch = MemoryUtil.memAlloc(BUFFER_BYTES);
+        ByteBuffer frameCopyBuf = ByteBuffer.allocate(FRAME_BYTES);
+        MutableAudioFrame mutableFrame = new MutableAudioFrame();
+        mutableFrame.setBuffer(frameCopyBuf);
         try {
             while (running.get()) {
                 long ctx = safeCurrentContext();
@@ -184,8 +205,22 @@ final class OpenAlStreamSink {
                     if (alInitialized && ctx == observedContext) {
                         cleanupAl(sourceId, buffers);
                     }
+                    AL10.alGetError(); // clear stale error
                     sourceId = AL10.alGenSources();
+                    if (sourceId == 0 || AL10.alGetError() != AL10.AL_NO_ERROR) {
+                        sourceId = 0;
+                        alInitialized = false;
+                        sleepQuietly(200L);
+                        continue;
+                    }
                     AL10.alGenBuffers(buffers);
+                    if (AL10.alGetError() != AL10.AL_NO_ERROR) {
+                        cleanupAl(sourceId, buffers);
+                        sourceId = 0;
+                        alInitialized = false;
+                        sleepQuietly(200L);
+                        continue;
+                    }
                     for (int i = 0; i < NUM_BUFFERS; i++) {
                         bufferInUse[i] = false;
                     }
@@ -223,7 +258,17 @@ final class OpenAlStreamSink {
                     if (state == AL10.AL_PLAYING) {
                         AL10.alSourcePause(sourceId);
                     }
-                    sleepQuietly(20L);
+                    synchronized (wakeLock) {
+                        if (running.get() && !flushRequested.get()
+                                && (player.isPaused() || player.getPlayingTrack() == null)) {
+                            try {
+                                wakeLock.wait(250L);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                break;
+                            }
+                        }
+                    }
                     continue;
                 }
 
@@ -235,7 +280,7 @@ final class OpenAlStreamSink {
                 }
 
                 long epochBeforeRead = seekEpoch.get();
-                FilledChunk filled = fillPcmChunk(pcmScratch, epochBeforeRead);
+                FilledChunk filled = fillPcmChunk(pcmScratch, mutableFrame, frameCopyBuf, epochBeforeRead);
                 if (filled.byteCount() > 0) {
                     if (seekEpoch.get() != epochBeforeRead || flushRequested.get()) {
                         continue;
@@ -329,7 +374,10 @@ final class OpenAlStreamSink {
         audiblePositionMs = Math.max(0L, head.startTimecodeMs() + offsetMs);
     }
 
-    private FilledChunk fillPcmChunk(ByteBuffer dst, long expectedEpoch) {
+    private FilledChunk fillPcmChunk(ByteBuffer dst,
+                                     MutableAudioFrame mutableFrame,
+                                     ByteBuffer frameCopyBuf,
+                                     long expectedEpoch) {
         dst.clear();
         int totalBytes = 0;
         long firstTimecode = -1L;
@@ -337,25 +385,27 @@ final class OpenAlStreamSink {
             if (!running.get() || flushRequested.get() || seekEpoch.get() != expectedEpoch || player.isPaused()) {
                 break;
             }
-            AudioFrame frame = player.provide();
-            if (frame == null) {
+            frameCopyBuf.clear();
+            if (!player.provide(mutableFrame)) {
                 break;
             }
-            byte[] data = frame.getData();
-            if (data == null || data.length == 0) {
+            int len = mutableFrame.getDataLength();
+            if (len <= 0) {
                 continue;
             }
-            if (totalBytes + data.length > dst.capacity()) {
+            if (totalBytes + len > dst.capacity()) {
                 break;
             }
             if (firstTimecode < 0L) {
-                long tc = frame.getTimecode();
+                long tc = mutableFrame.getTimecode();
                 if (tc >= 0L) {
                     firstTimecode = tc;
                 }
             }
-            dst.put(data);
-            totalBytes += data.length;
+            frameCopyBuf.position(0);
+            frameCopyBuf.limit(len);
+            dst.put(frameCopyBuf);
+            totalBytes += len;
         }
         long durationMs = totalBytes > 0
                 ? ((long) (totalBytes / BYTES_PER_SAMPLE_FRAME) * 1000L) / LavaPlayerEngine.SAMPLE_RATE

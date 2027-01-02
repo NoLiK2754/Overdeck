@@ -214,7 +214,9 @@ public final class WaterMediaBridge {
                 if (requestIdCounter.get() != requestId) {
                     return;
                 }
-                DirectStreamResolver.ResolutionResult res = DirectStreamResolver.resolve(originalUrl);
+                DirectStreamResolver.ResolutionResult res = DirectStreamResolver.resolve(
+                        originalUrl,
+                        com.overdeck.core.client.OverdeckClientConfig.isAllowLocalNetworkRadioStreams());
                 if (requestIdCounter.get() != requestId) {
                     return;
                 }
@@ -574,14 +576,23 @@ public final class WaterMediaBridge {
             }
         }
 
+        private int lastAppliedVolPercent = -1;
+        private boolean lastAppliedMuted = false;
+
         public void setVolume(float volume) {
             targetVolume = Mth.clamp(volume, 0.0F, 1.0F);
             MediaPlayer mp = activePlayer;
             if (mp != null) {
+                int volPercent = Math.round(targetVolume * 100.0F);
+                boolean mute = volPercent <= 0 || desiredPaused;
+                if (volPercent == lastAppliedVolPercent && mute == lastAppliedMuted) {
+                    return;
+                }
+                lastAppliedVolPercent = volPercent;
+                lastAppliedMuted = mute;
                 try {
-                    int volPercent = Math.round(targetVolume * 100.0F);
                     mp.volume(volPercent);
-                    mp.mute(volPercent <= 0 || desiredPaused);
+                    mp.mute(mute);
                 } catch (Throwable ignored) {
                 }
             }
@@ -645,6 +656,9 @@ public final class WaterMediaBridge {
             requestIdCounter.incrementAndGet();
             fetchingMrl = false;
             lastKnownTitle = "";
+            lastAppliedVolPercent = -1;
+            lastAppliedMuted = false;
+            OverdeckAudioPlatform.cancelActiveProcesses();
             MediaPlayer mp = activePlayer;
             activePlayer = null;
             if (mp != null) {

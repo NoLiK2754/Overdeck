@@ -21,9 +21,11 @@ public final class OverdeckClientConfig {
     private static final String KEY_DECK_STYLE = "deck_style";
     private static final String KEY_SHOW_OVERHEAD_NAMETAGS = "show_overhead_nametags";
     private static final String KEY_SHOW_MATCH_MUSIC_BAR = "show_match_music_bar";
+    private static final String KEY_ALLOW_LOCAL_NETWORK_RADIO_STREAMS = "allow_local_network_radio_streams";
 
     private static volatile boolean showOverheadNametags = false;
     private static volatile boolean showMatchMusicBar = false;
+    private static volatile boolean allowLocalNetworkRadioStreams = false;
 
     private OverdeckClientConfig() {
     }
@@ -50,10 +52,20 @@ public final class OverdeckClientConfig {
         saveAll(DeckStyleRegistry.getActiveId());
     }
 
+    public static boolean isAllowLocalNetworkRadioStreams() {
+        return allowLocalNetworkRadioStreams;
+    }
+
+    public static void setAllowLocalNetworkRadioStreams(boolean enabled) {
+        allowLocalNetworkRadioStreams = enabled;
+        saveAll(DeckStyleRegistry.getActiveId());
+    }
+
     public static void load() {
         DeckStyleRegistry.registerDefaults();
         showOverheadNametags = false;
         showMatchMusicBar = false;
+        allowLocalNetworkRadioStreams = false;
         Path path = getConfigPath();
         if (!Files.isRegularFile(path)) {
             DeckStyleRegistry.setActive(DeckStyleRegistry.DEFAULT_STYLE_ID, false);
@@ -72,12 +84,15 @@ public final class OverdeckClientConfig {
             }
             showOverheadNametags = Boolean.parseBoolean(props.getProperty(KEY_SHOW_OVERHEAD_NAMETAGS, "false"));
             showMatchMusicBar = Boolean.parseBoolean(props.getProperty(KEY_SHOW_MATCH_MUSIC_BAR, "false"));
+            allowLocalNetworkRadioStreams = Boolean.parseBoolean(
+                    props.getProperty(KEY_ALLOW_LOCAL_NETWORK_RADIO_STREAMS, "false"));
         } catch (IOException | IllegalArgumentException ex) {
             OverdeckMod.LOGGER.warn("Failed to read {}; using default client preferences",
                     path.getFileName(), ex);
             DeckStyleRegistry.setActive(DeckStyleRegistry.DEFAULT_STYLE_ID, false);
             showOverheadNametags = false;
             showMatchMusicBar = false;
+            allowLocalNetworkRadioStreams = false;
         }
     }
 
@@ -99,6 +114,7 @@ public final class OverdeckClientConfig {
         props.setProperty(KEY_DECK_STYLE, safeId);
         props.setProperty(KEY_SHOW_OVERHEAD_NAMETAGS, Boolean.toString(showOverheadNametags));
         props.setProperty(KEY_SHOW_MATCH_MUSIC_BAR, Boolean.toString(showMatchMusicBar));
+        props.setProperty(KEY_ALLOW_LOCAL_NETWORK_RADIO_STREAMS, Boolean.toString(allowLocalNetworkRadioStreams));
         try {
             Path parent = path.getParent();
             if (parent != null) {

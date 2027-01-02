@@ -1122,4 +1122,24 @@ class CoreModulesTest {
         assertTrue(snap.balancesByPlayer().size() <= 32);
         assertTrue(snap.balancesByPlayer().containsKey(current));
     }
+
+    @Test
+    void youtubeUrlValidator_detectsLocalAndPrivateAddressesAndAppliesPolicy() {
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://127.0.0.1:8080/stream.mp3"));
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://localhost:8000/radio"));
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://192.168.1.50/live.ogg"));
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://10.0.0.5/stream"));
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://172.16.5.2/stream"));
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://169.254.169.254/latest/meta-data"));
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://[::1]:8080/stream"));
+        assertTrue(YoutubeUrlValidator.isLocalOrPrivateUrl("http://nas.local/music.mp3"));
+
+        assertFalse(YoutubeUrlValidator.isLocalOrPrivateUrl("https://www.youtube.com/watch?v=dQw4w9WgXcQ"));
+        assertFalse(YoutubeUrlValidator.isLocalOrPrivateUrl("https://stream.example.com/radio.mp3"));
+        assertFalse(YoutubeUrlValidator.isLocalOrPrivateUrl("http://172.32.0.1/stream"));
+
+        assertTrue(YoutubeUrlValidator.isBlockedByLocalNetworkPolicy("http://192.168.1.10/live.mp3", false));
+        assertFalse(YoutubeUrlValidator.isBlockedByLocalNetworkPolicy("http://192.168.1.10/live.mp3", true));
+        assertFalse(YoutubeUrlValidator.isBlockedByLocalNetworkPolicy("https://stream.example.com/radio.mp3", false));
+    }
 }

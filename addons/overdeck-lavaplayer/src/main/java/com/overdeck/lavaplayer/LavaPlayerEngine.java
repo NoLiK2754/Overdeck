@@ -6,8 +6,7 @@ import com.sedmelluq.discord.lavaplayer.player.AudioLoadResultHandler;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
 import com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager;
-import com.sedmelluq.discord.lavaplayer.source.AudioSourceManager;
-import com.sedmelluq.discord.lavaplayer.source.AudioSourceManagers;
+import com.sedmelluq.discord.lavaplayer.source.http.HttpAudioSourceManager;
 import dev.lavalink.youtube.YoutubeAudioSourceManager;
 import dev.lavalink.youtube.clients.AndroidMusic;
 import dev.lavalink.youtube.clients.AndroidVr;
@@ -30,8 +29,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Shared client-side singleton managing the LavaPlayer {@link AudioPlayerManager}
- * configured with {@code lavalink-devs/youtube-source} and standard remote HTTP/audio sources,
+ * configured with {@code lavalink-devs/youtube-source} and {@link HttpAudioSourceManager},
  * outputting 48 kHz 16-bit native-endian stereo PCM for {@link OpenAlStreamSink}.
+ *
+ * Initialized lazily on first playback and shut down cleanly on JVM exit.
  */
 public final class LavaPlayerEngine {
     private static final Logger LOGGER = LoggerFactory.getLogger("overdeck");
@@ -42,26 +43,41 @@ public final class LavaPlayerEngine {
     private static final int HTTP_TIMEOUT_MS = 12_000;
 
     private static final AtomicBoolean INIT_ATTEMPTED = new AtomicBoolean(false);
+    private static final AtomicBoolean SHUTDOWN_HOOK_REGISTERED = new AtomicBoolean(false);
     @Nullable
     private static volatile AudioPlayerManager manager;
     @Nullable
     private static volatile AudioPlayerManager fallbackManager;
-    @Nullable
-    private static volatile AudioPlayerManager secondaryFallbackManager;
     private static volatile boolean available = false;
 
     private LavaPlayerEngine() {
     }
 
-    private static DefaultAudioPlayerManager buildManager(Client... ytClients) {
+    static boolean checkClassesPresent() {
+        try {
+            Class.forName("com.sedmelluq.discord.lavaplayer.player.DefaultAudioPlayerManager");
+            Class.forName("dev.lavalink.youtube.YoutubeAudioSourceManager");
+            return true;
+        } catch (Throwable t) {
+            LOGGER.warn("LavaPlayer classes unavailable: {}", t.toString());
+            return false;
+        }
+    }
+
+    static void registerShutdownHookOnce() {
+        if (SHUTDOWN_HOOK_REGISTERED.compareAndSet(false, true)) {
+            Runtime.getRuntime().addShutdownHook(new Thread(LavaPlayerEngine::shutdown, "overdeck-lavaplayer-shutdown"));
+        }
+    }
+
+    private static DefaultAudioPlayerManager buildManager(boolean includeHttpSource, Client... ytClients) {
         DefaultAudioPlayerManager pm = new DefaultAudioPlayerManager();
         boolean bigEndian = (ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN);
         pm.getConfiguration().setOutputFormat(
                 new Pcm16AudioDataFormat(CHANNELS, SAMPLE_RATE, FRAME_SAMPLE_COUNT, bigEndian));
         pm.getConfiguration().setResamplingQuality(AudioConfiguration.ResamplingQuality.HIGH);
-        pm.getConfiguration().setOpusEncodingQuality(AudioConfiguration.OPUS_QUALITY_MAX);
         pm.setFrameBufferDuration(1000);
-        pm.setItemLoaderThreadPoolSize(4);
+        pm.setItemLoaderThreadPoolSize(2);
 
         YoutubeAudioSourceManager ytSource = new YoutubeAudioSourceManager(true, ytClients);
         ytSource.getHttpInterfaceManager().configureRequests(config -> RequestConfig.copy(config)
@@ -71,12 +87,9 @@ public final class LavaPlayerEngine {
                 .build());
         pm.registerSourceManager(ytSource);
 
-        // Register Bandcamp, SoundCloud, Twitch, Vimeo, direct HTTP streams, etc.
-        // Exclude LavaPlayer's deprecated built-in YouTube source.
-        @SuppressWarnings("deprecation")
-        Class<? extends AudioSourceManager> legacyYoutubeClass =
-                com.sedmelluq.discord.lavaplayer.source.youtube.YoutubeAudioSourceManager.class;
-        AudioSourceManagers.registerRemoteSources(pm, legacyYoutubeClass);
+        if (includeHttpSource) {
+            pm.registerSourceManager(new HttpAudioSourceManager());
+        }
 
         pm.setHttpRequestConfigurator(config -> RequestConfig.copy(config)
                 .setConnectTimeout(HTTP_TIMEOUT_MS)
@@ -92,6 +105,7 @@ public final class LavaPlayerEngine {
                 // Prioritize clients with requirePlayerScript() == false (AndroidVr, AndroidMusic, Ios)
                 // so YouTube base.js cipher changes never break playback before reaching working clients.
                 manager = buildManager(
+                        true,
                         new AndroidVr(),
                         new AndroidMusic(),
                         new Ios(),
@@ -103,7 +117,8 @@ public final class LavaPlayerEngine {
                         new Music()
                 );
                 available = true;
-                LOGGER.info("Initialized Overdeck LavaPlayer + youtube-source OpenAL audio engine");
+                registerShutdownHookOnce();
+                LOGGER.info("Initialized Overdeck LavaPlayer + youtube-source OpenAL audio engine (lazy)");
             } catch (Throwable t) {
                 manager = null;
                 available = false;
@@ -114,35 +129,15 @@ public final class LavaPlayerEngine {
     }
 
     @Nullable
-    private static synchronized AudioPlayerManager getOrCreateFallbackManager(int profile) {
+    private static synchronized AudioPlayerManager getOrCreateFallbackManager() {
         if (!init()) {
             return null;
         }
-        if (profile == 2) {
-            if (secondaryFallbackManager == null) {
-                try {
-                    secondaryFallbackManager = buildManager(
-                            new Ios(),
-                            new AndroidMusic(),
-                            new AndroidVr(),
-                            new Tv(),
-                            new TvHtml5Simply(),
-                            new Web(),
-                            new WebEmbedded(),
-                            new MWeb(),
-                            new Music()
-                    );
-                } catch (Throwable t) {
-                    LOGGER.warn("Failed to initialize LavaPlayer secondary fallback manager: {}", t.toString());
-                    return manager;
-                }
-            }
-            return secondaryFallbackManager;
-        }
         if (fallbackManager == null) {
             try {
-                // Rotate no-script clients first for seek/stream recovery when AndroidVr rejects a video with 403
+                // YouTube-only rotated client manager for seek/stream recovery when AndroidVr rejects with 403
                 fallbackManager = buildManager(
+                        false,
                         new AndroidMusic(),
                         new Ios(),
                         new AndroidVr(),
@@ -198,7 +193,7 @@ public final class LavaPlayerEngine {
     public static Future<Void> loadItemWithProfile(String identifier, AudioLoadResultHandler handler, int profile) {
         AudioPlayerManager pm = (profile <= 0)
                 ? (init() ? manager : null)
-                : getOrCreateFallbackManager(profile);
+                : getOrCreateFallbackManager();
         if (pm == null) {
             return null;
         }
@@ -208,10 +203,8 @@ public final class LavaPlayerEngine {
     public static void shutdown() {
         AudioPlayerManager pm = manager;
         AudioPlayerManager fb = fallbackManager;
-        AudioPlayerManager fb2 = secondaryFallbackManager;
         manager = null;
         fallbackManager = null;
-        secondaryFallbackManager = null;
         available = false;
         INIT_ATTEMPTED.set(false);
         if (pm != null) {
@@ -223,12 +216,6 @@ public final class LavaPlayerEngine {
         if (fb != null) {
             try {
                 fb.shutdown();
-            } catch (Throwable ignored) {
-            }
-        }
-        if (fb2 != null) {
-            try {
-                fb2.shutdown();
             } catch (Throwable ignored) {
             }
         }
